@@ -31,3 +31,5 @@ fp-info-cache
 
 # lib cache
 *cache.lib
+
+*.zip

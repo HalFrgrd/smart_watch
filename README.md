@@ -148,6 +148,93 @@ Switching losses are negligible since a battery is only put in once.
 
 
 ### Buzzer
-https://blog.mbedded.ninja/electronics/components/piezos/
 
 Going to reuse the inductor on the watch already.
+
+
+## BLE
+https://learn.adafruit.com/introduction-to-bluetooth-low-energy/gap
+
+### **GAP Generic access profile**:
+Contorls connections and advertising.
+
+Advertising send out an **Advertising Data** payload containing 31 bytes of data.
+Central devices can additionally request a **Scan Response** payload also of 31 bytes. 
+This might contain information like a device name.
+
+Once they connect, a central and peripheral device can share more data using GATT services and characteristics.
+If the peripheral must send data to multiple devices, you can keep it in advertising mode and send data on the advertising payloads.
+This is known as **Broadcasting**.
+
+Connections are exclusive, a peripheral can only form a proper connectoin with one central.
+Central devices can have multiple connections.
+
+### **GATT (Generic Attribute Profile)**:
+Defines the way that two BLE devices transfer data back and forth.
+This is defined by two concepts, Services and Characteristics.
+
+The peripheral is known as the **GATT Server**.
+The central is known as the **GATT Client**.
+The central connects to the server on a regular interval.
+This interval is not definite though.
+
+The peripheral (GATT Server) has an **Attribute Protocol (ATT)** simple lookup table that contains Services, Characteristics and related data using 16-bit IDs for each entry.
+
+GATT transactions are based on Profiles, Services and Characteristics.
+Profiles can contain multiple Services and Services can contain multiple Characteristics.
+
+**Profiles**: Profiles don't actually exist on the BLE peripheral.
+They are a pre-defined collection of Services that the Bluetooth Special interest group or the peripheral designers have defined.
+For instance, the Heart Rate Profile contains the Heart Rate Service and the Device Information Service.
+
+**Services**: Services are useful for break up data.
+Each one contains Characteristics.
+Services use 16-bit UUID's for offical BLE services or 128-bit UUID's for custom services.
+For instance, the Heart Rate Service has UUID 0x180D and contains up to 3 characteristics.
+
+**Characteristics**: Encapsulate a datapoint. 
+Might be an array of data like XYZ values for an accelerometer.
+These two have a UUID.
+
+
+
+[00:00:05.052,795] <info> app: Connection between: 38 and 24
+[00:00:06.511,169] <info> app: Connection between: 10 and 23
+[00:00:06.581,604] <info> app: Connection between: 10 and 47
+[00:00:06.641,967] <info> app: Connection between: 10 and 27
+[00:00:06.732,299] <info> app: Connection between: 10 and 8
+[00:00:10.037,902] <info> app: Connection between: 23 and 10
+[00:00:10.178,222] <info> app: Connection between: 23 and 47
+[00:00:10.238,586] <info> app: Connection between: 23 and 27
+[00:00:10.328,918] <info> app: Connection between: 23 and 8
+[00:00:10.489,074] <info> app: Connection between: 42 and 10
+[00:00:13.184,753] <info> app: Connection between: 47 and 10
+[00:00:13.265,136] <info> app: Connection between: 47 and 23
+[00:00:13.385,437] <info> app: Connection between: 47 and 27
+[00:00:13.475,769] <info> app: Connection between: 47 and 8
+[00:00:13.636,047] <info> app: Connection between: 2 and 10
+[00:00:13.716,369] <info> app: Connection between: 2 and 23
+[00:00:15.884,521] <info> app: Connection between: 27 and 10
+[00:00:15.964,843] <info> app: Connection between: 27 and 23
+[00:00:16.035,217] <info> app: Connection between: 27 and 47
+[00:00:16.175,537] <info> app: Connection between: 27 and 8
+[00:00:16.335,815] <info> app: Connection between: 30 and 10
+[00:00:16.416,137] <info> app: Connection between: 30 and 23
+[00:00:16.486,511] <info> app: Connection between: 30 and 47
+[00:00:19.931,640] <info> app: Connection between: 8 and 10
+[00:00:20.012,023] <info> app: Connection between: 8 and 23
+[00:00:20.082,397] <info> app: Connection between: 8 and 47
+[00:00:20.142,761] <info> app: Connection between: 8 and 27
+[00:00:20.382,934] <info> app: Connection between: 4 and 10
+[00:00:20.463,317] <info> app: Connection between: 4 and 23
+[00:00:20.533,630] <info> app: Connection between: 4 and 47
+[00:00:20.594,055] <info> app: Connection between: 4 and 27
+
+
+## Connecting to Android
+Android doesn't have a builtin method of sending notifications to a smartwatch.
+Apple has the ANCS. There is a nordic example using this.
+For Android, use Gadgetbridge.
+Seems like gadgetbridge uses the name of the device in the advertising data to determine whether or not it should connect.
+For instance, the Nordic BLE UART example with name "Espruino P8" works.
+https://gitter.im/nRF51822-Arduino-Mbed-smart-watch/Lobby?at=5f5f1206ce5bbc7ffdc3743f https://www.espruino.com/Gadgetbridge

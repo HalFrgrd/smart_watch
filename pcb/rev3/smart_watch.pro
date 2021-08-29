@@ -1,4 +1,4 @@
-update=02/08/2021 17:01:24
+update=24/08/2021 20:26:34
 version=1
 last_client=kicad
 [general]
@@ -18,7 +18,7 @@ PageLayoutDescrFile=
 PlotDirectoryName=
 SubpartIdSeparator=0
 SubpartFirstId=65
-NetFmtName=
+NetFmtName=Pcbnew
 SpiceAjustPassiveValues=0
 LabSize=50
 ERC_TestSimilarLabels=1
@@ -40,7 +40,8 @@ MinMicroViaDrill=0.09999999999999999
 MinHoleToHole=0.25
 TrackWidth1=0.09
 TrackWidth2=0.1
-TrackWidth3=0.2
+TrackWidth3=0.127
+TrackWidth4=0.2
 ViaDiameter1=0.45
 ViaDrill1=0.2
 ViaDiameter2=0.45

@@ -1,0 +1,993 @@
+EESchema Schematic File Version 4
+EELAYER 30 0
+EELAYER END
+$Descr A4 11693 8268
+encoding utf-8
+Sheet 1 1
+Title ""
+Date ""
+Rev ""
+Comp ""
+Comment1 ""
+Comment2 ""
+Comment3 ""
+Comment4 ""
+$EndDescr
+$Comp
+L Sensor_Pressure:BMP280 U2
+U 1 1 60CA9489
+P 5150 4700
+F 0 "U2" H 4850 4350 50  0000 L CNN
+F 1 "BMP280" H 4750 4450 50  0000 L CNN
+F 2 "halfr_kicad_footprints:Bosch_LGA-8_2x2.5mm_P0.65mm_ClockwisePinNumbering_Large_pads" H 5150 4000 50  0001 C CNN
+F 3 "https://ae-bst.resource.bosch.com/media/_tech/media/datasheets/BST-BMP280-DS001.pdf" H 5150 4700 50  0001 C CNN
+	1    5150 4700
+	1    0    0    -1  
+$EndComp
+$Comp
+L power:GND #PWR06
+U 1 1 60CADEA3
+P 5150 5100
+F 0 "#PWR06" H 5150 4850 50  0001 C CNN
+F 1 "GND" H 5155 4927 50  0000 C CNN
+F 2 "" H 5150 5100 50  0001 C CNN
+F 3 "" H 5150 5100 50  0001 C CNN
+	1    5150 5100
+	1    0    0    -1  
+$EndComp
+Text GLabel 4550 4800 0    50   Input ~ 0
+BMP_CS
+Text GLabel 4550 4700 0    50   Input ~ 0
+BMP_SDO
+Wire Wire Line
+	5250 4300 5250 4250
+Wire Wire Line
+	5150 4300 5150 4250
+Wire Wire Line
+	5150 4250 5250 4250
+Connection ~ 5250 4250
+$Comp
+L power:GND #PWR018
+U 1 1 60D4B6E9
+P 8200 5400
+F 0 "#PWR018" H 8200 5150 50  0001 C CNN
+F 1 "GND" H 8205 5227 50  0000 C CNN
+F 2 "" H 8200 5400 50  0001 C CNN
+F 3 "" H 8200 5400 50  0001 C CNN
+	1    8200 5400
+	1    0    0    -1  
+$EndComp
+Text GLabel 8500 4400 0    50   Input ~ 0
+BMA_CS
+Text GLabel 8500 4250 0    50   Input ~ 0
+BMA_INT1
+Text GLabel 8500 4150 0    50   Input ~ 0
+BMA_INT2
+$Comp
+L Device:C C9
+U 1 1 60D57552
+P 8200 5100
+F 0 "C9" H 7950 5150 50  0000 L CNN
+F 1 "0.1uF" H 7900 5000 50  0000 L CNN
+F 2 "Capacitor_SMD:C_0603_1608Metric_Pad1.05x0.95mm_HandSolder" H 8238 4950 50  0001 C CNN
+F 3 "~" H 8200 5100 50  0001 C CNN
+	1    8200 5100
+	-1   0    0    -1  
+$EndComp
+Wire Notes Line
+	6900 3850 6900 5650
+Wire Notes Line
+	6900 5650 3900 5650
+Wire Notes Line
+	3900 5650 3900 3850
+Wire Notes Line
+	3900 3850 6900 3850
+Wire Notes Line
+	7100 3750 11200 3750
+Wire Notes Line
+	11200 3750 11200 5650
+Wire Notes Line
+	11200 5650 7100 5650
+Wire Notes Line
+	7100 5650 7100 3750
+$Comp
+L Device:C C1
+U 1 1 610B44BB
+P 5500 4600
+F 0 "C1" H 5400 4500 50  0000 C CNN
+F 1 "0.1uF" H 5350 4700 50  0000 C CNN
+F 2 "Capacitor_SMD:C_0603_1608Metric_Pad1.05x0.95mm_HandSolder" H 5538 4450 50  0001 C CNN
+F 3 "~" H 5500 4600 50  0001 C CNN
+	1    5500 4600
+	-1   0    0    1   
+$EndComp
+$Comp
+L halfr_kicad_symbols:BMA400 U4
+U 1 1 60D4953B
+P 9500 4650
+F 0 "U4" H 9500 5417 50  0000 C CNN
+F 1 "BMA400" H 9500 5326 50  0000 C CNN
+F 2 "halfr_kicad_footprints:XDCR_BMA400_Large_pads" H 9500 4650 50  0001 L BNN
+F 3 "" H 9500 4650 50  0001 L BNN
+F 4 "Unavailable" H 9500 4650 50  0001 L BNN "AVAILABILITY"
+F 5 "Accelerometer X, Y, Z Axis ±2g, 4g, 8g, 16g 12-LGA _2x2_" H 9500 4650 50  0001 L BNN "DESCRIPTION"
+F 6 "Bosch Sensortec" H 9500 4650 50  0001 L BNN "MF"
+F 7 "LGA-12 Bosch Tools" H 9500 4650 50  0001 L BNN "PACKAGE"
+F 8 "None" H 9500 4650 50  0001 L BNN "PRICE"
+F 9 "BMA400" H 9500 4650 50  0001 L BNN "MP"
+	1    9500 4650
+	1    0    0    -1  
+$EndComp
+Wire Wire Line
+	8550 5150 8550 5250
+Connection ~ 8550 5250
+Wire Wire Line
+	8550 5250 8550 5350
+Wire Wire Line
+	8650 5050 8650 4950
+Connection ~ 8650 4950
+Wire Wire Line
+	9100 4950 8650 4950
+Wire Wire Line
+	8650 5050 9100 5050
+Wire Wire Line
+	8200 5350 8200 5250
+Wire Wire Line
+	8500 4700 9100 4700
+Wire Wire Line
+	8500 4400 9100 4400
+Wire Wire Line
+	8500 4500 9100 4500
+Wire Wire Line
+	8500 4600 9100 4600
+Wire Wire Line
+	8500 4250 9100 4250
+Wire Wire Line
+	8500 4150 9100 4150
+Wire Wire Line
+	8550 5250 9100 5250
+Wire Wire Line
+	8550 5150 9100 5150
+Text GLabel 8500 4600 0    50   Input ~ 0
+BMA_SDA
+Text GLabel 8500 4500 0    50   Input ~ 0
+BMA_SCL
+Text GLabel 4550 4600 0    50   Input ~ 0
+BMP_SDI
+Text GLabel 4550 4500 0    50   Input ~ 0
+BMP_SCL
+Wire Wire Line
+	4750 4500 4550 4500
+Wire Wire Line
+	4550 4600 4750 4600
+Wire Wire Line
+	4750 4700 4550 4700
+Wire Wire Line
+	4550 4800 4750 4800
+Wire Wire Line
+	8200 4950 8650 4950
+$Comp
+L halfr_kicad_symbols:NPM1100-CAAA-R IC2
+U 1 1 6127F946
+P 6000 1650
+F 0 "IC2" H 6750 1915 50  0000 C CNN
+F 1 "NPM1100-CAAA-R" H 6750 1824 50  0000 C CNN
+F 2 "halfr_kicad_footprints:BGA25C40P5X5_208X208X52" H 7350 1750 50  0001 L CNN
+F 3 "https://infocenter.nordicsemi.com/pdf/nPM1100_PS_v1.0.pdf" H 7350 1650 50  0001 L CNN
+F 4 "NPM1100 POWER MANAGEMENT IC" H 7350 1550 50  0001 L CNN "Description"
+F 5 "0.522" H 7350 1450 50  0001 L CNN "Height"
+F 6 "Nordic Semiconductor" H 7350 1350 50  0001 L CNN "Manufacturer_Name"
+F 7 "NPM1100-CAAA-R" H 7350 1250 50  0001 L CNN "Manufacturer_Part_Number"
+F 8 "949-NPM1100-CAAA-R" H 7350 1150 50  0001 L CNN "Mouser Part Number"
+F 9 "https://www.mouser.co.uk/ProductDetail/Nordic-Semiconductor/nPM1100-CAAA-R?qs=TuK3vfAjtkX6Y1svXvOxyA%3D%3D" H 7350 1050 50  0001 L CNN "Mouser Price/Stock"
+F 10 "NPM1100-CAAA-R" H 7350 950 50  0001 L CNN "Arrow Part Number"
+F 11 "https://www.arrow.com/en/products/npm1100-caaa-r/nordic-semiconductor?region=nac" H 7350 850 50  0001 L CNN "Arrow Price/Stock"
+	1    6000 1650
+	1    0    0    -1  
+$EndComp
+Text GLabel 5050 2200 0    50   Input ~ 0
+VBUS
+Wire Wire Line
+	5950 2200 5950 2150
+Wire Wire Line
+	5950 2150 6000 2150
+Wire Wire Line
+	6000 2250 5950 2250
+Wire Wire Line
+	5950 2250 5950 2200
+Connection ~ 5950 2200
+NoConn ~ 6000 1750
+Text GLabel 7600 1900 2    50   Input ~ 0
+VBATT
+$Comp
+L power:GND #PWR031
+U 1 1 6127FD72
+P 7500 2750
+F 0 "#PWR031" H 7500 2500 50  0001 C CNN
+F 1 "GND" V 7505 2622 50  0000 R CNN
+F 2 "" H 7500 2750 50  0001 C CNN
+F 3 "" H 7500 2750 50  0001 C CNN
+	1    7500 2750
+	0    -1   -1   0   
+$EndComp
+$Comp
+L power:GND #PWR029
+U 1 1 61280413
+P 7600 2150
+F 0 "#PWR029" H 7600 1900 50  0001 C CNN
+F 1 "GND" V 7605 2022 50  0000 R CNN
+F 2 "" H 7600 2150 50  0001 C CNN
+F 3 "" H 7600 2150 50  0001 C CNN
+	1    7600 2150
+	0    -1   -1   0   
+$EndComp
+Text GLabel 7500 2650 2    50   Input ~ 0
+PMIC_CHG
+Text GLabel 7500 2550 2    50   Input ~ 0
+PMIC_ERR
+$Comp
+L power:GND #PWR024
+U 1 1 612968BF
+P 7600 1700
+F 0 "#PWR024" H 7600 1450 50  0001 C CNN
+F 1 "GND" V 7605 1572 50  0000 R CNN
+F 2 "" H 7600 1700 50  0001 C CNN
+F 3 "" H 7600 1700 50  0001 C CNN
+	1    7600 1700
+	0    -1   -1   0   
+$EndComp
+Wire Wire Line
+	6000 2550 5950 2550
+Wire Wire Line
+	5950 2550 5950 2450
+Wire Wire Line
+	5950 2350 6000 2350
+Wire Wire Line
+	6000 2450 5950 2450
+Connection ~ 5950 2450
+Wire Wire Line
+	5950 2450 5950 2350
+$Comp
+L power:GND #PWR032
+U 1 1 612ADA1C
+P 6000 2850
+F 0 "#PWR032" H 6000 2600 50  0001 C CNN
+F 1 "GND" V 6005 2722 50  0000 R CNN
+F 2 "" H 6000 2850 50  0001 C CNN
+F 3 "" H 6000 2850 50  0001 C CNN
+	1    6000 2850
+	0    1    1    0   
+$EndComp
+Wire Wire Line
+	6000 2650 5950 2650
+Wire Wire Line
+	5950 2650 5950 2700
+Wire Wire Line
+	5950 2750 6000 2750
+Text GLabel 5200 2700 0    50   Input ~ 0
+PMIC_SYS_OUT
+Connection ~ 5950 2700
+Wire Wire Line
+	5950 2700 5950 2750
+NoConn ~ 6000 1950
+$Comp
+L power:GND #PWR028
+U 1 1 612C6B86
+P 6000 2050
+F 0 "#PWR028" H 6000 1800 50  0001 C CNN
+F 1 "GND" V 6005 1922 50  0000 R CNN
+F 2 "" H 6000 2050 50  0001 C CNN
+F 3 "" H 6000 2050 50  0001 C CNN
+	1    6000 2050
+	0    1    1    0   
+$EndComp
+Wire Wire Line
+	7500 2050 7550 2050
+Wire Wire Line
+	7500 2250 7550 2250
+Wire Wire Line
+	7500 2150 7550 2150
+Connection ~ 7550 2150
+Wire Wire Line
+	7550 2250 7550 2150
+Wire Wire Line
+	7550 2150 7600 2150
+Wire Wire Line
+	7550 2050 7550 2150
+Wire Wire Line
+	7500 1650 7550 1650
+Wire Wire Line
+	7550 1650 7550 1700
+Wire Wire Line
+	7550 1700 7600 1700
+Wire Wire Line
+	7500 1750 7550 1750
+Wire Wire Line
+	7550 1750 7550 1700
+Connection ~ 7550 1700
+Wire Wire Line
+	7500 1850 7550 1850
+Wire Wire Line
+	7550 1850 7550 1900
+Wire Wire Line
+	7550 1900 7600 1900
+Wire Wire Line
+	7500 1950 7550 1950
+Wire Wire Line
+	7550 1950 7550 1900
+Connection ~ 7550 1900
+Text Notes 5550 1250 0    50   ~ 0
+Config 1 in nPM1100_PS_v1.0.pdf
+$Comp
+L Device:R R3
+U 1 1 613232B2
+P 8100 2700
+F 0 "R3" H 8170 2746 50  0000 L CNN
+F 1 "4K7" H 8170 2655 50  0000 L CNN
+F 2 "Resistor_SMD:R_0603_1608Metric_Pad1.05x0.95mm_HandSolder" V 8030 2700 50  0001 C CNN
+F 3 "~" H 8100 2700 50  0001 C CNN
+	1    8100 2700
+	1    0    0    -1  
+$EndComp
+$Comp
+L Device:R R4
+U 1 1 6132421E
+P 8400 2700
+F 0 "R4" H 8470 2746 50  0000 L CNN
+F 1 "10K" H 8470 2655 50  0000 L CNN
+F 2 "Resistor_SMD:R_0603_1608Metric_Pad1.05x0.95mm_HandSolder" V 8330 2700 50  0001 C CNN
+F 3 "~" H 8400 2700 50  0001 C CNN
+	1    8400 2700
+	1    0    0    -1  
+$EndComp
+Wire Wire Line
+	7500 2450 8100 2450
+Wire Wire Line
+	8100 2450 8100 2550
+Wire Wire Line
+	7500 2350 8400 2350
+Wire Wire Line
+	8400 2350 8400 2550
+$Comp
+L power:GND #PWR033
+U 1 1 61338713
+P 8100 2850
+F 0 "#PWR033" H 8100 2600 50  0001 C CNN
+F 1 "GND" H 8105 2677 50  0000 C CNN
+F 2 "" H 8100 2850 50  0001 C CNN
+F 3 "" H 8100 2850 50  0001 C CNN
+	1    8100 2850
+	1    0    0    -1  
+$EndComp
+$Comp
+L power:GND #PWR034
+U 1 1 61338E03
+P 8400 2850
+F 0 "#PWR034" H 8400 2600 50  0001 C CNN
+F 1 "GND" H 8405 2677 50  0000 C CNN
+F 2 "" H 8400 2850 50  0001 C CNN
+F 3 "" H 8400 2850 50  0001 C CNN
+	1    8400 2850
+	1    0    0    -1  
+$EndComp
+$Comp
+L Device:C C14
+U 1 1 6134C6BA
+P 5400 2900
+F 0 "C14" H 5286 2854 50  0000 R CNN
+F 1 "22uF" H 5286 2945 50  0000 R CNN
+F 2 "Capacitor_SMD:C_0603_1608Metric_Pad1.05x0.95mm_HandSolder" H 5438 2750 50  0001 C CNN
+F 3 "~" H 5400 2900 50  0001 C CNN
+	1    5400 2900
+	1    0    0    1   
+$EndComp
+Wire Wire Line
+	5200 2700 5400 2700
+Wire Wire Line
+	5400 2750 5400 2700
+Connection ~ 5400 2700
+Wire Wire Line
+	5400 2700 5950 2700
+$Comp
+L power:GND #PWR035
+U 1 1 6135FDDF
+P 5400 3050
+F 0 "#PWR035" H 5400 2800 50  0001 C CNN
+F 1 "GND" H 5405 2877 50  0000 C CNN
+F 2 "" H 5400 3050 50  0001 C CNN
+F 3 "" H 5400 3050 50  0001 C CNN
+	1    5400 3050
+	1    0    0    -1  
+$EndComp
+Text GLabel 5900 2450 0    50   Input ~ 0
+PMIC_BUCK
+Wire Wire Line
+	5900 2450 5950 2450
+Text GLabel 6000 1850 0    50   Input ~ 0
+PMIC_BUCK
+$Comp
+L Device:C C13
+U 1 1 6136A2F0
+P 5200 2400
+F 0 "C13" H 5086 2354 50  0000 R CNN
+F 1 "2.2uF" H 5086 2445 50  0000 R CNN
+F 2 "Capacitor_SMD:C_0603_1608Metric_Pad1.05x0.95mm_HandSolder" H 5238 2250 50  0001 C CNN
+F 3 "~" H 5200 2400 50  0001 C CNN
+	1    5200 2400
+	1    0    0    1   
+$EndComp
+$Comp
+L power:GND #PWR030
+U 1 1 613A9FD0
+P 5200 2550
+F 0 "#PWR030" H 5200 2300 50  0001 C CNN
+F 1 "GND" V 5205 2422 50  0000 R CNN
+F 2 "" H 5200 2550 50  0001 C CNN
+F 3 "" H 5200 2550 50  0001 C CNN
+	1    5200 2550
+	0    1    1    0   
+$EndComp
+Wire Wire Line
+	5050 2200 5200 2200
+Wire Wire Line
+	5200 2250 5200 2200
+Connection ~ 5200 2200
+Wire Wire Line
+	5200 2200 5950 2200
+Text GLabel 8500 4700 0    50   Input ~ 0
+BMA_SDO
+Text GLabel 5400 4150 0    50   Input ~ 0
+BMP_VCC
+$Comp
+L Device:C C2
+U 1 1 613CAC8E
+P 5800 4600
+F 0 "C2" H 5700 4500 50  0000 C CNN
+F 1 "0.1uF" H 5650 4700 50  0000 C CNN
+F 2 "Capacitor_SMD:C_0603_1608Metric_Pad1.05x0.95mm_HandSolder" H 5838 4450 50  0001 C CNN
+F 3 "~" H 5800 4600 50  0001 C CNN
+	1    5800 4600
+	-1   0    0    1   
+$EndComp
+Wire Wire Line
+	5800 4250 5800 4450
+Wire Wire Line
+	5250 4250 5500 4250
+Wire Wire Line
+	5500 4450 5500 4250
+Connection ~ 5500 4250
+Wire Wire Line
+	5500 4250 5800 4250
+Wire Wire Line
+	5400 4150 5500 4150
+Wire Wire Line
+	5500 4150 5500 4250
+Wire Wire Line
+	5150 5000 5150 5050
+Wire Wire Line
+	5150 5050 5250 5050
+Wire Wire Line
+	5800 5050 5800 4750
+Connection ~ 5150 5050
+Wire Wire Line
+	5150 5050 5150 5100
+Wire Wire Line
+	5500 4750 5500 5050
+Connection ~ 5500 5050
+Wire Wire Line
+	5500 5050 5800 5050
+Wire Wire Line
+	5250 5000 5250 5050
+Connection ~ 5250 5050
+Wire Wire Line
+	5250 5050 5500 5050
+$Comp
+L Device:C C8
+U 1 1 61419738
+P 7900 5100
+F 0 "C8" H 7650 5150 50  0000 L CNN
+F 1 "0.1uF" H 7600 5000 50  0000 L CNN
+F 2 "Capacitor_SMD:C_0603_1608Metric_Pad1.05x0.95mm_HandSolder" H 7938 4950 50  0001 C CNN
+F 3 "~" H 7900 5100 50  0001 C CNN
+	1    7900 5100
+	1    0    0    -1  
+$EndComp
+Wire Wire Line
+	8200 4950 7900 4950
+Connection ~ 8200 4950
+Wire Wire Line
+	7900 4950 7750 4950
+Connection ~ 7900 4950
+Wire Wire Line
+	7900 5250 7900 5350
+Connection ~ 8200 5350
+Wire Wire Line
+	8200 5350 8550 5350
+Text GLabel 7750 4950 0    50   Input ~ 0
+BMA_VCC
+$Comp
+L halfr_kicad_symbols:LIS2MDLTR IC1
+U 1 1 61473966
+P 2750 6550
+F 0 "IC1" H 2750 7050 50  0000 C CNN
+F 1 "LIS2MDLTR" H 2750 6950 50  0000 C CNN
+F 2 "halfr_kicad_footprints:XDCR_BMA400_Large_pads" H 4300 6650 50  0001 L CNN
+F 3 "http://www.st.com/content/ccc/resource/technical/document/datasheet/group3/29/13/d1/e0/9a/4d/4f/30/DM00395193/files/DM00395193.pdf/jcr:content/translations/en.DM00395193.pdf" H 4300 6550 50  0001 L CNN
+F 4 "Board Mount Hall Effect / Magnetic Sensors" H 4300 6450 50  0001 L CNN "Description"
+F 5 "" H 4300 6350 50  0001 L CNN "Height"
+F 6 "511-LIS2MDLTR" H 4300 6250 50  0001 L CNN "Mouser Part Number"
+F 7 "https://www.mouser.co.uk/ProductDetail/STMicroelectronics/LIS2MDLTR?qs=5aG0NVq1C4wS0n6b5NiBNQ%3D%3D" H 4300 6150 50  0001 L CNN "Mouser Price/Stock"
+F 8 "STMicroelectronics" H 4300 6050 50  0001 L CNN "Manufacturer_Name"
+F 9 "LIS2MDLTR" H 4300 5950 50  0001 L CNN "Manufacturer_Part_Number"
+	1    2750 6550
+	1    0    0    -1  
+$EndComp
+Wire Notes Line
+	4350 1050 11100 1050
+Wire Notes Line
+	11100 1050 11100 3600
+Wire Notes Line
+	11100 3600 4350 3600
+Wire Notes Line
+	4350 3600 4350 1050
+NoConn ~ 3450 6700
+NoConn ~ 3450 6800
+NoConn ~ 2100 6400
+Wire Wire Line
+	3450 6500 3550 6500
+Wire Wire Line
+	3550 6500 3550 6550
+Wire Wire Line
+	3550 6600 3450 6600
+Wire Wire Line
+	3550 6550 3650 6550
+Connection ~ 3550 6550
+Wire Wire Line
+	3550 6550 3550 6600
+$Comp
+L power:GND #PWR023
+U 1 1 614CF87C
+P 2100 6800
+F 0 "#PWR023" H 2100 6550 50  0001 C CNN
+F 1 "GND" H 2105 6627 50  0000 C CNN
+F 2 "" H 2100 6800 50  0001 C CNN
+F 3 "" H 2100 6800 50  0001 C CNN
+	1    2100 6800
+	1    0    0    -1  
+$EndComp
+Text GLabel 4000 6550 2    50   Input ~ 0
+MAG_VCC
+$Comp
+L power:GND #PWR021
+U 1 1 614D09B2
+P 3450 6400
+F 0 "#PWR021" H 3450 6150 50  0001 C CNN
+F 1 "GND" V 3455 6272 50  0000 R CNN
+F 2 "" H 3450 6400 50  0001 C CNN
+F 3 "" H 3450 6400 50  0001 C CNN
+	1    3450 6400
+	0    -1   -1   0   
+$EndComp
+Text GLabel 2100 6500 0    50   Input ~ 0
+MAG_CS
+Text GLabel 3450 6300 2    50   Input ~ 0
+MAG_INT
+$Comp
+L Device:C C10
+U 1 1 614D2B43
+P 1800 6900
+F 0 "C10" H 1686 6854 50  0000 R CNN
+F 1 "220nF" H 1686 6945 50  0000 R CNN
+F 2 "Capacitor_SMD:C_0603_1608Metric_Pad1.05x0.95mm_HandSolder" H 1838 6750 50  0001 C CNN
+F 3 "~" H 1800 6900 50  0001 C CNN
+	1    1800 6900
+	1    0    0    1   
+$EndComp
+Wire Wire Line
+	2100 6700 1800 6700
+Wire Wire Line
+	1800 6700 1800 6750
+$Comp
+L power:GND #PWR025
+U 1 1 614DE476
+P 1800 7050
+F 0 "#PWR025" H 1800 6800 50  0001 C CNN
+F 1 "GND" H 1805 6877 50  0000 C CNN
+F 2 "" H 1800 7050 50  0001 C CNN
+F 3 "" H 1800 7050 50  0001 C CNN
+	1    1800 7050
+	1    0    0    -1  
+$EndComp
+$Comp
+L Device:C C11
+U 1 1 614F4BDB
+P 3650 7000
+F 0 "C11" H 3536 6954 50  0000 R CNN
+F 1 "0.1uF" H 3536 7045 50  0000 R CNN
+F 2 "Capacitor_SMD:C_0603_1608Metric_Pad1.05x0.95mm_HandSolder" H 3688 6850 50  0001 C CNN
+F 3 "~" H 3650 7000 50  0001 C CNN
+	1    3650 7000
+	1    0    0    1   
+$EndComp
+$Comp
+L Device:C C12
+U 1 1 614F5825
+P 3900 7000
+F 0 "C12" H 3785 6954 50  0000 R CNN
+F 1 "10uF" H 3785 7045 50  0000 R CNN
+F 2 "Capacitor_SMD:C_0603_1608Metric_Pad1.05x0.95mm_HandSolder" H 3938 6850 50  0001 C CNN
+F 3 "~" H 3900 7000 50  0001 C CNN
+	1    3900 7000
+	-1   0    0    1   
+$EndComp
+$Comp
+L power:GND #PWR026
+U 1 1 614F5C3E
+P 3650 7150
+F 0 "#PWR026" H 3650 6900 50  0001 C CNN
+F 1 "GND" H 3655 6977 50  0000 C CNN
+F 2 "" H 3650 7150 50  0001 C CNN
+F 3 "" H 3650 7150 50  0001 C CNN
+	1    3650 7150
+	1    0    0    -1  
+$EndComp
+$Comp
+L power:GND #PWR027
+U 1 1 614F60CB
+P 3900 7150
+F 0 "#PWR027" H 3900 6900 50  0001 C CNN
+F 1 "GND" H 3905 6977 50  0000 C CNN
+F 2 "" H 3900 7150 50  0001 C CNN
+F 3 "" H 3900 7150 50  0001 C CNN
+	1    3900 7150
+	1    0    0    -1  
+$EndComp
+Wire Wire Line
+	3650 6850 3650 6550
+Connection ~ 3650 6550
+Wire Wire Line
+	3650 6550 3900 6550
+Wire Wire Line
+	3900 6850 3900 6550
+Wire Notes Line
+	1400 5950 1400 7500
+Wire Notes Line
+	1400 7500 6400 7500
+Wire Notes Line
+	6400 7500 6400 5950
+Wire Notes Line
+	1400 5950 6400 5950
+Connection ~ 3900 6550
+Wire Wire Line
+	3900 6550 4000 6550
+$Comp
+L power:GND #PWR0101
+U 1 1 6178DF67
+P 6000 1650
+F 0 "#PWR0101" H 6000 1400 50  0001 C CNN
+F 1 "GND" V 6005 1522 50  0000 R CNN
+F 2 "" H 6000 1650 50  0001 C CNN
+F 3 "" H 6000 1650 50  0001 C CNN
+	1    6000 1650
+	0    1    1    0   
+$EndComp
+Wire Wire Line
+	7900 5350 8200 5350
+Wire Wire Line
+	8200 5400 8200 5350
+Text Label 7650 2450 0    50   ~ 0
+PMIC_ICHG
+Text Label 7700 2350 0    50   ~ 0
+PMIC_NTC
+Text Label 1800 6750 2    50   ~ 0
+MAG_C1
+Text GLabel 9550 2350 0    50   Input ~ 0
+VBATT
+Text GLabel 9550 2050 0    50   Input ~ 0
+PMIC_BUCK
+Text GLabel 9550 2150 0    50   Input ~ 0
+VBUS
+Text GLabel 9550 2250 0    50   Input ~ 0
+PMIC_SYS_OUT
+Text GLabel 9550 1850 0    50   Input ~ 0
+PMIC_ERR
+Text GLabel 9550 1950 0    50   Input ~ 0
+PMIC_CHG
+$Comp
+L power:GND #PWR0102
+U 1 1 612A3F54
+P 9550 2450
+F 0 "#PWR0102" H 9550 2200 50  0001 C CNN
+F 1 "GND" V 9555 2322 50  0000 R CNN
+F 2 "" H 9550 2450 50  0001 C CNN
+F 3 "" H 9550 2450 50  0001 C CNN
+	1    9550 2450
+	0    1    1    0   
+$EndComp
+Text GLabel 6550 4350 0    50   Input ~ 0
+BMP_CS
+Text GLabel 6550 4650 0    50   Input ~ 0
+BMP_SDO
+Text GLabel 6550 4750 0    50   Input ~ 0
+BMP_VCC
+$Comp
+L power:GND #PWR0103
+U 1 1 612A6F30
+P 6550 4850
+F 0 "#PWR0103" H 6550 4600 50  0001 C CNN
+F 1 "GND" V 6555 4722 50  0000 R CNN
+F 2 "" H 6550 4850 50  0001 C CNN
+F 3 "" H 6550 4850 50  0001 C CNN
+	1    6550 4850
+	0    1    1    0   
+$EndComp
+Text GLabel 10400 4400 0    50   Input ~ 0
+BMA_CS
+Text GLabel 10400 4200 0    50   Input ~ 0
+BMA_INT1
+Text GLabel 10400 4300 0    50   Input ~ 0
+BMA_INT2
+Text GLabel 10400 4600 0    50   Input ~ 0
+BMA_SDO
+Text GLabel 10400 4800 0    50   Input ~ 0
+BMA_VCC
+$Comp
+L power:GND #PWR0104
+U 1 1 612BA52E
+P 10400 4900
+F 0 "#PWR0104" H 10400 4650 50  0001 C CNN
+F 1 "GND" V 10405 4772 50  0000 R CNN
+F 2 "" H 10400 4900 50  0001 C CNN
+F 3 "" H 10400 4900 50  0001 C CNN
+	1    10400 4900
+	0    1    1    0   
+$EndComp
+Text GLabel 5050 6750 0    50   Input ~ 0
+MAG_SCL
+Text GLabel 5050 7050 0    50   Input ~ 0
+MAG_SDA
+Text GLabel 5050 6650 0    50   Input ~ 0
+MAG_CS
+Text GLabel 5050 6850 0    50   Input ~ 0
+MAG_VCC
+$Comp
+L power:GND #PWR0105
+U 1 1 612C2CA6
+P 5050 7150
+F 0 "#PWR0105" H 5050 6900 50  0001 C CNN
+F 1 "GND" V 5055 7022 50  0000 R CNN
+F 2 "" H 5050 7150 50  0001 C CNN
+F 3 "" H 5050 7150 50  0001 C CNN
+	1    5050 7150
+	0    1    1    0   
+$EndComp
+Text GLabel 5050 6950 0    50   Input ~ 0
+MAG_INT
+$Comp
+L Connector_Generic:Conn_01x07 J1
+U 1 1 612C62FC
+P 9750 2150
+F 0 "J1" H 9830 2192 50  0000 L CNN
+F 1 "Conn_01x07" H 9830 2101 50  0000 L CNN
+F 2 "Connector_PinHeader_2.54mm:PinHeader_1x07_P2.54mm_Vertical" H 9750 2150 50  0001 C CNN
+F 3 "~" H 9750 2150 50  0001 C CNN
+	1    9750 2150
+	1    0    0    -1  
+$EndComp
+$Comp
+L Connector_Generic:Conn_01x08 J2
+U 1 1 612C8999
+P 10600 4500
+F 0 "J2" H 10680 4492 50  0000 L CNN
+F 1 "Conn_01x08" H 10680 4401 50  0000 L CNN
+F 2 "Connector_PinHeader_2.54mm:PinHeader_1x08_P2.54mm_Vertical" H 10600 4500 50  0001 C CNN
+F 3 "~" H 10600 4500 50  0001 C CNN
+	1    10600 4500
+	1    0    0    -1  
+$EndComp
+$Comp
+L Connector_Generic:Conn_01x06 J4
+U 1 1 612C97B2
+P 5250 6850
+F 0 "J4" H 5330 6842 50  0000 L CNN
+F 1 "Conn_01x06" H 5330 6751 50  0000 L CNN
+F 2 "Connector_PinHeader_2.54mm:PinHeader_1x06_P2.54mm_Vertical" H 5250 6850 50  0001 C CNN
+F 3 "~" H 5250 6850 50  0001 C CNN
+	1    5250 6850
+	1    0    0    -1  
+$EndComp
+$Comp
+L Connector_Generic:Conn_01x06 J3
+U 1 1 612CA5C2
+P 6750 4550
+F 0 "J3" H 6830 4542 50  0000 L CNN
+F 1 "Conn_01x06" H 6830 4451 50  0000 L CNN
+F 2 "Connector_PinHeader_2.54mm:PinHeader_1x06_P2.54mm_Vertical" H 6750 4550 50  0001 C CNN
+F 3 "~" H 6750 4550 50  0001 C CNN
+	1    6750 4550
+	1    0    0    -1  
+$EndComp
+$Comp
+L halfr_kicad_symbols:HJ-840 U1
+U 1 1 613068C9
+P 2050 2650
+F 0 "U1" H 2050 4365 50  0000 C CNN
+F 1 "HJ-840" H 2050 4274 50  0000 C CNN
+F 2 "halfr_kicad_footprints:HJ-840" H 2150 4100 50  0001 C CNN
+F 3 "" H 2150 4100 50  0001 C CNN
+	1    2050 2650
+	1    0    0    -1  
+$EndComp
+Text GLabel 6550 4450 0    50   Input ~ 0
+BMP_SDI
+Text GLabel 6550 4550 0    50   Input ~ 0
+BMP_SCL
+Text GLabel 10400 4700 0    50   Input ~ 0
+BMA_SDA
+Text GLabel 10400 4500 0    50   Input ~ 0
+BMA_SCL
+Text GLabel 2100 6300 0    50   Input ~ 0
+MAG_SCL
+Text GLabel 2100 6600 0    50   Input ~ 0
+MAG_SDA
+$Comp
+L power:GND #PWR0106
+U 1 1 61309441
+P 2650 1200
+F 0 "#PWR0106" H 2650 950 50  0001 C CNN
+F 1 "GND" V 2655 1072 50  0000 R CNN
+F 2 "" H 2650 1200 50  0001 C CNN
+F 3 "" H 2650 1200 50  0001 C CNN
+	1    2650 1200
+	0    -1   -1   0   
+$EndComp
+$Comp
+L power:GND #PWR0107
+U 1 1 6130A065
+P 1450 4450
+F 0 "#PWR0107" H 1450 4200 50  0001 C CNN
+F 1 "GND" V 1455 4322 50  0000 R CNN
+F 2 "" H 1450 4450 50  0001 C CNN
+F 3 "" H 1450 4450 50  0001 C CNN
+	1    1450 4450
+	0    1    1    0   
+$EndComp
+Wire Wire Line
+	2650 1800 2700 1800
+Wire Wire Line
+	2700 1800 2700 1900
+Wire Wire Line
+	2700 1900 2650 1900
+$Comp
+L Connector_Generic:Conn_01x04 J5
+U 1 1 6130FD8B
+P 1450 5200
+F 0 "J5" H 1530 5192 50  0000 L CNN
+F 1 "Conn_01x04" H 1530 5101 50  0000 L CNN
+F 2 "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical" H 1450 5200 50  0001 C CNN
+F 3 "~" H 1450 5200 50  0001 C CNN
+	1    1450 5200
+	-1   0    0    -1  
+$EndComp
+$Comp
+L power:VCC #PWR0108
+U 1 1 6131C92D
+P 2800 4900
+F 0 "#PWR0108" H 2800 4750 50  0001 C CNN
+F 1 "VCC" V 2815 5027 50  0000 L CNN
+F 2 "" H 2800 4900 50  0001 C CNN
+F 3 "" H 2800 4900 50  0001 C CNN
+	1    2800 4900
+	0    1    -1   0   
+$EndComp
+$Comp
+L power:GND #PWR0109
+U 1 1 6131D3C6
+P 2750 5200
+F 0 "#PWR0109" H 2750 4950 50  0001 C CNN
+F 1 "GND" V 2755 5072 50  0000 R CNN
+F 2 "" H 2750 5200 50  0001 C CNN
+F 3 "" H 2750 5200 50  0001 C CNN
+	1    2750 5200
+	0    -1   1    0   
+$EndComp
+Text GLabel 1650 5300 2    50   Input ~ 0
+SWDIO
+Text GLabel 1650 5400 2    50   Input ~ 0
+SWDCLK
+Text GLabel 2650 3100 2    50   Input ~ 0
+SWDCLK
+Text GLabel 2650 3000 2    50   Input ~ 0
+SWDIO
+$Comp
+L power:VCC #PWR0110
+U 1 1 6131E2C9
+P 1450 4050
+F 0 "#PWR0110" H 1450 3900 50  0001 C CNN
+F 1 "VCC" V 1465 4177 50  0000 L CNN
+F 2 "" H 1450 4050 50  0001 C CNN
+F 3 "" H 1450 4050 50  0001 C CNN
+	1    1450 4050
+	0    -1   -1   0   
+$EndComp
+$Comp
+L power:VCC #PWR0111
+U 1 1 6131E998
+P 1450 3950
+F 0 "#PWR0111" H 1450 3800 50  0001 C CNN
+F 1 "VCC" V 1465 4077 50  0000 L CNN
+F 2 "" H 1450 3950 50  0001 C CNN
+F 3 "" H 1450 3950 50  0001 C CNN
+	1    1450 3950
+	0    -1   -1   0   
+$EndComp
+$Comp
+L power:VCC #PWR0112
+U 1 1 6131EBAB
+P 1450 3850
+F 0 "#PWR0112" H 1450 3700 50  0001 C CNN
+F 1 "VCC" V 1465 3977 50  0000 L CNN
+F 2 "" H 1450 3850 50  0001 C CNN
+F 3 "" H 1450 3850 50  0001 C CNN
+	1    1450 3850
+	0    -1   -1   0   
+$EndComp
+Text GLabel 2650 1700 2    50   Input ~ 0
+BMA_CS
+Text GLabel 2650 2750 2    50   Input ~ 0
+BMA_INT1
+Text GLabel 2650 2650 2    50   Input ~ 0
+BMA_INT2
+Text GLabel 2650 1500 2    50   Input ~ 0
+BMA_SDO
+Text GLabel 2650 1300 2    50   Input ~ 0
+BMA_VCC
+Text GLabel 2650 1400 2    50   Input ~ 0
+BMA_SDA
+Text GLabel 2650 1600 2    50   Input ~ 0
+BMA_SCL
+Text GLabel 1450 4350 0    50   Input ~ 0
+BMP_CS
+Text GLabel 1450 3200 0    50   Input ~ 0
+BMP_SDO
+Text GLabel 1450 2350 0    50   Input ~ 0
+BMP_VCC
+Text GLabel 1450 3400 0    50   Input ~ 0
+BMP_SDI
+Text GLabel 1450 4150 0    50   Input ~ 0
+BMP_SCL
+Text GLabel 1450 1200 0    50   Input ~ 0
+MAG_SCL
+Text GLabel 2650 2050 2    50   Input ~ 0
+MAG_SDA
+Text GLabel 1450 2250 0    50   Input ~ 0
+MAG_CS
+Text GLabel 2650 3750 2    50   Input ~ 0
+MAG_VCC
+Text GLabel 2650 2900 2    50   Input ~ 0
+MAG_INT
+$Comp
+L Device:Q_NMOS_GSD Q1
+U 1 1 6138D247
+P 2400 5100
+F 0 "Q1" V 2649 5100 50  0000 C CNN
+F 1 "Si2302" V 2740 5100 50  0000 C CNN
+F 2 "Package_TO_SOT_SMD:SOT-23" H 2600 5200 50  0001 C CNN
+F 3 "~" H 2400 5100 50  0001 C CNN
+	1    2400 5100
+	0    -1   1    0   
+$EndComp
+Wire Wire Line
+	2600 5200 2750 5200
+Wire Wire Line
+	1650 5200 2200 5200
+Wire Wire Line
+	1650 5100 2000 5100
+Wire Wire Line
+	2000 5100 2000 4900
+Wire Wire Line
+	2000 4900 2400 4900
+Wire Wire Line
+	2400 4900 2800 4900
+Connection ~ 2400 4900
+$EndSCHEMATC

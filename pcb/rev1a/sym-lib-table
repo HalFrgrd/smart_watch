@@ -1,0 +1,3 @@
+(sym_lib_table
+  (lib (name smart_watch-rescue)(type Legacy)(uri ${KIPRJMOD}/smart_watch-rescue.lib)(options "")(descr ""))
+)

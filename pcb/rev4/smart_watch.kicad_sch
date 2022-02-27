@@ -2898,6 +2898,11 @@
     (effects (font (size 1.27 1.27)) (justify left bottom))
     (uuid 009a4fb4-fcc0-4623-ae5d-c1bae3219583)
   )
+  (text "Use 0 ohm resistor \nfor 500mA charging. \n(Config 2)"
+    (at 95.25 189.23 0)
+    (effects (font (size 1.27 1.27)) (justify left bottom))
+    (uuid 78587941-bbc8-41f9-93f2-5562c8f4496d)
+  )
 
   (label "MAG_C1" (at 215.9 133.35 180)
     (effects (font (size 1.27 1.27)) (justify right bottom))
@@ -4705,7 +4710,7 @@
     (uuid 00000000-0000-0000-0000-000061473966)
     (property "Reference" "IC1" (id 0) (at 240.03 115.57 0))
     (property "Value" "LIS2MDLTR" (id 1) (at 240.03 118.11 0))
-    (property "Footprint" "LGA-12" (id 2) (at 279.4 125.73 0)
+    (property "Footprint" "halfr_kicad_footprints:XDCR_BMA400_Large_pads" (id 2) (at 279.4 125.73 0)
       (effects (font (size 1.27 1.27)) (justify left) hide)
     )
     (property "Datasheet" "http://www.st.com/content/ccc/resource/technical/document/datasheet/group3/29/13/d1/e0/9a/4d/4f/30/DM00395193/files/DM00395193.pdf/jcr:content/translations/en.DM00395193.pdf" (id 3) (at 279.4 128.27 0)
@@ -5395,7 +5400,7 @@
       (reference "D1") (unit 1) (value "LED") (footprint "LED_SMD:LED_0603_1608Metric_Pad1.05x0.95mm_HandSolder")
     )
     (path "/00000000-0000-0000-0000-000061473966"
-      (reference "IC1") (unit 1) (value "LIS2MDLTR") (footprint "LGA-12")
+      (reference "IC1") (unit 1) (value "LIS2MDLTR") (footprint "halfr_kicad_footprints:XDCR_BMA400_Large_pads")
     )
     (path "/00000000-0000-0000-0000-00006127f946"
       (reference "IC2") (unit 1) (value "NPM1100-CAAA-R") (footprint "BGA25C40P5X5_208X208X52")

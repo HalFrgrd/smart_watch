@@ -1,0 +1,45 @@
+{
+	"folders": [
+        {
+            "path": "smart_watch_zephyr_fw"
+        },
+        {
+            "name": "hello_world",
+            "path": "test_applicaiton/hello_world"
+        },
+        {
+            "name": "peripheral_hr",
+            "path": "test_applicaiton/peripheral_hr"
+        },
+        {
+            "name": "blinky",
+            "path": "test_applicaiton/blinky"
+        },
+        {
+            "name": "lvgl",
+            "path": "test_applicaiton/lvgl"
+        },
+        {
+            "name": "sw_application",
+            "path": "smart_watch_zephyr_fw/sw_application"
+        }
+    ],
+    "settings": {
+        "nrf-connect.toolchain.path": "${nrf-connect.toolchain:2.1.1}",
+        "nrf-connect.topdir": "${nrf-connect.sdk:2.1.1}",
+        "nrf-connect.applications": [
+            "/home/hal/Documents/smart_watch/test_applicaiton/hello_world",
+            "${workspaceFolder:peripheral_hr}",
+            "/home/hal/Documents/smart_watch/test_applicaiton/blinky",
+            "/home/hal/Documents/smart_watch/test_applicaiton/lvgl",
+            "${workspaceFolder}/sw_application"
+        ],
+        "nrf-connect.boardRoots": [
+            "${workspaceFolder}"
+        ],
+        "files.associations": {
+            "zephyr.h": "c",
+            "log.h": "c"
+        }
+    }
+}

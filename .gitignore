@@ -33,3 +33,7 @@ fp-info-cache
 *cache.lib
 
 *.zip
+
+build/
+build*/
+test_applicaiton/

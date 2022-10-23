@@ -1,0 +1,1872 @@
+(kicad_pcb (version 20211014) (generator pcbnew)
+
+  (general
+    (thickness 1.6)
+  )
+
+  (paper "A4")
+  (layers
+    (0 "F.Cu" signal)
+    (31 "B.Cu" signal)
+    (32 "B.Adhes" user "B.Adhesive")
+    (33 "F.Adhes" user "F.Adhesive")
+    (34 "B.Paste" user)
+    (35 "F.Paste" user)
+    (36 "B.SilkS" user "B.Silkscreen")
+    (37 "F.SilkS" user "F.Silkscreen")
+    (38 "B.Mask" user)
+    (39 "F.Mask" user)
+    (40 "Dwgs.User" user "User.Drawings")
+    (41 "Cmts.User" user "User.Comments")
+    (42 "Eco1.User" user "User.Eco1")
+    (43 "Eco2.User" user "User.Eco2")
+    (44 "Edge.Cuts" user)
+    (45 "Margin" user)
+    (46 "B.CrtYd" user "B.Courtyard")
+    (47 "F.CrtYd" user "F.Courtyard")
+    (48 "B.Fab" user)
+    (49 "F.Fab" user)
+    (50 "User.1" user)
+    (51 "User.2" user)
+    (52 "User.3" user)
+    (53 "User.4" user)
+    (54 "User.5" user)
+    (55 "User.6" user)
+    (56 "User.7" user)
+    (57 "User.8" user)
+    (58 "User.9" user)
+  )
+
+  (setup
+    (pad_to_mask_clearance 0)
+    (pcbplotparams
+      (layerselection 0x00010fc_ffffffff)
+      (disableapertmacros false)
+      (usegerberextensions false)
+      (usegerberattributes true)
+      (usegerberadvancedattributes true)
+      (creategerberjobfile true)
+      (svguseinch false)
+      (svgprecision 6)
+      (excludeedgelayer true)
+      (plotframeref false)
+      (viasonmask false)
+      (mode 1)
+      (useauxorigin false)
+      (hpglpennumber 1)
+      (hpglpenspeed 20)
+      (hpglpendiameter 15.000000)
+      (dxfpolygonmode true)
+      (dxfimperialunits true)
+      (dxfusepcbnewfont true)
+      (psnegative false)
+      (psa4output false)
+      (plotreference true)
+      (plotvalue true)
+      (plotinvisibletext false)
+      (sketchpadsonfab false)
+      (subtractmaskfromsilk false)
+      (outputformat 1)
+      (mirror false)
+      (drillshape 1)
+      (scaleselection 1)
+      (outputdirectory "")
+    )
+  )
+
+  (net 0 "")
+
+  (footprint "halfr_kicad_footprints:1.4_mm_hole" (layer "F.Cu")
+    (tedit 0) (tstamp 44861d84-9d46-4f99-befe-5c4d6bb57b76)
+    (at 136.75 87.35)
+    (attr through_hole)
+    (fp_text reference "REF**" (at 0 -1.75 unlocked) (layer "F.SilkS")
+      (effects (font (size 1 1) (thickness 0.15)))
+      (tstamp 5ae8e9b3-ef71-4215-9d17-5068e40c166e)
+    )
+    (fp_text value "1.4_mm_hole" (at 0 1 unlocked) (layer "F.Fab")
+      (effects (font (size 1 1) (thickness 0.15)))
+      (tstamp a7058177-361c-4c51-9e47-d4a7db0c3ff8)
+    )
+    (pad "1" thru_hole circle (at 0 0) (size 1.4 1.4) (drill 1.4) (layers *.Cu *.Mask) (tstamp 1e935770-7a38-4871-a3a7-badac46e310b))
+  )
+
+  (footprint "halfr_kicad_footprints:1.4_mm_hole" (layer "F.Cu")
+    (tedit 0) (tstamp d6901097-87bb-4392-977f-66ff2dd97720)
+    (at 115.05 122.65 180)
+    (attr through_hole)
+    (fp_text reference "REF**" (at 0 -1.75 180 unlocked) (layer "F.SilkS")
+      (effects (font (size 1 1) (thickness 0.15)))
+      (tstamp 3de56c6d-c9bd-475e-b5f1-d59eeb53556a)
+    )
+    (fp_text value "1.4_mm_hole" (at 0 1 180 unlocked) (layer "F.Fab")
+      (effects (font (size 1 1) (thickness 0.15)))
+      (tstamp 8e54ab98-369e-4b72-8969-df1292dbbd66)
+    )
+    (pad "1" thru_hole circle (at 0 0 180) (size 1.4 1.4) (drill 1.4) (layers *.Cu *.Mask) (tstamp 0d1f4a26-e24e-430d-828c-f7e84d8ed98b))
+  )
+
+  (footprint "halfr_kicad_footprints:1.4_mm_hole" (layer "B.Cu")
+    (tedit 0) (tstamp 61b6bf7d-ab70-4c73-aeed-eaaefd88c4f1)
+    (at 115.05 87.35 180)
+    (attr through_hole)
+    (fp_text reference "REF**" (at 0 1.75 unlocked) (layer "B.SilkS")
+      (effects (font (size 1 1) (thickness 0.15)) (justify mirror))
+      (tstamp b1f0c762-2bd0-461e-a4a0-4b85a9757655)
+    )
+    (fp_text value "1.4_mm_hole" (at 0 -1 unlocked) (layer "B.Fab")
+      (effects (font (size 1 1) (thickness 0.15)) (justify mirror))
+      (tstamp 6b13caf3-4e33-425c-8216-eb452ee6be97)
+    )
+    (pad "1" thru_hole circle (at 0 0 180) (size 1.4 1.4) (drill 1.4) (layers *.Cu *.Mask) (tstamp c1fea0ca-2df9-4fcc-ba25-b2a75604ab1d))
+  )
+
+  (footprint "halfr_kicad_footprints:1.4_mm_hole" (layer "B.Cu")
+    (tedit 0) (tstamp b591efda-0629-4a98-af19-0243781309a6)
+    (at 136.75 122.65)
+    (attr through_hole)
+    (fp_text reference "REF**" (at 0 1.75 180 unlocked) (layer "B.SilkS")
+      (effects (font (size 1 1) (thickness 0.15)) (justify mirror))
+      (tstamp d9bfb245-2fc3-42ee-9316-97af44e92444)
+    )
+    (fp_text value "1.4_mm_hole" (at 0 -1 180 unlocked) (layer "B.Fab")
+      (effects (font (size 1 1) (thickness 0.15)) (justify mirror))
+      (tstamp dd0442fe-b57d-4f33-8b0a-5a30b8b2268e)
+    )
+    (pad "1" thru_hole circle (at 0 0) (size 1.4 1.4) (drill 1.4) (layers *.Cu *.Mask) (tstamp 1a344c0c-ed0a-40c1-853c-3d3cac644157))
+  )
+
+  (gr_line locked (start 113.889639 92.658591) (end 113.296042 93.482901) (layer "Dwgs.User") (width 0.02271) (tstamp 016bdf07-de32-4f73-b938-f7fac7dc8bde))
+  (gr_line locked (start 139.042212 89.578406) (end 139.042212 89.578406) (layer "Dwgs.User") (width 0.02271) (tstamp 02459cfb-9dcb-4f40-b2f5-d73b43aba1ac))
+  (gr_line locked (start 142.424612 103.817939) (end 142.424612 103.817939) (layer "Dwgs.User") (width 0.02271) (tstamp 02609c68-f075-41c9-842b-ed52d848780b))
+  (gr_line locked (start 135.084906 122.86431) (end 135.044394 122.726981) (layer "Dwgs.User") (width 0.02271) (tstamp 02d62d20-d1e7-4d43-95f9-ca17d2f1c266))
+  (gr_line locked (start 138.494803 123.502524) (end 138.494803 123.502524) (layer "Dwgs.User") (width 0.02271) (tstamp 02ef867e-033e-449f-816a-4620a6c5477c))
+  (gr_line locked (start 134.413931 122.635245) (end 117.472738 122.784705) (layer "Dwgs.User") (width 0.02271) (tstamp 03552b95-adb6-42a9-9a75-90ef36eb13f0))
+  (gr_line locked (start 114.693945 124.495673) (end 114.693945 124.495673) (layer "Dwgs.User") (width 0.02271) (tstamp 04483b63-14c2-4ac3-8eca-31b107bad775))
+  (gr_line locked (start 113.103125 116.252646) (end 113.262976 116.645957) (layer "Dwgs.User") (width 0.02271) (tstamp 048bc2da-fd5d-460e-8323-c1dfacab1553))
+  (gr_line locked (start 135.172522 124.458655) (end 135.172522 124.458655) (layer "Dwgs.User") (width 0.02271) (tstamp 04ae9325-4002-4e2d-b48b-c8a59d478bc1))
+  (gr_line locked (start 116.888266 123.320472) (end 116.888266 123.320472) (layer "Dwgs.User") (width 0.02271) (tstamp 053f6451-4b48-4244-88be-fb0e0b297887))
+  (gr_line locked (start 109.546667 107.607444) (end 109.519354 106.387931) (layer "Dwgs.User") (width 0.02271) (tstamp 05c79f16-9ac6-4844-ae7b-37797d0db907))
+  (gr_line locked (start 112.236273 119.411124) (end 111.928259 119.059638) (layer "Dwgs.User") (width 0.02271) (tstamp 0635221c-1459-49cb-9aca-040740ad9ee5))
+  (gr_line locked (start 110.226065 94.162696) (end 110.226065 94.162696) (layer "Dwgs.User") (width 0.02271) (tstamp 065aa1e2-f3be-45ac-a995-9b6f2400a447))
+  (gr_line locked (start 138.595953 87.036048) (end 138.715475 87.613272) (layer "Dwgs.User") (width 0.02271) (tstamp 0686ad84-e28c-4335-b6f1-b72c74aea572))
+  (gr_line locked (start 137.296865 85.63436) (end 137.296865 85.63436) (layer "Dwgs.User") (width 0.02271) (tstamp 06f6060e-83ba-472e-982b-c6cf9805cc28))
+  (gr_line locked (start 134.413931 122.635245) (end 134.413931 122.635245) (layer "Dwgs.User") (width 0.02271) (tstamp 0728b6d3-db3a-4cca-8fb0-6d75f03c510c))
+  (gr_line locked (start 141.977972 114.867392) (end 141.833578 115.538169) (layer "Dwgs.User") (width 0.02271) (tstamp 07c458c3-50e3-4a31-a4d0-28a1a0f8cc54))
+  (gr_line locked (start 134.121649 119.420142) (end 134.890738 119.26261) (layer "Dwgs.User") (width 0.02271) (tstamp 080dfbec-c7ec-4419-8e62-8e87a9034c4e))
+  (gr_line locked (start 140.615988 91.930472) (end 140.615988 91.930472) (layer "Dwgs.User") (width 0.02271) (tstamp 0826e87d-fc13-4422-ae92-c8ed2d2a94a7))
+  (gr_line locked (start 137.718191 124.25463) (end 137.718191 124.25463) (layer "Dwgs.User") (width 0.02271) (tstamp 085f5518-f808-4cca-b5b7-dabee58b3588))
+  (gr_line locked (start 139.879126 98.648062) (end 139.941107 97.442527) (layer "Dwgs.User") (width 0.02271) (tstamp 08a550d5-2b57-420b-8c3c-e4c5810c2c99))
+  (gr_line locked (start 118.098913 119.643576) (end 118.098913 119.643576) (layer "Dwgs.User") (width 0.02271) (tstamp 08dcfa47-1093-435b-96d9-6982eaab7140))
+  (gr_line locked (start 139.37818 119.676062) (end 139.314093 119.815757) (layer "Dwgs.User") (width 0.02271) (tstamp 090bd167-f7e7-4ade-b715-e19f69346474))
+  (gr_line locked (start 139.879766 111.274344) (end 139.730597 109.853385) (layer "Dwgs.User") (width 0.02271) (tstamp 09408b05-e452-43e7-8d78-14550f5aae71))
+  (gr_line locked (start 138.715475 87.613272) (end 138.715475 87.613272) (layer "Dwgs.User") (width 0.02271) (tstamp 0ac833b8-40d0-437c-97c8-553aeaffefff))
+  (gr_line locked (start 113.723623 117.318457) (end 114.387426 118.134009) (layer "Dwgs.User") (width 0.02271) (tstamp 0ac8b761-9883-4ab2-ba54-c5e8044c04a5))
+  (gr_line locked (start 142.310507 100.068442) (end 142.310507 100.068442) (layer "Dwgs.User") (width 0.02271) (tstamp 0bfc1101-7582-4de0-9766-1f0c76388ddc))
+  (gr_line locked (start 137.664175 117.808921) (end 137.664175 117.808921) (layer "Dwgs.User") (width 0.02271) (tstamp 0c67d2ea-a5e1-4a48-b166-02ec2112fd47))
+  (gr_line locked (start 109.65299 99.432776) (end 109.718252 98.627249) (layer "Dwgs.User") (width 0.02271) (tstamp 0cae6451-5aa6-4d8f-b547-776f55b44e8a))
+  (gr_line locked (start 142.138739 97.354178) (end 142.138739 97.354178) (layer "Dwgs.User") (width 0.02271) (tstamp 0d5d47d2-ca15-4c17-b293-13e5f5a8dbf8))
+  (gr_line locked (start 136.540075 118.618537) (end 136.97753 118.328177) (layer "Dwgs.User") (width 0.02271) (tstamp 0d8adce8-7813-4789-8058-994f4322ddde))
+  (gr_line locked (start 112.087194 112.758704) (end 112.09226 112.894644) (layer "Dwgs.User") (width 0.02271) (tstamp 0d9c2079-4dc2-4c32-8332-97bafed545ae))
+  (gr_poly locked
+    (pts
+      (xy 115.408186 121.818391)
+      (xy 115.446081 121.821272)
+      (xy 115.483425 121.826018)
+      (xy 115.520171 121.83258)
+      (xy 115.556272 121.840912)
+      (xy 115.591682 121.850968)
+      (xy 115.626354 121.8627)
+      (xy 115.66024 121.876061)
+      (xy 115.693294 121.891004)
+      (xy 115.725468 121.907483)
+      (xy 115.756717 121.925451)
+      (xy 115.786993 121.944861)
+      (xy 115.816248 121.965665)
+      (xy 115.844438 121.987818)
+      (xy 115.871513 122.011271)
+      (xy 115.897429 122.035979)
+      (xy 115.922136 122.061894)
+      (xy 115.94559 122.08897)
+      (xy 115.967742 122.117159)
+      (xy 115.988547 122.146415)
+      (xy 116.007956 122.176691)
+      (xy 116.025924 122.207939)
+      (xy 116.042403 122.240114)
+      (xy 116.057347 122.273168)
+      (xy 116.070708 122.307054)
+      (xy 116.08244 122.341725)
+      (xy 116.092495 122.377135)
+      (xy 116.100827 122.413237)
+      (xy 116.10739 122.449983)
+      (xy 116.112135 122.487327)
+      (xy 116.115017 122.525221)
+      (xy 116.115988 122.56362)
+      (xy 116.115017 122.602019)
+      (xy 116.112135 122.639914)
+      (xy 116.10739 122.677258)
+      (xy 116.100827 122.714004)
+      (xy 116.092495 122.750106)
+      (xy 116.08244 122.785515)
+      (xy 116.070708 122.820187)
+      (xy 116.057347 122.854073)
+      (xy 116.042403 122.887127)
+      (xy 116.025924 122.919301)
+      (xy 116.007956 122.95055)
+      (xy 115.988547 122.980826)
+      (xy 115.967742 123.010082)
+      (xy 115.94559 123.038271)
+      (xy 115.922136 123.065346)
+      (xy 115.897429 123.091262)
+      (xy 115.871513 123.115969)
+      (xy 115.844438 123.139423)
+      (xy 115.816248 123.161576)
+      (xy 115.786993 123.18238)
+      (xy 115.756717 123.20179)
+      (xy 115.725468 123.219757)
+      (xy 115.693294 123.236236)
+      (xy 115.66024 123.25118)
+      (xy 115.626354 123.264541)
+      (xy 115.591682 123.276273)
+      (xy 115.556272 123.286328)
+      (xy 115.520171 123.294661)
+      (xy 115.483425 123.301223)
+      (xy 115.446081 123.305968)
+      (xy 115.408186 123.30885)
+      (xy 115.369787 123.309821)
+      (xy 115.331387 123.30885)
+      (xy 115.293491 123.305968)
+      (xy 115.256146 123.301223)
+      (xy 115.219399 123.294661)
+      (xy 115.183297 123.286328)
+      (xy 115.147887 123.276273)
+      (xy 115.113215 123.264541)
+      (xy 115.079328 123.25118)
+      (xy 115.046274 123.236236)
+      (xy 115.0141 123.219757)
+      (xy 114.982851 123.20179)
+      (xy 114.952575 123.18238)
+      (xy 114.923319 123.161576)
+      (xy 114.89513 123.139423)
+      (xy 114.868055 123.115969)
+      (xy 114.84214 123.091262)
+      (xy 114.817433 123.065346)
+      (xy 114.79398 123.038271)
+      (xy 114.771828 123.010082)
+      (xy 114.751024 122.980826)
+      (xy 114.731614 122.95055)
+      (xy 114.713647 122.919301)
+      (xy 114.697169 122.887127)
+      (xy 114.682226 122.854073)
+      (xy 114.668865 122.820187)
+      (xy 114.657134 122.785515)
+      (xy 114.647078 122.750106)
+      (xy 114.638746 122.714004)
+      (xy 114.632184 122.677258)
+      (xy 114.627439 122.639914)
+      (xy 114.624558 122.602019)
+      (xy 114.623587 122.56362)
+      (xy 114.624558 122.525221)
+      (xy 114.627439 122.487327)
+      (xy 114.632184 122.449983)
+      (xy 114.638746 122.413237)
+      (xy 114.647078 122.377135)
+      (xy 114.657134 122.341725)
+      (xy 114.668865 122.307054)
+      (xy 114.682226 122.273168)
+      (xy 114.697169 122.240114)
+      (xy 114.713647 122.207939)
+      (xy 114.731614 122.176691)
+      (xy 114.751024 122.146415)
+      (xy 114.771828 122.117159)
+      (xy 114.79398 122.08897)
+      (xy 114.817433 122.061894)
+      (xy 114.84214 122.035979)
+      (xy 114.868055 122.011271)
+      (xy 114.89513 121.987818)
+      (xy 114.923319 121.965665)
+      (xy 114.952575 121.944861)
+      (xy 114.982851 121.925451)
+      (xy 115.0141 121.907483)
+      (xy 115.046274 121.891004)
+      (xy 115.079328 121.876061)
+      (xy 115.113215 121.8627)
+      (xy 115.147887 121.850968)
+      (xy 115.183297 121.840912)
+      (xy 115.219399 121.83258)
+      (xy 115.256146 121.826018)
+      (xy 115.293491 121.821272)
+      (xy 115.331387 121.818391)
+      (xy 115.369787 121.81742)
+    ) (layer "Dwgs.User") (width 0.05) (fill solid) (tstamp 0f0e864b-9ad1-4e38-83f5-0226a2ae772e))
+  (gr_line locked (start 139.798727 99.801718) (end 139.879126 98.648062) (layer "Dwgs.User") (width 0.02271) (tstamp 0f0fb915-0b90-489f-92c0-ca51fb5527b4))
+  (gr_line locked (start 116.089041 91.093817) (end 116.089041 91.093817) (layer "Dwgs.User") (width 0.02271) (tstamp 0fbe89df-1fe2-4cf3-8b55-066b73ffb86b))
+  (gr_line locked (start 116.916418 87.44773) (end 116.916418 87.44773) (layer "Dwgs.User") (width 0.02271) (tstamp 10dee920-9919-4845-b1b2-45f206dba74e))
+  (gr_line locked (start 134.654425 87.424918) (end 134.654425 87.424918) (layer "Dwgs.User") (width 0.02271) (tstamp 112a8f1f-fc20-4591-9a0d-1a0f3d9a6e45))
+  (gr_line locked (start 135.451223 124.464423) (end 135.172522 124.458655) (layer "Dwgs.User") (width 0.02271) (tstamp 112e7356-82df-4427-b205-9ec030e58aab))
+  (gr_line locked (start 120.312628 90.45629) (end 118.974524 90.503485) (layer "Dwgs.User") (width 0.02271) (tstamp 113e734a-7489-4677-ab39-5b02f75ffeca))
+  (gr_line locked (start 138.680944 123.108008) (end 138.680944 123.108008) (layer "Dwgs.User") (width 0.02271) (tstamp 116b1bb3-c982-403c-8925-455175688af4))
+  (gr_line locked (start 140.785925 118.073325) (end 140.785925 118.073325) (layer "Dwgs.User") (width 0.02271) (tstamp 11cb62d4-dc7f-49e9-b54b-c65c3f836fef))
+  (gr_line locked (start 139.879766 111.274344) (end 139.879766 111.274344) (layer "Dwgs.User") (width 0.02271) (tstamp 11d2ae40-49fc-47d1-b2af-1fac49860cdc))
+  (gr_line locked (start 116.102301 119.247946) (end 116.102301 119.247946) (layer "Dwgs.User") (width 0.02271) (tstamp 11efb98e-a27f-4770-9f3c-bc45d9549952))
+  (gr_line locked (start 142.138739 97.354178) (end 142.208639 98.592551) (layer "Dwgs.User") (width 0.02271) (tstamp 127e6a2d-e25b-4f26-9df3-63bf7cf26e72))
+  (gr_line locked (start 116.033575 124.559943) (end 116.033575 124.559943) (layer "Dwgs.User") (width 0.02271) (tstamp 1346d4de-50d8-49f8-93eb-7af9d4342b88))
+  (gr_line locked (start 139.097708 89.948508) (end 139.097708 89.948508) (layer "Dwgs.User") (width 0.02271) (tstamp 13ee0f71-ca54-420a-b046-53d640581dcf))
+  (gr_line locked (start 111.634104 91.267189) (end 111.680534 91.21841) (layer "Dwgs.User") (width 0.02271) (tstamp 1434dbab-5503-495d-872e-a387e8f427d2))
+  (gr_line locked (start 134.777609 87.390174) (end 134.900625 87.316291) (layer "Dwgs.User") (width 0.02271) (tstamp 143ac30d-d140-4b26-a7c2-c9609411e97f))
+  (gr_line locked (start 139.863424 112.832144) (end 139.863424 112.832144) (layer "Dwgs.User") (width 0.02271) (tstamp 14d735b5-3e63-4b18-b5c8-4048ccdf5253))
+  (gr_line locked (start 138.613394 93.321326) (end 138.613394 93.321326) (layer "Dwgs.User") (width 0.02271) (tstamp 15574264-6dc3-479a-8ae2-8a55ce73355f))
+  (gr_line locked (start 112.065832 112.136985) (end 112.087194 112.758704) (layer "Dwgs.User") (width 0.02271) (tstamp 15be6efd-ba89-4693-933f-17c92193dd4e))
+  (gr_line locked (start 137.316366 91.585623) (end 137.316366 91.585623) (layer "Dwgs.User") (width 0.02271) (tstamp 15c49ee9-4afc-42b6-85a7-d03eb56b19b8))
+  (gr_line locked (start 139.598913 119.452231) (end 139.598913 119.452231) (layer "Dwgs.User") (width 0.02271) (tstamp 15f655e2-85cf-40ed-bc49-212edc118f9d))
+  (gr_line locked (start 139.603445 96.413306) (end 139.603445 96.413306) (layer "Dwgs.User") (width 0.02271) (tstamp 16b79602-35b0-4196-8334-bf6e2c11e378))
+  (gr_line locked (start 135.545248 119.098471) (end 135.545248 119.098471) (layer "Dwgs.User") (width 0.02271) (tstamp 16b801db-727b-44bd-a838-3b475fbcf831))
+  (gr_line locked (start 139.071219 94.258902) (end 139.406302 95.360755) (layer "Dwgs.User") (width 0.02271) (tstamp 1701c3b8-89ed-4a2e-ab86-4923e96fe4ac))
+  (gr_line locked (start 135.044394 122.726981) (end 134.895697 122.632712) (layer "Dwgs.User") (width 0.02271) (tstamp 172aa317-9df3-4ab4-b393-1f0f520b4576))
+  (gr_line locked (start 136.558798 85.552985) (end 136.902212 85.563773) (layer "Dwgs.User") (width 0.02271) (tstamp 17836b3e-e9a2-42a5-9c08-a89f99a1e4c3))
+  (gr_line locked (start 114.320395 124.320945) (end 114.320395 124.320945) (layer "Dwgs.User") (width 0.02271) (tstamp 17d89056-79ea-4954-9310-7899b988c240))
+  (gr_line locked (start 139.787649 90.916083) (end 140.154547 91.308585) (layer "Dwgs.User") (width 0.02271) (tstamp 189c6875-6c87-49b5-b0af-fd1a43cb76a1))
+  (gr_line locked (start 113.262976 116.645957) (end 113.262976 116.645957) (layer "Dwgs.User") (width 0.02271) (tstamp 18c66133-5531-4022-bb9d-42597bc48300))
+  (gr_line locked (start 110.806646 92.57569) (end 110.806646 92.57569) (layer "Dwgs.User") (width 0.02271) (tstamp 19141969-8d1a-4431-8311-f359d8cad777))
+  (gr_line locked (start 113.103125 116.252646) (end 113.103125 116.252646) (layer "Dwgs.User") (width 0.02271) (tstamp 19257eb5-500c-4f60-bb2b-473fa691f9f0))
+  (gr_line locked (start 112.626333 119.747779) (end 112.626333 119.747779) (layer "Dwgs.User") (width 0.02271) (tstamp 198ca201-2c71-4b3f-99a8-f65838d6afa4))
+  (gr_line locked (start 135.084906 122.86431) (end 135.084906 122.86431) (layer "Dwgs.User") (width 0.02271) (tstamp 1a2db951-0d00-4371-b4e8-26b39e98abc7))
+  (gr_line locked (start 112.800879 115.253012) (end 112.800879 115.253012) (layer "Dwgs.User") (width 0.02271) (tstamp 1a4ff0be-5c88-4402-a6e5-e9d09eaca614))
+  (gr_line locked (start 118.098913 119.643576) (end 123.076452 119.623175) (layer "Dwgs.User") (width 0.02271) (tstamp 1d13fc70-9da4-4d46-846f-3e9a98a5e2e0))
+  (gr_line locked (start 113.042624 88.413337) (end 113.207113 87.73841) (layer "Dwgs.User") (width 0.02271) (tstamp 1d45b061-044c-4432-91db-77598fb45185))
+  (gr_line locked (start 138.080465 117.43769) (end 138.080465 117.43769) (layer "Dwgs.User") (width 0.02271) (tstamp 1f188be5-fd15-4d55-bb80-480925dcaa21))
+  (gr_line locked (start 136.533026 91.117545) (end 136.533026 91.117545) (layer "Dwgs.User") (width 0.02271) (tstamp 1f45149d-e372-4b72-b036-4b7b3859e831))
+  (gr_line locked (start 138.50643 116.839225) (end 138.50643 116.839225) (layer "Dwgs.User") (width 0.02271) (tstamp 1f63d67a-2f60-4f04-8103-47514cccc9cb))
+  (gr_line locked (start 113.38555 122.89408) (end 113.176504 121.658316) (layer "Dwgs.User") (width 0.02271) (tstamp 1fcaaf62-a129-4956-8355-ea25e8a96d09))
+  (gr_line locked (start 115.215124 124.533988) (end 114.693945 124.495673) (layer "Dwgs.User") (width 0.02271) (tstamp 20f860f8-2292-487c-b67c-d6a54481650c))
+  (gr_line locked (start 139.824499 97.036658) (end 139.824499 97.036658) (layer "Dwgs.User") (width 0.02271) (tstamp 2114e295-4983-4bf9-a7b4-d35773766593))
+  (gr_line locked (start 142.410788 102.87905) (end 142.424612 103.817939) (layer "Dwgs.User") (width 0.02271) (tstamp 2153effd-6f2b-4946-9165-69c1679ae146))
+  (gr_line locked (start 116.089041 91.093817) (end 115.315527 91.521933) (layer "Dwgs.User") (width 0.02271) (tstamp 2185239c-100d-44de-9ecd-197f914d7587))
+  (gr_line locked (start 114.698278 85.602042) (end 115.062918 85.524924) (layer "Dwgs.User") (width 0.02271) (tstamp 2248f290-f324-41aa-ae49-ed8ff8c437fa))
+  (gr_line locked (start 109.546667 107.607444) (end 109.546667 107.607444) (layer "Dwgs.User") (width 0.02271) (tstamp 22fd994d-19ca-48fa-9da4-4c497e551a39))
+  (gr_line locked (start 109.532843 102.48992) (end 109.576025 100.605353) (layer "Dwgs.User") (width 0.02271) (tstamp 236b56dd-47bb-4438-b340-4667ecb7a062))
+  (gr_line locked (start 142.409506 107.991248) (end 142.351278 109.906226) (layer "Dwgs.User") (width 0.02271) (tstamp 2376e183-c901-4981-86f2-8f8166e733e6))
+  (gr_line locked (start 141.833578 115.538169) (end 141.65502 116.239127) (layer "Dwgs.User") (width 0.02271) (tstamp 238ad9b4-9d5f-4ca2-9a67-d20b1a558fd0))
+  (gr_line locked (start 114.698278 85.602042) (end 114.698278 85.602042) (layer "Dwgs.User") (width 0.02271) (tstamp 24c02ac4-8a0f-42e2-80e5-d3794a109e3d))
+  (gr_line locked (start 110.200888 115.906668) (end 110.026114 115.234854) (layer "Dwgs.User") (width 0.02271) (tstamp 24e7432b-cb33-480f-98cc-aedb44d6f21d))
+  (gr_line locked (start 113.525167 86.533255) (end 113.525167 86.533255) (layer "Dwgs.User") (width 0.02271) (tstamp 25317cd8-3298-497e-823f-764a21a5d291))
+  (gr_line locked (start 113.269293 87.239722) (end 113.4 86.9) (layer "Dwgs.User") (width 0.02271) (tstamp 259c4185-4efc-47dd-9a75-aac6f63821e2))
+  (gr_line locked (start 137.316366 91.585623) (end 138.021322 92.434119) (layer "Dwgs.User") (width 0.02271) (tstamp 26a0e8a6-503b-4abd-8310-38d222616b46))
+  (gr_line locked (start 120.312628 90.45629) (end 133.703711 90.40882) (layer "Dwgs.User") (width 0.02271) (tstamp 26ca3bb9-bd73-4203-a162-59ed5e95a418))
+  (gr_line locked (start 141.283407 93.06893) (end 141.469305 93.545829) (layer "Dwgs.User") (width 0.02271) (tstamp 27979c18-8225-4700-b7f4-45960a45ed1f))
+  (gr_line locked (start 111.611685 91.288871) (end 111.634104 91.267189) (layer "Dwgs.User") (width 0.02271) (tstamp 27d7e38e-8fd7-4c45-ab5c-fcf5730e037f))
+  (gr_line locked (start 112.641027 90.323066) (end 112.641027 90.323066) (layer "Dwgs.User") (width 0.02271) (tstamp 29ae00ee-b1df-462e-bc37-fb15eb2edb2e))
+  (gr_line locked (start 139.522696 113.088034) (end 139.863424 112.832144) (layer "Dwgs.User") (width 0.02271) (tstamp 29b307b6-4400-4ab9-9985-2b5d17498293))
+  (gr_line locked (start 138.984259 89.151358) (end 139.042212 89.578406) (layer "Dwgs.User") (width 0.02271) (tstamp 2b4eee1e-3cb3-41c2-90d4-aacf939f1b3a))
+  (gr_line locked (start 138.021322 92.434119) (end 138.021322 92.434119) (layer "Dwgs.User") (width 0.02271) (tstamp 2b8ffffc-2411-45b8-b994-f2abe91ee489))
+  (gr_line locked (start 112.957708 120.333091) (end 112.90592 120.148947) (layer "Dwgs.User") (width 0.02271) (tstamp 2be1bb41-17de-40c5-aaad-cb6377750d43))
+  (gr_line locked (start 136.540075 118.618537) (end 136.540075 118.618537) (layer "Dwgs.User") (width 0.02271) (tstamp 2c473a77-05d2-4666-a68d-7ac4866d60ac))
+  (gr_line locked (start 117.102545 119.546424) (end 117.102545 119.546424) (layer "Dwgs.User") (width 0.02271) (tstamp 2c739925-53ce-4250-8341-17819532068e))
+  (gr_line locked (start 136.954275 124.486502) (end 136.954275 124.486502) (layer "Dwgs.User") (width 0.02271) (tstamp 2e926315-3dc7-43d4-9e9d-5c598ede9e0d))
+  (gr_line locked (start 112.006781 97.200553) (end 112.115545 99.429496) (layer "Dwgs.User") (width 0.02271) (tstamp 2edff7ae-93fe-483a-8574-a3dd114f8d1e))
+  (gr_line locked (start 139.787649 90.916083) (end 139.787649 90.916083) (layer "Dwgs.User") (width 0.02271) (tstamp 2f0e0bbb-23e2-4264-8497-e14dc150f5b4))
+  (gr_line locked (start 111.611685 91.288871) (end 111.611685 91.288871) (layer "Dwgs.User") (width 0.02271) (tstamp 2f7796f8-f13b-472e-aaa9-c13c1746cef3))
+  (gr_line locked (start 141.890738 95.073966) (end 141.933249 95.542716) (layer "Dwgs.User") (width 0.02271) (tstamp 2fb30c4d-aba8-435f-ac57-dbbc8f71d253))
+  (gr_line locked (start 136.275564 118.777213) (end 136.275564 118.777213) (layer "Dwgs.User") (width 0.02271) (tstamp 30409a8f-b2f4-4466-a99a-8e42813f13b3))
+  (gr_line locked (start 112.641027 90.323066) (end 112.774954 90.069434) (layer "Dwgs.User") (width 0.02271) (tstamp 3139c9c7-0ed3-452a-899d-1696c7528e2a))
+  (gr_line locked (start 136.588675 124.490515) (end 136.159658 124.480201) (layer "Dwgs.User") (width 0.02271) (tstamp 31923077-fe5d-4c13-a4b6-d53c752fdfe9))
+  (gr_line locked (start 110.546881 93.275046) (end 110.806646 92.57569) (layer "Dwgs.User") (width 0.02271) (tstamp 322d1d73-47cf-4aa9-b173-5b2bd6e39031))
+  (gr_line locked (start 111.591638 91.311434) (end 111.604617 91.295976) (layer "Dwgs.User") (width 0.02271) (tstamp 32ac4723-4db5-420f-8bb0-5cd4a6ca4440))
+  (gr_line locked (start 111.625097 118.717032) (end 111.620687 118.713194) (layer "Dwgs.User") (width 0.02271) (tstamp 32c2e5de-2c8a-4d5a-ac0b-70f6e28b4b31))
+  (gr_line locked (start 109.520193 104.024894) (end 109.532843 102.48992) (layer "Dwgs.User") (width 0.02271) (tstamp 32fd897c-e9b2-4b0e-a681-0724ec3e735f))
+  (gr_line locked (start 111.676528 118.771749) (end 111.640888 118.73256) (layer "Dwgs.User") (width 0.02271) (tstamp 336cf363-3d4c-476e-ab98-c915a00b49d0))
+  (gr_line locked (start 139.897833 97.153708) (end 139.941107 97.442527) (layer "Dwgs.User") (width 0.02271) (tstamp 3385f9d4-14ea-4c70-b225-73faed88b51c))
+  (gr_line locked (start 142.351278 109.906226) (end 142.351278 109.906226) (layer "Dwgs.User") (width 0.02271) (tstamp 33e82fe0-3f43-4e86-976f-2017c49f9e9a))
+  (gr_line locked (start 112.065832 112.136985) (end 112.065832 112.136985) (layer "Dwgs.User") (width 0.02271) (tstamp 34546ee0-ff82-4573-97a4-8cca00b6a338))
+  (gr_line locked (start 142.451925 105.704062) (end 142.443716 106.447409) (layer "Dwgs.User") (width 0.02271) (tstamp 3499c107-11c5-420c-b1be-95cf6c6a7225))
+  (gr_line locked (start 111.373877 118.416495) (end 111.373877 118.416495) (layer "Dwgs.User") (width 0.02271) (tstamp 34b77229-1d17-43c9-b882-14a39c0a5455))
+  (gr_line locked (start 111.625097 118.717032) (end 111.625097 118.717032) (layer "Dwgs.User") (width 0.02271) (tstamp 3593c2f7-c865-45cb-80b5-8d2d764bc713))
+  (gr_line locked (start 139.015966 115.658683) (end 139.346594 114.109137) (layer "Dwgs.User") (width 0.02271) (tstamp 35a53267-47db-4655-8349-bd0e0414bc49))
+  (gr_line locked (start 134.928595 85.81182) (end 134.928595 85.81182) (layer "Dwgs.User") (width 0.02271) (tstamp 35c8cef9-f062-4450-b2bc-d4f1c6fd4f64))
+  (gr_line locked (start 116.102301 119.247946) (end 117.102545 119.546424) (layer "Dwgs.User") (width 0.02271) (tstamp 36a672a4-658b-4c70-8c29-502a0d7a1805))
+  (gr_line locked (start 126.788275 119.486624) (end 131.0362 119.417197) (layer "Dwgs.User") (width 0.02271) (tstamp 3777c4b0-4a26-4ef9-a3a4-5d5a4537a958))
+  (gr_line locked (start 139.314093 119.815757) (end 139.314093 119.815757) (layer "Dwgs.User") (width 0.02271) (tstamp 37aaa1b9-112d-4f29-94ed-50749217af45))
+  (gr_line locked (start 134.121649 119.420142) (end 134.121649 119.420142) (layer "Dwgs.User") (width 0.02271) (tstamp 3858900a-e9a8-4795-8220-7889239f1758))
+  (gr_line locked (start 111.038412 117.913581) (end 111.038412 117.913581) (layer "Dwgs.User") (width 0.02271) (tstamp 387ba6f4-5d13-4b5e-a168-be229d3b6ec7))
+  (gr_line locked (start 110.806646 92.57569) (end 111.004232 92.155432) (layer "Dwgs.User") (width 0.02271) (tstamp 389a6447-c658-489a-820b-384df279d4f5))
+  (gr_line locked (start 142.311514 110.75022) (end 142.311514 110.75022) (layer "Dwgs.User") (width 0.02271) (tstamp 38c028ac-9974-4847-97b5-871e008a6994))
+  (gr_line locked (start 115.315527 91.521933) (end 114.303488 92.173102) (layer "Dwgs.User") (width 0.02271) (tstamp 396de699-58bd-40fb-9ad1-8cbb791e90e1))
+  (gr_line locked (start 114.387426 118.134009) (end 115.293875 118.886069) (layer "Dwgs.User") (width 0.02271) (tstamp 3beef9bd-b3a1-412d-926e-9501526fae12))
+  (gr_line locked (start 139.406302 95.360755) (end 139.603445 96.413306) (layer "Dwgs.User") (width 0.02271) (tstamp 3bf4257f-9853-4b5b-a8d3-4b79fc1395c5))
+  (gr_line locked (start 112.90592 120.148947) (end 112.801321 119.987174) (layer "Dwgs.User") (width 0.02271) (tstamp 3d046fac-d6a2-4b8d-9b0a-3b2601b87404))
+  (gr_line locked (start 135.044394 122.726981) (end 135.044394 122.726981) (layer "Dwgs.User") (width 0.02271) (tstamp 3ef2967c-6c81-4382-98b9-1fba1c61abad))
+  (gr_line locked (start 136.97753 118.328177) (end 137.664175 117.808921) (layer "Dwgs.User") (width 0.02271) (tstamp 3f01b2bf-4281-4386-affc-36af2152055e))
+  (gr_line locked (start 114.303488 92.173102) (end 114.303488 92.173102) (layer "Dwgs.User") (width 0.02271) (tstamp 3f7d6c80-66ef-49ec-b3e0-b2f068dc3dd1))
+  (gr_line locked (start 139.015966 115.658683) (end 139.015966 115.658683) (layer "Dwgs.User") (width 0.02271) (tstamp 3f9dd627-0c4c-4d64-8e2b-d79760e22a5f))
+  (gr_line locked (start 113.38555 122.89408) (end 113.38555 122.89408) (layer "Dwgs.User") (width 0.02271) (tstamp 4028d5b9-1104-4610-91d9-30b71e2d4a1a))
+  (gr_line locked (start 111.963629 107.010062) (end 111.95661 108.729316) (layer "Dwgs.User") (width 0.02271) (tstamp 4037d084-fb53-4258-b4bb-a321454be254))
+  (gr_line locked (start 139.843145 107.517035) (end 139.958212 105.345755) (layer "Dwgs.User") (width 0.02271) (tstamp 408225b6-e855-4fbe-8d61-07d1334ffb63))
+  (gr_line locked (start 112.590292 114.082984) (end 112.800879 115.253012) (layer "Dwgs.User") (width 0.02271) (tstamp 40887607-7c12-44d2-8fcf-86bdc43e895e))
+  (gr_line locked (start 110.546881 93.275046) (end 110.546881 93.275046) (layer "Dwgs.User") (width 0.02271) (tstamp 41f5e1e7-0261-4b78-badf-0c9345eb9ce5))
+  (gr_line locked (start 111.281256 91.724051) (end 111.281256 91.724051) (layer "Dwgs.User") (width 0.02271) (tstamp 42475218-4014-409c-8735-0c7aceccc39e))
+  (gr_line locked (start 111.868109 104.179648) (end 111.868109 104.179648) (layer "Dwgs.User") (width 0.02271) (tstamp 42781be0-9115-43b3-abcd-4df441da568a))
+  (gr_line locked (start 134.895697 122.632712) (end 134.712133 122.601432) (layer "Dwgs.User") (width 0.02271) (tstamp 4298cf8f-d5b1-49e9-8686-93a42699b7a7))
+  (gr_line locked (start 136.902212 85.563773) (end 136.902212 85.563773) (layer "Dwgs.User") (width 0.02271) (tstamp 437ed58a-c871-4243-b1a8-65254c1da882))
+  (gr_line locked (start 139.897833 97.153708) (end 139.897833 97.153708) (layer "Dwgs.User") (width 0.02271) (tstamp 4445b326-941c-44d2-9c4d-123d2aa42492))
+  (gr_line locked (start 142.095434 114.09365) (end 142.095434 114.09365) (layer "Dwgs.User") (width 0.02271) (tstamp 44e4e78c-b3b9-4bc4-88a2-79081a439f7a))
+  (gr_line locked (start 109.946676 95.674948) (end 109.946676 95.674948) (layer "Dwgs.User") (width 0.02271) (tstamp 456ebb09-c918-420b-87b9-b3182d75ba8c))
+  (gr_line locked (start 139.277655 90.351813) (end 139.457647 90.56713) (layer "Dwgs.User") (width 0.02271) (tstamp 464ebee3-ecb5-4aad-9d77-22c65773189e))
+  (gr_line locked (start 112.409826 113.136893) (end 112.409826 113.136893) (layer "Dwgs.User") (width 0.02271) (tstamp 46d3c6ad-2c7e-4004-bb8d-d3d607af54d7))
+  (gr_line locked (start 138.801748 122.647925) (end 138.801748 122.647925) (layer "Dwgs.User") (width 0.02271) (tstamp 477d8e15-a4ac-4953-b0a5-b3faa25185b6))
+  (gr_line locked (start 139.457647 90.56713) (end 139.787649 90.916083) (layer "Dwgs.User") (width 0.02271) (tstamp 47e17524-09b0-4b88-ba12-f10249256cff))
+  (gr_line locked (start 141.090948 117.528723) (end 141.090948 117.528723) (layer "Dwgs.User") (width 0.02271) (tstamp 487b7540-f94e-4c19-930e-f41b2779b0e5))
+  (gr_line locked (start 109.519354 106.387931) (end 109.520193 104.024894) (layer "Dwgs.User") (width 0.02271) (tstamp 49f0fa1b-f4da-4f15-94c2-778d818e8e7f))
+  (gr_line locked (start 135.759832 90.727118) (end 136.533026 91.117545) (layer "Dwgs.User") (width 0.02271) (tstamp 4a06410a-a60a-44a2-8af5-87336cca73c6))
+  (gr_line locked (start 139.784018 119.270804) (end 139.598913 119.452231) (layer "Dwgs.User") (width 0.02271) (tstamp 4a8737b0-7810-43be-a84d-bc86c4abd0c8))
+  (gr_line locked (start 138.462652 86.648993) (end 138.462652 86.648993) (layer "Dwgs.User") (width 0.02271) (tstamp 4ae82abf-b034-4de3-9dd1-38d05078d77e))
+  (gr_line locked (start 114.047277 124.120658) (end 114.047277 124.120658) (layer "Dwgs.User") (width 0.02271) (tstamp 4bc54948-1837-4b32-95ec-ef34e981580d))
+  (gr_line locked (start 109.520193 104.024894) (end 109.520193 104.024894) (layer "Dwgs.User") (width 0.02271) (tstamp 4d434d9f-92af-4590-b943-540d5429df68))
+  (gr_line locked (start 112.940847 89.042365) (end 113.042624 88.413337) (layer "Dwgs.User") (width 0.02271) (tstamp 4eb00a1d-60f1-44d5-b28f-076ac5b6e5e6))
+  (gr_line locked (start 142.038488 96.472419) (end 142.038488 96.472419) (layer "Dwgs.User") (width 0.02271) (tstamp 4ee68d7b-180b-4f64-a633-c5c76443f072))
+  (gr_line locked (start 117.102545 119.546424) (end 118.098913 119.643576) (layer "Dwgs.User") (width 0.02271) (tstamp 4f2831bd-2004-4366-af2f-34e96b95efb5))
+  (gr_line locked (start 109.765631 112.580283) (end 109.618765 110.150153) (layer "Dwgs.User") (width 0.02271) (tstamp 4ff49a8b-83bf-42e8-8aa1-ef52308db4d7))
+  (gr_line locked (start 111.99732 90.874305) (end 111.99732 90.874305) (layer "Dwgs.User") (width 0.02271) (tstamp 50a6ac46-a018-4ecc-bcc0-d412a4186b65))
+  (gr_line locked (start 141.443319 116.825797) (end 141.443319 116.825797) (layer "Dwgs.User") (width 0.02271) (tstamp 50c25c3b-5de2-4750-9ce4-9b2c022b657f))
+  (gr_line locked (start 134.895697 122.632712) (end 134.895697 122.632712) (layer "Dwgs.User") (width 0.02271) (tstamp 51bed234-facc-431f-ba7c-86de326b36fa))
+  (gr_line locked (start 139.798727 99.801718) (end 139.798727 99.801718) (layer "Dwgs.User") (width 0.02271) (tstamp 520dc531-bd52-40d6-a350-6d72c3f12c3e))
+  (gr_line locked (start 141.090948 117.528723) (end 140.785925 118.073325) (layer "Dwgs.User") (width 0.02271) (tstamp 522eecfc-c058-4086-9ea2-db1276a37fdb))
+  (gr_line locked (start 111.963629 107.010062) (end 111.963629 107.010062) (layer "Dwgs.User") (width 0.02271) (tstamp 5257fd88-c74b-4ef3-a75d-4a1d26c0c6d2))
+  (gr_line locked (start 112.006781 97.200553) (end 112.006781 97.200553) (layer "Dwgs.User") (width 0.02271) (tstamp 52c5d516-4b21-4691-87c9-c71fbe260040))
+  (gr_line locked (start 109.718252 98.627249) (end 109.718252 98.627249) (layer "Dwgs.User") (width 0.02271) (tstamp 542e3fb8-b7f6-4fb5-831f-4c86b3243801))
+  (gr_line locked (start 138.494803 123.502524) (end 138.364172 123.750571) (layer "Dwgs.User") (width 0.02271) (tstamp 55614f66-0cc2-4223-9d40-b87cd5c377d6))
+  (gr_line locked (start 115.062918 85.524924) (end 116.442266 85.574225) (layer "Dwgs.User") (width 0.02271) (tstamp 558461a8-f9ef-40f0-91ad-588445384a5f))
+  (gr_line locked (start 141.933249 95.542716) (end 141.933249 95.542716) (layer "Dwgs.User") (width 0.02271) (tstamp 561fba4b-2eca-4cd5-9b7d-f503ca7ce6a3))
+  (gr_line locked (start 112.115545 99.429496) (end 112.088232 100.69332) (layer "Dwgs.User") (width 0.02271) (tstamp 5676822b-9717-4c8b-9bdc-a2048a6cb747))
+  (gr_line locked (start 111.99732 90.874305) (end 112.641027 90.323066) (layer "Dwgs.User") (width 0.02271) (tstamp 56956447-1016-4d0d-bb55-15811fa1ad3f))
+  (gr_line locked (start 134.925156 87.268534) (end 134.9425 87.234061) (layer "Dwgs.User") (width 0.02271) (tstamp 570ba8a0-2550-4ea1-89e8-07af4a6c1730))
+  (gr_line locked (start 138.803335 88.119986) (end 138.803335 88.119986) (layer "Dwgs.User") (width 0.02271) (tstamp 5818cf7c-d6a5-4d3c-84db-e607c98dc488))
+  (gr_line locked (start 135.451223 124.464423) (end 135.451223 124.464423) (layer "Dwgs.User") (width 0.02271) (tstamp 582df749-1441-4969-b610-4a6e936294ac))
+  (gr_line locked (start 140.785925 118.073325) (end 140.421713 118.527716) (layer "Dwgs.User") (width 0.02271) (tstamp 590fbc2f-c885-4eaf-823c-8c0a27b32087))
+  (gr_line locked (start 131.0362 119.417197) (end 131.0362 119.417197) (layer "Dwgs.User") (width 0.02271) (tstamp 59d2ef48-1db9-4b66-b7d2-c8c41de216f4))
+  (gr_line locked (start 134.951391 87.214942) (end 134.952551 87.207087) (layer "Dwgs.User") (width 0.02271) (tstamp 59d2f694-b2f0-473c-92f5-cf7f9035bbb9))
+  (gr_line locked (start 139.346594 114.109137) (end 139.522696 113.088034) (layer "Dwgs.User") (width 0.02271) (tstamp 59e3158a-6153-4002-ba37-23f78ed4957f))
+  (gr_line locked (start 110.200888 115.906668) (end 110.200888 115.906668) (layer "Dwgs.User") (width 0.02271) (tstamp 5a46387c-5f1c-4d77-8daa-8864517f09d2))
+  (gr_line locked (start 138.173346 86.264136) (end 138.173346 86.264136) (layer "Dwgs.User") (width 0.02271) (tstamp 5abd32fe-d75d-421a-a1f7-360b47a95299))
+  (gr_line locked (start 111.223547 118.217932) (end 111.038412 117.913581) (layer "Dwgs.User") (width 0.02271) (tstamp 5bb37de9-e4cd-4a6b-a402-60c843d37a1a))
+  (gr_line locked (start 112.09226 112.894644) (end 112.09226 112.894644) (layer "Dwgs.User") (width 0.02271) (tstamp 5bb38fba-0ab1-4f7a-90a8-639165e36de7))
+  (gr_line locked (start 117.091925 122.862433) (end 116.922613 123.036856) (layer "Dwgs.User") (width 0.02271) (tstamp 5ccdbe13-ca85-4821-b185-195c85ccfc5b))
+  (gr_line locked (start 139.730597 109.853385) (end 139.843145 107.517035) (layer "Dwgs.User") (width 0.02271) (tstamp 5d761c70-30b1-4127-bc70-73022d036040))
+  (gr_line locked (start 111.551461 91.362545) (end 111.591638 91.311434) (layer "Dwgs.User") (width 0.02271) (tstamp 5e1f688d-5c04-4a0a-9028-8963c0245e0c))
+  (gr_line locked (start 115.062918 85.524924) (end 115.062918 85.524924) (layer "Dwgs.User") (width 0.02271) (tstamp 5e524758-5f18-4e7e-927f-238b330ae36f))
+  (gr_line locked (start 112.801321 119.987174) (end 112.801321 119.987174) (layer "Dwgs.User") (width 0.02271) (tstamp 5f0425c1-87b2-4644-98ab-3f10cf5d070d))
+  (gr_line locked (start 141.833578 115.538169) (end 141.833578 115.538169) (layer "Dwgs.User") (width 0.02271) (tstamp 5f0d2c05-8668-483b-a14d-5cfbab24fa6d))
+  (gr_line locked (start 139.127935 90.105231) (end 139.194159 90.229163) (layer "Dwgs.User") (width 0.02271) (tstamp 5fdf8e42-7bee-4f60-8523-6b4590d7fa02))
+  (gr_line locked (start 138.364172 123.750571) (end 138.1043 124.043235) (layer "Dwgs.User") (width 0.02271) (tstamp 600f89e4-fb6f-4940-adfa-8a3867785da2))
+  (gr_line locked (start 140.107214 118.938559) (end 139.784018 119.270804) (layer "Dwgs.User") (width 0.02271) (tstamp 607d1914-8ece-4366-bd5d-350de35c3fae))
+  (gr_line locked (start 114.099142 85.888449) (end 114.698278 85.602042) (layer "Dwgs.User") (width 0.02271) (tstamp 61a5a67d-0c34-4c84-aa62-a8da28adc114))
+  (gr_line locked (start 111.495871 118.565711) (end 111.373877 118.416495) (layer "Dwgs.User") (width 0.02271) (tstamp 636f3428-9ad2-4994-a8fe-495ab4606072))
+  (gr_line locked (start 112.940847 89.042365) (end 112.940847 89.042365) (layer "Dwgs.User") (width 0.02271) (tstamp 64866b16-2269-41f6-b2be-4791a882cb11))
+  (gr_line locked (start 111.868109 104.179648) (end 111.963629 107.010062) (layer "Dwgs.User") (width 0.02271) (tstamp 64d3d8e5-abc1-409b-9118-ee4823aa2eae))
+  (gr_line locked (start 134.963202 87.084235) (end 134.963202 87.084235) (layer "Dwgs.User") (width 0.02271) (tstamp 65415a81-8168-4cc2-a53f-e8bcefb4fbca))
+  (gr_line locked (start 138.613394 93.321326) (end 139.071219 94.258902) (layer "Dwgs.User") (width 0.02271) (tstamp 669c338a-7492-4856-9cc8-e9d93f34211d))
+  (gr_line locked (start 110.777365 117.434653) (end 110.777365 117.434653) (layer "Dwgs.User") (width 0.02271) (tstamp 670d9bc1-29ed-4e7d-b845-be0f099529d6))
+  (gr_line locked (start 113.655493 86.353263) (end 113.862371 86.085105) (layer "Dwgs.User") (width 0.02271) (tstamp 670fc3bd-da75-4cd5-b1cf-d0a18bfd37a9))
+  (gr_line locked (start 117.274878 122.778617) (end 117.091925 122.862433) (layer "Dwgs.User") (width 0.02271) (tstamp 6831da7b-95f9-4248-8947-5e3b906d88f6))
+  (gr_line locked (start 137.723089 85.821753) (end 137.939154 86.04328) (layer "Dwgs.User") (width 0.02271) (tstamp 68762b2a-67b7-47bc-9303-69298d8b4fa1))
+  (gr_line locked (start 137.718191 124.25463) (end 137.426413 124.414374) (layer "Dwgs.User") (width 0.02271) (tstamp 69060f77-e877-4c70-8d5f-6d925251a75f))
+  (gr_line locked (start 135.067556 85.569556) (end 136.558798 85.552985) (layer "Dwgs.User") (width 0.02271) (tstamp 6a039194-7caa-4e3d-a437-3166e62a0b8d))
+  (gr_line locked (start 109.816107 113.301642) (end 109.765631 112.580283) (layer "Dwgs.User") (width 0.02271) (tstamp 6a244f3e-29f5-4018-8452-0c8ab4fb2e03))
+  (gr_line locked (start 141.051947 92.643149) (end 141.283407 93.06893) (layer "Dwgs.User") (width 0.02271) (tstamp 6a407086-a963-44e0-b97d-9e62cf58c341))
+  (gr_line locked (start 117.472738 122.784705) (end 117.274878 122.778617) (layer "Dwgs.User") (width 0.02271) (tstamp 6b3321e8-d8e6-48de-ab6d-6de4dbaef990))
+  (gr_line locked (start 116.922613 123.036856) (end 116.888266 123.320472) (layer "Dwgs.User") (width 0.02271) (tstamp 6becb11e-97fb-4b15-b2d3-085b80705149))
+  (gr_line locked (start 111.630089 118.721342) (end 111.625097 118.717032) (layer "Dwgs.User") (width 0.02271) (tstamp 6d10b332-0271-45c6-88d3-257ac186dce7))
+  (gr_line locked (start 134.900625 87.316291) (end 134.900625 87.316291) (layer "Dwgs.User") (width 0.02271) (tstamp 6d6dd06e-7ae6-47cf-9e45-48d7b12a2e01))
+  (gr_line locked (start 112.590292 114.082984) (end 112.590292 114.082984) (layer "Dwgs.User") (width 0.02271) (tstamp 6d8cbaea-f625-4439-8ac5-61830651f06a))
+  (gr_line locked (start 137.517263 85.72869) (end 137.723089 85.821753) (layer "Dwgs.User") (width 0.02271) (tstamp 6db66f37-9750-4ffa-a07d-311d40977adc))
+  (gr_line locked (start 113.042624 88.413337) (end 113.042624 88.413337) (layer "Dwgs.User") (width 0.02271) (tstamp 6de24b36-8c5a-41ff-a53f-0f63e4317040))
+  (gr_line locked (start 114.099142 85.888449) (end 114.099142 85.888449) (layer "Dwgs.User") (width 0.02271) (tstamp 6e7884e4-bb3e-49f9-82cd-374cc793d2ef))
+  (gr_line locked (start 112.088232 100.69332) (end 111.970785 101.398398) (layer "Dwgs.User") (width 0.02271) (tstamp 6f66f835-2c97-43b9-a7d0-37d099f17685))
+  (gr_line locked (start 112.236273 119.411124) (end 112.236273 119.411124) (layer "Dwgs.User") (width 0.02271) (tstamp 70144b52-4905-488b-a4d6-bd7d92051b99))
+  (gr_line locked (start 138.903936 88.700629) (end 138.984259 89.151358) (layer "Dwgs.User") (width 0.02271) (tstamp 712c2839-cef3-46f1-8443-d73304d89d9d))
+  (gr_line locked (start 109.746099 98.010962) (end 109.746099 98.010962) (layer "Dwgs.User") (width 0.02271) (tstamp 71918a44-82cf-45d2-ae48-7bd1b0754bc5))
+  (gr_line locked (start 134.890738 119.26261) (end 134.890738 119.26261) (layer "Dwgs.User") (width 0.02271) (tstamp 72ef49ca-7195-4b8e-a266-809ed27b53be))
+  (gr_line locked (start 111.95661 108.729316) (end 111.95661 108.729316) (layer "Dwgs.User") (width 0.02271) (tstamp 733fc647-2bd1-406a-8675-c3d097b4a41a))
+  (gr_line locked (start 115.293875 118.886069) (end 115.293875 118.886069) (layer "Dwgs.User") (width 0.02271) (tstamp 74c10377-cc39-4ba8-97fb-85230784d58b))
+  (gr_line locked (start 114.303488 92.173102) (end 113.889639 92.658591) (layer "Dwgs.User") (width 0.02271) (tstamp 75ad5dbf-3d06-4801-9648-2bd90b74959e))
+  (gr_line locked (start 113.4 86.9) (end 113.4 86.9) (layer "Dwgs.User") (width 0.02271) (tstamp 7625b8fc-e93e-4fb8-b6a3-e4364679f6cd))
+  (gr_line locked (start 134.890738 119.26261) (end 135.545248 119.098471) (layer "Dwgs.User") (width 0.02271) (tstamp 766a785c-475f-4865-97ca-4b714079add4))
+  (gr_line locked (start 138.767767 116.303153) (end 138.767767 116.303153) (layer "Dwgs.User") (width 0.02271) (tstamp 788c5ee3-163b-4f42-9e22-1e3ef2f15aa0))
+  (gr_line locked (start 141.757101 94.501441) (end 141.890738 95.073966) (layer "Dwgs.User") (width 0.02271) (tstamp 78afaa75-8094-47e5-9827-836f1e35d571))
+  (gr_line locked (start 142.003439 96.082953) (end 142.003439 96.082953) (layer "Dwgs.User") (width 0.02271) (tstamp 78b30590-d97c-4c65-81a2-ca44c53f3c81))
+  (gr_line locked (start 134.918737 85.581824) (end 134.918737 85.581824) (layer "Dwgs.User") (width 0.02271) (tstamp 7945bf98-a749-4b83-a923-25558b9b6d45))
+  (gr_line locked (start 109.955084 114.777884) (end 109.816107 113.301642) (layer "Dwgs.User") (width 0.02271) (tstamp 797b039a-8f8f-43b6-8822-9ee8460e47e2))
+  (gr_line locked (start 140.418158 91.649741) (end 140.418158 91.649741) (layer "Dwgs.User") (width 0.02271) (tstamp 7997404a-fc53-4488-8986-c7fc3a3beaa9))
+  (gr_line locked (start 116.442266 85.574225) (end 116.89765 85.569953) (layer "Dwgs.User") (width 0.02271) (tstamp 7a14a44b-3633-4e98-8ac6-ff874b0abed2))
+  (gr_line locked (start 139.457647 90.56713) (end 139.457647 90.56713) (layer "Dwgs.User") (width 0.02271) (tstamp 7aba15c4-908f-4842-a520-c261f688e600))
+  (gr_line locked (start 142.311514 110.75022) (end 142.190695 112.449363) (layer "Dwgs.User") (width 0.02271) (tstamp 7afcd65e-56cc-419b-a8b3-ab65f192fbd1))
+  (gr_line locked (start 138.595953 87.036048) (end 138.595953 87.036048) (layer "Dwgs.User") (width 0.02271) (tstamp 7bba67aa-741f-432c-acdf-4724e59cdb13))
+  (gr_line locked (start 135.545248 119.098471) (end 136.275564 118.777213) (layer "Dwgs.User") (width 0.02271) (tstamp 7bd1eff0-689e-43d3-87a3-fb6311f362cf))
+  (gr_line locked (start 111.281256 91.724051) (end 111.438831 91.511508) (layer "Dwgs.User") (width 0.02271) (tstamp 7dac7369-daa2-457d-bb3b-a29a95089010))
+  (gr_line locked (start 117.492071 90.658576) (end 116.089041 91.093817) (layer "Dwgs.User") (width 0.02271) (tstamp 7dc4dbbd-b5c7-4b80-8f7f-98c614feb894))
+  (gr_line locked (start 139.476202 119.568457) (end 139.37818 119.676062) (layer "Dwgs.User") (width 0.02271) (tstamp 7e9ecb83-ebee-49f5-8b81-fd684363f74d))
+  (gr_line locked (start 111.620687 118.713194) (end 111.611534 118.703312) (layer "Dwgs.User") (width 0.02271) (tstamp 7f91b10e-a7c4-4b77-b906-81de6548a98a))
+  (gr_line locked (start 123.076452 119.623175) (end 123.076452 119.623175) (layer "Dwgs.User") (width 0.02271) (tstamp 80e49e21-cd2d-44ca-bef0-c8c36de8a863))
+  (gr_line locked (start 139.194159 90.229163) (end 139.194159 90.229163) (layer "Dwgs.User") (width 0.02271) (tstamp 81509d55-f617-41d2-9f50-0395554260ca))
+  (gr_line locked (start 139.784018 119.270804) (end 139.784018 119.270804) (layer "Dwgs.User") (width 0.02271) (tstamp 81528178-e664-452b-8b61-00fb9a9264a9))
+  (gr_line locked (start 135.759832 90.727118) (end 135.759832 90.727118) (layer "Dwgs.User") (width 0.02271) (tstamp 8198d0b4-e2be-49e1-af63-1950149536ce))
+  (gr_line locked (start 141.890738 95.073966) (end 141.890738 95.073966) (layer "Dwgs.User") (width 0.02271) (tstamp 821129e5-ac26-44c1-bff1-0a73c53dad37))
+  (gr_line locked (start 114.693945 124.495673) (end 114.320395 124.320945) (layer "Dwgs.User") (width 0.02271) (tstamp 822785e3-bab7-41e1-a13a-a8ea28b4b3bd))
+  (gr_line locked (start 112.801321 119.987174) (end 112.626333 119.747779) (layer "Dwgs.User") (width 0.02271) (tstamp 826a07f2-c162-4f9d-b5ce-dc06423091cb))
+  (gr_line locked (start 139.127935 90.105231) (end 139.127935 90.105231) (layer "Dwgs.User") (width 0.02271) (tstamp 83188ee6-44df-4dea-a8d8-5c507cec2f16))
+  (gr_line locked (start 111.928259 119.059638) (end 111.928259 119.059638) (layer "Dwgs.User") (width 0.02271) (tstamp 83d0c091-9792-464f-9541-87db204c7a9e))
+  (gr_line locked (start 142.07099 96.845298) (end 142.138739 97.354178) (layer "Dwgs.User") (width 0.02271) (tstamp 83f01722-75af-4042-b2f2-2a75f6dc295c))
+  (gr_line locked (start 142.424612 103.817939) (end 142.426413 104.967734) (layer "Dwgs.User") (width 0.02271) (tstamp 8424a22e-5454-4e2f-8557-67e3e0218ddd))
+  (gr_line locked (start 136.588675 124.490515) (end 136.588675 124.490515) (layer "Dwgs.User") (width 0.02271) (tstamp 8498fac0-48e8-42ce-b04f-70c220a1db50))
+  (gr_poly locked
+    (pts
+      (xy 115.39244 87.083308)
+      (xy 115.418802 87.085313)
+      (xy 115.44478 87.088614)
+      (xy 115.470342 87.093179)
+      (xy 115.495456 87.098975)
+      (xy 115.520089 87.10597)
+      (xy 115.544207 87.114131)
+      (xy 115.56778 87.123426)
+      (xy 115.590774 87.133821)
+      (xy 115.613156 87.145285)
+      (xy 115.634894 87.157784)
+      (xy 115.655955 87.171286)
+      (xy 115.676306 87.185758)
+      (xy 115.695916 87.201168)
+      (xy 115.714751 87.217484)
+      (xy 115.732779 87.234671)
+      (xy 115.749966 87.252699)
+      (xy 115.766282 87.271534)
+      (xy 115.781692 87.291144)
+      (xy 115.796164 87.311495)
+      (xy 115.809666 87.332556)
+      (xy 115.822165 87.354294)
+      (xy 115.833629 87.376676)
+      (xy 115.844024 87.39967)
+      (xy 115.853319 87.423242)
+      (xy 115.86148 87.447361)
+      (xy 115.868475 87.471994)
+      (xy 115.874271 87.497108)
+      (xy 115.878836 87.52267)
+      (xy 115.882137 87.548648)
+      (xy 115.884142 87.57501)
+      (xy 115.884817 87.601722)
+      (xy 115.884142 87.628435)
+      (xy 115.882137 87.654798)
+      (xy 115.878836 87.680777)
+      (xy 115.874271 87.70634)
+      (xy 115.868475 87.731455)
+      (xy 115.86148 87.756089)
+      (xy 115.853319 87.780209)
+      (xy 115.844024 87.803782)
+      (xy 115.833629 87.826776)
+      (xy 115.822165 87.849159)
+      (xy 115.809666 87.870898)
+      (xy 115.796164 87.891959)
+      (xy 115.781692 87.912311)
+      (xy 115.766282 87.931922)
+      (xy 115.749966 87.950757)
+      (xy 115.732779 87.968785)
+      (xy 115.714751 87.985973)
+      (xy 115.695916 88.002289)
+      (xy 115.676306 88.017699)
+      (xy 115.655955 88.032172)
+      (xy 115.634894 88.045674)
+      (xy 115.613156 88.058173)
+      (xy 115.590774 88.069637)
+      (xy 115.56778 88.080032)
+      (xy 115.544207 88.089327)
+      (xy 115.520089 88.097488)
+      (xy 115.495456 88.104483)
+      (xy 115.470342 88.110279)
+      (xy 115.44478 88.114844)
+      (xy 115.418802 88.118145)
+      (xy 115.39244 88.12015)
+      (xy 115.365728 88.120826)
+      (xy 115.339016 88.12015)
+      (xy 115.312655 88.118145)
+      (xy 115.286677 88.114844)
+      (xy 115.261114 88.110279)
+      (xy 115.236 88.104483)
+      (xy 115.211367 88.097488)
+      (xy 115.187247 88.089327)
+      (xy 115.163674 88.080032)
+      (xy 115.14068 88.069637)
+      (xy 115.118298 88.058173)
+      (xy 115.096559 88.045674)
+      (xy 115.075497 88.032172)
+      (xy 115.055145 88.017699)
+      (xy 115.035535 88.002289)
+      (xy 115.016699 87.985973)
+      (xy 114.998671 87.968785)
+      (xy 114.981482 87.950757)
+      (xy 114.965166 87.931922)
+      (xy 114.949755 87.912311)
+      (xy 114.935282 87.891959)
+      (xy 114.921779 87.870898)
+      (xy 114.90928 87.849159)
+      (xy 114.897816 87.826776)
+      (xy 114.88742 87.803782)
+      (xy 114.878125 87.780209)
+      (xy 114.869963 87.756089)
+      (xy 114.862968 87.731455)
+      (xy 114.857171 87.70634)
+      (xy 114.852606 87.680777)
+      (xy 114.849305 87.654798)
+      (xy 114.8473 87.628435)
+      (xy 114.846624 87.601722)
+      (xy 114.8473 87.57501)
+      (xy 114.849305 87.548648)
+      (xy 114.852606 87.52267)
+      (xy 114.857171 87.497108)
+      (xy 114.862968 87.471994)
+      (xy 114.869963 87.447361)
+      (xy 114.878125 87.423242)
+      (xy 114.88742 87.39967)
+      (xy 114.897816 87.376676)
+      (xy 114.90928 87.354294)
+      (xy 114.921779 87.332556)
+      (xy 114.935282 87.311495)
+      (xy 114.949755 87.291144)
+      (xy 114.965166 87.271534)
+      (xy 114.981482 87.252699)
+      (xy 114.998671 87.234671)
+      (xy 115.016699 87.217484)
+      (xy 115.035535 87.201168)
+      (xy 115.055145 87.185758)
+      (xy 115.075497 87.171286)
+      (xy 115.096559 87.157784)
+      (xy 115.118298 87.145285)
+      (xy 115.14068 87.133821)
+      (xy 115.163674 87.123426)
+      (xy 115.187247 87.114131)
+      (xy 115.211367 87.10597)
+      (xy 115.236 87.098975)
+      (xy 115.261114 87.093179)
+      (xy 115.286677 87.088614)
+      (xy 115.312655 87.085313)
+      (xy 115.339016 87.083308)
+      (xy 115.365728 87.082633)
+    ) (layer "Dwgs.User") (width 0.05) (fill solid) (tstamp 84f9f65e-8ac5-434c-9a97-33bd4183a4ed))
+  (gr_line locked (start 134.963202 87.084235) (end 134.928595 85.81182) (layer "Dwgs.User") (width 0.02271) (tstamp 860c9907-dba2-45f4-aff7-599024d0ade5))
+  (gr_line locked (start 139.843145 107.517035) (end 139.843145 107.517035) (layer "Dwgs.User") (width 0.02271) (tstamp 8675e180-65e2-4cad-ae28-defed49b1b2e))
+  (gr_line locked (start 139.730597 109.853385) (end 139.730597 109.853385) (layer "Dwgs.User") (width 0.02271) (tstamp 86acc077-c843-43d1-90c1-d4c66936201b))
+  (gr_line locked (start 142.443716 106.447409) (end 142.443716 106.447409) (layer "Dwgs.User") (width 0.02271) (tstamp 86d4e6ce-af54-47f4-80a5-2d037eff676f))
+  (gr_line locked (start 142.208639 98.592551) (end 142.310507 100.068442) (layer "Dwgs.User") (width 0.02271) (tstamp 871f7dc5-5bcf-4029-9870-fdb7f5223e75))
+  (gr_line locked (start 112.871634 94.546469) (end 112.871634 94.546469) (layer "Dwgs.User") (width 0.02271) (tstamp 87999e90-7f71-4cb8-947e-0889455b509b))
+  (gr_line locked (start 137.517263 85.72869) (end 137.517263 85.72869) (layer "Dwgs.User") (width 0.02271) (tstamp 881c0109-35a6-4bef-8553-6caa2aa3c02e))
+  (gr_line locked (start 116.980871 124.152457) (end 116.980871 124.152457) (layer "Dwgs.User") (width 0.02271) (tstamp 88767a9a-da5f-4e92-ba21-db9724bed41e))
+  (gr_line locked (start 113.862371 86.085105) (end 114.099142 85.888449) (layer "Dwgs.User") (width 0.02271) (tstamp 89dd4ef3-fcbe-428c-ad35-a0e287c59e70))
+  (gr_line locked (start 137.426413 124.414374) (end 136.954275 124.486502) (layer "Dwgs.User") (width 0.02271) (tstamp 8a2e7bc9-7936-4a74-8013-0a9cfb60d249))
+  (gr_line locked (start 138.872183 122.248114) (end 138.801748 122.647925) (layer "Dwgs.User") (width 0.02271) (tstamp 8a2ec636-85db-4e44-a031-b0cb1a56c0d4))
+  (gr_line locked (start 111.970785 101.398398) (end 111.970785 101.398398) (layer "Dwgs.User") (width 0.02271) (tstamp 8b1db627-2e57-4c5d-9e84-1708f817ea5e))
+  (gr_line locked (start 139.603445 96.413306) (end 139.673681 96.837195) (layer "Dwgs.User") (width 0.02271) (tstamp 8b575683-1fab-4d55-a4cf-9a45d308ab5d))
+  (gr_line locked (start 138.173346 86.264136) (end 138.462652 86.648993) (layer "Dwgs.User") (width 0.02271) (tstamp 8bba307a-e6d7-4470-bf01-3a450e355ec8))
+  (gr_line locked (start 110.483236 116.810843) (end 110.200888 115.906668) (layer "Dwgs.User") (width 0.02271) (tstamp 8c2cb2aa-a205-475d-8bf3-c6a11a3a207a))
+  (gr_line locked (start 111.812141 91.076535) (end 111.99732 90.874305) (layer "Dwgs.User") (width 0.02271) (tstamp 8dede946-a4a7-44f3-ac6c-1799b951219c))
+  (gr_line locked (start 113.296042 93.482901) (end 112.871634 94.546469) (layer "Dwgs.User") (width 0.02271) (tstamp 8f249abc-5fa2-45f5-a111-47077714adcd))
+  (gr_line locked (start 142.146383 113.377585) (end 142.095434 114.09365) (layer "Dwgs.User") (width 0.02271) (tstamp 8f51eb9d-02e5-45b4-ba68-9f2b2784ac5d))
+  (gr_line locked (start 142.310507 100.068442) (end 142.356131 100.931067) (layer "Dwgs.User") (width 0.02271) (tstamp 8f8b81d2-874e-4c3d-90fd-7f7d4996d829))
+  (gr_line locked (start 141.283407 93.06893) (end 141.283407 93.06893) (layer "Dwgs.User") (width 0.02271) (tstamp 8fdddf57-b13b-42df-964b-dea4db5aaddc))
+  (gr_line locked (start 113.559225 123.456122) (end 113.559225 123.456122) (layer "Dwgs.User") (width 0.02271) (tstamp 906cbe6a-902f-4a57-844a-95c40feb804b))
+  (gr_line locked (start 112.90592 120.148947) (end 112.90592 120.148947) (layer "Dwgs.User") (width 0.02271) (tstamp 91735307-bbfc-473d-91d5-834ee0fa4d05))
+  (gr_line locked (start 133.703711 90.40882) (end 133.703711 90.40882) (layer "Dwgs.User") (width 0.02271) (tstamp 92aa4661-c90c-4c38-bd3b-89db51ecc60b))
+  (gr_line locked (start 139.476202 119.568457) (end 139.476202 119.568457) (layer "Dwgs.User") (width 0.02271) (tstamp 931d5a2c-d607-4e7d-9a3a-0ebcea6aaca3))
+  (gr_line locked (start 112.871634 94.546469) (end 112.575216 95.545676) (layer "Dwgs.User") (width 0.02271) (tstamp 932ea45f-ff16-4250-a26c-844ca1811fec))
+  (gr_line locked (start 142.038488 96.472419) (end 142.07099 96.845298) (layer "Dwgs.User") (width 0.02271) (tstamp 93b6f0d7-d825-4b13-82ab-180a9c250f81))
+  (gr_line locked (start 116.89765 85.569953) (end 116.89765 85.569953) (layer "Dwgs.User") (width 0.02271) (tstamp 93bdcee3-1503-4ffc-88cc-7125082b3968))
+  (gr_line locked (start 113.269293 87.239722) (end 113.269293 87.239722) (layer "Dwgs.User") (width 0.02271) (tstamp 93c0ddb7-331b-4777-bb87-0e98973c9174))
+  (gr_line locked (start 141.65502 116.239127) (end 141.443319 116.825797) (layer "Dwgs.User") (width 0.02271) (tstamp 942f59f1-5028-429d-8690-88675666abef))
+  (gr_line locked (start 141.469305 93.545829) (end 141.629965 94.051245) (layer "Dwgs.User") (width 0.02271) (tstamp 947355fe-dc6e-4a1a-94ec-d381a112d07e))
+  (gr_line locked (start 113.825369 123.882529) (end 113.559225 123.456122) (layer "Dwgs.User") (width 0.02271) (tstamp 947f2165-3df7-4300-9e64-981f8782f0d6))
+  (gr_line locked (start 142.394873 101.918433) (end 142.410788 102.87905) (layer "Dwgs.User") (width 0.02271) (tstamp 95207b3e-db24-43d8-b299-5128c8a9a2f4))
+  (gr_line locked (start 112.575216 95.545676) (end 112.575216 95.545676) (layer "Dwgs.User") (width 0.02271) (tstamp 961a70ba-a120-43a8-9a28-40320ab8d6f1))
+  (gr_line locked (start 111.970785 101.398398) (end 111.868109 104.179648) (layer "Dwgs.User") (width 0.02271) (tstamp 964a0a87-c37c-4967-be37-2785132068fe))
+  (gr_line locked (start 113.4 86.9) (end 113.525167 86.533255) (layer "Dwgs.User") (width 0.02271) (tstamp 96a93556-3aa6-414d-bc28-43ef4d43fa55))
+  (gr_line locked (start 139.016867 121.464377) (end 139.016867 121.464377) (layer "Dwgs.User") (width 0.02271) (tstamp 96fc5ae5-947f-4eb7-b791-b3a8eb49d5af))
+  (gr_line locked (start 138.903936 88.700629) (end 138.903936 88.700629) (layer "Dwgs.User") (width 0.02271) (tstamp 972ca93a-5218-4543-9756-67b0b2422663))
+  (gr_line locked (start 112.800879 115.253012) (end 113.103125 116.252646) (layer "Dwgs.User") (width 0.02271) (tstamp 972efb2d-3d80-4c41-b526-5c82b507c9a0))
+  (gr_line locked (start 126.788275 119.486624) (end 126.788275 119.486624) (layer "Dwgs.User") (width 0.02271) (tstamp 9749103b-15c6-4fa9-adf0-9f0949464ca3))
+  (gr_line locked (start 117.472738 122.784705) (end 117.472738 122.784705) (layer "Dwgs.User") (width 0.02271) (tstamp 981452c3-c6d0-45e0-880f-efa03f664de0))
+  (gr_line locked (start 109.843206 96.672477) (end 109.843206 96.672477) (layer "Dwgs.User") (width 0.02271) (tstamp 9842a174-2b04-4b44-9502-22c00678963b))
+  (gr_line locked (start 111.438831 91.511508) (end 111.551461 91.362545) (layer "Dwgs.User") (width 0.02271) (tstamp 984fbace-76c6-498b-9b92-a9cc12942bff))
+  (gr_line locked (start 138.680944 123.108008) (end 138.494803 123.502524) (layer "Dwgs.User") (width 0.02271) (tstamp 9a248ae0-68ad-4019-923f-1fa85a28cb1d))
+  (gr_line locked (start 139.122244 120.728293) (end 139.122244 120.728293) (layer "Dwgs.User") (width 0.02271) (tstamp 9a3debc6-6a84-445b-930f-2030cf5e8d12))
+  (gr_line locked (start 113.655493 86.353263) (end 113.655493 86.353263) (layer "Dwgs.User") (width 0.02271) (tstamp 9aa2f6fe-bd33-4608-be4a-56a9514b17e8))
+  (gr_line locked (start 112.575216 95.545676) (end 112.294012 97.056388) (layer "Dwgs.User") (width 0.02271) (tstamp 9b069cad-d33a-49c5-bdf9-35d8edca38d4))
+  (gr_line locked (start 112.626333 119.747779) (end 112.421347 119.580283) (layer "Dwgs.User") (width 0.02271) (tstamp 9b4474b3-67d8-400e-9a31-7620ab1163d7))
+  (gr_line locked (start 140.107214 118.938559) (end 140.107214 118.938559) (layer "Dwgs.User") (width 0.02271) (tstamp 9c3cbd34-0042-4ff9-98d2-2abf92ab32cd))
+  (gr_line locked (start 110.777365 117.434653) (end 110.483236 116.810843) (layer "Dwgs.User") (width 0.02271) (tstamp 9d1e5fa3-6f85-48fe-a39d-de7883676e44))
+  (gr_line locked (start 114.320395 124.320945) (end 114.047277 124.120658) (layer "Dwgs.User") (width 0.02271) (tstamp 9d454144-310d-4af9-b7ad-d2b5f62dddb2))
+  (gr_line locked (start 138.767767 116.303153) (end 139.015966 115.658683) (layer "Dwgs.User") (width 0.02271) (tstamp 9db4cf1a-c576-4a1c-99f9-6e39776b6fbb))
+  (gr_line locked (start 110.483236 116.810843) (end 110.483236 116.810843) (layer "Dwgs.User") (width 0.02271) (tstamp 9e65148f-5d32-451e-869c-b1b663af78eb))
+  (gr_line locked (start 139.406302 95.360755) (end 139.406302 95.360755) (layer "Dwgs.User") (width 0.02271) (tstamp 9f248ea9-b09c-4857-9737-d800b5c15a1f))
+  (gr_line locked (start 109.765631 112.580283) (end 109.765631 112.580283) (layer "Dwgs.User") (width 0.02271) (tstamp a25ae555-39f0-4055-b68b-0ed2be06f098))
+  (gr_line locked (start 113.262976 116.645957) (end 113.723623 117.318457) (layer "Dwgs.User") (width 0.02271) (tstamp a2912e22-c8b0-450a-9530-5c358129c004))
+  (gr_line locked (start 138.462652 86.648993) (end 138.595953 87.036048) (layer "Dwgs.User") (width 0.02271) (tstamp a2a4ab5b-e893-41e0-b988-062be5003ff7))
+  (gr_line locked (start 109.618765 110.150153) (end 109.546667 107.607444) (layer "Dwgs.User") (width 0.02271) (tstamp a2cf25b7-57ff-473b-8f81-fb10bcd619f4))
+  (gr_line locked (start 116.888266 123.320472) (end 116.980871 124.152457) (layer "Dwgs.User") (width 0.02271) (tstamp a30e5a5d-da86-439f-8f1b-bcfba892bbc6))
+  (gr_line locked (start 134.654425 87.424918) (end 134.777609 87.390174) (layer "Dwgs.User") (width 0.02271) (tstamp a3ae3c1b-6cb9-4643-8774-3802de6a5604))
+  (gr_line locked (start 136.533026 91.117545) (end 137.316366 91.585623) (layer "Dwgs.User") (width 0.02271) (tstamp a4addf98-eebb-4dc6-9537-f82e43f7fba7))
+  (gr_line locked (start 109.576025 100.605353) (end 109.576025 100.605353) (layer "Dwgs.User") (width 0.02271) (tstamp a539b293-fa88-4d08-9ef4-8e2592649830))
+  (gr_line locked (start 110.042318 95.051596) (end 110.145575 94.535025) (layer "Dwgs.User") (width 0.02271) (tstamp a731e515-ba39-4290-a907-5ebf7a6c8b71))
+  (gr_line locked (start 139.598913 119.452231) (end 139.476202 119.568457) (layer "Dwgs.User") (width 0.02271) (tstamp a78f2af3-c913-46da-bd48-10083339737f))
+  (gr_line locked (start 112.409826 113.136893) (end 112.590292 114.082984) (layer "Dwgs.User") (width 0.02271) (tstamp a7b68357-2152-44b3-bc5a-899018c1f030))
+  (gr_line locked (start 109.576025 100.605353) (end 109.65299 99.432776) (layer "Dwgs.User") (width 0.02271) (tstamp a7dcd247-4cc3-4fd1-a647-47a0089ed272))
+  (gr_line locked (start 134.750189 90.419928) (end 135.759832 90.727118) (layer "Dwgs.User") (width 0.02271) (tstamp a82c13f5-1958-4a35-a07f-a984ad240c1a))
+  (gr_line locked (start 139.042212 89.578406) (end 139.097708 89.948508) (layer "Dwgs.User") (width 0.02271) (tstamp a896d09c-2de2-4b4f-b7c6-451c70a76b3b))
+  (gr_line locked (start 139.24526 120.000571) (end 139.122244 120.728293) (layer "Dwgs.User") (width 0.02271) (tstamp a8d98b37-e5d1-430d-91ac-4087b68325aa))
+  (gr_line locked (start 142.190695 112.449363) (end 142.190695 112.449363) (layer "Dwgs.User") (width 0.02271) (tstamp a98e314f-b0d8-4c59-ab1e-d8d59d241fc7))
+  (gr_line locked (start 113.889639 92.658591) (end 113.889639 92.658591) (layer "Dwgs.User") (width 0.02271) (tstamp aaed540b-69d1-4cbc-81b5-83489b13ee07))
+  (gr_line locked (start 113.525167 86.533255) (end 113.655493 86.353263) (layer "Dwgs.User") (width 0.02271) (tstamp ab140c58-a81b-4a18-bed8-6f1314c77e1a))
+  (gr_line locked (start 138.1043 124.043235) (end 137.718191 124.25463) (layer "Dwgs.User") (width 0.02271) (tstamp ac5e98d6-c984-4123-a531-5b0aad1e66d2))
+  (gr_line locked (start 141.443319 116.825797) (end 141.090948 117.528723) (layer "Dwgs.User") (width 0.02271) (tstamp ac6b3975-8aed-4b97-b761-f455820630d4))
+  (gr_line locked (start 139.958212 105.345755) (end 139.908621 101.77587) (layer "Dwgs.User") (width 0.02271) (tstamp adc0a6c2-566b-41bf-aa8d-52b3ca384b4a))
+  (gr_line locked (start 142.440939 107.233557) (end 142.440939 107.233557) (layer "Dwgs.User") (width 0.02271) (tstamp adc67f6e-7dd6-442b-9025-9f1516e99afe))
+  (gr_line locked (start 141.629965 94.051245) (end 141.757101 94.501441) (layer "Dwgs.User") (width 0.02271) (tstamp ae2d0e65-8a02-41b0-9ba8-932cc30cd84c))
+  (gr_line locked (start 113.176504 121.658316) (end 113.02677 120.739905) (layer "Dwgs.User") (width 0.02271) (tstamp ae5ea69e-0fd3-44f4-93cd-264c609bdcb0))
+  (gr_line locked (start 109.618765 110.150153) (end 109.618765 110.150153) (layer "Dwgs.User") (width 0.02271) (tstamp af670f7e-c795-4b93-af83-8f44c0d6f996))
+  (gr_line locked (start 138.080465 117.43769) (end 138.50643 116.839225) (layer "Dwgs.User") (width 0.02271) (tstamp af7fb4e8-147d-44e4-82b9-9530b85b33ea))
+  (gr_line locked (start 140.418158 91.649741) (end 140.615988 91.930472) (layer "Dwgs.User") (width 0.02271) (tstamp afa8c2f3-db64-445b-8c61-1bc1263b5f19))
+  (gr_line locked (start 113.176504 121.658316) (end 113.176504 121.658316) (layer "Dwgs.User") (width 0.02271) (tstamp b07bf4d0-7758-41ec-8717-7c08f64776b1))
+  (gr_line locked (start 142.426413 104.967734) (end 142.451925 105.704062) (layer "Dwgs.User") (width 0.02271) (tstamp b0b09f41-3e70-4b21-aefc-c9c135028ab5))
+  (gr_line locked (start 113.825369 123.882529) (end 113.825369 123.882529) (layer "Dwgs.User") (width 0.02271) (tstamp b25e3b2c-cbe9-41b9-b1b5-6e0e4d0a4462))
+  (gr_line locked (start 116.442266 85.574225) (end 116.442266 85.574225) (layer "Dwgs.User") (width 0.02271) (tstamp b26fa899-15fe-483b-8e22-201f1bcfa9b8))
+  (gr_line locked (start 109.946676 95.674948) (end 110.042318 95.051596) (layer "Dwgs.User") (width 0.02271) (tstamp b291ce99-2426-4d42-8aef-83226a097085))
+  (gr_line locked (start 138.715475 87.613272) (end 138.803335 88.119986) (layer "Dwgs.User") (width 0.02271) (tstamp b2df367f-ee8b-4207-a6a6-ef9633be6e9e))
+  (gr_line locked (start 109.532843 102.48992) (end 109.532843 102.48992) (layer "Dwgs.User") (width 0.02271) (tstamp b3a78529-3d76-4423-a81c-4e0e9ae2db59))
+  (gr_line locked (start 109.843206 96.672477) (end 109.946676 95.674948) (layer "Dwgs.User") (width 0.02271) (tstamp b4019726-be9f-4a1b-b990-76fe52c8f5f8))
+  (gr_line locked (start 112.294012 97.056388) (end 112.294012 97.056388) (layer "Dwgs.User") (width 0.02271) (tstamp b41e7305-bb02-4f7a-8fdb-dccd46ba474e))
+  (gr_line locked (start 136.275564 118.777213) (end 136.540075 118.618537) (layer "Dwgs.User") (width 0.02271) (tstamp b4b57080-c3aa-4e11-82b7-1a4b2ed70258))
+  (gr_line locked (start 136.902212 85.563773) (end 137.296865 85.63436) (layer "Dwgs.User") (width 0.02271) (tstamp b584bc5b-651b-4ea8-94a0-202dfad15bb3))
+  (gr_line locked (start 134.954196 87.191229) (end 134.958149 87.146664) (layer "Dwgs.User") (width 0.02271) (tstamp b7e981f1-660b-40ef-b7ae-bcbb5d52f669))
+  (gr_line locked (start 142.146383 113.377585) (end 142.146383 113.377585) (layer "Dwgs.User") (width 0.02271) (tstamp b81f9e02-b7d0-402e-ae91-da26a13b0fb1))
+  (gr_line locked (start 116.033575 124.559943) (end 115.215124 124.533988) (layer "Dwgs.User") (width 0.02271) (tstamp b863ef78-c661-4fef-978f-968a8c3a1138))
+  (gr_line locked (start 112.353094 113.075476) (end 112.353094 113.075476) (layer "Dwgs.User") (width 0.02271) (tstamp b8bcec43-28ed-4244-9c79-8448ce6f9ff6))
+  (gr_line locked (start 133.703711 90.40882) (end 134.750189 90.419928) (layer "Dwgs.User") (width 0.02271) (tstamp b8e0de22-60e2-47ba-9263-36a5bdd686c9))
+  (gr_line locked (start 142.443716 106.447409) (end 142.440939 107.233557) (layer "Dwgs.User") (width 0.02271) (tstamp ba3531fe-e700-416d-b52b-35371074608c))
+  (gr_line locked (start 134.712133 122.601432) (end 134.413931 122.635245) (layer "Dwgs.User") (width 0.02271) (tstamp ba57e5ac-a1af-4048-9fe0-dcff32d83628))
+  (gr_line locked (start 142.356131 100.931067) (end 142.356131 100.931067) (layer "Dwgs.User") (width 0.02271) (tstamp ba7bdfe4-12f8-4e6b-baa2-0b4c9cb3b6aa))
+  (gr_line locked (start 134.750189 90.419928) (end 134.750189 90.419928) (layer "Dwgs.User") (width 0.02271) (tstamp bb72844e-965c-4b00-b82a-6f7103626994))
+  (gr_line locked (start 137.296865 85.63436) (end 137.517263 85.72869) (layer "Dwgs.User") (width 0.02271) (tstamp bb98b013-b3fd-4d78-b8b5-717e50cbb51a))
+  (gr_line locked (start 139.016867 121.464377) (end 138.872183 122.248114) (layer "Dwgs.User") (width 0.02271) (tstamp bbf37c10-b447-49bc-bd75-5fe9ed712987))
+  (gr_line locked (start 116.89765 85.569953) (end 116.916418 87.44773) (layer "Dwgs.User") (width 0.02271) (tstamp bc448512-519c-44e7-8bc1-47c270747957))
+  (gr_line locked (start 134.777609 87.390174) (end 134.777609 87.390174) (layer "Dwgs.User") (width 0.02271) (tstamp bcb67b85-a2a3-48e8-83f1-953ed1e0c832))
+  (gr_line locked (start 109.718252 98.627249) (end 109.746099 98.010962) (layer "Dwgs.User") (width 0.02271) (tstamp bceeefd0-323e-4e1c-935c-bb2ab60ecdd0))
+  (gr_line locked (start 115.215124 124.533988) (end 115.215124 124.533988) (layer "Dwgs.User") (width 0.02271) (tstamp bd70c690-2a7e-4a36-8e60-45666cc8c279))
+  (gr_line locked (start 141.933249 95.542716) (end 142.003439 96.082953) (layer "Dwgs.User") (width 0.02271) (tstamp bdbf551b-1888-4393-95e4-735b471f3b1c))
+  (gr_line locked (start 112.294012 97.056388) (end 112.006781 97.200553) (layer "Dwgs.User") (width 0.02271) (tstamp bf004448-47b9-4e0a-b3d1-61eeb29978fc))
+  (gr_line locked (start 135.634161 124.463858) (end 135.634161 124.463858) (layer "Dwgs.User") (width 0.02271) (tstamp bfb79654-f8ea-4024-a49c-98412d3559d5))
+  (gr_line locked (start 109.519354 106.387931) (end 109.519354 106.387931) (layer "Dwgs.User") (width 0.02271) (tstamp bfc78de7-c0f2-44b0-8792-100fd607690a))
+  (gr_line locked (start 139.277655 90.351813) (end 139.277655 90.351813) (layer "Dwgs.User") (width 0.02271) (tstamp bfd17d83-4769-432a-9f6b-5f46fbe0c5b6))
+  (gr_line locked (start 112.421347 119.580283) (end 112.236273 119.411124) (layer "Dwgs.User") (width 0.02271) (tstamp bfd442a2-959c-41be-a51e-b964176018c5))
+  (gr_line locked (start 139.24526 120.000571) (end 139.24526 120.000571) (layer "Dwgs.User") (width 0.02271) (tstamp bfde389d-7c76-4901-8d86-985e929614cc))
+  (gr_line locked (start 111.640888 118.73256) (end 111.630089 118.721342) (layer "Dwgs.User") (width 0.02271) (tstamp c035fd19-1f80-47d5-8e1d-951ec28bb541))
+  (gr_line locked (start 112.133352 110.234488) (end 112.065832 112.136985) (layer "Dwgs.User") (width 0.02271) (tstamp c0510e3b-e70c-4f63-b916-44d4d3cf803f))
+  (gr_line locked (start 123.076452 119.623175) (end 126.788275 119.486624) (layer "Dwgs.User") (width 0.02271) (tstamp c05e5e8b-035d-47e0-9d5e-9bb106948978))
+  (gr_line locked (start 138.021322 92.434119) (end 138.613394 93.321326) (layer "Dwgs.User") (width 0.02271) (tstamp c05f77e1-a1b3-497c-a21f-08e1e6093122))
+  (gr_line locked (start 118.974524 90.503485) (end 117.492071 90.658576) (layer "Dwgs.User") (width 0.02271) (tstamp c0a90d1e-fee8-438e-8a2a-6aa4efcd0396))
+  (gr_line locked (start 117.274878 122.778617) (end 117.274878 122.778617) (layer "Dwgs.User") (width 0.02271) (tstamp c15135f1-c69f-4f49-bf87-6cd04fcc6021))
+  (gr_line locked (start 111.611534 118.703312) (end 111.581776 118.668889) (layer "Dwgs.User") (width 0.02271) (tstamp c1fea796-9db3-4f32-b74f-380f5c9ec887))
+  (gr_line locked (start 111.928259 119.059638) (end 111.780289 118.889388) (layer "Dwgs.User") (width 0.02271) (tstamp c2251b98-e04e-47d3-a39d-5d2f4dd46fa8))
+  (gr_line locked (start 142.451925 105.704062) (end 142.451925 105.704062) (layer "Dwgs.User") (width 0.02271) (tstamp c466928e-c959-43e0-a51a-dc3d73686cc2))
+  (gr_line locked (start 113.296042 93.482901) (end 113.296042 93.482901) (layer "Dwgs.User") (width 0.02271) (tstamp c4fa4a94-010d-480d-a82a-95c2ec608e0f))
+  (gr_line locked (start 142.351278 109.906226) (end 142.311514 110.75022) (layer "Dwgs.User") (width 0.02271) (tstamp c51cd252-4ec4-43d9-ae70-cb739362c58f))
+  (gr_line locked (start 118.974524 90.503485) (end 118.974524 90.503485) (layer "Dwgs.User") (width 0.02271) (tstamp c7b1e6e6-1d10-42ab-a59f-39d12c162b64))
+  (gr_line locked (start 136.558798 85.552985) (end 136.558798 85.552985) (layer "Dwgs.User") (width 0.02271) (tstamp c7ddb666-84df-4acf-a49f-bff240c772cb))
+  (gr_line locked (start 137.426413 124.414374) (end 137.426413 124.414374) (layer "Dwgs.User") (width 0.02271) (tstamp c80546bb-329a-478b-a255-d0d67a9e6c77))
+  (gr_poly locked
+    (pts
+      (xy 136.719251 87.018497)
+      (xy 136.748908 87.020752)
+      (xy 136.778134 87.024466)
+      (xy 136.806893 87.029602)
+      (xy 136.835146 87.036123)
+      (xy 136.862858 87.043992)
+      (xy 136.889993 87.053173)
+      (xy 136.916512 87.06363)
+      (xy 136.942381 87.075324)
+      (xy 136.967561 87.088221)
+      (xy 136.992016 87.102283)
+      (xy 137.01571 87.117473)
+      (xy 137.038606 87.133754)
+      (xy 137.060667 87.151091)
+      (xy 137.081857 87.169446)
+      (xy 137.102139 87.188782)
+      (xy 137.121475 87.209064)
+      (xy 137.13983 87.230253)
+      (xy 137.157167 87.252315)
+      (xy 137.173448 87.275211)
+      (xy 137.188638 87.298905)
+      (xy 137.2027 87.32336)
+      (xy 137.215597 87.34854)
+      (xy 137.227291 87.374409)
+      (xy 137.237748 87.400928)
+      (xy 137.246929 87.428063)
+      (xy 137.254798 87.455775)
+      (xy 137.261319 87.484028)
+      (xy 137.266455 87.512787)
+      (xy 137.270169 87.542013)
+      (xy 137.272424 87.57167)
+      (xy 137.273184 87.601722)
+      (xy 137.272424 87.631773)
+      (xy 137.270169 87.66143)
+      (xy 137.266455 87.690656)
+      (xy 137.261319 87.719415)
+      (xy 137.254798 87.747668)
+      (xy 137.246929 87.77538)
+      (xy 137.237748 87.802515)
+      (xy 137.227291 87.829034)
+      (xy 137.215597 87.854903)
+      (xy 137.2027 87.880083)
+      (xy 137.188638 87.904538)
+      (xy 137.173448 87.928232)
+      (xy 137.157167 87.951128)
+      (xy 137.13983 87.97319)
+      (xy 137.121475 87.994379)
+      (xy 137.102139 88.014661)
+      (xy 137.081857 88.033997)
+      (xy 137.060667 88.052352)
+      (xy 137.038606 88.069689)
+      (xy 137.01571 88.08597)
+      (xy 136.992016 88.10116)
+      (xy 136.967561 88.115222)
+      (xy 136.942381 88.128119)
+      (xy 136.916512 88.139813)
+      (xy 136.889993 88.15027)
+      (xy 136.862858 88.159451)
+      (xy 136.835146 88.16732)
+      (xy 136.806893 88.173841)
+      (xy 136.778134 88.178977)
+      (xy 136.748908 88.182691)
+      (xy 136.719251 88.184946)
+      (xy 136.689199 88.185706)
+      (xy 136.659148 88.184946)
+      (xy 136.629491 88.182691)
+      (xy 136.600265 88.178977)
+      (xy 136.571506 88.173841)
+      (xy 136.543253 88.16732)
+      (xy 136.515541 88.159451)
+      (xy 136.488406 88.15027)
+      (xy 136.461887 88.139813)
+      (xy 136.436018 88.128119)
+      (xy 136.410838 88.115222)
+      (xy 136.386383 88.10116)
+      (xy 136.362689 88.08597)
+      (xy 136.339793 88.069689)
+      (xy 136.317731 88.052352)
+      (xy 136.296542 88.033997)
+      (xy 136.27626 88.014661)
+      (xy 136.256924 87.994379)
+      (xy 136.238569 87.97319)
+      (xy 136.221232 87.951128)
+      (xy 136.204951 87.928232)
+      (xy 136.189761 87.904538)
+      (xy 136.175699 87.880083)
+      (xy 136.162802 87.854903)
+      (xy 136.151108 87.829034)
+      (xy 136.140651 87.802515)
+      (xy 136.13147 87.77538)
+      (xy 136.123601 87.747668)
+      (xy 136.11708 87.719415)
+      (xy 136.111944 87.690656)
+      (xy 136.10823 87.66143)
+      (xy 136.105975 87.631773)
+      (xy 136.105215 87.601722)
+      (xy 136.105975 87.57167)
+      (xy 136.10823 87.542013)
+      (xy 136.111944 87.512787)
+      (xy 136.11708 87.484028)
+      (xy 136.123601 87.455775)
+      (xy 136.13147 87.428063)
+      (xy 136.140651 87.400928)
+      (xy 136.151108 87.374409)
+      (xy 136.162802 87.34854)
+      (xy 136.175699 87.32336)
+      (xy 136.189761 87.298905)
+      (xy 136.204951 87.275211)
+      (xy 136.221232 87.252315)
+      (xy 136.238569 87.230253)
+      (xy 136.256924 87.209064)
+      (xy 136.27626 87.188782)
+      (xy 136.296542 87.169446)
+      (xy 136.317731 87.151091)
+      (xy 136.339793 87.133754)
+      (xy 136.362689 87.117473)
+      (xy 136.386383 87.102283)
+      (xy 136.410838 87.088221)
+      (xy 136.436018 87.075324)
+      (xy 136.461887 87.06363)
+      (xy 136.488406 87.053173)
+      (xy 136.515541 87.043992)
+      (xy 136.543253 87.036123)
+      (xy 136.571506 87.029602)
+      (xy 136.600265 87.024466)
+      (xy 136.629491 87.020752)
+      (xy 136.659148 87.018497)
+      (xy 136.689199 87.017737)
+    ) (layer "Dwgs.User") (width 0.05) (fill solid) (tstamp c825dd16-2113-42e3-b892-32651e20431c))
+  (gr_line locked (start 141.629965 94.051245) (end 141.629965 94.051245) (layer "Dwgs.User") (width 0.02271) (tstamp c8302cf2-fa69-44c1-8916-f34df6ae712d))
+  (gr_line locked (start 142.208639 98.592551) (end 142.208639 98.592551) (layer "Dwgs.User") (width 0.02271) (tstamp c85dbf60-9b75-43a9-85f0-1a7721fdfaeb))
+  (gr_line locked (start 112.353094 113.075476) (end 112.409826 113.136893) (layer "Dwgs.User") (width 0.02271) (tstamp c8f36037-b87a-4189-ae90-6cfd7aecceee))
+  (gr_line locked (start 115.293875 118.886069) (end 116.102301 119.247946) (layer "Dwgs.User") (width 0.02271) (tstamp c9bcd0a1-1618-46ff-97be-5769a3eb6374))
+  (gr_line locked (start 142.409506 107.991248) (end 142.409506 107.991248) (layer "Dwgs.User") (width 0.02271) (tstamp c9c316aa-c59d-4062-8d8d-6c2c7dde8089))
+  (gr_line locked (start 113.559225 123.456122) (end 113.38555 122.89408) (layer "Dwgs.User") (width 0.02271) (tstamp ca3a58d5-768f-4bbb-a1a7-93b2b75d33af))
+  (gr_line locked (start 138.872183 122.248114) (end 138.872183 122.248114) (layer "Dwgs.User") (width 0.02271) (tstamp caa6b0ca-4040-4ae3-b98b-25c8450498eb))
+  (gr_line locked (start 139.958212 105.345755) (end 139.958212 105.345755) (layer "Dwgs.User") (width 0.02271) (tstamp caf40892-8115-438c-8ab0-414def6343c5))
+  (gr_line locked (start 116.916418 87.44773) (end 134.654425 87.424918) (layer "Dwgs.User") (width 0.02271) (tstamp cb018b85-d5aa-4c50-9781-f4b4759f3a71))
+  (gr_line locked (start 138.801748 122.647925) (end 138.680944 123.108008) (layer "Dwgs.User") (width 0.02271) (tstamp cb86f13a-0d21-48ed-9fc2-5e1912ce2de7))
+  (gr_line locked (start 110.026114 115.234854) (end 110.026114 115.234854) (layer "Dwgs.User") (width 0.02271) (tstamp cb98dfd8-ef39-4d3b-ac9c-b1fbf33a1c5a))
+  (gr_line locked (start 112.115545 99.429496) (end 112.115545 99.429496) (layer "Dwgs.User") (width 0.02271) (tstamp cb9f0649-9a59-4fe1-9e7b-e8acda607298))
+  (gr_line locked (start 139.522696 113.088034) (end 139.522696 113.088034) (layer "Dwgs.User") (width 0.02271) (tstamp cbc9e149-77c4-413d-a764-42b79cae42c5))
+  (gr_line locked (start 140.421713 118.527716) (end 140.421713 118.527716) (layer "Dwgs.User") (width 0.02271) (tstamp cbee2c60-b1c1-4854-ba22-7a5af46d5a81))
+  (gr_line locked (start 112.088232 100.69332) (end 112.088232 100.69332) (layer "Dwgs.User") (width 0.02271) (tstamp cc0c3f14-0dd0-462f-ab1c-e9d3a91e4f85))
+  (gr_line locked (start 109.65299 99.432776) (end 109.65299 99.432776) (layer "Dwgs.User") (width 0.02271) (tstamp cc7dee6a-d62d-45a7-b255-6a9cbd1333ae))
+  (gr_line locked (start 113.723623 117.318457) (end 113.723623 117.318457) (layer "Dwgs.User") (width 0.02271) (tstamp cca528cf-ffca-4eb1-9d24-2aa488e3a398))
+  (gr_line locked (start 113.02677 120.739905) (end 113.02677 120.739905) (layer "Dwgs.User") (width 0.02271) (tstamp cccac952-3ea9-406d-994b-600964541bc8))
+  (gr_line locked (start 109.746099 98.010962) (end 109.843206 96.672477) (layer "Dwgs.User") (width 0.02271) (tstamp cd089b4a-b1ad-4d72-ba16-a77c0ed60328))
+  (gr_line locked (start 142.003439 96.082953) (end 142.038488 96.472419) (layer "Dwgs.User") (width 0.02271) (tstamp cd352fe7-3b05-446d-88bb-0c34cdb47fa1))
+  (gr_line locked (start 139.194159 90.229163) (end 139.277655 90.351813) (layer "Dwgs.User") (width 0.02271) (tstamp cda69be9-8fdb-4761-ba63-db1bc515fe8d))
+  (gr_line locked (start 134.918737 85.581824) (end 135.067556 85.569556) (layer "Dwgs.User") (width 0.02271) (tstamp ce5763a0-ccc0-42d1-8ed7-75d93898db64))
+  (gr_line locked (start 139.824499 97.036658) (end 139.897833 97.153708) (layer "Dwgs.User") (width 0.02271) (tstamp cea92d80-20d7-4eb0-805b-db3fcd7ea768))
+  (gr_line locked (start 140.154547 91.308585) (end 140.418158 91.649741) (layer "Dwgs.User") (width 0.02271) (tstamp cf428c7a-b4e5-40c7-b685-98365ab6113f))
+  (gr_line locked (start 141.977972 114.867392) (end 141.977972 114.867392) (layer "Dwgs.User") (width 0.02271) (tstamp d0162e0b-9362-4560-afd4-dbcbe1bf88f7))
+  (gr_line locked (start 140.840414 92.235892) (end 140.840414 92.235892) (layer "Dwgs.User") (width 0.02271) (tstamp d0f5c0b8-1944-4c82-9ecc-937edaed0ce8))
+  (gr_line locked (start 139.071219 94.258902) (end 139.071219 94.258902) (layer "Dwgs.User") (width 0.02271) (tstamp d159e0be-9d6a-4e3f-9e0a-8ccbdb0896a8))
+  (gr_line locked (start 134.9425 87.234061) (end 134.948557 87.221531) (layer "Dwgs.User") (width 0.02271) (tstamp d17a4e0b-b6f2-4291-ba40-2cfc84e06658))
+  (gr_line locked (start 117.091925 122.862433) (end 117.091925 122.862433) (layer "Dwgs.User") (width 0.02271) (tstamp d1fa6e24-0d0b-405e-8b42-3b974a823e54))
+  (gr_line locked (start 142.440939 107.233557) (end 142.409506 107.991248) (layer "Dwgs.User") (width 0.02271) (tstamp d29abe6a-4f80-4637-801b-e1d08274d8e1))
+  (gr_line locked (start 142.356131 100.931067) (end 142.394873 101.918433) (layer "Dwgs.User") (width 0.02271) (tstamp d30962b3-1473-4acd-866d-530562628ad7))
+  (gr_line locked (start 111.604617 91.295976) (end 111.611685 91.288871) (layer "Dwgs.User") (width 0.02271) (tstamp d31ddf39-1fb6-4c9a-9525-43ca881e1197))
+  (gr_line locked (start 142.426413 104.967734) (end 142.426413 104.967734) (layer "Dwgs.User") (width 0.02271) (tstamp d56077d2-6536-4b64-8d1f-39516482bfb2))
+  (gr_line locked (start 111.95661 108.729316) (end 112.133352 110.234488) (layer "Dwgs.User") (width 0.02271) (tstamp d5c9d6ca-c2d7-4226-9530-2b0abc3a1b63))
+  (gr_line locked (start 134.928595 85.81182) (end 134.918737 85.581824) (layer "Dwgs.User") (width 0.02271) (tstamp d737fa50-9f0d-4f68-9a64-f4585db41f08))
+  (gr_line locked (start 141.051947 92.643149) (end 141.051947 92.643149) (layer "Dwgs.User") (width 0.02271) (tstamp d743f800-3454-4f7b-a11e-e7143e9d636d))
+  (gr_line locked (start 138.1043 124.043235) (end 138.1043 124.043235) (layer "Dwgs.User") (width 0.02271) (tstamp d76be4da-ba91-4004-ab2b-93a5221d7828))
+  (gr_line locked (start 142.394873 101.918433) (end 142.394873 101.918433) (layer "Dwgs.User") (width 0.02271) (tstamp d8767b0a-503b-4398-a9a8-a28b6aad1cb0))
+  (gr_line locked (start 142.190695 112.449363) (end 142.146383 113.377585) (layer "Dwgs.User") (width 0.02271) (tstamp d886466d-3e9d-44bb-b304-5579d7dcebac))
+  (gr_line locked (start 137.664175 117.808921) (end 138.080465 117.43769) (layer "Dwgs.User") (width 0.02271) (tstamp d8d15eaa-6f4c-4ba0-8e43-9baa94d8150a))
+  (gr_line locked (start 110.352499 93.781394) (end 110.352499 93.781394) (layer "Dwgs.User") (width 0.02271) (tstamp d8e20c80-da4d-4589-a6b0-d0ea7eb9e84b))
+  (gr_line locked (start 111.004232 92.155432) (end 111.281256 91.724051) (layer "Dwgs.User") (width 0.02271) (tstamp d9f17584-e1b5-4371-868e-8f9ac87b3921))
+  (gr_line locked (start 142.07099 96.845298) (end 142.07099 96.845298) (layer "Dwgs.User") (width 0.02271) (tstamp d9f6087f-f0e4-47d9-83b4-7ad6ae6df875))
+  (gr_line locked (start 110.145575 94.535025) (end 110.226065 94.162696) (layer "Dwgs.User") (width 0.02271) (tstamp da07ebae-cd95-4e04-9df5-6eb7da6b28ed))
+  (gr_line locked (start 141.469305 93.545829) (end 141.469305 93.545829) (layer "Dwgs.User") (width 0.02271) (tstamp db1e26ab-6519-40aa-a8ce-864eeeabfb6b))
+  (gr_line locked (start 139.37818 119.676062) (end 139.37818 119.676062) (layer "Dwgs.User") (width 0.02271) (tstamp db9c3e06-b986-42da-af40-15ad85629bfe))
+  (gr_line locked (start 111.223547 118.217932) (end 111.223547 118.217932) (layer "Dwgs.User") (width 0.02271) (tstamp dd2a617f-f320-4573-8593-20bc03df163b))
+  (gr_line locked (start 133.373404 119.455298) (end 133.373404 119.455298) (layer "Dwgs.User") (width 0.02271) (tstamp dd96cf6a-4e54-45b3-ad1d-21d02509f4ee))
+  (gr_line locked (start 117.492071 90.658576) (end 117.492071 90.658576) (layer "Dwgs.User") (width 0.02271) (tstamp de290ef7-ad6d-4c58-82d0-5a66133b1d76))
+  (gr_line locked (start 116.980871 124.152457) (end 117.01438 124.500281) (layer "Dwgs.User") (width 0.02271) (tstamp de7ff187-fd59-4bc1-b25c-5fce106b0b64))
+  (gr_line locked (start 134.952551 87.207087) (end 134.954196 87.191229) (layer "Dwgs.User") (width 0.02271) (tstamp dea217ed-653a-42a0-b7cd-56649303594e))
+  (gr_line locked (start 110.145575 94.535025) (end 110.145575 94.535025) (layer "Dwgs.User") (width 0.02271) (tstamp df5c8b20-91b8-4e5f-85ef-9db8265fc759))
+  (gr_line locked (start 139.908621 101.77587) (end 139.908621 101.77587) (layer "Dwgs.User") (width 0.02271) (tstamp dfa4f2cd-840f-4204-9d9b-51a2a47c42bc))
+  (gr_line locked (start 135.172522 124.458655) (end 135.084906 122.86431) (layer "Dwgs.User") (width 0.02271) (tstamp dfc837f9-7799-4fdb-a85c-2837e903636e))
+  (gr_line locked (start 138.803335 88.119986) (end 138.903936 88.700629) (layer "Dwgs.User") (width 0.02271) (tstamp dfe65651-5478-4d4e-83f3-40b9fed9f2ef))
+  (gr_line locked (start 140.154547 91.308585) (end 140.154547 91.308585) (layer "Dwgs.User") (width 0.02271) (tstamp e03d17b7-7860-4335-8b3b-34df43351917))
+  (gr_line locked (start 109.816107 113.301642) (end 109.816107 113.301642) (layer "Dwgs.User") (width 0.02271) (tstamp e074be5d-27d2-4a10-b3dc-8214661a2081))
+  (gr_line locked (start 134.900625 87.316291) (end 134.925156 87.268534) (layer "Dwgs.User") (width 0.02271) (tstamp e0e9f2c0-edfa-48bf-be8a-915802925478))
+  (gr_line locked (start 142.095434 114.09365) (end 141.977972 114.867392) (layer "Dwgs.User") (width 0.02271) (tstamp e11432b3-b780-447d-88e5-9b59ce5a65d8))
+  (gr_line locked (start 140.840414 92.235892) (end 141.051947 92.643149) (layer "Dwgs.User") (width 0.02271) (tstamp e1ff34a2-859f-4f0b-9ee4-348260b210ba))
+  (gr_line locked (start 111.581776 118.668889) (end 111.495871 118.565711) (layer "Dwgs.User") (width 0.02271) (tstamp e2b004e7-568e-4398-8808-42b681936906))
+  (gr_line locked (start 112.09226 112.894644) (end 112.353094 113.075476) (layer "Dwgs.User") (width 0.02271) (tstamp e2f27922-7e84-4917-ba61-cf6a243d164a))
+  (gr_line locked (start 117.01438 124.500281) (end 117.01438 124.500281) (layer "Dwgs.User") (width 0.02271) (tstamp e36a6d24-86b4-4a68-96b7-d5d22775149f))
+  (gr_line locked (start 139.673681 96.837195) (end 139.824499 97.036658) (layer "Dwgs.User") (width 0.02271) (tstamp e401096d-db58-4cec-81ec-902b0d097267))
+  (gr_line locked (start 110.226065 94.162696) (end 110.352499 93.781394) (layer "Dwgs.User") (width 0.02271) (tstamp e4385ea7-58ff-4fc2-9a67-4d3e7a8a4984))
+  (gr_line locked (start 113.207113 87.73841) (end 113.269293 87.239722) (layer "Dwgs.User") (width 0.02271) (tstamp e4db15de-e6dc-43c8-bb56-75b93b7611e7))
+  (gr_line locked (start 111.680534 91.21841) (end 111.812141 91.076535) (layer "Dwgs.User") (width 0.02271) (tstamp e570fc23-8a60-487c-a6f3-713efc5fefef))
+  (gr_line locked (start 139.908621 101.77587) (end 139.798727 99.801718) (layer "Dwgs.User") (width 0.02271) (tstamp e6099ddc-e9e7-414b-9054-1c3f5d057cbd))
+  (gr_line locked (start 114.047277 124.120658) (end 113.825369 123.882529) (layer "Dwgs.User") (width 0.02271) (tstamp e652ba3a-c375-47d1-85b9-5334a2480780))
+  (gr_line locked (start 135.634161 124.463858) (end 135.451223 124.464423) (layer "Dwgs.User") (width 0.02271) (tstamp e6acc5b3-7be5-4afc-b29e-da18375aa092))
+  (gr_line locked (start 138.364172 123.750571) (end 138.364172 123.750571) (layer "Dwgs.User") (width 0.02271) (tstamp e78d9c2f-ddc9-458a-849d-4184fbb03d30))
+  (gr_line locked (start 112.421347 119.580283) (end 112.421347 119.580283) (layer "Dwgs.User") (width 0.02271) (tstamp e7e03182-e459-4ffd-87ce-3f87c75d50af))
+  (gr_line locked (start 136.954275 124.486502) (end 136.588675 124.490515) (layer "Dwgs.User") (width 0.02271) (tstamp e95c529f-c6e8-4809-a518-4943e1a045bf))
+  (gr_line locked (start 111.780289 118.889388) (end 111.676528 118.771749) (layer "Dwgs.User") (width 0.02271) (tstamp e966fae0-f351-4d27-8550-0bd969de172c))
+  (gr_line locked (start 137.939154 86.04328) (end 138.173346 86.264136) (layer "Dwgs.User") (width 0.02271) (tstamp eab5fc8a-7719-4ede-97d4-9c023dffbf25))
+  (gr_line locked (start 134.951391 87.214942) (end 134.951391 87.214942) (layer "Dwgs.User") (width 0.02271) (tstamp eb79acab-97f0-441a-8dee-0d5d14f131f7))
+  (gr_line locked (start 136.97753 118.328177) (end 136.97753 118.328177) (layer "Dwgs.User") (width 0.02271) (tstamp ebcd3508-c76a-4267-a3f7-fa3d7aa83b99))
+  (gr_line locked (start 112.957708 120.333091) (end 112.957708 120.333091) (layer "Dwgs.User") (width 0.02271) (tstamp ebfeeffe-6b2c-4507-9f89-a2c5f5910d38))
+  (gr_line locked (start 112.774954 90.069434) (end 112.940847 89.042365) (layer "Dwgs.User") (width 0.02271) (tstamp ec29a168-cf40-4e0c-a0fc-07601063b989))
+  (gr_line locked (start 111.004232 92.155432) (end 111.004232 92.155432) (layer "Dwgs.User") (width 0.02271) (tstamp ec3423d7-114d-4251-a7b3-f200753eb243))
+  (gr_line locked (start 142.410788 102.87905) (end 142.410788 102.87905) (layer "Dwgs.User") (width 0.02271) (tstamp ec7ac2a0-fed7-4a89-a0fb-aa7644ccb526))
+  (gr_line locked (start 134.948557 87.221531) (end 134.951391 87.214942) (layer "Dwgs.User") (width 0.02271) (tstamp ec870f22-30b3-471d-8bea-bb94032cce01))
+  (gr_line locked (start 112.774954 90.069434) (end 112.774954 90.069434) (layer "Dwgs.User") (width 0.02271) (tstamp ecc83e88-19c2-437e-af51-887455b4bb15))
+  (gr_line locked (start 115.315527 91.521933) (end 115.315527 91.521933) (layer "Dwgs.User") (width 0.02271) (tstamp eda46d56-4089-4a7a-adad-3987b5bca206))
+  (gr_line locked (start 131.0362 119.417197) (end 133.373404 119.455298) (layer "Dwgs.User") (width 0.02271) (tstamp ee161be8-c389-4aec-b775-7c17b6200485))
+  (gr_line locked (start 138.984259 89.151358) (end 138.984259 89.151358) (layer "Dwgs.User") (width 0.02271) (tstamp eec07d83-b386-47f8-a3a9-715d3fb0f604))
+  (gr_line locked (start 113.02677 120.739905) (end 112.957708 120.333091) (layer "Dwgs.User") (width 0.02271) (tstamp eeda879f-c9fc-4539-a02a-7a03a2ce2aa9))
+  (gr_line locked (start 136.159658 124.480201) (end 136.159658 124.480201) (layer "Dwgs.User") (width 0.02271) (tstamp f07621ad-7417-4e9f-9de7-13badd9e970d))
+  (gr_line locked (start 138.50643 116.839225) (end 138.767767 116.303153) (layer "Dwgs.User") (width 0.02271) (tstamp f11f2438-51b5-4d56-8e3f-41ed9d8e118e))
+  (gr_line locked (start 141.65502 116.239127) (end 141.65502 116.239127) (layer "Dwgs.User") (width 0.02271) (tstamp f1fe5cca-af6d-4116-a98e-0123a05885d2))
+  (gr_line locked (start 139.097708 89.948508) (end 139.127935 90.105231) (layer "Dwgs.User") (width 0.02271) (tstamp f29d1cef-fda6-4bd6-a054-78ca0fa48c5d))
+  (gr_line locked (start 141.757101 94.501441) (end 141.757101 94.501441) (layer "Dwgs.User") (width 0.02271) (tstamp f4350168-5721-4eb2-9e84-2432a47cfa6f))
+  (gr_poly locked
+    (pts
+      (xy 136.740159 121.659257)
+      (xy 136.775692 121.661959)
+      (xy 136.810709 121.666409)
+      (xy 136.845165 121.672562)
+      (xy 136.879017 121.680375)
+      (xy 136.91222 121.689804)
+      (xy 136.94473 121.700804)
+      (xy 136.976505 121.713332)
+      (xy 137.007498 121.727344)
+      (xy 137.037668 121.742796)
+      (xy 137.066969 121.759644)
+      (xy 137.095357 121.777843)
+      (xy 137.12279 121.797351)
+      (xy 137.149222 121.818123)
+      (xy 137.17461 121.840114)
+      (xy 137.19891 121.863282)
+      (xy 137.222078 121.887582)
+      (xy 137.244069 121.91297)
+      (xy 137.264841 121.939402)
+      (xy 137.284348 121.966834)
+      (xy 137.302548 121.995223)
+      (xy 137.319396 122.024524)
+      (xy 137.334848 122.054693)
+      (xy 137.34886 122.085687)
+      (xy 137.361388 122.117461)
+      (xy 137.372388 122.149972)
+      (xy 137.381817 122.183175)
+      (xy 137.38963 122.217026)
+      (xy 137.395783 122.251483)
+      (xy 137.400232 122.286499)
+      (xy 137.402934 122.322033)
+      (xy 137.403845 122.358039)
+      (xy 137.402934 122.394045)
+      (xy 137.400232 122.429578)
+      (xy 137.395783 122.464595)
+      (xy 137.38963 122.499052)
+      (xy 137.381817 122.532903)
+      (xy 137.372388 122.566107)
+      (xy 137.361388 122.598618)
+      (xy 137.34886 122.630393)
+      (xy 137.334848 122.661387)
+      (xy 137.319396 122.691557)
+      (xy 137.302548 122.720858)
+      (xy 137.284348 122.749248)
+      (xy 137.264841 122.776681)
+      (xy 137.244069 122.803114)
+      (xy 137.222078 122.828502)
+      (xy 137.19891 122.852803)
+      (xy 137.17461 122.875971)
+      (xy 137.149222 122.897964)
+      (xy 137.12279 122.918736)
+      (xy 137.095357 122.938244)
+      (xy 137.066969 122.956445)
+      (xy 137.037668 122.973293)
+      (xy 137.007498 122.988746)
+      (xy 136.976505 123.002758)
+      (xy 136.94473 123.015287)
+      (xy 136.91222 123.026287)
+      (xy 136.879017 123.035717)
+      (xy 136.845165 123.04353)
+      (xy 136.810709 123.049683)
+      (xy 136.775692 123.054133)
+      (xy 136.740159 123.056835)
+      (xy 136.704153 123.057746)
+      (xy 136.668146 123.056835)
+      (xy 136.632611 123.054133)
+      (xy 136.597593 123.049683)
+      (xy 136.563136 123.04353)
+      (xy 136.529283 123.035717)
+      (xy 136.496079 123.026287)
+      (xy 136.463568 123.015287)
+      (xy 136.431793 123.002758)
+      (xy 136.400798 122.988746)
+      (xy 136.370628 122.973293)
+      (xy 136.341327 122.956445)
+      (xy 136.312937 122.938244)
+      (xy 136.285504 122.918736)
+      (xy 136.259072 122.897964)
+      (xy 136.233683 122.875971)
+      (xy 136.209383 122.852803)
+      (xy 136.186215 122.828502)
+      (xy 136.164223 122.803114)
+      (xy 136.143451 122.776681)
+      (xy 136.123943 122.749248)
+      (xy 136.105743 122.720858)
+      (xy 136.088896 122.691557)
+      (xy 136.073444 122.661387)
+      (xy 136.059432 122.630393)
+      (xy 136.046903 122.598618)
+      (xy 136.035903 122.566107)
+      (xy 136.026474 122.532903)
+      (xy 136.018661 122.499052)
+      (xy 136.012508 122.464595)
+      (xy 136.008059 122.429578)
+      (xy 136.005356 122.394045)
+      (xy 136.004446 122.358039)
+      (xy 136.005356 122.322033)
+      (xy 136.008059 122.286499)
+      (xy 136.012508 122.251483)
+      (xy 136.018661 122.217026)
+      (xy 136.026474 122.183175)
+      (xy 136.035903 122.149972)
+      (xy 136.046903 122.117461)
+      (xy 136.059432 122.085687)
+      (xy 136.073444 122.054693)
+      (xy 136.088896 122.024524)
+      (xy 136.105743 121.995223)
+      (xy 136.123943 121.966834)
+      (xy 136.143451 121.939402)
+      (xy 136.164223 121.91297)
+      (xy 136.186215 121.887582)
+      (xy 136.209383 121.863282)
+      (xy 136.233683 121.840114)
+      (xy 136.259072 121.818123)
+      (xy 136.285504 121.797351)
+      (xy 136.312937 121.777843)
+      (xy 136.341327 121.759644)
+      (xy 136.370628 121.742796)
+      (xy 136.400798 121.727344)
+      (xy 136.431793 121.713332)
+      (xy 136.463568 121.700804)
+      (xy 136.496079 121.689804)
+      (xy 136.529283 121.680375)
+      (xy 136.563136 121.672562)
+      (xy 136.597593 121.666409)
+      (xy 136.632611 121.661959)
+      (xy 136.668146 121.659257)
+      (xy 136.704153 121.658347)
+    ) (layer "Dwgs.User") (width 0.05) (fill solid) (tstamp f43c10a7-895f-4e68-928a-07639a542fb1))
+  (gr_line locked (start 140.615988 91.930472) (end 140.840414 92.235892) (layer "Dwgs.User") (width 0.02271) (tstamp f4538dfc-f4dd-4be1-9c62-70786299a43f))
+  (gr_line locked (start 139.314093 119.815757) (end 139.24526 120.000571) (layer "Dwgs.User") (width 0.02271) (tstamp f4ad38cb-b056-4d3f-b49d-fd19c4aab721))
+  (gr_line locked (start 134.958149 87.146664) (end 134.963202 87.084235) (layer "Dwgs.User") (width 0.02271) (tstamp f4f4d271-67e1-40cd-b368-3f2d6e727814))
+  (gr_line locked (start 112.087194 112.758704) (end 112.087194 112.758704) (layer "Dwgs.User") (width 0.02271) (tstamp f52beebc-8342-4773-b747-7a6fa26b7894))
+  (gr_line locked (start 134.712133 122.601432) (end 134.712133 122.601432) (layer "Dwgs.User") (width 0.02271) (tstamp f5c67dda-a041-4e85-8674-bf5e647e9c9b))
+  (gr_line locked (start 136.159658 124.480201) (end 135.634161 124.463858) (layer "Dwgs.User") (width 0.02271) (tstamp f5cba68e-3024-400f-bccb-31c650104070))
+  (gr_line locked (start 139.346594 114.109137) (end 139.346594 114.109137) (layer "Dwgs.User") (width 0.02271) (tstamp f6adf7b9-d8c2-4703-8c4c-cd7eed3961b1))
+  (gr_line locked (start 113.207113 87.73841) (end 113.207113 87.73841) (layer "Dwgs.User") (width 0.02271) (tstamp f76fdac8-8778-4cf7-bf5b-7e00d6f4b625))
+  (gr_line locked (start 110.026114 115.234854) (end 109.955084 114.777884) (layer "Dwgs.User") (width 0.02271) (tstamp f805afaa-ca63-4ce6-b68d-949753f526ab))
+  (gr_line locked (start 139.122244 120.728293) (end 139.016867 121.464377) (layer "Dwgs.User") (width 0.02271) (tstamp f80a29c1-3a5d-4073-b8b8-6ed144bfd3ea))
+  (gr_line locked (start 116.922613 123.036856) (end 116.922613 123.036856) (layer "Dwgs.User") (width 0.02271) (tstamp f8974ffc-c02c-4ffd-9b33-261152df0d85))
+  (gr_line locked (start 139.863424 112.832144) (end 139.879766 111.274344) (layer "Dwgs.User") (width 0.02271) (tstamp f8adf7f8-e316-4b31-9efc-1ed177ef7173))
+  (gr_line locked (start 109.955084 114.777884) (end 109.955084 114.777884) (layer "Dwgs.User") (width 0.02271) (tstamp f90f3a7a-c4db-4339-88b8-4779d7d8b391))
+  (gr_line locked (start 111.373877 118.416495) (end 111.223547 118.217932) (layer "Dwgs.User") (width 0.02271) (tstamp f99406b7-4bf9-4c37-b85e-9a105c60a1c4))
+  (gr_line locked (start 139.673681 96.837195) (end 139.673681 96.837195) (layer "Dwgs.User") (width 0.02271) (tstamp f9aa46aa-56ba-4224-b7fb-080ee3ae16d8))
+  (gr_line locked (start 112.133352 110.234488) (end 112.133352 110.234488) (layer "Dwgs.User") (width 0.02271) (tstamp fb006009-9b4e-42c0-8a45-8909defb3128))
+  (gr_line locked (start 139.879126 98.648062) (end 139.879126 98.648062) (layer "Dwgs.User") (width 0.02271) (tstamp fb571313-9ac6-4626-a906-fbe4a8ef763e))
+  (gr_line locked (start 110.352499 93.781394) (end 110.546881 93.275046) (layer "Dwgs.User") (width 0.02271) (tstamp fc7eb295-0f01-4ddf-bbc1-00a837221cea))
+  (gr_line locked (start 111.038412 117.913581) (end 110.777365 117.434653) (layer "Dwgs.User") (width 0.02271) (tstamp fc9d0d1d-41da-4adc-b04d-3a8caac3fcf0))
+  (gr_line locked (start 140.421713 118.527716) (end 140.107214 118.938559) (layer "Dwgs.User") (width 0.02271) (tstamp fd0cf8ac-83a5-465b-9bfc-7c9ee91a6b00))
+  (gr_line locked (start 133.373404 119.455298) (end 134.121649 119.420142) (layer "Dwgs.User") (width 0.02271) (tstamp fd38533e-4c83-49a9-992f-fa71601486fa))
+  (gr_line locked (start 113.862371 86.085105) (end 113.862371 86.085105) (layer "Dwgs.User") (width 0.02271) (tstamp fe11a266-9f16-4bff-9d60-98a7d7107a1c))
+  (gr_line locked (start 114.387426 118.134009) (end 114.387426 118.134009) (layer "Dwgs.User") (width 0.02271) (tstamp fe144598-4ff5-4a80-a356-ce6f225200c1))
+  (gr_line locked (start 117.01438 124.500281) (end 116.033575 124.559943) (layer "Dwgs.User") (width 0.02271) (tstamp fedb6452-2479-460e-9fa4-fb0489974c6d))
+  (gr_line locked (start 137.723089 85.821753) (end 137.723089 85.821753) (layer "Dwgs.User") (width 0.02271) (tstamp ff22b05a-a164-4b8c-8c61-36457cd6eb82))
+  (gr_line locked (start 137.939154 86.04328) (end 137.939154 86.04328) (layer "Dwgs.User") (width 0.02271) (tstamp ff30bfc8-7612-493b-8125-e78cdd83dc8d))
+  (gr_line (start 112.35 90.8) (end 111.9 91.25) (layer "Edge.Cuts") (width 0.1) (tstamp 0664d40e-ef74-4d55-99c4-143384118774))
+  (gr_line (start 109.55 107.15) (end 109.6 108.9) (layer "Edge.Cuts") (width 0.1) (tstamp 07ce8404-16c7-4c94-8e2b-a0440ccb8944))
+  (gr_line (start 111.25 117.9) (end 111.9 118.75) (layer "Edge.Cuts") (width 0.1) (tstamp 14d4a2b7-99a2-4f4e-b17c-13e8ccc901a2))
+  (gr_line (start 140.55 92.1) (end 139.9 91.25) (layer "Edge.Cuts") (width 0.1) (tstamp 16a1b275-e762-4c1d-9e9b-e2bf8d12600a))
+  (gr_line (start 109.95 113.85) (end 110.05 114.95) (layer "Edge.Cuts") (width 0.1) (tstamp 1bbaaaf4-56d2-410c-8c24-47111d269ca5))
+  (gr_line (start 141.85 113.85) (end 142 112.4) (layer "Edge.Cuts") (width 0.1) (tstamp 1c33d297-4b7d-4ca0-a275-e1acbd610fa4))
+  (gr_line (start 112.85 119.85) (end 112.9 120.15) (layer "Edge.Cuts") (width 0.1) (tstamp 1ff97339-2440-4aee-961c-6fa49b74eae0))
+  (gr_line (start 109.7 110.75) (end 109.8 112.4) (layer "Edge.Cuts") (width 0.1) (tstamp 29a73483-368b-4afb-851c-5b56ea3b4059))
+  (gr_line (start 135.1 87.1) (end 135.1 86.4) (layer "Edge.Cuts") (width 0.1) (tstamp 2a7de4dc-1c50-46b1-8b9f-57c1c6851a93))
+  (gr_line (start 142 97.6) (end 141.85 96.15) (layer "Edge.Cuts") (width 0.1) (tstamp 314b52e6-a290-470d-b65e-54a9a868a6cc))
+  (gr_line (start 142.2 101.1) (end 142.1 99.25) (layer "Edge.Cuts") (width 0.1) (tstamp 31ef4bd8-b4d1-4b51-a834-2eecddb2c3c2))
+  (gr_line (start 112.85 90.15) (end 112.7 90.4) (layer "Edge.Cuts") (width 0.1) (tstamp 34fb5683-d21b-4d37-bcc0-0af7c7a2d394))
+  (gr_line (start 112.7 119.6) (end 112.85 119.85) (layer "Edge.Cuts") (width 0.1) (tstamp 3602e3e2-fc01-4d4a-841d-c17b7fe1ff18))
+  (gr_line (start 112.35 119.2) (end 112.7 119.6) (layer "Edge.Cuts") (width 0.1) (tstamp 383d9fb4-db16-4aff-8b59-238fbe960a93))
+  (gr_arc (start 138.5 122.75) (mid 137.86797 123.836191) (end 136.7 124.3) (layer "Edge.Cuts") (width 0.1) (tstamp 3c4072f8-dee0-46f2-9e16-ac2f2e149561))
+  (gr_arc (start 113.3 87.25) (mid 113.93203 86.163809) (end 115.1 85.7) (layer "Edge.Cuts") (width 0.1) (tstamp 3e5d3191-0c98-4389-9c5b-01d98af7327f))
+  (gr_line (start 117.2 87.6) (end 125.9 87.6) (layer "Edge.Cuts") (width 0.1) (tstamp 3f5e83d9-a2c2-46c2-8aa7-661404054e86))
+  (gr_line (start 116.7 86.4) (end 116.7 87.1) (layer "Edge.Cuts") (width 0.1) (tstamp 4054c278-8311-487a-99af-2f8e6f2a051e))
+  (gr_line (start 141.05 117.1) (end 141.4 116.2) (layer "Edge.Cuts") (width 0.1) (tstamp 4111cf03-327d-4c95-baba-a3a5fb9eb80b))
+  (gr_line (start 112.7 90.4) (end 112.35 90.8) (layer "Edge.Cuts") (width 0.1) (tstamp 45191744-0b87-42be-a2b8-b6d8afec7e86))
+  (gr_line (start 141.75 95.05) (end 141.4 93.8) (layer "Edge.Cuts") (width 0.1) (tstamp 457c5387-1716-4d8e-9b8c-07229e713d25))
+  (gr_line (start 138.95 90.15) (end 138.9 89.85) (layer "Edge.Cuts") (width 0.1) (tstamp 464d5212-46fb-42b4-b148-ad60735539d2))
+  (gr_line (start 110.75 92.9) (end 110.4 93.8) (layer "Edge.Cuts") (width 0.1) (tstamp 471c0f06-a532-4b24-b901-f49fbaebdf84))
+  (gr_line (start 111.9 118.75) (end 112.35 119.2) (layer "Edge.Cuts") (width 0.1) (tstamp 48aee3aa-03ae-4a68-9bf5-4d8d14615f91))
+  (gr_arc (start 135.1 87.1) (mid 134.953553 87.453553) (end 134.6 87.6) (layer "Edge.Cuts") (width 0.1) (tstamp 4dfdc515-1f4b-4fd2-9df5-509d3dfa940d))
+  (gr_line (start 110.75 117.1) (end 111.25 117.9) (layer "Edge.Cuts") (width 0.1) (tstamp 4ef591d2-0981-4dc0-97f7-93cd8498c10d))
+  (gr_arc (start 115.1 124.3) (mid 113.932031 123.83619) (end 113.3 122.75) (layer "Edge.Cuts") (width 0.1) (tstamp 52b6fdf5-1767-4734-8765-0e6313fa632a))
+  (gr_line (start 141.4 116.2) (end 141.75 114.95) (layer "Edge.Cuts") (width 0.1) (tstamp 53cf94da-63b6-45b5-bfdb-e0535fc7c1d2))
+  (gr_line (start 139.45 119.2) (end 139.9 118.75) (layer "Edge.Cuts") (width 0.1) (tstamp 583e067b-e6a9-4663-8211-834c84b30d03))
+  (gr_line (start 109.6 101.1) (end 109.55 102.85) (layer "Edge.Cuts") (width 0.1) (tstamp 5899ad85-ac9e-44b2-b2ab-974fd27c04f9))
+  (gr_line (start 141.75 114.95) (end 141.85 113.85) (layer "Edge.Cuts") (width 0.1) (tstamp 58f9de9e-1c34-4db1-8fc8-97c61fe174c2))
+  (gr_line (start 135.1 123.6) (end 135.1 122.9) (layer "Edge.Cuts") (width 0.1) (tstamp 5b2d409a-003b-4cf9-a7e5-a5264d01985e))
+  (gr_line (start 141.85 96.15) (end 141.75 95.05) (layer "Edge.Cuts") (width 0.1) (tstamp 5f057aee-969e-4bea-8770-0bcfb3d00ca9))
+  (gr_line (start 136.7 124.3) (end 135.8 124.3) (layer "Edge.Cuts") (width 0.1) (tstamp 5f6b1d39-8c70-4412-9e5b-0fb2cbea17eb))
+  (gr_line (start 139.1 90.4) (end 138.95 90.15) (layer "Edge.Cuts") (width 0.1) (tstamp 66704abb-145d-44af-87bf-efc2d429306e))
+  (gr_line (start 138.5 122.75) (end 138.9 120.15) (layer "Edge.Cuts") (width 0.1) (tstamp 66e44b74-657a-4ba4-8c66-3d3dd3aa4e54))
+  (gr_arc (start 135.8 124.3) (mid 135.305025 124.094975) (end 135.1 123.6) (layer "Edge.Cuts") (width 0.1) (tstamp 67a6c4ba-cbe0-4fbc-99ec-6500153c236c))
+  (gr_line (start 142.1 99.25) (end 142 97.6) (layer "Edge.Cuts") (width 0.1) (tstamp 6b68b3cd-b8c9-42b8-aec4-fffa98c05d88))
+  (gr_line (start 139.9 118.75) (end 140.55 117.9) (layer "Edge.Cuts") (width 0.1) (tstamp 6e4cb0d9-897a-4933-a40e-88e152f16614))
+  (gr_line (start 109.8 112.4) (end 109.95 113.85) (layer "Edge.Cuts") (width 0.1) (tstamp 6e8a9916-791e-429d-aeb3-379f4eb16756))
+  (gr_line (start 110.05 114.95) (end 110.4 116.2) (layer "Edge.Cuts") (width 0.1) (tstamp 6f0211ed-4046-4c2a-9fd7-76e8d5a99d35))
+  (gr_line (start 116.7 122.9) (end 116.7 123.6) (layer "Edge.Cuts") (width 0.1) (tstamp 6f4701bb-01dc-491d-89be-b5d8dcbcb641))
+  (gr_line (start 138.95 119.85) (end 139.1 119.6) (layer "Edge.Cuts") (width 0.1) (tstamp 7452839f-af44-4b59-bca4-cbee42774624))
+  (gr_line (start 134.6 122.4) (end 125.9 122.4) (layer "Edge.Cuts") (width 0.1) (tstamp 7a47bc97-9553-4376-9031-0b25a80a3db5))
+  (gr_line (start 111.25 92.1) (end 110.75 92.9) (layer "Edge.Cuts") (width 0.1) (tstamp 811ba0bb-cbce-4c81-86fe-0ad964bde8d5))
+  (gr_line (start 142.25 107.15) (end 142.25 105) (layer "Edge.Cuts") (width 0.1) (tstamp 8ce926ff-30e5-4efa-83a9-13f55232eaac))
+  (gr_line (start 115.1 85.7) (end 116 85.7) (layer "Edge.Cuts") (width 0.1) (tstamp 9254e7e9-462e-407f-9e85-756c50750dcb))
+  (gr_line (start 109.6 108.9) (end 109.7 110.75) (layer "Edge.Cuts") (width 0.1) (tstamp 927e3103-3dfe-467c-bc59-3004f12fd4e2))
+  (gr_line (start 125.9 87.6) (end 134.6 87.6) (layer "Edge.Cuts") (width 0.1) (tstamp 984e4573-ddfe-42f6-9a43-368d482d3efb))
+  (gr_line (start 110.05 95.05) (end 109.95 96.15) (layer "Edge.Cuts") (width 0.1) (tstamp 99bb6285-a8d8-471a-9d2b-2b6b94ecec99))
+  (gr_line (start 109.55 102.85) (end 109.55 105) (layer "Edge.Cuts") (width 0.1) (tstamp 9e2311a3-9eb1-47e1-b0e6-1eea75ebea8b))
+  (gr_line (start 116 124.3) (end 115.1 124.3) (layer "Edge.Cuts") (width 0.1) (tstamp a0163471-bf34-4297-8de2-bf4226b13783))
+  (gr_line (start 142 112.4) (end 142.1 110.75) (layer "Edge.Cuts") (width 0.1) (tstamp a43a6006-03ef-4cd7-ab32-fd02bb9afd17))
+  (gr_line (start 140.55 117.9) (end 141.05 117.1) (layer "Edge.Cuts") (width 0.1) (tstamp a471f0a3-5f9b-4ade-8229-de1112299d4a))
+  (gr_line (start 110.4 116.2) (end 110.75 117.1) (layer "Edge.Cuts") (width 0.1) (tstamp a7ef089c-8507-42d4-96d9-3ad0001c6ef1))
+  (gr_line (start 112.9 89.85) (end 112.85 90.15) (layer "Edge.Cuts") (width 0.1) (tstamp ac5adf42-2dfd-4d11-9a5e-4707142ceb10))
+  (gr_arc (start 116.7 122.9) (mid 116.846447 122.546447) (end 117.2 122.4) (layer "Edge.Cuts") (width 0.1) (tstamp ac8ae092-80b8-4884-a971-3ebda4683660))
+  (gr_line (start 142.2 108.9) (end 142.25 107.15) (layer "Edge.Cuts") (width 0.1) (tstamp aed56ef0-6202-411b-b907-c767bdc3ae82))
+  (gr_line (start 111.9 91.25) (end 111.25 92.1) (layer "Edge.Cuts") (width 0.1) (tstamp b1cd5f0b-b537-4e94-ae91-584761e37868))
+  (gr_line (start 139.45 90.8) (end 139.1 90.4) (layer "Edge.Cuts") (width 0.1) (tstamp b331fa14-63a4-4dcc-be0b-5bdc901e9edb))
+  (gr_line (start 141.4 93.8) (end 141.05 92.9) (layer "Edge.Cuts") (width 0.1) (tstamp b4f4f447-069c-49ec-982a-3f81b547e4a0))
+  (gr_line (start 109.95 96.15) (end 109.8 97.6) (layer "Edge.Cuts") (width 0.1) (tstamp b60a0c1a-52e1-4316-865b-6aeff0347505))
+  (gr_arc (start 116.7 123.6) (mid 116.494975 124.094975) (end 116 124.3) (layer "Edge.Cuts") (width 0.1) (tstamp b70d9441-5f79-4942-a0e2-b9b6617c531e))
+  (gr_line (start 141.05 92.9) (end 140.55 92.1) (layer "Edge.Cuts") (width 0.1) (tstamp b7e72844-fd27-477a-9f0f-71fc64e724e4))
+  (gr_line (start 110.4 93.8) (end 110.05 95.05) (layer "Edge.Cuts") (width 0.1) (tstamp b7e85617-c2a3-4fc9-94e1-669ab89d1fbe))
+  (gr_line (start 139.9 91.25) (end 139.45 90.8) (layer "Edge.Cuts") (width 0.1) (tstamp bc4a791a-2c36-4d78-a0ca-79a59be09690))
+  (gr_line (start 142.1 110.75) (end 142.2 108.9) (layer "Edge.Cuts") (width 0.1) (tstamp bd601e14-4f00-4a99-8ef7-028f847457c0))
+  (gr_arc (start 116 85.7) (mid 116.494975 85.905025) (end 116.7 86.4) (layer "Edge.Cuts") (width 0.1) (tstamp bdc1c317-5e9e-4847-b46c-560393c9ae55))
+  (gr_line (start 135.8 85.7) (end 136.7 85.7) (layer "Edge.Cuts") (width 0.1) (tstamp bdc4aca8-8ab4-411d-a44c-b0eca34b59d5))
+  (gr_line (start 142.25 102.85) (end 142.2 101.1) (layer "Edge.Cuts") (width 0.1) (tstamp beec363a-6db0-4839-93fb-f50baacf0182))
+  (gr_arc (start 136.7 85.7) (mid 137.867969 86.16381) (end 138.5 87.25) (layer "Edge.Cuts") (width 0.1) (tstamp c1e12f81-2f62-49fd-80db-f49af90c7a7e))
+  (gr_line (start 109.55 105) (end 109.55 107.15) (layer "Edge.Cuts") (width 0.1) (tstamp c5517ad8-d3dd-4c6e-a7a7-e073f7652d47))
+  (gr_line (start 138.9 89.85) (end 138.5 87.25) (layer "Edge.Cuts") (width 0.1) (tstamp c93efb2f-f085-4265-8362-25c441f12004))
+  (gr_line (start 139.1 119.6) (end 139.45 119.2) (layer "Edge.Cuts") (width 0.1) (tstamp caaa47d5-295b-4ce5-9651-7af32e28427f))
+  (gr_line (start 125.9 122.4) (end 117.2 122.4) (layer "Edge.Cuts") (width 0.1) (tstamp d2238bb6-d870-4a65-8f5a-1a3e982a6352))
+  (gr_line (start 113.3 87.25) (end 112.9 89.85) (layer "Edge.Cuts") (width 0.1) (tstamp d4e632fe-fb28-4962-847e-343a7e36cca1))
+  (gr_arc (start 134.6 122.4) (mid 134.953553 122.546447) (end 135.1 122.9) (layer "Edge.Cuts") (width 0.1) (tstamp d7a87cad-6335-4df2-9d8e-55ba86adf00a))
+  (gr_line (start 109.7 99.25) (end 109.6 101.1) (layer "Edge.Cuts") (width 0.1) (tstamp dfb6f151-bdee-4879-b779-b0c774d4aba6))
+  (gr_arc (start 135.1 86.4) (mid 135.305025 85.905025) (end 135.8 85.7) (layer "Edge.Cuts") (width 0.1) (tstamp e48b0855-5bdf-40f9-b71d-5b8b2ebc5eeb))
+  (gr_line (start 142.25 105) (end 142.25 102.85) (layer "Edge.Cuts") (width 0.1) (tstamp e7e73db8-c472-40b6-a765-be284d8d7147))
+  (gr_line (start 138.9 120.15) (end 138.95 119.85) (layer "Edge.Cuts") (width 0.1) (tstamp ea94954e-cea5-4048-a0de-aabfdf9004a4))
+  (gr_arc (start 117.2 87.6) (mid 116.846447 87.453553) (end 116.7 87.1) (layer "Edge.Cuts") (width 0.1) (tstamp eb070840-24b5-4531-8007-b8619ebacfcc))
+  (gr_line (start 109.8 97.6) (end 109.7 99.25) (layer "Edge.Cuts") (width 0.1) (tstamp f5e3a74f-c597-489c-8e81-d2447aa3ed19))
+  (gr_line (start 112.9 120.15) (end 113.3 122.75) (layer "Edge.Cuts") (width 0.1) (tstamp fac60758-a38e-4e93-93cd-c7421e9af3eb))
+  (gr_line (start 125.9 85.5) (end 125.9 124.5) (layer "User.2") (width 0.15) (tstamp 408e628d-64c0-4739-b088-24d4244e083a))
+  (gr_line (start 125.9 105) (end 145.8 105) (layer "User.2") (width 0.15) (tstamp e4ae1d1c-43d2-4c02-b5b2-867517e41e26))
+
+  (group "" (id 08630b47-afac-4257-91e1-05532966bdee)
+    (members
+      6961b51f-5830-4bf6-b371-f8b68fdbf858
+      d6901097-87bb-4392-977f-66ff2dd97720
+    )
+  )
+  (group "" (id 0db1f595-c460-480e-a6da-876ce8d3d959)
+    (members
+      1c33d297-4b7d-4ca0-a275-e1acbd610fa4
+      3c4072f8-dee0-46f2-9e16-ac2f2e149561
+      4111cf03-327d-4c95-baba-a3a5fb9eb80b
+      53cf94da-63b6-45b5-bfdb-e0535fc7c1d2
+      583e067b-e6a9-4663-8211-834c84b30d03
+      58f9de9e-1c34-4db1-8fc8-97c61fe174c2
+      5b2d409a-003b-4cf9-a7e5-a5264d01985e
+      5f6b1d39-8c70-4412-9e5b-0fb2cbea17eb
+      66e44b74-657a-4ba4-8c66-3d3dd3aa4e54
+      67a6c4ba-cbe0-4fbc-99ec-6500153c236c
+      6e4cb0d9-897a-4933-a40e-88e152f16614
+      7452839f-af44-4b59-bca4-cbee42774624
+      7a47bc97-9553-4376-9031-0b25a80a3db5
+      8ce926ff-30e5-4efa-83a9-13f55232eaac
+      a43a6006-03ef-4cd7-ab32-fd02bb9afd17
+      a471f0a3-5f9b-4ade-8229-de1112299d4a
+      aed56ef0-6202-411b-b907-c767bdc3ae82
+      bd601e14-4f00-4a99-8ef7-028f847457c0
+      caaa47d5-295b-4ce5-9651-7af32e28427f
+      d7a87cad-6335-4df2-9d8e-55ba86adf00a
+      ea94954e-cea5-4048-a0de-aabfdf9004a4
+    )
+  )
+  (group "" (id 0f1a6e93-cf00-4067-bfe7-e886f1c33193)
+    (members
+      0664d40e-ef74-4d55-99c4-143384118774
+      34fb5683-d21b-4d37-bcc0-0af7c7a2d394
+      3e5d3191-0c98-4389-9c5b-01d98af7327f
+      3f5e83d9-a2c2-46c2-8aa7-661404054e86
+      4054c278-8311-487a-99af-2f8e6f2a051e
+      45191744-0b87-42be-a2b8-b6d8afec7e86
+      471c0f06-a532-4b24-b901-f49fbaebdf84
+      5899ad85-ac9e-44b2-b2ab-974fd27c04f9
+      811ba0bb-cbce-4c81-86fe-0ad964bde8d5
+      9254e7e9-462e-407f-9e85-756c50750dcb
+      99bb6285-a8d8-471a-9d2b-2b6b94ecec99
+      9e2311a3-9eb1-47e1-b0e6-1eea75ebea8b
+      ac5adf42-2dfd-4d11-9a5e-4707142ceb10
+      b1cd5f0b-b537-4e94-ae91-584761e37868
+      b60a0c1a-52e1-4316-865b-6aeff0347505
+      b7e85617-c2a3-4fc9-94e1-669ab89d1fbe
+      bdc1c317-5e9e-4847-b46c-560393c9ae55
+      d4e632fe-fb28-4962-847e-343a7e36cca1
+      dfb6f151-bdee-4879-b779-b0c774d4aba6
+      eb070840-24b5-4531-8007-b8619ebacfcc
+      f5e3a74f-c597-489c-8e81-d2447aa3ed19
+    )
+  )
+  (group "" (id 41504b15-24c7-47e4-acb8-c92af4246429)
+    (members
+      0db1f595-c460-480e-a6da-876ce8d3d959
+      b591efda-0629-4a98-af19-0243781309a6
+    )
+  )
+  (group "" (id 6961b51f-5830-4bf6-b371-f8b68fdbf858)
+    (members
+      07ce8404-16c7-4c94-8e2b-a0440ccb8944
+      14d4a2b7-99a2-4f4e-b17c-13e8ccc901a2
+      1bbaaaf4-56d2-410c-8c24-47111d269ca5
+      1ff97339-2440-4aee-961c-6fa49b74eae0
+      29a73483-368b-4afb-851c-5b56ea3b4059
+      3602e3e2-fc01-4d4a-841d-c17b7fe1ff18
+      383d9fb4-db16-4aff-8b59-238fbe960a93
+      48aee3aa-03ae-4a68-9bf5-4d8d14615f91
+      4ef591d2-0981-4dc0-97f7-93cd8498c10d
+      52b6fdf5-1767-4734-8765-0e6313fa632a
+      6e8a9916-791e-429d-aeb3-379f4eb16756
+      6f0211ed-4046-4c2a-9fd7-76e8d5a99d35
+      6f4701bb-01dc-491d-89be-b5d8dcbcb641
+      927e3103-3dfe-467c-bc59-3004f12fd4e2
+      a0163471-bf34-4297-8de2-bf4226b13783
+      a7ef089c-8507-42d4-96d9-3ad0001c6ef1
+      ac8ae092-80b8-4884-a971-3ebda4683660
+      b70d9441-5f79-4942-a0e2-b9b6617c531e
+      c5517ad8-d3dd-4c6e-a7a7-e073f7652d47
+      d2238bb6-d870-4a65-8f5a-1a3e982a6352
+      fac60758-a38e-4e93-93cd-c7421e9af3eb
+    )
+  )
+  (group "" (id a75626b2-4924-43ba-970e-0a2754e322f7)
+    (members
+      16a1b275-e762-4c1d-9e9b-e2bf8d12600a
+      2a7de4dc-1c50-46b1-8b9f-57c1c6851a93
+      314b52e6-a290-470d-b65e-54a9a868a6cc
+      31ef4bd8-b4d1-4b51-a834-2eecddb2c3c2
+      457c5387-1716-4d8e-9b8c-07229e713d25
+      464d5212-46fb-42b4-b148-ad60735539d2
+      4dfdc515-1f4b-4fd2-9df5-509d3dfa940d
+      5f057aee-969e-4bea-8770-0bcfb3d00ca9
+      66704abb-145d-44af-87bf-efc2d429306e
+      6b68b3cd-b8c9-42b8-aec4-fffa98c05d88
+      984e4573-ddfe-42f6-9a43-368d482d3efb
+      b331fa14-63a4-4dcc-be0b-5bdc901e9edb
+      b4f4f447-069c-49ec-982a-3f81b547e4a0
+      b7e72844-fd27-477a-9f0f-71fc64e724e4
+      bc4a791a-2c36-4d78-a0ca-79a59be09690
+      bdc4aca8-8ab4-411d-a44c-b0eca34b59d5
+      beec363a-6db0-4839-93fb-f50baacf0182
+      c1e12f81-2f62-49fd-80db-f49af90c7a7e
+      c93efb2f-f085-4265-8362-25c441f12004
+      e48b0855-5bdf-40f9-b71d-5b8b2ebc5eeb
+      e7e73db8-c472-40b6-a765-be284d8d7147
+    )
+  )
+  (group "" (id abad9113-31d9-48c5-b129-a98baba6f963)
+    (members
+      44861d84-9d46-4f99-befe-5c4d6bb57b76
+      a75626b2-4924-43ba-970e-0a2754e322f7
+    )
+  )
+  (group "" locked (id e1f4c433-9d90-4992-a195-8607fc4a0e18)
+    (members
+      016bdf07-de32-4f73-b938-f7fac7dc8bde
+      02459cfb-9dcb-4f40-b2f5-d73b43aba1ac
+      02609c68-f075-41c9-842b-ed52d848780b
+      02d62d20-d1e7-4d43-95f9-ca17d2f1c266
+      02ef867e-033e-449f-816a-4620a6c5477c
+      03552b95-adb6-42a9-9a75-90ef36eb13f0
+      04483b63-14c2-4ac3-8eca-31b107bad775
+      048bc2da-fd5d-460e-8323-c1dfacab1553
+      04ae9325-4002-4e2d-b48b-c8a59d478bc1
+      053f6451-4b48-4244-88be-fb0e0b297887
+      05c79f16-9ac6-4844-ae7b-37797d0db907
+      0635221c-1459-49cb-9aca-040740ad9ee5
+      065aa1e2-f3be-45ac-a995-9b6f2400a447
+      0686ad84-e28c-4335-b6f1-b72c74aea572
+      06f6060e-83ba-472e-982b-c6cf9805cc28
+      0728b6d3-db3a-4cca-8fb0-6d75f03c510c
+      07c458c3-50e3-4a31-a4d0-28a1a0f8cc54
+      080dfbec-c7ec-4419-8e62-8e87a9034c4e
+      0826e87d-fc13-4422-ae92-c8ed2d2a94a7
+      085f5518-f808-4cca-b5b7-dabee58b3588
+      08a550d5-2b57-420b-8c3c-e4c5810c2c99
+      08dcfa47-1093-435b-96d9-6982eaab7140
+      090bd167-f7e7-4ade-b715-e19f69346474
+      09408b05-e452-43e7-8d78-14550f5aae71
+      0ac833b8-40d0-437c-97c8-553aeaffefff
+      0ac8b761-9883-4ab2-ba54-c5e8044c04a5
+      0bfc1101-7582-4de0-9766-1f0c76388ddc
+      0c67d2ea-a5e1-4a48-b166-02ec2112fd47
+      0cae6451-5aa6-4d8f-b547-776f55b44e8a
+      0d5d47d2-ca15-4c17-b293-13e5f5a8dbf8
+      0d8adce8-7813-4789-8058-994f4322ddde
+      0d9c2079-4dc2-4c32-8332-97bafed545ae
+      0f0e864b-9ad1-4e38-83f5-0226a2ae772e
+      0f0fb915-0b90-489f-92c0-ca51fb5527b4
+      0fbe89df-1fe2-4cf3-8b55-066b73ffb86b
+      10dee920-9919-4845-b1b2-45f206dba74e
+      112a8f1f-fc20-4591-9a0d-1a0f3d9a6e45
+      112e7356-82df-4427-b205-9ec030e58aab
+      113e734a-7489-4677-ab39-5b02f75ffeca
+      116b1bb3-c982-403c-8925-455175688af4
+      11cb62d4-dc7f-49e9-b54b-c65c3f836fef
+      11d2ae40-49fc-47d1-b2af-1fac49860cdc
+      11efb98e-a27f-4770-9f3c-bc45d9549952
+      127e6a2d-e25b-4f26-9df3-63bf7cf26e72
+      1346d4de-50d8-49f8-93eb-7af9d4342b88
+      13ee0f71-ca54-420a-b046-53d640581dcf
+      1434dbab-5503-495d-872e-a387e8f427d2
+      143ac30d-d140-4b26-a7c2-c9609411e97f
+      14d735b5-3e63-4b18-b5c8-4048ccdf5253
+      15574264-6dc3-479a-8ae2-8a55ce73355f
+      15be6efd-ba89-4693-933f-17c92193dd4e
+      15c49ee9-4afc-42b6-85a7-d03eb56b19b8
+      15f655e2-85cf-40ed-bc49-212edc118f9d
+      16b79602-35b0-4196-8334-bf6e2c11e378
+      16b801db-727b-44bd-a838-3b475fbcf831
+      1701c3b8-89ed-4a2e-ab86-4923e96fe4ac
+      172aa317-9df3-4ab4-b393-1f0f520b4576
+      17836b3e-e9a2-42a5-9c08-a89f99a1e4c3
+      17d89056-79ea-4954-9310-7899b988c240
+      189c6875-6c87-49b5-b0af-fd1a43cb76a1
+      18c66133-5531-4022-bb9d-42597bc48300
+      19141969-8d1a-4431-8311-f359d8cad777
+      19257eb5-500c-4f60-bb2b-473fa691f9f0
+      198ca201-2c71-4b3f-99a8-f65838d6afa4
+      1a2db951-0d00-4371-b4e8-26b39e98abc7
+      1a4ff0be-5c88-4402-a6e5-e9d09eaca614
+      1d13fc70-9da4-4d46-846f-3e9a98a5e2e0
+      1d45b061-044c-4432-91db-77598fb45185
+      1f188be5-fd15-4d55-bb80-480925dcaa21
+      1f45149d-e372-4b72-b036-4b7b3859e831
+      1f63d67a-2f60-4f04-8103-47514cccc9cb
+      1fcaaf62-a129-4956-8355-ea25e8a96d09
+      20f860f8-2292-487c-b67c-d6a54481650c
+      2114e295-4983-4bf9-a7b4-d35773766593
+      2153effd-6f2b-4946-9165-69c1679ae146
+      2185239c-100d-44de-9ecd-197f914d7587
+      2248f290-f324-41aa-ae49-ed8ff8c437fa
+      22fd994d-19ca-48fa-9da4-4c497e551a39
+      236b56dd-47bb-4438-b340-4667ecb7a062
+      2376e183-c901-4981-86f2-8f8166e733e6
+      238ad9b4-9d5f-4ca2-9a67-d20b1a558fd0
+      24c02ac4-8a0f-42e2-80e5-d3794a109e3d
+      24e7432b-cb33-480f-98cc-aedb44d6f21d
+      25317cd8-3298-497e-823f-764a21a5d291
+      259c4185-4efc-47dd-9a75-aac6f63821e2
+      26a0e8a6-503b-4abd-8310-38d222616b46
+      26ca3bb9-bd73-4203-a162-59ed5e95a418
+      27979c18-8225-4700-b7f4-45960a45ed1f
+      27d7e38e-8fd7-4c45-ab5c-fcf5730e037f
+      29ae00ee-b1df-462e-bc37-fb15eb2edb2e
+      29b307b6-4400-4ab9-9985-2b5d17498293
+      2b4eee1e-3cb3-41c2-90d4-aacf939f1b3a
+      2b8ffffc-2411-45b8-b994-f2abe91ee489
+      2be1bb41-17de-40c5-aaad-cb6377750d43
+      2c473a77-05d2-4666-a68d-7ac4866d60ac
+      2c739925-53ce-4250-8341-17819532068e
+      2e926315-3dc7-43d4-9e9d-5c598ede9e0d
+      2edff7ae-93fe-483a-8574-a3dd114f8d1e
+      2f0e0bbb-23e2-4264-8497-e14dc150f5b4
+      2f7796f8-f13b-472e-aaa9-c13c1746cef3
+      2fb30c4d-aba8-435f-ac57-dbbc8f71d253
+      30409a8f-b2f4-4466-a99a-8e42813f13b3
+      3139c9c7-0ed3-452a-899d-1696c7528e2a
+      31923077-fe5d-4c13-a4b6-d53c752fdfe9
+      322d1d73-47cf-4aa9-b173-5b2bd6e39031
+      32ac4723-4db5-420f-8bb0-5cd4a6ca4440
+      32c2e5de-2c8a-4d5a-ac0b-70f6e28b4b31
+      32fd897c-e9b2-4b0e-a681-0724ec3e735f
+      336cf363-3d4c-476e-ab98-c915a00b49d0
+      3385f9d4-14ea-4c70-b225-73faed88b51c
+      33e82fe0-3f43-4e86-976f-2017c49f9e9a
+      34546ee0-ff82-4573-97a4-8cca00b6a338
+      3499c107-11c5-420c-b1be-95cf6c6a7225
+      34b77229-1d17-43c9-b882-14a39c0a5455
+      3593c2f7-c865-45cb-80b5-8d2d764bc713
+      35a53267-47db-4655-8349-bd0e0414bc49
+      35c8cef9-f062-4450-b2bc-d4f1c6fd4f64
+      36a672a4-658b-4c70-8c29-502a0d7a1805
+      3777c4b0-4a26-4ef9-a3a4-5d5a4537a958
+      37aaa1b9-112d-4f29-94ed-50749217af45
+      3858900a-e9a8-4795-8220-7889239f1758
+      387ba6f4-5d13-4b5e-a168-be229d3b6ec7
+      389a6447-c658-489a-820b-384df279d4f5
+      38c028ac-9974-4847-97b5-871e008a6994
+      396de699-58bd-40fb-9ad1-8cbb791e90e1
+      3beef9bd-b3a1-412d-926e-9501526fae12
+      3bf4257f-9853-4b5b-a8d3-4b79fc1395c5
+      3d046fac-d6a2-4b8d-9b0a-3b2601b87404
+      3ef2967c-6c81-4382-98b9-1fba1c61abad
+      3f01b2bf-4281-4386-affc-36af2152055e
+      3f7d6c80-66ef-49ec-b3e0-b2f068dc3dd1
+      3f9dd627-0c4c-4d64-8e2b-d79760e22a5f
+      4028d5b9-1104-4610-91d9-30b71e2d4a1a
+      4037d084-fb53-4258-b4bb-a321454be254
+      408225b6-e855-4fbe-8d61-07d1334ffb63
+      40887607-7c12-44d2-8fcf-86bdc43e895e
+      41f5e1e7-0261-4b78-badf-0c9345eb9ce5
+      42475218-4014-409c-8735-0c7aceccc39e
+      42781be0-9115-43b3-abcd-4df441da568a
+      4298cf8f-d5b1-49e9-8686-93a42699b7a7
+      437ed58a-c871-4243-b1a8-65254c1da882
+      4445b326-941c-44d2-9c4d-123d2aa42492
+      44e4e78c-b3b9-4bc4-88a2-79081a439f7a
+      456ebb09-c918-420b-87b9-b3182d75ba8c
+      464ebee3-ecb5-4aad-9d77-22c65773189e
+      46d3c6ad-2c7e-4004-bb8d-d3d607af54d7
+      477d8e15-a4ac-4953-b0a5-b3faa25185b6
+      47e17524-09b0-4b88-ba12-f10249256cff
+      487b7540-f94e-4c19-930e-f41b2779b0e5
+      49f0fa1b-f4da-4f15-94c2-778d818e8e7f
+      4a06410a-a60a-44a2-8af5-87336cca73c6
+      4a8737b0-7810-43be-a84d-bc86c4abd0c8
+      4ae82abf-b034-4de3-9dd1-38d05078d77e
+      4bc54948-1837-4b32-95ec-ef34e981580d
+      4d434d9f-92af-4590-b943-540d5429df68
+      4eb00a1d-60f1-44d5-b28f-076ac5b6e5e6
+      4ee68d7b-180b-4f64-a633-c5c76443f072
+      4f2831bd-2004-4366-af2f-34e96b95efb5
+      4ff49a8b-83bf-42e8-8aa1-ef52308db4d7
+      50a6ac46-a018-4ecc-bcc0-d412a4186b65
+      50c25c3b-5de2-4750-9ce4-9b2c022b657f
+      51bed234-facc-431f-ba7c-86de326b36fa
+      520dc531-bd52-40d6-a350-6d72c3f12c3e
+      522eecfc-c058-4086-9ea2-db1276a37fdb
+      5257fd88-c74b-4ef3-a75d-4a1d26c0c6d2
+      52c5d516-4b21-4691-87c9-c71fbe260040
+      542e3fb8-b7f6-4fb5-831f-4c86b3243801
+      55614f66-0cc2-4223-9d40-b87cd5c377d6
+      558461a8-f9ef-40f0-91ad-588445384a5f
+      561fba4b-2eca-4cd5-9b7d-f503ca7ce6a3
+      5676822b-9717-4c8b-9bdc-a2048a6cb747
+      56956447-1016-4d0d-bb55-15811fa1ad3f
+      570ba8a0-2550-4ea1-89e8-07af4a6c1730
+      5818cf7c-d6a5-4d3c-84db-e607c98dc488
+      582df749-1441-4969-b610-4a6e936294ac
+      590fbc2f-c885-4eaf-823c-8c0a27b32087
+      59d2ef48-1db9-4b66-b7d2-c8c41de216f4
+      59d2f694-b2f0-473c-92f5-cf7f9035bbb9
+      59e3158a-6153-4002-ba37-23f78ed4957f
+      5a46387c-5f1c-4d77-8daa-8864517f09d2
+      5abd32fe-d75d-421a-a1f7-360b47a95299
+      5bb37de9-e4cd-4a6b-a402-60c843d37a1a
+      5bb38fba-0ab1-4f7a-90a8-639165e36de7
+      5ccdbe13-ca85-4821-b185-195c85ccfc5b
+      5d761c70-30b1-4127-bc70-73022d036040
+      5e1f688d-5c04-4a0a-9028-8963c0245e0c
+      5e524758-5f18-4e7e-927f-238b330ae36f
+      5f0425c1-87b2-4644-98ab-3f10cf5d070d
+      5f0d2c05-8668-483b-a14d-5cfbab24fa6d
+      5fdf8e42-7bee-4f60-8523-6b4590d7fa02
+      600f89e4-fb6f-4940-adfa-8a3867785da2
+      607d1914-8ece-4366-bd5d-350de35c3fae
+      61a5a67d-0c34-4c84-aa62-a8da28adc114
+      636f3428-9ad2-4994-a8fe-495ab4606072
+      64866b16-2269-41f6-b2be-4791a882cb11
+      64d3d8e5-abc1-409b-9118-ee4823aa2eae
+      65415a81-8168-4cc2-a53f-e8bcefb4fbca
+      669c338a-7492-4856-9cc8-e9d93f34211d
+      670d9bc1-29ed-4e7d-b845-be0f099529d6
+      670fc3bd-da75-4cd5-b1cf-d0a18bfd37a9
+      6831da7b-95f9-4248-8947-5e3b906d88f6
+      68762b2a-67b7-47bc-9303-69298d8b4fa1
+      69060f77-e877-4c70-8d5f-6d925251a75f
+      6a039194-7caa-4e3d-a437-3166e62a0b8d
+      6a244f3e-29f5-4018-8452-0c8ab4fb2e03
+      6a407086-a963-44e0-b97d-9e62cf58c341
+      6b3321e8-d8e6-48de-ab6d-6de4dbaef990
+      6becb11e-97fb-4b15-b2d3-085b80705149
+      6d10b332-0271-45c6-88d3-257ac186dce7
+      6d6dd06e-7ae6-47cf-9e45-48d7b12a2e01
+      6d8cbaea-f625-4439-8ac5-61830651f06a
+      6db66f37-9750-4ffa-a07d-311d40977adc
+      6de24b36-8c5a-41ff-a53f-0f63e4317040
+      6e7884e4-bb3e-49f9-82cd-374cc793d2ef
+      6f66f835-2c97-43b9-a7d0-37d099f17685
+      70144b52-4905-488b-a4d6-bd7d92051b99
+      712c2839-cef3-46f1-8443-d73304d89d9d
+      71918a44-82cf-45d2-ae48-7bd1b0754bc5
+      72ef49ca-7195-4b8e-a266-809ed27b53be
+      733fc647-2bd1-406a-8675-c3d097b4a41a
+      74c10377-cc39-4ba8-97fb-85230784d58b
+      75ad5dbf-3d06-4801-9648-2bd90b74959e
+      7625b8fc-e93e-4fb8-b6a3-e4364679f6cd
+      766a785c-475f-4865-97ca-4b714079add4
+      788c5ee3-163b-4f42-9e22-1e3ef2f15aa0
+      78afaa75-8094-47e5-9827-836f1e35d571
+      78b30590-d97c-4c65-81a2-ca44c53f3c81
+      7945bf98-a749-4b83-a923-25558b9b6d45
+      797b039a-8f8f-43b6-8822-9ee8460e47e2
+      7997404a-fc53-4488-8986-c7fc3a3beaa9
+      7a14a44b-3633-4e98-8ac6-ff874b0abed2
+      7aba15c4-908f-4842-a520-c261f688e600
+      7afcd65e-56cc-419b-a8b3-ab65f192fbd1
+      7bba67aa-741f-432c-acdf-4724e59cdb13
+      7bd1eff0-689e-43d3-87a3-fb6311f362cf
+      7dac7369-daa2-457d-bb3b-a29a95089010
+      7dc4dbbd-b5c7-4b80-8f7f-98c614feb894
+      7e9ecb83-ebee-49f5-8b81-fd684363f74d
+      7f91b10e-a7c4-4b77-b906-81de6548a98a
+      80e49e21-cd2d-44ca-bef0-c8c36de8a863
+      81509d55-f617-41d2-9f50-0395554260ca
+      81528178-e664-452b-8b61-00fb9a9264a9
+      8198d0b4-e2be-49e1-af63-1950149536ce
+      821129e5-ac26-44c1-bff1-0a73c53dad37
+      822785e3-bab7-41e1-a13a-a8ea28b4b3bd
+      826a07f2-c162-4f9d-b5ce-dc06423091cb
+      83188ee6-44df-4dea-a8d8-5c507cec2f16
+      83d0c091-9792-464f-9541-87db204c7a9e
+      83f01722-75af-4042-b2f2-2a75f6dc295c
+      8424a22e-5454-4e2f-8557-67e3e0218ddd
+      8498fac0-48e8-42ce-b04f-70c220a1db50
+      84f9f65e-8ac5-434c-9a97-33bd4183a4ed
+      860c9907-dba2-45f4-aff7-599024d0ade5
+      8675e180-65e2-4cad-ae28-defed49b1b2e
+      86acc077-c843-43d1-90c1-d4c66936201b
+      86d4e6ce-af54-47f4-80a5-2d037eff676f
+      871f7dc5-5bcf-4029-9870-fdb7f5223e75
+      87999e90-7f71-4cb8-947e-0889455b509b
+      881c0109-35a6-4bef-8553-6caa2aa3c02e
+      88767a9a-da5f-4e92-ba21-db9724bed41e
+      89dd4ef3-fcbe-428c-ad35-a0e287c59e70
+      8a2e7bc9-7936-4a74-8013-0a9cfb60d249
+      8a2ec636-85db-4e44-a031-b0cb1a56c0d4
+      8b1db627-2e57-4c5d-9e84-1708f817ea5e
+      8b575683-1fab-4d55-a4cf-9a45d308ab5d
+      8bba307a-e6d7-4470-bf01-3a450e355ec8
+      8c2cb2aa-a205-475d-8bf3-c6a11a3a207a
+      8dede946-a4a7-44f3-ac6c-1799b951219c
+      8f249abc-5fa2-45f5-a111-47077714adcd
+      8f51eb9d-02e5-45b4-ba68-9f2b2784ac5d
+      8f8b81d2-874e-4c3d-90fd-7f7d4996d829
+      8fdddf57-b13b-42df-964b-dea4db5aaddc
+      906cbe6a-902f-4a57-844a-95c40feb804b
+      91735307-bbfc-473d-91d5-834ee0fa4d05
+      92aa4661-c90c-4c38-bd3b-89db51ecc60b
+      931d5a2c-d607-4e7d-9a3a-0ebcea6aaca3
+      932ea45f-ff16-4250-a26c-844ca1811fec
+      93b6f0d7-d825-4b13-82ab-180a9c250f81
+      93bdcee3-1503-4ffc-88cc-7125082b3968
+      93c0ddb7-331b-4777-bb87-0e98973c9174
+      942f59f1-5028-429d-8690-88675666abef
+      947355fe-dc6e-4a1a-94ec-d381a112d07e
+      947f2165-3df7-4300-9e64-981f8782f0d6
+      95207b3e-db24-43d8-b299-5128c8a9a2f4
+      961a70ba-a120-43a8-9a28-40320ab8d6f1
+      964a0a87-c37c-4967-be37-2785132068fe
+      96a93556-3aa6-414d-bc28-43ef4d43fa55
+      96fc5ae5-947f-4eb7-b791-b3a8eb49d5af
+      972ca93a-5218-4543-9756-67b0b2422663
+      972efb2d-3d80-4c41-b526-5c82b507c9a0
+      9749103b-15c6-4fa9-adf0-9f0949464ca3
+      981452c3-c6d0-45e0-880f-efa03f664de0
+      9842a174-2b04-4b44-9502-22c00678963b
+      984fbace-76c6-498b-9b92-a9cc12942bff
+      9a248ae0-68ad-4019-923f-1fa85a28cb1d
+      9a3debc6-6a84-445b-930f-2030cf5e8d12
+      9aa2f6fe-bd33-4608-be4a-56a9514b17e8
+      9b069cad-d33a-49c5-bdf9-35d8edca38d4
+      9b4474b3-67d8-400e-9a31-7620ab1163d7
+      9c3cbd34-0042-4ff9-98d2-2abf92ab32cd
+      9d1e5fa3-6f85-48fe-a39d-de7883676e44
+      9d454144-310d-4af9-b7ad-d2b5f62dddb2
+      9db4cf1a-c576-4a1c-99f9-6e39776b6fbb
+      9e65148f-5d32-451e-869c-b1b663af78eb
+      9f248ea9-b09c-4857-9737-d800b5c15a1f
+      a25ae555-39f0-4055-b68b-0ed2be06f098
+      a2912e22-c8b0-450a-9530-5c358129c004
+      a2a4ab5b-e893-41e0-b988-062be5003ff7
+      a2cf25b7-57ff-473b-8f81-fb10bcd619f4
+      a30e5a5d-da86-439f-8f1b-bcfba892bbc6
+      a3ae3c1b-6cb9-4643-8774-3802de6a5604
+      a4addf98-eebb-4dc6-9537-f82e43f7fba7
+      a539b293-fa88-4d08-9ef4-8e2592649830
+      a731e515-ba39-4290-a907-5ebf7a6c8b71
+      a78f2af3-c913-46da-bd48-10083339737f
+      a7b68357-2152-44b3-bc5a-899018c1f030
+      a7dcd247-4cc3-4fd1-a647-47a0089ed272
+      a82c13f5-1958-4a35-a07f-a984ad240c1a
+      a896d09c-2de2-4b4f-b7c6-451c70a76b3b
+      a8d98b37-e5d1-430d-91ac-4087b68325aa
+      a98e314f-b0d8-4c59-ab1e-d8d59d241fc7
+      aaed540b-69d1-4cbc-81b5-83489b13ee07
+      ab140c58-a81b-4a18-bed8-6f1314c77e1a
+      ac5e98d6-c984-4123-a531-5b0aad1e66d2
+      ac6b3975-8aed-4b97-b761-f455820630d4
+      adc0a6c2-566b-41bf-aa8d-52b3ca384b4a
+      adc67f6e-7dd6-442b-9025-9f1516e99afe
+      ae2d0e65-8a02-41b0-9ba8-932cc30cd84c
+      ae5ea69e-0fd3-44f4-93cd-264c609bdcb0
+      af670f7e-c795-4b93-af83-8f44c0d6f996
+      af7fb4e8-147d-44e4-82b9-9530b85b33ea
+      afa8c2f3-db64-445b-8c61-1bc1263b5f19
+      b07bf4d0-7758-41ec-8717-7c08f64776b1
+      b0b09f41-3e70-4b21-aefc-c9c135028ab5
+      b25e3b2c-cbe9-41b9-b1b5-6e0e4d0a4462
+      b26fa899-15fe-483b-8e22-201f1bcfa9b8
+      b291ce99-2426-4d42-8aef-83226a097085
+      b2df367f-ee8b-4207-a6a6-ef9633be6e9e
+      b3a78529-3d76-4423-a81c-4e0e9ae2db59
+      b4019726-be9f-4a1b-b990-76fe52c8f5f8
+      b41e7305-bb02-4f7a-8fdb-dccd46ba474e
+      b4b57080-c3aa-4e11-82b7-1a4b2ed70258
+      b584bc5b-651b-4ea8-94a0-202dfad15bb3
+      b7e981f1-660b-40ef-b7ae-bcbb5d52f669
+      b81f9e02-b7d0-402e-ae91-da26a13b0fb1
+      b863ef78-c661-4fef-978f-968a8c3a1138
+      b8bcec43-28ed-4244-9c79-8448ce6f9ff6
+      b8e0de22-60e2-47ba-9263-36a5bdd686c9
+      ba3531fe-e700-416d-b52b-35371074608c
+      ba57e5ac-a1af-4048-9fe0-dcff32d83628
+      ba7bdfe4-12f8-4e6b-baa2-0b4c9cb3b6aa
+      bb72844e-965c-4b00-b82a-6f7103626994
+      bb98b013-b3fd-4d78-b8b5-717e50cbb51a
+      bbf37c10-b447-49bc-bd75-5fe9ed712987
+      bc448512-519c-44e7-8bc1-47c270747957
+      bcb67b85-a2a3-48e8-83f1-953ed1e0c832
+      bceeefd0-323e-4e1c-935c-bb2ab60ecdd0
+      bd70c690-2a7e-4a36-8e60-45666cc8c279
+      bdbf551b-1888-4393-95e4-735b471f3b1c
+      bf004448-47b9-4e0a-b3d1-61eeb29978fc
+      bfb79654-f8ea-4024-a49c-98412d3559d5
+      bfc78de7-c0f2-44b0-8792-100fd607690a
+      bfd17d83-4769-432a-9f6b-5f46fbe0c5b6
+      bfd442a2-959c-41be-a51e-b964176018c5
+      bfde389d-7c76-4901-8d86-985e929614cc
+      c035fd19-1f80-47d5-8e1d-951ec28bb541
+      c0510e3b-e70c-4f63-b916-44d4d3cf803f
+      c05e5e8b-035d-47e0-9d5e-9bb106948978
+      c05f77e1-a1b3-497c-a21f-08e1e6093122
+      c0a90d1e-fee8-438e-8a2a-6aa4efcd0396
+      c15135f1-c69f-4f49-bf87-6cd04fcc6021
+      c1fea796-9db3-4f32-b74f-380f5c9ec887
+      c2251b98-e04e-47d3-a39d-5d2f4dd46fa8
+      c466928e-c959-43e0-a51a-dc3d73686cc2
+      c4fa4a94-010d-480d-a82a-95c2ec608e0f
+      c51cd252-4ec4-43d9-ae70-cb739362c58f
+      c7b1e6e6-1d10-42ab-a59f-39d12c162b64
+      c7ddb666-84df-4acf-a49f-bff240c772cb
+      c80546bb-329a-478b-a255-d0d67a9e6c77
+      c825dd16-2113-42e3-b892-32651e20431c
+      c8302cf2-fa69-44c1-8916-f34df6ae712d
+      c85dbf60-9b75-43a9-85f0-1a7721fdfaeb
+      c8f36037-b87a-4189-ae90-6cfd7aecceee
+      c9bcd0a1-1618-46ff-97be-5769a3eb6374
+      c9c316aa-c59d-4062-8d8d-6c2c7dde8089
+      ca3a58d5-768f-4bbb-a1a7-93b2b75d33af
+      caa6b0ca-4040-4ae3-b98b-25c8450498eb
+      caf40892-8115-438c-8ab0-414def6343c5
+      cb018b85-d5aa-4c50-9781-f4b4759f3a71
+      cb86f13a-0d21-48ed-9fc2-5e1912ce2de7
+      cb98dfd8-ef39-4d3b-ac9c-b1fbf33a1c5a
+      cb9f0649-9a59-4fe1-9e7b-e8acda607298
+      cbc9e149-77c4-413d-a764-42b79cae42c5
+      cbee2c60-b1c1-4854-ba22-7a5af46d5a81
+      cc0c3f14-0dd0-462f-ab1c-e9d3a91e4f85
+      cc7dee6a-d62d-45a7-b255-6a9cbd1333ae
+      cca528cf-ffca-4eb1-9d24-2aa488e3a398
+      cccac952-3ea9-406d-994b-600964541bc8
+      cd089b4a-b1ad-4d72-ba16-a77c0ed60328
+      cd352fe7-3b05-446d-88bb-0c34cdb47fa1
+      cda69be9-8fdb-4761-ba63-db1bc515fe8d
+      ce5763a0-ccc0-42d1-8ed7-75d93898db64
+      cea92d80-20d7-4eb0-805b-db3fcd7ea768
+      cf428c7a-b4e5-40c7-b685-98365ab6113f
+      d0162e0b-9362-4560-afd4-dbcbe1bf88f7
+      d0f5c0b8-1944-4c82-9ecc-937edaed0ce8
+      d159e0be-9d6a-4e3f-9e0a-8ccbdb0896a8
+      d17a4e0b-b6f2-4291-ba40-2cfc84e06658
+      d1fa6e24-0d0b-405e-8b42-3b974a823e54
+      d29abe6a-4f80-4637-801b-e1d08274d8e1
+      d30962b3-1473-4acd-866d-530562628ad7
+      d31ddf39-1fb6-4c9a-9525-43ca881e1197
+      d56077d2-6536-4b64-8d1f-39516482bfb2
+      d5c9d6ca-c2d7-4226-9530-2b0abc3a1b63
+      d737fa50-9f0d-4f68-9a64-f4585db41f08
+      d743f800-3454-4f7b-a11e-e7143e9d636d
+      d76be4da-ba91-4004-ab2b-93a5221d7828
+      d8767b0a-503b-4398-a9a8-a28b6aad1cb0
+      d886466d-3e9d-44bb-b304-5579d7dcebac
+      d8d15eaa-6f4c-4ba0-8e43-9baa94d8150a
+      d8e20c80-da4d-4589-a6b0-d0ea7eb9e84b
+      d9f17584-e1b5-4371-868e-8f9ac87b3921
+      d9f6087f-f0e4-47d9-83b4-7ad6ae6df875
+      da07ebae-cd95-4e04-9df5-6eb7da6b28ed
+      db1e26ab-6519-40aa-a8ce-864eeeabfb6b
+      db9c3e06-b986-42da-af40-15ad85629bfe
+      dd2a617f-f320-4573-8593-20bc03df163b
+      dd96cf6a-4e54-45b3-ad1d-21d02509f4ee
+      de290ef7-ad6d-4c58-82d0-5a66133b1d76
+      de7ff187-fd59-4bc1-b25c-5fce106b0b64
+      dea217ed-653a-42a0-b7cd-56649303594e
+      df5c8b20-91b8-4e5f-85ef-9db8265fc759
+      dfa4f2cd-840f-4204-9d9b-51a2a47c42bc
+      dfc837f9-7799-4fdb-a85c-2837e903636e
+      dfe65651-5478-4d4e-83f3-40b9fed9f2ef
+      e03d17b7-7860-4335-8b3b-34df43351917
+      e074be5d-27d2-4a10-b3dc-8214661a2081
+      e0e9f2c0-edfa-48bf-be8a-915802925478
+      e11432b3-b780-447d-88e5-9b59ce5a65d8
+      e1ff34a2-859f-4f0b-9ee4-348260b210ba
+      e2b004e7-568e-4398-8808-42b681936906
+      e2f27922-7e84-4917-ba61-cf6a243d164a
+      e36a6d24-86b4-4a68-96b7-d5d22775149f
+      e401096d-db58-4cec-81ec-902b0d097267
+      e4385ea7-58ff-4fc2-9a67-4d3e7a8a4984
+      e4db15de-e6dc-43c8-bb56-75b93b7611e7
+      e570fc23-8a60-487c-a6f3-713efc5fefef
+      e6099ddc-e9e7-414b-9054-1c3f5d057cbd
+      e652ba3a-c375-47d1-85b9-5334a2480780
+      e6acc5b3-7be5-4afc-b29e-da18375aa092
+      e78d9c2f-ddc9-458a-849d-4184fbb03d30
+      e7e03182-e459-4ffd-87ce-3f87c75d50af
+      e95c529f-c6e8-4809-a518-4943e1a045bf
+      e966fae0-f351-4d27-8550-0bd969de172c
+      eab5fc8a-7719-4ede-97d4-9c023dffbf25
+      eb79acab-97f0-441a-8dee-0d5d14f131f7
+      ebcd3508-c76a-4267-a3f7-fa3d7aa83b99
+      ebfeeffe-6b2c-4507-9f89-a2c5f5910d38
+      ec29a168-cf40-4e0c-a0fc-07601063b989
+      ec3423d7-114d-4251-a7b3-f200753eb243
+      ec7ac2a0-fed7-4a89-a0fb-aa7644ccb526
+      ec870f22-30b3-471d-8bea-bb94032cce01
+      ecc83e88-19c2-437e-af51-887455b4bb15
+      eda46d56-4089-4a7a-adad-3987b5bca206
+      ee161be8-c389-4aec-b775-7c17b6200485
+      eec07d83-b386-47f8-a3a9-715d3fb0f604
+      eeda879f-c9fc-4539-a02a-7a03a2ce2aa9
+      f07621ad-7417-4e9f-9de7-13badd9e970d
+      f11f2438-51b5-4d56-8e3f-41ed9d8e118e
+      f1fe5cca-af6d-4116-a98e-0123a05885d2
+      f29d1cef-fda6-4bd6-a054-78ca0fa48c5d
+      f4350168-5721-4eb2-9e84-2432a47cfa6f
+      f43c10a7-895f-4e68-928a-07639a542fb1
+      f4538dfc-f4dd-4be1-9c62-70786299a43f
+      f4ad38cb-b056-4d3f-b49d-fd19c4aab721
+      f4f4d271-67e1-40cd-b368-3f2d6e727814
+      f52beebc-8342-4773-b747-7a6fa26b7894
+      f5c67dda-a041-4e85-8674-bf5e647e9c9b
+      f5cba68e-3024-400f-bccb-31c650104070
+      f6adf7b9-d8c2-4703-8c4c-cd7eed3961b1
+      f76fdac8-8778-4cf7-bf5b-7e00d6f4b625
+      f805afaa-ca63-4ce6-b68d-949753f526ab
+      f80a29c1-3a5d-4073-b8b8-6ed144bfd3ea
+      f8974ffc-c02c-4ffd-9b33-261152df0d85
+      f8adf7f8-e316-4b31-9efc-1ed177ef7173
+      f90f3a7a-c4db-4339-88b8-4779d7d8b391
+      f99406b7-4bf9-4c37-b85e-9a105c60a1c4
+      f9aa46aa-56ba-4224-b7fb-080ee3ae16d8
+      fb006009-9b4e-42c0-8a45-8909defb3128
+      fb571313-9ac6-4626-a906-fbe4a8ef763e
+      fc7eb295-0f01-4ddf-bbc1-00a837221cea
+      fc9d0d1d-41da-4adc-b04d-3a8caac3fcf0
+      fd0cf8ac-83a5-465b-9bfc-7c9ee91a6b00
+      fd38533e-4c83-49a9-992f-fa71601486fa
+      fe11a266-9f16-4bff-9d60-98a7d7107a1c
+      fe144598-4ff5-4a80-a356-ce6f225200c1
+      fedb6452-2479-460e-9fa4-fb0489974c6d
+      ff22b05a-a164-4b8c-8c61-36457cd6eb82
+      ff30bfc8-7612-493b-8125-e78cdd83dc8d
+    )
+  )
+  (group "" (id e7baae08-c9b3-4b33-a03a-f503e97e714b)
+    (members
+      0f1a6e93-cf00-4067-bfe7-e886f1c33193
+      61b6bf7d-ab70-4c73-aeed-eaaefd88c4f1
+    )
+  )
+)

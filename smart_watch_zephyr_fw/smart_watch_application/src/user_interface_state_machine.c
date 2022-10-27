@@ -11,7 +11,7 @@ static const struct smf_state ui_states[];
 
 /* User defined object */
 struct s_object {
-        /* This must be first */
+        // This must be first. We reinterpret s_obj as smf_ctx later.
         struct smf_ctx ctx;
 
         /* Other state specific data add here */
@@ -28,7 +28,7 @@ static void s_time_entry(void *o)
 static void s_time_run(void *o)
 {
     LOG_DBG("State machine run in s_time");
-    smf_set_state(SMF_CTX(&s_obj), &ui_states[S_ANALOG_TIME]);
+    // smf_set_state(SMF_CTX(&s_obj), &ui_states[S_ANALOG_TIME]);
 }
 static void s_time_exit(void *o)
 {
@@ -51,6 +51,8 @@ static void s_analog_time_exit(void *o)
 }
 
 /* Populate state table */
+// syntax here is intializes only specific entries.
+// https://stackoverflow.com/questions/38860046/how-to-initialize-only-few-elements-of-an-array-with-some-values
 static const struct smf_state ui_states[] = {
     // Use NULL for when there isn't an entry/run/exit function
     [S_TIME] = SMF_CREATE_STATE(s_time_entry, s_time_run, s_time_exit),
@@ -74,4 +76,23 @@ void user_interface_state_machine_init(void)
     //     }
     //     k_msleep(1000);
     // }
+}
+
+
+void ui_button_0_callback(void){
+    // we can also use ->previous state
+    if(SMF_CTX(&s_obj)->current == &ui_states[S_ANALOG_TIME]){
+        smf_set_state(SMF_CTX(&s_obj), &ui_states[S_TIME]);
+    } else if (SMF_CTX(&s_obj)->current == &ui_states[S_TIME]){
+        smf_set_state(SMF_CTX(&s_obj), &ui_states[S_ANALOG_TIME]);
+    }
+}
+void ui_button_1_callback(void){
+
+}
+void ui_button_2_callback(void){
+
+}
+void ui_button_3_callback(void){
+    
 }

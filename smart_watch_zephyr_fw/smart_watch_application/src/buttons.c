@@ -26,6 +26,8 @@ LOG_MODULE_DECLARE(main_app_log);
 #error "Unsupported board: sw0 devicetree alias is not defined"
 #endif
 
+#define DEBOUNCE_TIMEOUT_MS 50
+uint64_t last_button_press_time = 0;
 
 static const struct gpio_dt_spec buttons[4] = {
     GPIO_DT_SPEC_GET_OR(SW0_NODE, gpios,{0}),
@@ -39,20 +41,30 @@ static struct gpio_callback button_cb_data[4];
 void button_pressed_handler(const struct device *dev, struct gpio_callback *cb, uint32_t pins)
 {
 	LOG_DBG("Button pressed at %" PRIu32, k_cycle_get_32());
+    uint64_t now = k_uptime_get();
+    if ((now - last_button_press_time) < DEBOUNCE_TIMEOUT_MS)
+    {
+        LOG_DBG("Bounce detected. Won't process this callback.");
+        return;
+    }
+    last_button_press_time = now;
+
 
     if(cb == &button_cb_data[0]){
         LOG_DBG("Callback for button 0");
-        state_machine_transition_to_state(S_TIME);
+        ui_button_0_callback();
 
     } else if (cb == &button_cb_data[1]){
         LOG_DBG("Callback for button 1");
+        ui_button_1_callback();
 
     } else if (cb == &button_cb_data[2]){
         LOG_DBG("Callback for button 2");
+        ui_button_2_callback();
         
     } else if (cb == &button_cb_data[3]){
         LOG_DBG("Callback for button 3");
-        
+        ui_button_3_callback();
     } else {
         LOG_ERR("Callback was not one of the buttons");
     }

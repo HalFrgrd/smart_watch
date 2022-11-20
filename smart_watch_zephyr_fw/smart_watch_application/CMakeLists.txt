@@ -7,5 +7,7 @@ set(SHIELD ls010b7dh04)
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(hello_world)
 
-FILE(GLOB app_sources src/*.c)
+add_definitions(-DLV_LVGL_H_INCLUDE_SIMPLE)
+
+FILE(GLOB app_sources src/*.c src/fonts/*.c)
 target_sources(app PRIVATE ${app_sources})

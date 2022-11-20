@@ -2,6 +2,9 @@
 	"folders": [
         {
             "path": "smart_watch_zephyr_fw"
+        },
+        {
+            "path": "../../ncs/v2.1.1/zephyr/drivers/display"
         }
     ],
     "settings": {

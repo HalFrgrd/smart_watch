@@ -20,8 +20,8 @@
 		reg = <0>;
 		width = <128>;
 		height = <128>;
-		extcomin-gpios = <&arduino_header 14 GPIO_ACTIVE_HIGH>; /* D8 */
-		extcomin-frequency = <60>; /* required if extcomin-gpios is defined */
+		// extcomin-gpios = <&arduino_header 14 GPIO_ACTIVE_HIGH>; /* D8 */
+		extcomin-frequency = <2>; /* required if extcomin-gpios is defined */
 		disp-en-gpios = <&arduino_header 12 GPIO_ACTIVE_HIGH>; /* D6 */
 	};
 };

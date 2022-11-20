@@ -36,4 +36,5 @@ fp-info-cache
 
 build/
 build*/
-test_applicaiton/
+test_application/
+jlcpcb/

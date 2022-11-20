@@ -97,5 +97,5 @@ void buttons_init(void)
         gpio_add_callback(button.port, &button_cb_data[button_index]);
         LOG_DBG("Set up button at %s pin %d", button.port->name, button.pin);
     }
-	LOG_DBG("Set up buttons");
+	LOG_DBG("Initialized buttons");
 }

@@ -19,7 +19,15 @@
             "log.h": "c",
             "clock_timer.h": "c",
             "user_interface_state_machine.h": "c",
-            "buttons.h": "c"
+            "buttons.h": "c",
+            "display.h": "c",
+            "kernel.h": "c",
+            "gpio.h": "c",
+            "lvgl.h": "c",
+            "lv_canvas.h": "c",
+            "lv_dropdown.h": "c",
+            "device.h": "c",
+            "stdio.h": "c"
         }
     }
 }

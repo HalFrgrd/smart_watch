@@ -76,6 +76,7 @@ void user_interface_state_machine_init(void)
     //     }
     //     k_msleep(1000);
     // }
+    LOG_INF("Initialized user interface state machine");
 }
 
 

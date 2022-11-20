@@ -20,4 +20,5 @@ K_TIMER_DEFINE(main_clock_timer, main_clock_timer_handler, NULL);
 
 void clock_timer_init(void){
     k_timer_start(&main_clock_timer, K_SECONDS(1), K_SECONDS(1));
+    LOG_INF("Initialized clock timer");
 }

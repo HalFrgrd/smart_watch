@@ -36,7 +36,8 @@
             "string_view": "c",
             "ranges": "c",
             "string.h": "c",
-            "devicetree.h": "c"
+            "devicetree.h": "c",
+            "hwinfo.h": "c"
         }
     }
 }

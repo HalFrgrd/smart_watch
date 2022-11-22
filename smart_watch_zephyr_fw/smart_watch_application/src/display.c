@@ -80,24 +80,24 @@ extern const lv_font_t tall_thin_digits_30;
 //         LOG_INF("Display is ready");
 //     }
 
-//     gpio_pin_configure(gpio0_dev, 28, GPIO_OUTPUT);
-//     gpio_pin_set(gpio0_dev, 28, 0);
-//     gpio_pin_configure(gpio0_dev, 29, GPIO_OUTPUT);
-//     gpio_pin_set(gpio0_dev, 29, 0);
+// //    gpio_pin_configure(gpio0_dev, 28, GPIO_OUTPUT);
+//   //  gpio_pin_set(gpio0_dev, 28, 0);
+//   //  gpio_pin_configure(gpio0_dev, 29, GPIO_OUTPUT);
+//   //  gpio_pin_set(gpio0_dev, 29, 0);
 
-//     gpio_pin_configure(gpio0_dev, 31, GPIO_OUTPUT);
-//     gpio_pin_set(gpio0_dev, 31, 1);
-//     gpio_pin_configure(gpio0_dev, 26, GPIO_OUTPUT);
-//     gpio_pin_set(gpio0_dev, 26, 1);
+//   //  gpio_pin_configure(gpio0_dev, 31, GPIO_OUTPUT);
+//   //  gpio_pin_set(gpio0_dev, 31, 1);
+//   //  gpio_pin_configure(gpio0_dev, 26, GPIO_OUTPUT);
+//   //  gpio_pin_set(gpio0_dev, 26, 1);
 
 //     // EXTMODE
-//     gpio_pin_configure(gpio0_dev, 30, GPIO_OUTPUT);
+//   //  gpio_pin_configure(gpio0_dev, 30, GPIO_OUTPUT);
     
-//     #if DT_NODE_HAS_PROP(DT_CHOSEN(zephyr_display), extcomin_gpios)
-//         gpio_pin_set(gpio0_dev, 30, 1);
-//     #else
-//         gpio_pin_set(gpio0_dev, 30, 0);
-//     #endif
+//   //  #if DT_NODE_HAS_PROP(DT_CHOSEN(zephyr_display), extcomin_gpios)
+//   //      gpio_pin_set(gpio0_dev, 30, 1);
+//   //  #else
+//   //      gpio_pin_set(gpio0_dev, 30, 0);
+//   //  #endif
 
 //     // display_set_orientation(display_dev, DISPLAY_ORIENTATION_ROTATED_180);
 //     // lv_disp_set_rotation(lv_disp_get_default(), LV_DISP_ROT_180);
@@ -1313,7 +1313,17 @@ void interface_init_screen_time(){
 
 // }
 
-
+#define PIN_SCLK 10
+#define PIN_SDI 3
+#define PIN_CS  2
+#define PIN_DISP 5
+#define PIN_BMA_VCC 13
+#define PIN_BMP_VCC 15
+#define PIN_SW4 30
+#define PIN_LED 22
+#define PIN_BATT_LEVEL 28
+#define PIN_SW2 24
+#define PIN_BMA_INT1 23
 
 void display_init(void)
 {   
@@ -1323,7 +1333,6 @@ void display_init(void)
 	const struct device *display_dev;
 	lv_obj_t *hello_world_label;
 	lv_obj_t *count_label;
-	display_dev = DEVICE_DT_GET(DT_CHOSEN(zephyr_display));
 
     const struct device *gpio0_dev = DEVICE_DT_GET(DT_NODELABEL(gpio0));
     if (!device_is_ready(gpio0_dev)) {
@@ -1333,6 +1342,51 @@ void display_init(void)
         LOG_INF("gpio device ready");
     }
 
+    const struct device *gpio1_dev = DEVICE_DT_GET(DT_NODELABEL(gpio1));
+    if (!device_is_ready(gpio1_dev)) {
+		LOG_ERR("Device not ready, aborting test");
+		return;
+	} else {
+        LOG_INF("gpio device ready");
+    }
+
+    gpio_pin_configure(gpio0_dev, PIN_SCLK, GPIO_OUTPUT);
+    gpio_pin_configure(gpio0_dev, PIN_SDI, GPIO_OUTPUT);
+    gpio_pin_configure(gpio0_dev, PIN_CS, GPIO_OUTPUT);
+    gpio_pin_configure(gpio0_dev, PIN_DISP, GPIO_OUTPUT);
+    gpio_pin_configure(gpio1_dev, 0, GPIO_DISCONNECTED); // lcd_disp
+    gpio_pin_configure(gpio0_dev, PIN_BMA_VCC, GPIO_OUTPUT);
+    gpio_pin_configure(gpio0_dev, PIN_BMP_VCC, GPIO_OUTPUT);
+    gpio_pin_configure(gpio0_dev, PIN_SW4, GPIO_OUTPUT);
+    gpio_pin_configure(gpio0_dev, 12, GPIO_DISCONNECTED); // sw4
+    gpio_pin_configure(gpio0_dev, PIN_LED, GPIO_OUTPUT);
+    gpio_pin_configure(gpio0_dev, PIN_BATT_LEVEL, GPIO_OUTPUT);
+    gpio_pin_configure(gpio0_dev, 20, GPIO_DISCONNECTED); // PIN_BATT_LEVEL
+    gpio_pin_configure(gpio0_dev, PIN_SW2, GPIO_OUTPUT);
+    gpio_pin_configure(gpio1_dev, 4, GPIO_DISCONNECTED); // sw2
+    gpio_pin_configure(gpio0_dev, PIN_BMA_INT1, GPIO_OUTPUT);
+    gpio_pin_configure(gpio1_dev, 10, GPIO_OUTPUT); //bma_int2
+    gpio_pin_configure(gpio1_dev, 6, GPIO_DISCONNECTED); // bma_int1
+    gpio_pin_configure(gpio1_dev, 7, GPIO_DISCONNECTED); // bma_int2
+
+    
+    while(true){
+        gpio_pin_toggle(gpio0_dev, PIN_SCLK); //no, n
+        gpio_pin_toggle(gpio0_dev, PIN_SDI); //no, n
+        gpio_pin_toggle(gpio0_dev, PIN_CS); //no, n
+        gpio_pin_toggle(gpio0_dev, PIN_DISP); //no, y
+        gpio_pin_toggle(gpio0_dev, PIN_BMA_VCC); //yes , y
+        gpio_pin_toggle(gpio0_dev, PIN_BMP_VCC); //y ,y
+        gpio_pin_toggle(gpio0_dev, PIN_SW4); //n, y
+        gpio_pin_toggle(gpio0_dev, PIN_LED); //n, n
+        gpio_pin_toggle(gpio0_dev, PIN_BATT_LEVEL); //always high, 
+        gpio_pin_toggle(gpio0_dev, PIN_SW2);  // no, n
+        gpio_pin_toggle(gpio0_dev, PIN_BMA_INT1); // no, yes with both pins output.
+        // gpio_pin_toggle(gpio1_dev, 6);
+        k_msleep(1500);
+    }
+	display_dev = DEVICE_DT_GET(DT_CHOSEN(zephyr_display));
+
 	if (!device_is_ready(display_dev)) {
 		LOG_ERR("Device not ready, aborting test");
 		return;
@@ -1340,24 +1394,24 @@ void display_init(void)
         LOG_INF("Display is ready");
     }
 
-    gpio_pin_configure(gpio0_dev, 28, GPIO_OUTPUT);
-    gpio_pin_set(gpio0_dev, 28, 0);
-    gpio_pin_configure(gpio0_dev, 29, GPIO_OUTPUT);
-    gpio_pin_set(gpio0_dev, 29, 0);
+    // gpio_pin_configure(gpio0_dev, 28, GPIO_OUTPUT);
+    // gpio_pin_set(gpio0_dev, 28, 0);
+    // gpio_pin_configure(gpio0_dev, 29, GPIO_OUTPUT);
+    // gpio_pin_set(gpio0_dev, 29, 0);
 
-    gpio_pin_configure(gpio0_dev, 31, GPIO_OUTPUT);
-    gpio_pin_set(gpio0_dev, 31, 1);
-    gpio_pin_configure(gpio0_dev, 26, GPIO_OUTPUT);
-    gpio_pin_set(gpio0_dev, 26, 1);
+    // gpio_pin_configure(gpio0_dev, 31, GPIO_OUTPUT);
+    // gpio_pin_set(gpio0_dev, 31, 1);
+    // gpio_pin_configure(gpio0_dev, 26, GPIO_OUTPUT);
+    // gpio_pin_set(gpio0_dev, 26, 1);
 
-    // EXTMODE
-    gpio_pin_configure(gpio0_dev, 30, GPIO_OUTPUT);
+    // // EXTMODE
+    // gpio_pin_configure(gpio0_dev, 30, GPIO_OUTPUT);
     
-    #if DT_NODE_HAS_PROP(DT_CHOSEN(zephyr_display), extcomin_gpios)
-        gpio_pin_set(gpio0_dev, 30, 1);
-    #else
-        gpio_pin_set(gpio0_dev, 30, 0);
-    #endif
+    // #if DT_NODE_HAS_PROP(DT_CHOSEN(zephyr_display), extcomin_gpios)
+    //     gpio_pin_set(gpio0_dev, 30, 1);
+    // #else
+    //     gpio_pin_set(gpio0_dev, 30, 0);
+    // #endif
 
     // display_set_orientation(display_dev, DISPLAY_ORIENTATION_ROTATED_180);
     // lv_disp_set_rotation(lv_disp_get_default(), LV_DISP_ROT_180);
@@ -1423,8 +1477,8 @@ void display_init(void)
   interface_init_screen_time();
   lv_scr_load(ui.screen_time);
     while (1) {
-        // LOG_INF("In loop");
         if ((count % 10) == 0U) {
+            // LOG_INF("In loop");
             sprintf(count_str, "%d", count/10);
             lv_label_set_text(ui.screen_time_hours_mins, count_str);
         } 
@@ -1434,6 +1488,8 @@ void display_init(void)
         // }
         lv_task_handler();
         ++count;
-        k_sleep(K_MSEC(20));
+        k_sleep(K_MSEC(100));
     }
 }
+
+// 960105569

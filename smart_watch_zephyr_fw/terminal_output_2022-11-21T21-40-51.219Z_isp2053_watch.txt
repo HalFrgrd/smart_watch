@@ -1,0 +1,27 @@
+Connected via RTT with settings mem-address:auto
+
+SEGGER J-Link V7.82 - Real time terminal output
+J-Link OB-K22-NordicSemi compiled Dec  3 2021 15:46:55 V1.0, SN=960105569
+Process: JLinkExe
+
+
+Disconnected
+
+Connected via RTT with settings mem-address:auto
+
+SEGGER J-Link V7.82 - Real time terminal output
+J-Link OB-K22-NordicSemi compiled Dec  3 2021 15:46:55 V1.0, SN=960105569
+Process: JLinkExe
+[00:00:00.852,142] <inf> ls0xx: Configuring DISP pin to OUTPUT_HIGH
+[00:00:00.852,142] <inf> ls0xx: Display driver set up for software vcom toggle
+*** Booting Zephyr OS build v3.1.99-ncs1  ***
+[00:00:00.857,940] <inf> main_app_log: Starting main
+[00:00:00.858,306] <inf> main_app_log: Device ID: 0xb78cfde3752866aa0000002000034731
+[00:00:00.858,337] <inf> main_app_log: Initialized clock timer
+[00:00:00.858,367] <dbg> main_app_log: buttons_init: Set up button at gpio@842500 pin 23
+[00:00:00.858,428] <dbg> main_app_log: buttons_init: Set up button at gpio@842500 pin 24
+[00:00:00.858,459] <dbg> main_app_log: buttons_init: Set up button at gpio@842500 pin 8
+[00:00:00.858,489] <dbg> main_app_log: buttons_init: Set up button at gpio@842500 pin 9
+[00:00:00.858,489] <dbg> main_app_log: buttons_init: Initialized buttons
+[00:00:00.858,489] <dbg> main_app_log: s_time_entry: State machine entry in s_time
+[00:00:00.858,52

@@ -3,7 +3,7 @@
 # Copyright (c) 2019 - 2021 Nordic Semiconductor ASA
 # SPDX-License-Identifier: Apache-2.0
 
-if BOARD_MY_SMARTWATCH_ISP2053_NRF5340_CPUAPP || BOARD_MY_SMARTWATCH_ISP2053_NRF5340_CPUAPP_NS
+if BOARD_MY_SMARTWATCH_ISP2053_NRF5340_CPUAPP
 
 config BOARD_ENABLE_DCDC_APP
 	bool "Application MCU DCDC converter"
@@ -44,7 +44,7 @@ config DOMAIN_CPUNET_BOARD
 	  another board. For example hci_rpmsg on the nRF5340_cpunet for
 	  Bluetooth applications.
 
-endif #  BOARD_MY_SMARTWATCH_ISP2053_NRF5340_CPUAPP || BOARD_MY_SMARTWATCH_ISP2053_NRF5340_CPUAPP_NS
+endif #  BOARD_MY_SMARTWATCH_ISP2053_NRF5340_CPUAPP 
 
 config DOMAIN_CPUAPP_BOARD
 	string

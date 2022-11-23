@@ -5,6 +5,14 @@
         },
         {
             "path": "../../ncs/v2.1.1/zephyr/drivers/display"
+        },
+        {
+            "name": "basic_test",
+            "path": "smart_watch_zephyr_fw/basic_test"
+        },
+        {
+            "name": "peripheral_hr",
+            "path": "smart_watch_zephyr_fw/peripheral_hr"
         }
     ],
     "settings": {
@@ -12,7 +20,9 @@
         "nrf-connect.topdir": "${nrf-connect.sdk:2.1.1}",
         "nrf-connect.applications": [
             "${workspaceFolder:peripheral_hr}",
-            "${workspaceFolder}/smart_watch_application"
+            "${workspaceFolder}/smart_watch_application",
+            "${workspaceFolder}/basic_test",
+            "${workspaceFolder}/peripheral_hr"
         ],
         "nrf-connect.boardRoots": [
             "${workspaceFolder}"

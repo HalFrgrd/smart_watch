@@ -1,0 +1,12 @@
+identifier: my_smartwatch_isp2053_nrf5340_cpunet
+name: my_smartwatch_isp2053-NRF5340-network-MCU
+type: mcu
+arch: arm
+toolchain:
+  - gnuarmemb
+  - xtools
+  - zephyr
+ram: 64
+flash: 256
+supported:
+  - watchdog

@@ -18,3 +18,53 @@ If we run `nrfjprog --memrd 0x00FF8028` we get `0xFFFFFFFF`.
 I wrote the desired value `nrfjprog --memwr 0x00FF8028 --val 0xFFFFFFFE`.
 Then when I debugged, it seemed like the register wasn't changing, it stayed `0x0xFFFFFFFE`.
 And I can control those gpios now!
+
+
+nrfjprog -e
+
+nrfjprog --memrd 0x00FF8028          
+0x00FF8028: FFFFFFFF                              |....|
+
+Flashing using nrfconnect vscode.
+
+nrfjprog --memrd 0x00FF8028
+0x00FF8028: FFFFFFFF                              |....|
+
+NFC GPIO pins don't turn on, voltage reads 0 and other pins read 1.
+
+nrfjprog --memwr 0x00FF8028 --val 0xFFFFFFFE
+Parsing parameters.
+Writing.
+
+nrfjprog --memrd 0x00FF8028                 
+0x00FF8028: FFFFFFFE                              |....|
+
+NFC GPIO pins turn on, voltage reads 3v.
+
+
+Good notes on cpuapp vs cpuapp_ns.
+https://devzone.nordicsemi.com/nordic/nordic-blog/b/blog/posts/an-introduction-to-trusted-firmware-m-t-m#mcetoc_1gc9ihpcd0
+https://devzone.nordicsemi.com/f/nordic-q-a/85003/type-of-project-cpuapp-cpuapp_ns-cpu_net
+Gist of it is non_secure means that there are two partitions, secure and non-secure.
+Normal cpuapp will only have one partition.
+"Therefore, it is more secure to build for non-secure boards, such as nrf9160dk_nrf9160_ns".
+Very confusing.
+
+https://metebalci.com/blog/hello-trustzone/
+
+### Build notes
+prj_minimal.conf tries to turn off a lot of settings. 
+This might cause an issue. https://github.com/zephyrproject-rtos/zephyr/issues/20666
+Choose between prj and prj_minimal in the build configuration part.
+
+### Bluetooth
+The application core is the Host.
+The network core is the Controller. 
+The Controller deals with the radio hardware, real-time protocol (link layer), guarantees data delivery. 
+The host and the controller communicate using the Host Controller Interface protocol.
+This can be implemented over UART, USB, SPI.
+Makes it easy to combine hosts and controllers from different vendors.
+For the nrf53, the network and application core can communicate using shared memory.
+This data exchange is dealt with by Open Asymmetric Multi-Processing.
+
+When the host and controller are on the same chip (like nrf53) and use shared memory, HCI is not specified so the vendor can design a tailored protocol.

@@ -1,15 +1,17 @@
-identifier: my_smartwatch_nrf53_ns
-name: my_smartwatch_nrf53-Non-Secure
+identifier: my_smartwatch_isp2053-cpuapp
+name: my_smartwatch_isp2053-NRF5340-application-MCU
 type: mcu
 arch: arm
 toolchain:
   - gnuarmemb
   - xtools
   - zephyr
-ram: 192
-flash: 192
+ram: 448
+flash: 1024
 supported:
+  - gpio
   - i2c
+  - i2s
   - pwm
   - watchdog
   - usb_cdc

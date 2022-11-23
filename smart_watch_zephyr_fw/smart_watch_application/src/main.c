@@ -22,6 +22,7 @@ void main(void)
     LOG_INF("Device ID: 0x%08x%08x%08x%08x", dev_id[0], dev_id[1], dev_id[2], dev_id[3]);
     // if(dev_id[0] == )
 
+    
 
     clock_timer_init();
     buttons_init();

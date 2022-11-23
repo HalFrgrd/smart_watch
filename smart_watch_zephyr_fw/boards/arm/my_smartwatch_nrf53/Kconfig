@@ -3,7 +3,7 @@
 # Copyright (c) 2019 - 2021 Nordic Semiconductor ASA
 # SPDX-License-Identifier: Apache-2.0
 
-if BOARD_NRF5340DK_NRF5340_CPUAPP || BOARD_NRF5340DK_NRF5340_CPUAPP_NS
+if BOARD_MY_SMARTWATCH_ISP2053_NRF5340_CPUAPP || BOARD_MY_SMARTWATCH_ISP2053_NRF5340_CPUAPP_NS
 
 config BOARD_ENABLE_DCDC_APP
 	bool "Application MCU DCDC converter"
@@ -36,7 +36,7 @@ config BOARD_ENABLE_CPUNET
 
 config DOMAIN_CPUNET_BOARD
 	string
-	default "nrf5340dk_nrf5340_cpunet"
+	default "my_smartwatch_isp2053_nrf5340_cpunet"
 	depends on BOARD_ENABLE_CPUNET
 	help
 	  The board which will be used for CPUNET domain when creating a multi
@@ -44,12 +44,12 @@ config DOMAIN_CPUNET_BOARD
 	  another board. For example hci_rpmsg on the nRF5340_cpunet for
 	  Bluetooth applications.
 
-endif #  BOARD_NRF5340DK_NRF5340_CPUAPP || BOARD_NRF5340DK_NRF5340_CPUAPP_NS
+endif #  BOARD_MY_SMARTWATCH_ISP2053_NRF5340_CPUAPP || BOARD_MY_SMARTWATCH_ISP2053_NRF5340_CPUAPP_NS
 
 config DOMAIN_CPUAPP_BOARD
 	string
-	default "nrf5340dk_nrf5340_cpuapp"
-	depends on BOARD_NRF5340DK_NRF5340_CPUNET
+	default "my_smartwatch_isp2053_nrf5340_cpuapp"
+	depends on BOARD_MY_SMARTWATCH_ISP2053_NRF5340_CPUNET
 	help
 	  The board which will be used for CPUAPP domain when creating a multi
 	  image application where one or more images should be located on

@@ -1354,7 +1354,7 @@ void display_init(void)
     gpio_pin_configure(gpio0_dev, PIN_SDI, GPIO_OUTPUT);
     gpio_pin_configure(gpio0_dev, PIN_CS, GPIO_OUTPUT);
     gpio_pin_configure(gpio0_dev, PIN_DISP, GPIO_OUTPUT);
-    gpio_pin_configure(gpio1_dev, 0, GPIO_DISCONNECTED); // lcd_disp
+    gpio_pin_configure(gpio1_dev, 0, GPIO_OUTPUT); // lcd_disp
     gpio_pin_configure(gpio0_dev, PIN_BMA_VCC, GPIO_OUTPUT);
     gpio_pin_configure(gpio0_dev, PIN_BMP_VCC, GPIO_OUTPUT);
     gpio_pin_configure(gpio0_dev, PIN_SW4, GPIO_OUTPUT);
@@ -1375,6 +1375,7 @@ void display_init(void)
         gpio_pin_toggle(gpio0_dev, PIN_SDI); //no, n
         gpio_pin_toggle(gpio0_dev, PIN_CS); //no, n
         gpio_pin_toggle(gpio0_dev, PIN_DISP); //no, y
+        gpio_pin_toggle(gpio1_dev, 0); 
         gpio_pin_toggle(gpio0_dev, PIN_BMA_VCC); //yes , y
         gpio_pin_toggle(gpio0_dev, PIN_BMP_VCC); //y ,y
         gpio_pin_toggle(gpio0_dev, PIN_SW4); //n, y

@@ -10,9 +10,9 @@
 	};
 };
 
-&arduino_spi {
+&spi4 {
 	status = "okay";
-	cs-gpios = <&gpio0 11 GPIO_ACTIVE_HIGH>; //<&arduino_header 16 GPIO_ACTIVE_HIGH>; /* D10 */
+	cs-gpios = <&gpio0 11 GPIO_ACTIVE_HIGH>;
 
 	ls0xx: ls0xx@0 {
 		compatible = "sharp,ls0xx";
@@ -20,9 +20,9 @@
 		reg = <0>;
 		width = <128>;
 		height = <128>;
-		// extcomin-gpios = <&arduino_header 14 GPIO_ACTIVE_HIGH>; /* D8 */
-		extcomin-frequency = <2>; /* required if extcomin-gpios is defined */
-		disp-en-gpios = <&gpio0 17 GPIO_ACTIVE_HIGH>;//<&arduino_header 12 GPIO_ACTIVE_HIGH>; /* D6 */
+		// extcomin-gpios = 
+		extcomin-frequency = <2>;
+		disp-en-gpios = <&gpio0 17 GPIO_ACTIVE_HIGH>;
 	};
 };
 

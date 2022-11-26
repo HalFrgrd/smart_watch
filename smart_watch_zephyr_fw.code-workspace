@@ -5,6 +5,9 @@
         },
         {
             "path": "../../ncs/v2.1.1/zephyr/drivers/display"
+        },
+        {
+            "path": "../../ncs/v2.1.1/nrf/samples/bluetooth/peripheral_uart"
         }
     ],
     "settings": {
@@ -45,7 +48,11 @@
             "thread.h": "c",
             "log_core.h": "c",
             "log_ctrl.h": "c",
-            "bluetooth_app.h": "c"
+            "bluetooth_app.h": "c",
+            "ctime": "c",
+            "user_interface_app.h": "c",
+            "time.h": "c",
+            "_timespec.h": "c"
         }
     }
 }

@@ -71,6 +71,6 @@ static const struct smf_state ui_states[] = {
 void user_interface_state_machine_init(void)
 {
     /* Set initial state */
-    smf_set_initial(SMF_CTX(&state_obj), &ui_states[S_SETTINGS]);
+    smf_set_initial(SMF_CTX(&state_obj), &ui_states[S_TIME]);
     LOG_INF("Initialized user interface state machine");
 }

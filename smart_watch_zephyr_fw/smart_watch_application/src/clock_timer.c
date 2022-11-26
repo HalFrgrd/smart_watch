@@ -1,16 +1,17 @@
 #include <zephyr/zephyr.h>
 #include "clock_timer.h"
 #include "user_interface_app.h"
+#include <time.h>
 
 #include <zephyr/logging/log.h>
 LOG_MODULE_DECLARE(main_app_log);
 
-// static int timer_counter = 0;
+static time_t timestamp = 1669486714; 
 
 void main_clock_timer_work_handler(struct k_work *work)
 {
-    // LOG_INF("Timer work done here");
-    
+    timestamp++;
+    interface_update_datetime_strings(&timestamp);
 }
 
 K_WORK_DEFINE(clock_timer_work, main_clock_timer_work_handler);

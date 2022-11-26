@@ -72,10 +72,7 @@ void button_pressed_handler(const struct device *dev, struct gpio_callback *cb, 
 
 
 void buttons_init(void){   
-    LOG_INF("buttons inf");
-    LOG_DBG("buttons dbg");
-    LOG_ERR("buttons err test %d", 50 );
-    LOG_ERR("buttons err");
+    LOG_INF("Setting up buttons");
     int ret;
     for(int button_index = 0; button_index < 4; ++button_index){
         const struct gpio_dt_spec button = buttons[button_index];

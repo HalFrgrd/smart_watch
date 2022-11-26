@@ -121,7 +121,7 @@ void main(void)
     display_init();
 
     while(true){
-        k_msleep(20);
+        k_msleep(100);
         while(LOG_PROCESS());
     }
 }

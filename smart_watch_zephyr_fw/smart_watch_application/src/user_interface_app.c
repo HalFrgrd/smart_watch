@@ -13,6 +13,10 @@ LOG_MODULE_DECLARE(main_app_log);
 #include <lvgl.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
+
+
+// Fonts
 
 // extern const lv_font_t ds_digital_italics;
 extern const lv_font_t ds_digital_bold_italics;
@@ -86,12 +90,14 @@ static void change_screen_state(ui_state_t new_state){
     } else if(new_state == S_DEBUG){
         state_machine_transition_to_state(S_DEBUG);
         lv_scr_load(ui.screen_debug.screen);
-
+    } else {
+        LOG_ERR("State not recognised");
     }
+    // lv_task_handler();
 }
 
 static void interface_init_screen_time(){
-
+    // Create screen
     ui.screen_time.screen = lv_obj_create(NULL);
     lv_obj_set_scrollbar_mode(ui.screen_time.screen, LV_SCROLLBAR_MODE_OFF);
 
@@ -142,7 +148,7 @@ static void interface_init_screen_time(){
     ui.screen_time.date = lv_label_create(ui.screen_time.screen);
     //lv_label_set_text(ui.screen_time.date, "TUE");
     lv_obj_set_style_text_align(ui.screen_time.date, LV_TEXT_ALIGN_LEFT, 0);
-    lv_obj_align(ui.screen_time.date, LV_ALIGN_BOTTOM_LEFT, 10, -2);
+    lv_obj_align(ui.screen_time.date, LV_ALIGN_BOTTOM_LEFT, 4, -2);
     lv_obj_set_style_text_font(ui.screen_time.date, &ds_digital_bold_italics_24, 0);
 
 
@@ -196,22 +202,23 @@ static void interface_init_screen_time(){
 }
 
 
-// void interface_update_datetime_strings(){
-//     lv_label_set_text(ui.screen_time_hours_mins,  nrf_cal_get_time_string(true));
-//     lv_label_set_text(ui.screen_time_seconds,     nrf_cal_get_seconds_string(true));
-//     lv_label_set_text(ui.screen_time_date,        nrf_cal_get_date_string(true));
-//     lv_label_set_text(ui.screen_time_day_of_week, nrf_cal_get_dow_string(true));
+void interface_update_datetime_strings(time_t *rawtime){
+    struct tm *local_time = gmtime(rawtime);
 
-//     struct tm * time = nrf_cal_get_time_calibrated();
+    lv_label_set_text_fmt(ui.screen_time.hours_mins,  "%02d:%02d", local_time->tm_hour, local_time->tm_min);
+    lv_label_set_text_fmt(ui.screen_time.seconds, "%02d", local_time->tm_sec);
+    static const char day_of_week_lookup[][3] = {
+        "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"
+    };
+    lv_label_set_text_fmt(ui.screen_time.date, "%d:%02d:%02d:%03d", local_time->tm_year %100, local_time->tm_mon + 1, local_time->tm_mday, local_time->tm_yday);
+    lv_label_set_text(ui.screen_time.day_of_week, day_of_week_lookup[local_time->tm_wday]);
 
-//     lv_meter_set_indicator_end_value(ui.screen_analog_clock.meter, ui.screen_analog_clock.indic_min, time->tm_min);
-//     lv_meter_set_indicator_end_value(ui.screen_analog_clock.meter, ui.screen_analog_clock.indic_hour, mod( ( (int) time->tm_hour) -1, 12) +1);
-//     lv_label_set_text(ui.screen_analog_clock.seconds,     nrf_cal_get_seconds_string(true));
+    lv_meter_set_indicator_end_value(ui.screen_analog_clock.meter, ui.screen_analog_clock.indic_min, local_time->tm_min);
+    lv_meter_set_indicator_end_value(ui.screen_analog_clock.meter, ui.screen_analog_clock.indic_hour, ((((int)local_time->tm_hour) -1) % 12) +1);
+    lv_label_set_text_fmt(ui.screen_analog_clock.seconds, "%02d", local_time->tm_sec);
 
-//     char * last_sync_time_text = nrf_cal_get_last_time_synced();
-//     lv_label_set_text(ui.screen_time_last_sync,     last_sync_time_text   );
-
-// }
+    lv_label_set_text(ui.screen_time.last_sync, "INF");
+}
 
 static void interface_init_screen_notification(){
 
@@ -587,6 +594,7 @@ static void screen_settings_list_event_handler(lv_event_t * e){
     } else if(obj == ui.screen_settings.bluetooth){
       change_screen_state(S_BLE_SETTINGS);
     }
+    // lv_task_handler();
 }
 
 static void interface_init_screen_settings(){
@@ -670,17 +678,16 @@ static void screen_ble_settings_list_event_handler(lv_event_t * e)
     //     // ble_interface_advertising_start();
     // }
 
+    // lv_task_handler();
 }
-
 
 
 static void interface_init_screen_ble_settings(){
     // Create the screen
- 
     ui.screen_ble_settings.screen = lv_obj_create(NULL);
     lv_obj_set_scrollbar_mode(ui.screen_ble_settings.screen, LV_SCROLLBAR_MODE_OFF);
 
-    /*Create a list*/
+    // Create a list
     ui.screen_ble_settings.list = lv_list_create(ui.screen_ble_settings.screen);
     lv_obj_set_size(ui.screen_ble_settings.list, 150, 128);
     lv_obj_align(ui.screen_ble_settings.list, LV_ALIGN_CENTER, 0, 5);
@@ -712,7 +719,6 @@ static void interface_init_screen_ble_settings(){
     lv_obj_add_style(ui.screen_ble_settings.advertise, &button_style, LV_PART_MAIN);
     lv_obj_add_event_cb(ui.screen_ble_settings.advertise, screen_ble_settings_list_event_handler, LV_EVENT_CLICKED, NULL);
     lv_obj_add_style(ui.screen_ble_settings.advertise, &button_style_focused, LV_STATE_FOCUSED);
-  
 }
 
 static void interface_init_screen_steps(){
@@ -825,7 +831,6 @@ static void interface_init_screen_weather(){
     lv_style_set_text_font(&humidity_style, &lv_font_montserrat_14);
     lv_obj_add_style(ui.screen_weather.humidity, &humidity_style, LV_PART_MAIN);
     lv_obj_add_style(humidity_simple, &humidity_style, LV_PART_MAIN);
-
 
     // wind text
     lv_obj_t* wind_simple = lv_label_create(ui.screen_weather.screen);
@@ -948,15 +953,23 @@ void ui_button_0_callback(void){
         }
     }
 }
+
 void ui_button_1_callback(void){
     if (state_machine_is_state(S_TIME)){
         change_screen_state(S_ANALOG_TIME);
-    } else if(state_machine_is_state(S_ANALOG_TIME)){
+    } else if (state_machine_is_state(S_ANALOG_TIME)){
+        change_screen_state(S_MUSIC);
+    } else if (state_machine_is_state(S_MUSIC)){
+        change_screen_state(S_WEATHER);
+    } else if (state_machine_is_state(S_WEATHER)){
+        change_screen_state(S_SETTINGS);
+    } else if (state_machine_is_state(S_SETTINGS)){
         change_screen_state(S_TIME);
     } else if (state_machine_is_state(S_BLE_SETTINGS)){
         change_screen_state(S_SETTINGS);
     }
 }
+
 void ui_button_2_callback(void){
     if(state_machine_is_state(S_SETTINGS) ){
       change_settings_list_focus(1, &ui.screen_settings.focus_index, ui.screen_settings.list);
@@ -982,7 +995,7 @@ void ui_button_3_callback(void){
     }
 }
 
-#define MY_STACK_SIZE 500
+#define MY_STACK_SIZE 8000
 
 void lvgl_update(void *a, void *b, void *c){
     lv_task_handler();
@@ -996,7 +1009,6 @@ void display_init(void)
 {   
     LOG_INF("Initializing display");
 
-    char count_str[11] = {0};
     const struct device *display_dev;
 
     display_dev = DEVICE_DT_GET(DT_CHOSEN(zephyr_display));
@@ -1007,7 +1019,6 @@ void display_init(void)
     } else {
         LOG_INF("Display is ready");
     }
-    int count = 0;
     
     interface_init_screen_time();
     interface_init_screen_notification();
@@ -1017,8 +1028,11 @@ void display_init(void)
     interface_init_screen_ble_settings();
     interface_init_screen_steps();
     interface_init_screen_weather();
+    interface_init_screen_call();
 
-    change_screen_state(S_SETTINGS);
+    // Start on this screen
+    change_screen_state(S_TIME);
+    // lv_task_handler();
 
     // Start thread
     // k_tid_t lvgl_update_thread_id = k_thread_create(&my_thread_data, 
@@ -1030,16 +1044,12 @@ void display_init(void)
     // k_thread_name_set(lvgl_update_thread_id, "lvgl_update");
 
     while (1) {
-        if ((count % 10) == 0U) {
-            sprintf(count_str, "%d", count/10);
-            lv_label_set_text(ui.screen_time.hours_mins, count_str);
-        }
+        // if ((count % 10) == 0U) {
+        //     sprintf(count_str, "%d", count/10);
+        //     lv_label_set_text(ui.screen_time.hours_mins, count_str);
+        // }
+        // ++count;
         lv_task_handler();
-        ++count;
         k_sleep(K_MSEC(100));
     }
-
-
 }
-
-// 960105569

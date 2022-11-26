@@ -1,6 +1,7 @@
 #pragma once
 
 #include <lvgl.h>
+#include <time.h>
 
 void display_init(void);
 
@@ -120,7 +121,7 @@ void ui_button_3_callback(void);
 
 // void interface_notification_cb();
 
-// void interface_update_datetime_strings();
+void interface_update_datetime_strings(time_t *rawtime);
 
 // void music_song_position_cb(void *p_context);
 

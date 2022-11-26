@@ -8,8 +8,8 @@
 / {
 
 	chosen {
-		zephyr,console = &uart0;
-		zephyr,shell-uart = &uart0;
+		// zephyr,console = &uart0;
+		// zephyr,shell-uart = &uart0;
 		zephyr,uart-mcumgr = &uart0;
 		zephyr,bt-mon-uart = &uart0;
 		zephyr,bt-c2h-uart = &uart0;
@@ -39,7 +39,7 @@
 			label = "Push button 3";
 		};
 		button3: button_3 {
-			gpios = <&gpio0 30 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+			gpios = <&gpio0 12 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
 			label = "Push button 4";
 		};
 	};
@@ -48,20 +48,15 @@
 	analog-connector {
 		compatible = "arduino,uno-adc";
 		#io-channel-cells = <1>;
-		io-channel-map = <0 &adc 0>,	/* A0 = P0.4 = AIN0 */
-				 <1 &adc 1>,	/* A1 = P0.5 = AIN1 */
-				 <2 &adc 2>,	/* A2 = P0.6 = AIN2 */
-				 <3 &adc 3>,	/* A3 = P0.7 = AIN3 */
-				 <4 &adc 4>,	/* A4 = P0.25 = AIN4 */
-				 <5 &adc 5>;	/* A5 = P0.26 = AIN5 */
+		io-channel-map = <&gpio0 28>;
 	};
 
 	gpio_fwd: nrf-gpio-forwarder {
 		compatible = "nordic,nrf-gpio-forwarder";
 		status = "okay";
-		uart {
-			gpios = <&gpio1 1 0>, <&gpio1 0 0>, <&gpio0 11 0>, <&gpio0 10 0>;
-		};
+		// uart {
+		// 	gpios = <&gpio1 1 0>, <&gpio1 0 0>, <&gpio0 11 0>, <&gpio0 10 0>;
+		// };
 	};
 
 	/* These aliases are provided for compatibility with samples */

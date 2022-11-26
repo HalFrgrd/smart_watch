@@ -57,6 +57,8 @@ prj_minimal.conf tries to turn off a lot of settings.
 This might cause an issue. https://github.com/zephyrproject-rtos/zephyr/issues/20666
 Choose between prj and prj_minimal in the build configuration part.
 
+Seems like `nrfjprog --recover` only does one core?
+
 ### Bluetooth
 The application core is the Host.
 The network core is the Controller. 

@@ -6,14 +6,14 @@
 
 #include <zephyr/devicetree.h>
 #include <zephyr/logging/log.h>
+#include <zephyr/logging/log_ctrl.h>
 LOG_MODULE_REGISTER(main_app_log);
 
 #include "buttons.h"
 #include "clock_timer.h"
 #include "user_interface_state_machine.h"
-#include "display.h"
+#include "user_interface_app.h"
 #include "bluetooth_app.h"
-
 
 int change_gpio_voltage(uint32_t target_voltage)
 {
@@ -92,18 +92,21 @@ void main(void)
         LOG_INF("gpio device ready");
     }
 
-    // gpio_pin_configure(gpio0_dev, 12, GPIO_DISCONNECTED); // sw4
-    // gpio_pin_configure(gpio0_dev, 20, GPIO_DISCONNECTED); // PIN_BATT_LEVEL
-    // gpio_pin_configure(gpio1_dev,  0, GPIO_DISCONNECTED); // lcd_disp
-    // gpio_pin_configure(gpio1_dev,  4, GPIO_DISCONNECTED); // sw2
-    // gpio_pin_configure(gpio1_dev,  6, GPIO_DISCONNECTED); // bma_int1
-    // gpio_pin_configure(gpio1_dev,  7, GPIO_DISCONNECTED); // bma_int2
+    // LOG_ERR("asdasd %s", gpio1_dev->name);
+    // printk("here in prin");
 
+    // Set some pins floating. I use two pins on the microcontroller for easier routing
+    gpio_pin_configure(gpio0_dev, 30, GPIO_DISCONNECTED); // sw4
+    gpio_pin_configure(gpio0_dev, 20, GPIO_DISCONNECTED); // PIN_BATT_LEVEL
+    gpio_pin_configure(gpio1_dev,  0, GPIO_DISCONNECTED); // lcd_disp
+    gpio_pin_configure(gpio1_dev,  4, GPIO_DISCONNECTED); // sw2
+    gpio_pin_configure(gpio1_dev,  6, GPIO_DISCONNECTED); // bma_int1
+    gpio_pin_configure(gpio1_dev,  7, GPIO_DISCONNECTED); // bma_int2
 
+    // LCD pins debug
     // gpio_pin_configure(gpio0_dev,  2, GPIO_OUTPUT); 
     // gpio_pin_configure(gpio0_dev,  3, GPIO_OUTPUT); 
     // gpio_pin_configure(gpio0_dev, 10, GPIO_OUTPUT);
-
     // while(true){
     //     gpio_pin_toggle(gpio0_dev, 2);
     //     gpio_pin_toggle(gpio0_dev, 3);
@@ -114,10 +117,11 @@ void main(void)
     clock_timer_init();
     buttons_init();
     user_interface_state_machine_init();
-    // display_init();
     bluetooth_init();
+    display_init();
 
     while(true){
         k_msleep(20);
+        while(LOG_PROCESS());
     }
 }

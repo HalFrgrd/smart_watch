@@ -114,13 +114,14 @@ void bluetooth_init(void)
 	/* Implement notification. At the moment there is no suitable way
 	 * of starting delayed work so we do it here
 	 */
-	while (1) {
-		k_sleep(K_SECONDS(1));
+	// while (1) {
+	// 	k_sleep(K_SECONDS(1));
 
-		/* Heartrate measurements simulation */
-		hrs_notify();
+    /* Heartrate measurements simulation */
+    hrs_notify();
 
-		/* Battery level simulation */
-		bas_notify();
-	}
+    /* Battery level simulation */
+    bas_notify();
+	// }
+    return;
 }

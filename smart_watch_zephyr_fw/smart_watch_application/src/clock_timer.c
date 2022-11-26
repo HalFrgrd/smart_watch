@@ -1,12 +1,16 @@
 #include <zephyr/zephyr.h>
 #include "clock_timer.h"
+#include "user_interface_app.h"
 
 #include <zephyr/logging/log.h>
 LOG_MODULE_DECLARE(main_app_log);
 
+// static int timer_counter = 0;
+
 void main_clock_timer_work_handler(struct k_work *work)
 {
     // LOG_INF("Timer work done here");
+    
 }
 
 K_WORK_DEFINE(clock_timer_work, main_clock_timer_work_handler);

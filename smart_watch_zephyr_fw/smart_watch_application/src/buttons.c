@@ -4,7 +4,7 @@
 LOG_MODULE_DECLARE(main_app_log);
 
 #include "buttons.h"
-#include "user_interface_state_machine.h"
+#include "user_interface_app.h"
 
 #define SW0_NODE	DT_ALIAS(sw0)
 #if !DT_NODE_HAS_STATUS(SW0_NODE, okay)
@@ -71,13 +71,16 @@ void button_pressed_handler(const struct device *dev, struct gpio_callback *cb, 
 }
 
 
-void buttons_init(void)
-{   
+void buttons_init(void){   
+    LOG_INF("buttons inf");
+    LOG_DBG("buttons dbg");
+    LOG_ERR("buttons err test %d", 50 );
+    LOG_ERR("buttons err");
     int ret;
     for(int button_index = 0; button_index < 4; ++button_index){
         const struct gpio_dt_spec button = buttons[button_index];
         if (!device_is_ready(button.port)) {
-            LOG_ERR("Button device %s is not ready", button.port->name);
+            LOG_ERR("Button device %s is not ready", (const char *)button.port->name);
             return;
         }
 
@@ -98,4 +101,5 @@ void buttons_init(void)
         LOG_DBG("Set up button at %s pin %d", button.port->name, button.pin);
     }
 	LOG_DBG("Initialized buttons");
+    return;
 }

@@ -47,7 +47,9 @@
             "ranges": "c",
             "string.h": "c",
             "devicetree.h": "c",
-            "hwinfo.h": "c"
+            "hwinfo.h": "c",
+            "hrs.h": "c",
+            "bas.h": "c"
         }
     }
 }

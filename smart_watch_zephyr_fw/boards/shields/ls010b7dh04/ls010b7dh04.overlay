@@ -12,7 +12,7 @@
 
 &spi4 {
 	status = "okay";
-	cs-gpios = <&gpio0 11 GPIO_ACTIVE_HIGH>;
+	cs-gpios = <&gpio0 2 GPIO_ACTIVE_HIGH>;
 
 	ls0xx: ls0xx@0 {
 		compatible = "sharp,ls0xx";
@@ -22,7 +22,7 @@
 		height = <128>;
 		// extcomin-gpios = 
 		extcomin-frequency = <2>;
-		disp-en-gpios = <&gpio0 17 GPIO_ACTIVE_HIGH>;
+		disp-en-gpios = <&gpio0 5 GPIO_ACTIVE_HIGH>;
 	};
 };
 

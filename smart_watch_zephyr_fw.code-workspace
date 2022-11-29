@@ -57,7 +57,8 @@
             "time.h": "c",
             "_timespec.h": "c",
             "nus.h": "c",
-            "timeutil.h": "c"
+            "timeutil.h": "c",
+            "system_error": "c"
         },
         "cortex-debug.registerUseNaturalFormat": false
     }

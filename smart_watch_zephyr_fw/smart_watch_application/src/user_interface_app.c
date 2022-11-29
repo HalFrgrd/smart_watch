@@ -99,11 +99,14 @@ static void change_screen_state(ui_state_t new_state){
 }
 
 void interface_notification_callback(struct gb_message_t *gb_message){
-    lv_label_set_text(ui.screen_notification.source, gb_message->data.gb_notification.src ? gb_message->data.gb_notification.src : "unknown");
-    // lv_label_set_text(ui.screen_notification.title, gb->title ? gb->title : "unknown");
-    // lv_label_set_text(ui.screen_notification.body, gb->body ? gb->body : "unknown");
+    const struct gb_notification_t gb = gb_message->data.gb_notification;
+    lv_label_set_text(ui.screen_notification.source, gb.src ? gb.src : "unknown");
+    lv_label_set_text(ui.screen_notification.title, gb.title ? gb.title : "unknown");
+    lv_label_set_text(ui.screen_notification.body, gb.body ? gb.body : "unknown");
     change_screen_state(S_NOTIFICATION);
 }
+
+
 
 static void interface_init_screen_time(){
     // Create screen
@@ -442,7 +445,7 @@ static void interface_init_screen_analog_clock(){
 
 
 
-void music_song_position_cb(void *p_context)
+void music_song_position_cb()
 {
     if(!ui.screen_music.state_paused){ //if the song is playing
     
@@ -450,15 +453,14 @@ void music_song_position_cb(void *p_context)
 
       lv_label_set_text_fmt(ui.screen_music.position, "%d:%02d",ui.screen_music.position_val/60,ui.screen_music.position_val%60);
 
-      if(ui.screen_music.duration_val){
-        int percentage_complete = 100*ui.screen_music.position_val/ui.screen_music.duration_val;
-        percentage_complete = (int) CLAMP(percentage_complete, 0, 100);
-        lv_bar_set_value(ui.screen_music.bar, percentage_complete, LV_ANIM_OFF);
+    //   if(ui.screen_music.duration_val){
+    //     int percentage_complete = 100*ui.screen_music.position_val/ui.screen_music.duration_val;
+    //     percentage_complete = (int) CLAMP(percentage_complete, 0, 100);
+    //     lv_bar_set_value(ui.screen_music.bar, percentage_complete, LV_ANIM_OFF);
 
-        int x2 = ((lv_bar_t *)ui.screen_music.bar)->indic_area.x2;
-        lv_obj_set_x(ui.screen_music.position, MAX(x2-12,0));
-
-      }
+    //     int x2 = ((lv_bar_t *)ui.screen_music.bar)->indic_area.x2;
+    //     lv_obj_set_x(ui.screen_music.position, MAX(x2-12,0));
+    //   }
     }
   
 }
@@ -520,6 +522,32 @@ static void interface_init_screen_music(){
 
     ui.screen_music.state_paused = true;
     ui.screen_music.state_toggle = true;
+
+    // Repeat icon
+    ui.screen_music.repeat_icon = lv_label_create(ui.screen_music.screen);
+    lv_label_set_long_mode(ui.screen_music.repeat_icon, LV_LABEL_LONG_SCROLL_CIRCULAR );   
+    lv_label_set_text(ui.screen_music.repeat_icon, LV_SYMBOL_LOOP);
+    lv_obj_set_width(ui.screen_music.repeat_icon, 64); 
+    lv_obj_set_style_text_align(ui.screen_music.repeat_icon, LV_TEXT_ALIGN_LEFT, 0);
+    lv_obj_align(ui.screen_music.repeat_icon, LV_ALIGN_CENTER, 0, 25);
+    
+    static lv_style_t screen_music_repeat_icon_style;
+    lv_style_init(&screen_music_repeat_icon_style);
+    lv_style_set_text_font(&screen_music_repeat_icon_style, &lv_font_montserrat_14);
+    lv_obj_add_style(ui.screen_music.repeat_icon, &screen_music_repeat_icon_style, LV_PART_MAIN);
+
+    // Shuffle icon
+    ui.screen_music.shuffle_icon = lv_label_create(ui.screen_music.screen);
+    lv_label_set_long_mode(ui.screen_music.shuffle_icon, LV_LABEL_LONG_SCROLL_CIRCULAR );   
+    lv_label_set_text(ui.screen_music.shuffle_icon, LV_SYMBOL_LOOP);
+    lv_obj_set_width(ui.screen_music.shuffle_icon, 64); 
+    lv_obj_set_style_text_align(ui.screen_music.shuffle_icon, LV_TEXT_ALIGN_LEFT, 0);
+    lv_obj_align(ui.screen_music.shuffle_icon, LV_ALIGN_RIGHT_MID, -19, 25);
+    
+    static lv_style_t screen_music_shuffle_icon_style;
+    lv_style_init(&screen_music_shuffle_icon_style);
+    lv_style_set_text_font(&screen_music_shuffle_icon_style, &lv_font_montserrat_14);
+    lv_obj_add_style(ui.screen_music.shuffle_icon, &screen_music_shuffle_icon_style, LV_PART_MAIN);
 
     // Bar
     static lv_style_t style_bg;
@@ -589,7 +617,51 @@ static void interface_init_screen_music(){
     lv_obj_add_style(ui.screen_music.duration, &screen_music_duration_style, LV_PART_MAIN);
     
     ui.screen_music.position_val = 0;
+}
 
+void interface_musicinfo_update_callback(struct gb_message_t *gb_message){
+    struct gb_musicinfo_t gb = gb_message->data.gb_musicinfo;
+    char *artist_name = gb.artist;
+    char *song_name = gb.track;
+
+    lv_label_set_text(ui.screen_music.artist, strlen(artist_name) > 0 ? artist_name : "unknown");
+    lv_label_set_text(ui.screen_music.song, strlen(song_name) > 0 ? song_name : "unknown");
+
+    ui.screen_music.duration_val = gb.dur;
+    lv_label_set_text_fmt(ui.screen_music.duration, "%d:%02d", ui.screen_music.duration_val / 60, ui.screen_music.duration_val % 60);
+    change_screen_state(S_MUSIC);
+}
+
+void interface_musicstate_update_callback(struct gb_message_t *gb_message){
+    struct gb_musicstate_t gb = gb_message->data.gb_musicstate;
+    ui.screen_music.position_val = gb.position;
+
+    music_song_position_cb(NULL);
+
+    ui.screen_music.state_paused = strncmp(gb.state, "pause", 5) ? false : true;
+    
+    if (ui.screen_music.state_paused) {
+        lv_label_set_text(ui.screen_music.state, LV_SYMBOL_PLAY);
+        // interface_music_stop_timer();
+    }
+    else{
+        lv_label_set_text(ui.screen_music.state, LV_SYMBOL_PAUSE);
+        // interface_music_start_timer();
+    }
+
+    if(gb.repeat){
+        lv_label_set_text(ui.screen_music.repeat_icon, LV_SYMBOL_LOOP);
+    } else{
+        lv_label_set_text(ui.screen_music.repeat_icon, "");
+    }
+
+    if(gb.shuffle){
+        lv_label_set_text(ui.screen_music.shuffle_icon, LV_SYMBOL_SHUFFLE);
+    } else{
+        lv_label_set_text(ui.screen_music.shuffle_icon, "");
+    }
+
+    change_screen_state(S_MUSIC);
 }
 
 static void screen_settings_list_event_handler(lv_event_t * e){
@@ -669,7 +741,6 @@ static void interface_init_screen_settings(){
     lv_obj_add_style(ui.screen_settings.test_2, &button_style, LV_PART_MAIN);
     lv_obj_add_event_cb(ui.screen_settings.test_2, screen_settings_list_event_handler, LV_EVENT_CLICKED, NULL);
     lv_obj_add_style(ui.screen_settings.test_2, &button_style_focused, LV_STATE_FOCUSED);
-  
 }
 
 
@@ -794,8 +865,6 @@ static void interface_init_screen_steps(){
     lv_obj_add_style(ui.screen_steps.sync, &screen_steps_sync_style, LV_PART_MAIN);
 }
 
-
-
 static void interface_init_screen_weather(){
     // Create the screen
     ui.screen_weather.screen = lv_obj_create(NULL);
@@ -881,6 +950,54 @@ static void interface_init_screen_weather(){
     lv_style_init(&screen_weather_loc_style);
     lv_style_set_text_font(&screen_weather_loc_style, &lv_font_montserrat_14);
     lv_obj_add_style(ui.screen_weather.loc, &screen_weather_loc_style, LV_PART_MAIN);
+}
+
+void interface_weather_update_callback(struct gb_message_t *gb_message){
+        struct gb_weather_t gb = gb_message->data.gb_weather;
+        int temp = gb.temp - 273;
+        lv_label_set_text_fmt(ui.screen_weather.temp, "%d°C", temp);
+        lv_label_set_text(ui.screen_weather.desc, gb.txt ? gb.txt : "unknown");
+        lv_label_set_text_fmt(ui.screen_weather.humidity, "%d", gb.hum);
+
+        // int wind = atoi(get_str_value_from_key(gb_command, "wind"));
+        // int wdir = atoi(get_str_value_from_key(gb_command, "wdir"));
+
+        // char wdir_fmt[5];
+        // switch (wdir)
+        // {
+        // case 0:
+        //     strcpy(wdir_fmt, "N");
+        //     break;
+        // case 45:
+        //     strcpy(wdir_fmt, "NE");
+        //     break;
+        // case 90:
+        //     strcpy(wdir_fmt, "E");
+        //     break;
+        // case 135:
+        //     strcpy(wdir_fmt, "SE");
+        //     break;
+        // case 180:
+        //     strcpy(wdir_fmt, "S");
+        //     break;
+        // case 225:
+        //     strcpy(wdir_fmt, "SW");
+        //     break;
+        // case 270:
+        //     strcpy(wdir_fmt, "W");
+        //     break;
+        // case 315:
+        //     strcpy(wdir_fmt, "NW");
+        //     break;
+        // default:
+        //     strcpy(wdir_fmt, "--");
+        //     break;
+        // }
+        lv_label_set_text_fmt(ui.screen_weather.wind, "%dkph %d", gb.wind, gb.code);
+
+        lv_label_set_text(ui.screen_weather.loc, gb.loc ? gb.loc : "unknown");
+
+        change_screen_state(S_WEATHER);
 }
 
 // extern const lv_img_dsc_t qr_code_1;
@@ -983,6 +1100,8 @@ void ui_button_1_callback(void){
         change_screen_state(S_TIME);
     } else if (state_machine_is_state(S_BLE_SETTINGS)){
         change_screen_state(S_SETTINGS);
+    } else if (state_machine_is_state(S_NOTIFICATION)){
+        change_screen_state(S_TIME);
     }
 }
 

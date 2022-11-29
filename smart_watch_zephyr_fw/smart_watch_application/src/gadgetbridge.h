@@ -46,10 +46,11 @@ struct gb_vibrate_t {
 
 struct gb_weather_t {
     const char *t;
-    const char *temp;
-    const char *hum;
+    int temp;
+    int hum;
+    int code;
     const char *txt;
-    const char *wind;
+    int wind;
     const char *loc;
 };
 

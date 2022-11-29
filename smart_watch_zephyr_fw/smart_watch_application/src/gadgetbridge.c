@@ -56,10 +56,11 @@ static const struct json_obj_descr gb_vibrate_description[] = {
 
 static const struct json_obj_descr gb_weather_description[] = {
 	JSON_OBJ_DESCR_PRIM(struct gb_weather_t, t, JSON_TOK_STRING),
-	JSON_OBJ_DESCR_PRIM(struct gb_weather_t, temp, JSON_TOK_STRING),
-	JSON_OBJ_DESCR_PRIM(struct gb_weather_t, hum, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct gb_weather_t, temp, JSON_TOK_NUMBER),
+	JSON_OBJ_DESCR_PRIM(struct gb_weather_t, hum, JSON_TOK_NUMBER),
+	JSON_OBJ_DESCR_PRIM(struct gb_weather_t, code, JSON_TOK_NUMBER),
 	JSON_OBJ_DESCR_PRIM(struct gb_weather_t, txt, JSON_TOK_STRING),
-	JSON_OBJ_DESCR_PRIM(struct gb_weather_t, wind, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct gb_weather_t, wind, JSON_TOK_NUMBER),
 	JSON_OBJ_DESCR_PRIM(struct gb_weather_t, loc, JSON_TOK_STRING),
 };
 
@@ -99,64 +100,6 @@ static const struct json_obj_descr gb_call_description[] = {
   (byte & 0x02 ? '1' : '0'), \
   (byte & 0x01 ? '1' : '0') 
 
-
-// struct gadget_bridge_json {
-//     bool repeat;
-//     bool shuffle;
-//     const char *album;
-//     const char *artist;
-//     const char *body;
-//     const char *cmd;
-//     const char *hum;
-//     const char *loc;
-//     const char *name;
-//     const char *number;
-//     const char *sender;
-//     const char *src;
-//     const char *state;
-//     const char *subject;
-//     const char *t;
-//     const char *tel;
-//     const char *temp;
-//     const char *title;
-//     const char *track;
-//     const char *txt;
-//     const char *wind;
-//     int c;
-//     int dur;
-//     int id;
-//     int n;
-//     int position;
-// };
-
-// static const struct json_obj_descr gadgetbridge_json_description[] = {
-//     JSON_OBJ_DESCR_PRIM(struct gadget_bridge_json, repeat, JSON_TOK_TRUE),
-//     JSON_OBJ_DESCR_PRIM(struct gadget_bridge_json, shuffle, JSON_TOK_TRUE),
-//     JSON_OBJ_DESCR_PRIM(struct gadget_bridge_json, album,    JSON_TOK_STRING),
-//     JSON_OBJ_DESCR_PRIM(struct gadget_bridge_json, artist,    JSON_TOK_STRING),
-//     JSON_OBJ_DESCR_PRIM(struct gadget_bridge_json, body,    JSON_TOK_STRING),
-//     JSON_OBJ_DESCR_PRIM(struct gadget_bridge_json, cmd,    JSON_TOK_STRING),
-//     JSON_OBJ_DESCR_PRIM(struct gadget_bridge_json, hum,    JSON_TOK_STRING),
-//     JSON_OBJ_DESCR_PRIM(struct gadget_bridge_json, loc,    JSON_TOK_STRING),
-//     JSON_OBJ_DESCR_PRIM(struct gadget_bridge_json, name,    JSON_TOK_STRING),
-//     JSON_OBJ_DESCR_PRIM(struct gadget_bridge_json, number,    JSON_TOK_STRING),
-//     JSON_OBJ_DESCR_PRIM(struct gadget_bridge_json, sender,    JSON_TOK_STRING),
-//     JSON_OBJ_DESCR_PRIM(struct gadget_bridge_json, src,    JSON_TOK_STRING),
-//     JSON_OBJ_DESCR_PRIM(struct gadget_bridge_json, state,    JSON_TOK_STRING),
-//     JSON_OBJ_DESCR_PRIM(struct gadget_bridge_json, subject,    JSON_TOK_STRING),
-//     JSON_OBJ_DESCR_PRIM(struct gadget_bridge_json, t,    JSON_TOK_STRING),
-//     JSON_OBJ_DESCR_PRIM(struct gadget_bridge_json, tel,    JSON_TOK_STRING),
-//     JSON_OBJ_DESCR_PRIM(struct gadget_bridge_json, temp,    JSON_TOK_STRING),
-//     JSON_OBJ_DESCR_PRIM(struct gadget_bridge_json, title,    JSON_TOK_STRING),
-//     JSON_OBJ_DESCR_PRIM(struct gadget_bridge_json, track,    JSON_TOK_STRING),
-//     JSON_OBJ_DESCR_PRIM(struct gadget_bridge_json, txt,    JSON_TOK_STRING),
-//     JSON_OBJ_DESCR_PRIM(struct gadget_bridge_json, wind,    JSON_TOK_STRING),
-//     JSON_OBJ_DESCR_PRIM(struct gadget_bridge_json, c,    JSON_TOK_NUMBER),
-//     JSON_OBJ_DESCR_PRIM(struct gadget_bridge_json, dur,    JSON_TOK_NUMBER),
-//     JSON_OBJ_DESCR_PRIM(struct gadget_bridge_json, id,    JSON_TOK_NUMBER),
-//     JSON_OBJ_DESCR_PRIM(struct gadget_bridge_json, n,    JSON_TOK_NUMBER),
-//     JSON_OBJ_DESCR_PRIM(struct gadget_bridge_json, position,    JSON_TOK_NUMBER),
-// };
 
 // static void gb_command_specific(const char *command_type)
 // {
@@ -318,14 +261,11 @@ void parse_gadgetbridge_message(struct k_work *gb_work_work){
             clock_timer_set_timestamp(timestamp);
         }
 
-    } else if(gb_work->message_buffer_length > strlen(GADGETBRIDGE_JSON_START) + strlen(GADGETBRIDGE_JSON_END)){
-
-        if(strncmp(gb_work->message_buffer, GADGETBRIDGE_JSON_START, strlen(GADGETBRIDGE_JSON_START)) == 0 ){
-            LOG_DBG("Start matches");
-        }
-        if (strncmp(gb_work->message_buffer + gb_work->message_buffer_length - strlen(GADGETBRIDGE_JSON_END), GADGETBRIDGE_JSON_END, strlen(GADGETBRIDGE_JSON_END)) ==0) {
-            LOG_DBG("End matches");
-        }
+    } else if(
+        // gb_work->message_buffer_length > strlen(GADGETBRIDGE_JSON_START) + strlen(GADGETBRIDGE_JSON_END) &&
+        strncmp(gb_work->message_buffer, GADGETBRIDGE_JSON_START, strlen(GADGETBRIDGE_JSON_START)) == 0 &&
+        strncmp(gb_work->message_buffer + gb_work->message_buffer_length - strlen(GADGETBRIDGE_JSON_END), GADGETBRIDGE_JSON_END, strlen(GADGETBRIDGE_JSON_END)) ==0 
+        ){
         LOG_DBG("Gadget bridge message is a regular command");
 
         const uint16_t json_length = gb_work->message_buffer_length - strlen(GADGETBRIDGE_JSON_START) - strlen(GADGETBRIDGE_JSON_END);
@@ -335,8 +275,8 @@ void parse_gadgetbridge_message(struct k_work *gb_work_work){
         // Initalize a new gb_message to 0.
         // Json fields are sometimes missing so they won't be assigned a value.
         // With this initialisation, we can check if they are 0.
-        static const struct gb_message_t gb_message_empty;
-        struct gb_message_t gb_message = gb_message_empty;
+        static const struct gb_message_t GB_MESSAGE_EMPTY;
+        struct gb_message_t gb_message = GB_MESSAGE_EMPTY;
 
         // Initial run to find message type.
         // Json library will modify this string
@@ -365,20 +305,15 @@ void parse_gadgetbridge_message(struct k_work *gb_work_work){
                 ret = json_obj_parse(json_string, json_length, gb_notification_description, ARRAY_SIZE(gb_notification_description), &gb_message.data.gb_notification);
                 // gb_message.gb_message_callback = &interface_notification_callback;
                 // LOG_HEXDUMP_DBG(gb_message.data.gb_notification.id, 5, "id");
-                LOG_HEXDUMP_DBG(gb_message.data.gb_notification.src, 5, "src");
-                LOG_HEXDUMP_DBG(gb_message.data.gb_notification.subject, 5, "subject");
-                LOG_HEXDUMP_DBG(gb_message.data.gb_notification.title, 5, "title");
-                LOG_HEXDUMP_DBG(gb_message.data.gb_notification.body, 5, "body");
-                LOG_HEXDUMP_DBG(gb_message.data.gb_notification.sender, 5, "sender");
-                LOG_HEXDUMP_DBG(gb_message.data.gb_notification.tel, 5, "tel");
-                // interface_notification_callback(&gb_message);
+                // LOG_HEXDUMP_DBG(gb_message.data.gb_notification.src, 5, "src");
+                // LOG_HEXDUMP_DBG(gb_message.data.gb_notification.subject, 5, "subject");
+                // LOG_HEXDUMP_DBG(gb_message.data.gb_notification.title, 5, "title");
+                // LOG_HEXDUMP_DBG(gb_message.data.gb_notification.body, 5, "body");
+                // LOG_HEXDUMP_DBG(gb_message.data.gb_notification.sender, 5, "sender");
+                // LOG_HEXDUMP_DBG(gb_message.data.gb_notification.tel, 5, "tel");
+                // LOG_DBG("id: %s, src %s, subject %s, title %s, body %s, sender %s, tel %s", gb_message.data.gb_notification.id, gb_message.data.gb_notification.src, gb_message.data.gb_notification.subject, gb_message.data.gb_notification.title, gb_message.data.gb_notification.body, gb_message.data.gb_notification.sender, gb_message.data.gb_notification.tel);
+                interface_notification_callback(&gb_message);
             } 
-            
-            // else if (strcmp(gb_message.t, "alarm") == 0)
-            // {
-            //     LOG_DBG("Gadgetbridge command was a alarm");
-            //     ret = json_obj_parse(json_string, json_length, notification_description, ARRAY_SIZE(alarm_), &gb_message.data.gb_notification);
-            // }
             else if (strcmp(gb_message.t, "find") == 0)
             {
                 LOG_DBG("Gadgetbridge command was a find");
@@ -393,26 +328,28 @@ void parse_gadgetbridge_message(struct k_work *gb_work_work){
             {
                 LOG_DBG("Gadgetbridge command was a weather");
                 ret = json_obj_parse(json_string, json_length, gb_weather_description, ARRAY_SIZE(gb_weather_description), &gb_message.data.gb_weather);
-                // LOG_HEXDUMP_DBG(gb_message.data.gb_weather.loc, "lo")
+                interface_weather_update_callback(&gb_message);
             }
             else if (strcmp(gb_message.t, "musicstate") == 0)
             {
                 LOG_DBG("Gadgetbridge command was a musicstate");
                 ret = json_obj_parse(json_string, json_length, gb_musicstate_description, ARRAY_SIZE(gb_musicstate_description), &gb_message.data.gb_musicstate);
+                interface_musicstate_update_callback(&gb_message);
             }
             else if (strcmp(gb_message.t, "musicinfo") == 0)
             {
                 LOG_DBG("Gadgetbridge command was a musicinfo");
                 ret = json_obj_parse(json_string, json_length, gb_musicinfo_description, ARRAY_SIZE(gb_musicinfo_description), &gb_message.data.gb_musicinfo);
+                interface_musicinfo_update_callback(&gb_message);
             }
             else if (strcmp(gb_message.t, "call") == 0)
             {
                 LOG_DBG("Gadgetbridge command was a call");
                 ret = json_obj_parse(json_string, json_length, gb_call_description, ARRAY_SIZE(gb_call_description), &gb_message.data.gb_call); 
-                LOG_HEXDUMP_DBG(gb_message.data.gb_call.t, 3, "t");
-                LOG_HEXDUMP_DBG(gb_message.data.gb_call.cmd, 3, "command");
-                LOG_HEXDUMP_DBG(gb_message.data.gb_call.name, 3, "name");
-                LOG_HEXDUMP_DBG(gb_message.data.gb_call.number, 3, "number");
+                // LOG_HEXDUMP_DBG(gb_message.data.gb_call.t, 3, "t");
+                // LOG_HEXDUMP_DBG(gb_message.data.gb_call.cmd, 3, "command");
+                // LOG_HEXDUMP_DBG(gb_message.data.gb_call.name, 3, "name");
+                // LOG_HEXDUMP_DBG(gb_message.data.gb_call.number, 3, "number");
             }
             // else if (strcmp(gb_message.t, "act") == 0)
             // {

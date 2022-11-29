@@ -56,6 +56,8 @@ typedef struct
         lv_obj_t *position; // seconds into song
         int duration_val;
         lv_obj_t *duration; // length of song
+        lv_obj_t *repeat_icon;
+        lv_obj_t *shuffle_icon;
     } screen_music;
 
     struct {
@@ -122,6 +124,9 @@ void interface_update_datetime_strings(time_t *rawtime);
 void interface_set_bluetooth_info(char *new_ble_status);
 
 void interface_notification_callback(struct gb_message_t *gb_message);
+void interface_weather_update_callback(struct gb_message_t *gb_message);
+void interface_musicinfo_update_callback(struct gb_message_t *gb_message);
+void interface_musicstate_update_callback(struct gb_message_t *gb_message);
 
 // void music_song_position_cb(void *p_context);
 

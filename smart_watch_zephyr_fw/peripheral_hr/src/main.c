@@ -14,6 +14,11 @@
 #include <zephyr/sys/byteorder.h>
 #include <zephyr/zephyr.h>
 
+#include <zephyr/logging/log.h>
+#include <zephyr/logging/log_ctrl.h>
+LOG_MODULE_REGISTER(main_app_log);
+
+
 #include <zephyr/bluetooth/bluetooth.h>
 #include <zephyr/bluetooth/hci.h>
 #include <zephyr/bluetooth/conn.h>
@@ -105,7 +110,9 @@ static void hrs_notify(void)
 
 void main(void)
 {
+    LOG_INF("Starting");
 	int err;
+
 
 	err = bt_enable(NULL);
 	if (err) {
@@ -122,7 +129,7 @@ void main(void)
 	 */
 	while (1) {
 		k_sleep(K_SECONDS(1));
-
+        LOG_INF("Test here");
 		/* Heartrate measurements simulation */
 		hrs_notify();
 

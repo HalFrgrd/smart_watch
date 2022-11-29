@@ -2,6 +2,7 @@
 
 #include <lvgl.h>
 #include <time.h>
+#include "user_interface_state_machine.h"
 
 void display_init(void);
 
@@ -116,12 +117,9 @@ void ui_button_3_callback(void);
 // void interface_single_tap_cb();
 // void interface_double_tap_cb();
 
-// void interface_load_notif_screen();
-// void interface_load_call_screen();
-
-// void interface_notification_cb();
-
 void interface_update_datetime_strings(time_t *rawtime);
+void interface_set_bluetooth_info(char *new_ble_status);
+void interface_change_screen_state(ui_state_t new_state);
 
 // void music_song_position_cb(void *p_context);
 

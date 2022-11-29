@@ -58,6 +58,11 @@ This might cause an issue. https://github.com/zephyrproject-rtos/zephyr/issues/2
 Choose between prj and prj_minimal in the build configuration part.
 
 Seems like `nrfjprog --recover` only does one core?
+If there a problems detecting the board, try running recover.
+
+If the device isn't showing anything on nrf terminal over rtt, try with JlinkRTTviewer. 
+Restart vscode. Maybe delete build folder.
+You can look in `zephyr/zephyr.map` and search for `.bss._SEGGER_RTT` to find the segger address.
 
 ### Bluetooth
 The application core is the Host.

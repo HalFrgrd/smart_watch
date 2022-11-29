@@ -8,6 +8,9 @@
         },
         {
             "path": "../../ncs/v2.1.1/nrf/samples/bluetooth/peripheral_uart"
+        },
+        {
+            "path": "smart_watch_zephyr_fw/peripheral_hr"
         }
     ],
     "settings": {
@@ -52,7 +55,10 @@
             "ctime": "c",
             "user_interface_app.h": "c",
             "time.h": "c",
-            "_timespec.h": "c"
-        }
+            "_timespec.h": "c",
+            "nus.h": "c",
+            "timeutil.h": "c"
+        },
+        "cortex-debug.registerUseNaturalFormat": false
     }
 }

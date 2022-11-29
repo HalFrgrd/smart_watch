@@ -11,4 +11,12 @@
 #define GADGETBRIDGE_JSON_END           ")\x0A"
 #define GADGETBRIDGE_TIME_SET_START     "\x10watch.rtc.set_localtime(("
 
-void parse_gadgetbridge_message( char* data, uint16_t length);
+
+struct gadgetbridge_message_work {
+    struct k_work work;
+    uint16_t message_buffer_length;
+    char * message_buffer;
+};
+
+
+void parse_gadgetbridge_message( struct k_work *gb_work);

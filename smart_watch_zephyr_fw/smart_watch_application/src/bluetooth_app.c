@@ -2,6 +2,7 @@
 #include <stddef.h>
 #include <string.h>
 #include <errno.h>
+#include <stdlib.h>
 #include <zephyr/sys/printk.h>
 #include <zephyr/sys/byteorder.h>
 #include <zephyr/zephyr.h>
@@ -18,6 +19,7 @@ LOG_MODULE_DECLARE(main_app_log);
 #include <bluetooth/services/nus.h>
 
 #include "gadgetbridge.h"
+#include "user_interface_app.h"
 
 static const struct bt_data advertising_data[] = {
 	BT_DATA_BYTES(BT_DATA_FLAGS, (BT_LE_AD_GENERAL | BT_LE_AD_NO_BREDR)),
@@ -34,8 +36,10 @@ static const struct bt_data scan_response_data[] = {
 static void connected(struct bt_conn *conn, uint8_t err){
 	if (err) {
 		LOG_ERR("Connection failed (err 0x%02x)\n", err);
+        interface_set_bluetooth_info("ERR");
 	} else {
 		LOG_INF("Connected\n");
+        interface_set_bluetooth_info("CONN");
 	}
 }
 
@@ -44,6 +48,7 @@ static void disconnected(struct bt_conn *conn, uint8_t reason){
 
 	bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
 
+    interface_set_bluetooth_info("DSCN");
 	LOG_INF("Disconnected: %s (reason %u)", addr, reason);
 }
 
@@ -63,6 +68,7 @@ static void bt_ready(void){
 		return;
 	}
 
+    interface_set_bluetooth_info("ADV");
 	LOG_INF("Advertising successfully started\n");
 }
 
@@ -134,10 +140,19 @@ static void nus_receive_cb(struct bt_conn *conn, const uint8_t *const data, uint
         }
 
         // see if we have a complete message
-        if(message_buffer_length-1 > 0 && message_buffer[message_buffer_length-1] == GADGETBRIDGE_END_FLAG){
+        if( (message_buffer_length > 1) && (message_buffer[message_buffer_length-1] == GADGETBRIDGE_END_FLAG)){
             LOG_DBG("Full gadgetbridge message of length %d", message_buffer_length);
             LOG_HEXDUMP_DBG(message_buffer, message_buffer_length, "Gadgetbridge message pieced together: ");
-            parse_gadgetbridge_message(message_buffer, message_buffer_length);
+            
+            // Submit the message for parsing on the work queue thread
+            struct gadgetbridge_message_work *gb_work = malloc(sizeof(struct gadgetbridge_message_work));
+            gb_work->message_buffer_length = message_buffer_length;
+            gb_work->message_buffer = (char*) malloc(message_buffer_length*sizeof(char));
+            strncpy(gb_work->message_buffer, message_buffer, message_buffer_length);
+            k_work_init(&gb_work->work, parse_gadgetbridge_message);
+            k_work_submit(&gb_work->work);
+
+            // reset
             memset(message_buffer, 0, GADGETBRIDGE_MESSAGE_MAX_LEN);
             message_buffer_length = 0;
         } else {
@@ -163,8 +178,7 @@ static void send_command_data(char * data){
 }
 
 
-void bluetooth_init(void)
-{
+void bluetooth_init(void){
 	int err;
 
 	err = bt_enable(NULL);

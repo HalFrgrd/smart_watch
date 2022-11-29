@@ -9,6 +9,7 @@ LOG_MODULE_DECLARE(main_app_log);
 
 #include "user_interface_app.h"
 #include "user_interface_state_machine.h"
+#include "clock_timer.h"
 
 #include <lvgl.h>
 #include <stdio.h>
@@ -54,7 +55,7 @@ extern const lv_font_t tall_thin_digits_30;
 
 lv_ui ui;
 
-static void change_screen_state(ui_state_t new_state){
+void interface_change_screen_state(ui_state_t new_state){
     if(new_state == S_TIME){
         state_machine_transition_to_state(S_TIME);
         lv_scr_load(ui.screen_time.screen);
@@ -207,7 +208,7 @@ void interface_update_datetime_strings(time_t *rawtime){
 
     lv_label_set_text_fmt(ui.screen_time.hours_mins,  "%02d:%02d", local_time->tm_hour, local_time->tm_min);
     lv_label_set_text_fmt(ui.screen_time.seconds, "%02d", local_time->tm_sec);
-    static const char day_of_week_lookup[][3] = {
+    static const char day_of_week_lookup[][3+1] = {
         "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"
     };
     lv_label_set_text_fmt(ui.screen_time.date, "%d:%02d:%02d:%03d", local_time->tm_year %100, local_time->tm_mon + 1, local_time->tm_mday, local_time->tm_yday);
@@ -217,7 +218,8 @@ void interface_update_datetime_strings(time_t *rawtime){
     lv_meter_set_indicator_end_value(ui.screen_analog_clock.meter, ui.screen_analog_clock.indic_hour, ((((int)local_time->tm_hour) -1) % 12) +1);
     lv_label_set_text_fmt(ui.screen_analog_clock.seconds, "%02d", local_time->tm_sec);
 
-    lv_label_set_text(ui.screen_time.last_sync, "INF");
+    time_t last_sync = clock_timer_time_since_last_sync();
+    lv_label_set_text_fmt(ui.screen_time.last_sync, "%dm", ( (int ) last_sync) / 60);
 }
 
 static void interface_init_screen_notification(){
@@ -351,6 +353,12 @@ static void interface_init_screen_call(){
     lv_style_set_text_font(&screen_call_cmd_style, &lv_font_montserrat_22);
     lv_obj_add_style(ui.screen_call.cmd, &screen_call_cmd_style, LV_PART_MAIN);
   
+}
+
+void interface_set_bluetooth_info(char *new_ble_status){
+    if (ui.screen_time.ble_status){
+        lv_label_set_text(ui.screen_time.ble_status, new_ble_status);
+    }
 }
 
 

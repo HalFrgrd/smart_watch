@@ -10,6 +10,7 @@ LOG_MODULE_DECLARE(main_app_log);
 #include "user_interface_app.h"
 #include "user_interface_state_machine.h"
 #include "clock_timer.h"
+#include "gadgetbridge.h"
 
 #include <lvgl.h>
 #include <stdio.h>
@@ -55,7 +56,7 @@ extern const lv_font_t tall_thin_digits_30;
 
 lv_ui ui;
 
-void interface_change_screen_state(ui_state_t new_state){
+static void change_screen_state(ui_state_t new_state){
     if(new_state == S_TIME){
         state_machine_transition_to_state(S_TIME);
         lv_scr_load(ui.screen_time.screen);
@@ -95,6 +96,13 @@ void interface_change_screen_state(ui_state_t new_state){
         LOG_ERR("State not recognised");
     }
     // lv_task_handler();
+}
+
+void interface_notification_callback(struct gb_message_t *gb_message){
+    lv_label_set_text(ui.screen_notification.source, gb_message->data.gb_notification.src ? gb_message->data.gb_notification.src : "unknown");
+    // lv_label_set_text(ui.screen_notification.title, gb->title ? gb->title : "unknown");
+    // lv_label_set_text(ui.screen_notification.body, gb->body ? gb->body : "unknown");
+    change_screen_state(S_NOTIFICATION);
 }
 
 static void interface_init_screen_time(){

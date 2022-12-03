@@ -58,8 +58,8 @@ struct gb_musicstate_t {
     const char *t;
     const char *state;
     int position;
-    bool shuffle;
-    bool repeat;
+    int shuffle;
+    int repeat;
 };
 
 struct gb_musicinfo_t {

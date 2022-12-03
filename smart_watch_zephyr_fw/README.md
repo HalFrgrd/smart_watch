@@ -75,3 +75,7 @@ For the nrf53, the network and application core can communicate using shared mem
 This data exchange is dealt with by Open Asymmetric Multi-Processing.
 
 When the host and controller are on the same chip (like nrf53) and use shared memory, HCI is not specified so the vendor can design a tailored protocol.
+
+Errors sending commands: https://devzone.nordicsemi.com/f/nordic-q-a/90152/how-to-correctly-set-mtu-size-in-nordic-connect-sdk-v2-0
+Seems fine with smaller commands, but once >=23 bytes ish then there is a problem.
+This is the MTU (maximum transmission unit) so I haven't set it up for the right length.

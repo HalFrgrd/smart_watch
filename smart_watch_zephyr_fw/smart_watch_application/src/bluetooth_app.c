@@ -21,6 +21,8 @@ LOG_MODULE_DECLARE(main_app_log);
 #include "gadgetbridge.h"
 #include "user_interface_app.h"
 
+static struct bt_conn *current_conn;
+
 static const struct bt_data advertising_data[] = {
 	BT_DATA_BYTES(BT_DATA_FLAGS, (BT_LE_AD_GENERAL | BT_LE_AD_NO_BREDR)),
 	BT_DATA_BYTES(BT_DATA_UUID16_ALL,
@@ -33,29 +35,6 @@ static const struct bt_data scan_response_data[] = {
 	BT_DATA_BYTES(BT_DATA_UUID128_ALL, BT_UUID_NUS_VAL),
 };
 
-static void connected(struct bt_conn *conn, uint8_t err){
-	if (err) {
-		LOG_ERR("Connection failed (err 0x%02x)\n", err);
-        interface_set_bluetooth_info("ERR");
-	} else {
-		LOG_INF("Connected\n");
-        interface_set_bluetooth_info("CONN");
-	}
-}
-
-static void disconnected(struct bt_conn *conn, uint8_t reason){
-    char addr[BT_ADDR_LE_STR_LEN];
-
-	bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
-
-    interface_set_bluetooth_info("DSCN");
-	LOG_INF("Disconnected: %s (reason %u)", addr, reason);
-}
-
-BT_CONN_CB_DEFINE(conn_callbacks) = {
-	.connected = connected,
-	.disconnected = disconnected,
-};
 
 static void bt_ready(void){
 	int err;
@@ -145,9 +124,9 @@ static void nus_receive_cb(struct bt_conn *conn, const uint8_t *const data, uint
             LOG_HEXDUMP_DBG(message_buffer, message_buffer_length, "Gadgetbridge message pieced together: ");
             
             // Submit the message for parsing on the work queue thread
-            struct gadgetbridge_message_work *gb_work = malloc(sizeof(struct gadgetbridge_message_work));
+            struct gadgetbridge_message_work *gb_work = k_malloc(sizeof(struct gadgetbridge_message_work));
             gb_work->message_buffer_length = message_buffer_length;
-            gb_work->message_buffer = (char*) malloc(message_buffer_length*sizeof(char));
+            gb_work->message_buffer = (char*) k_malloc(message_buffer_length*sizeof(char));
             strncpy(gb_work->message_buffer, message_buffer, message_buffer_length);
             k_work_init(&gb_work->work, parse_gadgetbridge_message);
             k_work_submit(&gb_work->work);
@@ -176,6 +155,203 @@ static void send_command_data(char * data){
         LOG_WRN("Failed to send data over BLE connection");
     }
 }
+
+#define MAX_MESSAGE_LENGTH_TO_APP 128
+
+// Misc commands
+void ble_send_command_info_msg(char *msg){
+    static char data[MAX_MESSAGE_LENGTH_TO_APP] = {'\0'};
+    snprintf(data, MAX_MESSAGE_LENGTH_TO_APP, "{t:\"info\", msg:\"%s\"}X\n", msg);
+    send_command_data(data);
+}
+
+void ble_send_command_warn_msg(char * msg){
+    static char data[MAX_MESSAGE_LENGTH_TO_APP]= {'\0'};
+    snprintf(data, MAX_MESSAGE_LENGTH_TO_APP, "{t:\"warn\", msg:\"%s\"}X\n", msg);
+    send_command_data(data);
+}
+
+void ble_send_command_error_msg(char * msg){
+    static char data[MAX_MESSAGE_LENGTH_TO_APP]= {'\0'};
+    snprintf(data, MAX_MESSAGE_LENGTH_TO_APP, "{t:\"error\", msg:\"%s\"}X\n", msg);
+    send_command_data(data);
+}
+
+void ble_send_command_batt_status(int batt_percentage, float batt_voltage){
+    static char data[MAX_MESSAGE_LENGTH_TO_APP] = {'\0'};
+    snprintf(data, MAX_MESSAGE_LENGTH_TO_APP, "{t:\"status\", bat:%d, volt:%f}X\n", batt_percentage, batt_voltage);
+    send_command_data(data);
+}
+
+void ble_send_command_find_phone(){
+    static char data[] = "{t:\"findPhone\", n:true}X\n";
+    send_command_data(data);
+}
+
+
+// Music Commands
+void ble_send_command_music_play(){
+    static char data[] = "{t:\"music\", n:\"play\"}X\n";
+    send_command_data(data);
+}
+void ble_send_command_music_pause(){
+    static char data[] = "{t:\"music\", n:\"pause\"}X\n";
+    send_command_data(data);
+}
+void ble_send_command_music_next(){
+    static char data[] = "{t:\"music\", n:\"next\"}X\n";
+    send_command_data(data);
+}
+void ble_send_command_music_previous(){
+    static char data[] = "{t:\"music\", n:\"previous\"}X\n";
+    send_command_data(data);
+}
+void ble_send_command_volume_up(){
+    static char data[] = "{t:\"music\", n:\"volumeup\"}X\n";
+    send_command_data(data);
+}
+void ble_send_command_volume_down(){
+    static char data[] = "{t:\"music\", n:\"volumedown\"}X\n";
+    send_command_data(data);
+}
+
+// Call commands
+void ble_send_command_call_accept(){
+    static char data[] = "{t:\"call\", n:\"ACCEPT\"}X\n";
+    send_command_data(data);
+}
+void ble_send_command_call_end(){
+    static char data[] = "{t:\"call\", n:\"END\"}X\n";
+    send_command_data(data);
+}
+void ble_send_command_call_incoming(){
+    static char data[] = "{t:\"call\", n:\"INCOMING\"}X\n";
+    send_command_data(data);
+}
+void ble_send_command_call_outgoing(){
+    static char data[] = "{t:\"call\", n:\"OUTGOING\"}X\n";
+    send_command_data(data);
+}
+void ble_send_command_call_reject(){
+    static char data[] = "{t:\"call\", n:\"REJECT\"}X\n";
+    send_command_data(data);
+}
+void ble_send_command_call_start(){
+    static char data[] = "{t:\"call\", n:\"START\"}X\n";
+    send_command_data(data);
+}
+void ble_send_command_call_ignore(){
+    static char data[] = "{t:\"call\", n:\"IGNORE\"}X\n";
+    send_command_data(data);
+}
+
+// Notify commands
+void ble_send_command_notify_dismiss(int id){
+    static char data[MAX_MESSAGE_LENGTH_TO_APP] = {'\0'};
+    snprintf(data, MAX_MESSAGE_LENGTH_TO_APP, "{t:\"notify\", id:%d, n:\"DISMISS\"}", id);
+    send_command_data(data);
+}
+void ble_send_command_notify_dismiss_all(){
+    static char data[MAX_MESSAGE_LENGTH_TO_APP] = {'\0'};
+    snprintf(data, MAX_MESSAGE_LENGTH_TO_APP, "{t:\"notify\", n:\"DISMISS_ALL\"}");
+    send_command_data(data);
+}
+void ble_send_command_notify_open(int id){
+    static char data[MAX_MESSAGE_LENGTH_TO_APP] = {'\0'};
+    snprintf(data, MAX_MESSAGE_LENGTH_TO_APP, "{t:\"notify\", id:%d, n:\"OPEN\"}", id);
+    send_command_data(data);
+}
+void ble_send_command_notify_mute(int id){
+    static char data[MAX_MESSAGE_LENGTH_TO_APP] = {'\0'};
+    snprintf(data, MAX_MESSAGE_LENGTH_TO_APP, "{t:\"notify\", id:%d, n:\"MUTE\"}", id);
+    send_command_data(data);
+}
+void ble_send_command_notify_reply(int id, char *msg, char* tel){
+    static char data[MAX_MESSAGE_LENGTH_TO_APP] = {'\0'};
+    if (tel) {
+        snprintf(data, MAX_MESSAGE_LENGTH_TO_APP, "{t:\"notify\", id:%d, n:\"REPLY\", tel:\"%s\", msg:\"%s\"}", id, tel, msg);
+    }
+    else {
+        snprintf(data, MAX_MESSAGE_LENGTH_TO_APP, "{t:\"notify\", id:%d, n:\"REPLY\", msg:\"%s\"}", id, msg);
+    }
+    send_command_data(data);
+}
+
+
+// Firmware version
+void ble_send_command_fw_versions(){
+    static char data[MAX_MESSAGE_LENGTH_TO_APP];
+    snprintf(data, MAX_MESSAGE_LENGTH_TO_APP, "{t:\"ver\", fw1:\"%d\", fw2:\"%d\"}", 1, 0);
+    send_command_data(data);
+}
+
+// Activity data
+void ble_send_command_activity_data(int hr){
+    static char data[MAX_MESSAGE_LENGTH_TO_APP];
+
+    int number_of_steps_since_last_sync = 12;
+
+    if( number_of_steps_since_last_sync){
+      snprintf(data, MAX_MESSAGE_LENGTH_TO_APP, "{t:\"act\", hrm:%d, stp:%d}X\n", hr, number_of_steps_since_last_sync);
+      number_of_steps_since_last_sync = 0;
+    }
+    
+    send_command_data(data);
+}
+
+
+static void MTU_exchange_cb(struct bt_conn *conn, uint8_t err, struct bt_gatt_exchange_params *params)
+{
+	if (!err) {
+		LOG_INF("MTU exchange done. "); 
+		LOG_INF("MTU length: %d", bt_gatt_get_mtu(current_conn)-3); //3 bytes ATT header
+	} else {
+		LOG_WRN("MTU exchange failed (err %" PRIu8 ")", err);
+	}
+}
+static void request_mtu_exchange(void)
+{	int err;
+	static struct bt_gatt_exchange_params exchange_params;
+	exchange_params.func = MTU_exchange_cb;
+
+	err = bt_gatt_exchange_mtu(current_conn, &exchange_params);
+	if (err) {
+		LOG_WRN("MTU exchange failed (err %d)", err);
+	} else {
+		LOG_INF("MTU exchange pending");
+	}
+}
+
+static void connected(struct bt_conn *conn, uint8_t err){
+	if (err) {
+		LOG_ERR("Connection failed (err 0x%02x)\n", err);
+        interface_set_bluetooth_info("ERR");
+	}
+    LOG_INF("Connected\n");
+    interface_set_bluetooth_info("CONN");
+
+	current_conn= bt_conn_ref(conn);
+	request_mtu_exchange();
+}
+
+static void disconnected(struct bt_conn *conn, uint8_t reason){
+    char addr[BT_ADDR_LE_STR_LEN];
+
+	bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
+
+    interface_set_bluetooth_info("DSCN");
+	LOG_INF("Disconnected: %s (reason %u)", addr, reason);
+
+    if (current_conn) {
+		bt_conn_unref(current_conn);
+		current_conn = NULL;
+	}
+}
+
+BT_CONN_CB_DEFINE(conn_callbacks) = {
+	.connected = connected,
+	.disconnected = disconnected,
+};
 
 
 void bluetooth_init(void){

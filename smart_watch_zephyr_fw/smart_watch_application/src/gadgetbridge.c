@@ -68,8 +68,8 @@ static const struct json_obj_descr gb_musicstate_description[] = {
 	JSON_OBJ_DESCR_PRIM(struct gb_musicstate_t, t, JSON_TOK_STRING),
 	JSON_OBJ_DESCR_PRIM(struct gb_musicstate_t, state, JSON_TOK_STRING),
 	JSON_OBJ_DESCR_PRIM(struct gb_musicstate_t, position, JSON_TOK_NUMBER),
-	JSON_OBJ_DESCR_PRIM(struct gb_musicstate_t, shuffle, JSON_TOK_TRUE),
-	JSON_OBJ_DESCR_PRIM(struct gb_musicstate_t, repeat, JSON_TOK_TRUE),
+	JSON_OBJ_DESCR_PRIM(struct gb_musicstate_t, shuffle, JSON_TOK_NUMBER),
+	JSON_OBJ_DESCR_PRIM(struct gb_musicstate_t, repeat, JSON_TOK_NUMBER),
 };
 
 static const struct json_obj_descr gb_musicinfo_description[] = {
@@ -280,14 +280,14 @@ void parse_gadgetbridge_message(struct k_work *gb_work_work){
 
         // Initial run to find message type.
         // Json library will modify this string
-        char * json_string_temp = malloc( json_length * sizeof(char));
+        char * json_string_temp = k_malloc( json_length * sizeof(char));
         strncpy(json_string_temp, json_string, json_length);
         int ret = json_obj_parse(json_string_temp,
                 json_length,
                 gb_message_type_description,
                 ARRAY_SIZE(gb_message_type_description),
                 &gb_message);
-        free(json_string_temp);
+        k_free(json_string_temp);
 
         LOG_DBG("Json parse return value: %d", ret);
         if(ret < 0){
@@ -373,8 +373,8 @@ void parse_gadgetbridge_message(struct k_work *gb_work_work){
         LOG_WRN("Gadget bridge was not recognized");
     }
 
-    free(gb_work->message_buffer);
-    free(gb_work);
+    k_free(gb_work->message_buffer);
+    k_free(gb_work);
 }
 
 // [00:15:37.836,181] <dbg> main_app_log: nus_receive_cb: Full gadgetbridge message of length 54

@@ -11,6 +11,7 @@ LOG_MODULE_DECLARE(main_app_log);
 #include "user_interface_state_machine.h"
 #include "clock_timer.h"
 #include "gadgetbridge.h"
+#include "bluetooth_app.h"
 
 #include <lvgl.h>
 #include <stdio.h>
@@ -621,8 +622,8 @@ static void interface_init_screen_music(){
 
 void interface_musicinfo_update_callback(struct gb_message_t *gb_message){
     struct gb_musicinfo_t gb = gb_message->data.gb_musicinfo;
-    char *artist_name = gb.artist;
-    char *song_name = gb.track;
+    const char *artist_name = gb.artist;
+    const char *song_name = gb.track;
 
     lv_label_set_text(ui.screen_music.artist, strlen(artist_name) > 0 ? artist_name : "unknown");
     lv_label_set_text(ui.screen_music.song, strlen(song_name) > 0 ? song_name : "unknown");
@@ -1079,10 +1080,12 @@ void ui_button_0_callback(void){
     } else if(state_machine_is_state(S_MUSIC)){
         if(ui.screen_music.state_toggle){
             ui.screen_music.state_toggle = false;
-            // ble_send_command_music_play();
+            ble_send_command_music_play();
+            ble_send_command_warn_msg("sending play");
         } else{
             ui.screen_music.state_toggle = true;
-            // ble_send_command_music_pause();
+            ble_send_command_music_pause();
+            ble_send_command_warn_msg("sending pause");
         }
     }
 }
@@ -1113,7 +1116,7 @@ void ui_button_2_callback(void){
     } else if(state_machine_is_state(S_NOTIFICATION) ){
       lv_obj_scroll_by(ui.screen_notification.body, 0, -1*NOTIFICATION_SCROLL_AMOUNT, LV_ANIM_OFF);
     } else if(state_machine_is_state(S_MUSIC)){
-    //   ble_send_command_volume_down();
+      ble_send_command_volume_down();
     }
 }
 
@@ -1125,8 +1128,7 @@ void ui_button_3_callback(void){
     } else if(state_machine_is_state(S_NOTIFICATION) ){
         lv_obj_scroll_by(ui.screen_notification.body, 0, NOTIFICATION_SCROLL_AMOUNT, LV_ANIM_OFF);
     } else if(state_machine_is_state(S_MUSIC)){
-        // ble_send_command_volume_up();
-        return;
+        ble_send_command_volume_up();
     }
 }
 

@@ -59,7 +59,11 @@
             "nus.h": "c",
             "timeutil.h": "c",
             "system_error": "c",
-            "gatt.h": "c"
+            "gatt.h": "c",
+            "bluetooth.h": "c",
+            "pwm.h": "c",
+            "typeinfo": "c",
+            "buzzer.h": "c"
         },
         "cortex-debug.registerUseNaturalFormat": false
     }

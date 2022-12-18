@@ -18,3 +18,13 @@
 		zephyr,code-partition = &slot0_ns_partition;
 	};
 };
+
+// / {
+//     vbatt {
+//             compatible = "voltage-divider";
+//             io-channels = <&adc 1>;
+//             output-ohms = <400000>;
+//             full-ohms = <(800000 + 400000)>;
+//             // power-gpios = <&sx1509b 4 0>;
+//     };
+// };

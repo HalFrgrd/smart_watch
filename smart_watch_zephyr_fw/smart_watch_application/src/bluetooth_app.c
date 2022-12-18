@@ -36,19 +36,15 @@ static const struct bt_data scan_response_data[] = {
 };
 
 
-static void bt_ready(void){
-	int err;
-
-	LOG_INF("Bluetooth initialized\n");
-
-	err = bt_le_adv_start(BT_LE_ADV_CONN_NAME, advertising_data, ARRAY_SIZE(advertising_data), scan_response_data, ARRAY_SIZE(scan_response_data));
+void bt_start_advertising(void){
+	int err = bt_le_adv_start(BT_LE_ADV_CONN_NAME, advertising_data, ARRAY_SIZE(advertising_data), scan_response_data, ARRAY_SIZE(scan_response_data));
 	if (err) {
-		LOG_ERR("Advertising failed to start (err %d)\n", err);
+		LOG_ERR("Advertising failed to start (err %d)", err);
 		return;
 	}
 
     interface_set_bluetooth_info("ADV");
-	LOG_INF("Advertising successfully started\n");
+	LOG_INF("Advertising successfully started");
 }
 
 static void auth_cancel(struct bt_conn *conn)
@@ -57,7 +53,7 @@ static void auth_cancel(struct bt_conn *conn)
 
 	bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
 
-	LOG_INF("Pairing cancelled: %s\n", addr);
+	LOG_INF("Pairing cancelled: %s", addr);
 }
 
 static struct bt_conn_auth_cb auth_cb_display = {
@@ -324,10 +320,10 @@ static void request_mtu_exchange(void)
 
 static void connected(struct bt_conn *conn, uint8_t err){
 	if (err) {
-		LOG_ERR("Connection failed (err 0x%02x)\n", err);
+		LOG_ERR("Connection failed (err 0x%02x)", err);
         interface_set_bluetooth_info("ERR");
 	}
-    LOG_INF("Connected\n");
+    LOG_INF("Connected");
     interface_set_bluetooth_info("CONN");
 
 	current_conn= bt_conn_ref(conn);
@@ -359,11 +355,12 @@ void bluetooth_init(void){
 
 	err = bt_enable(NULL);
 	if (err) {
-		LOG_ERR("Bluetooth init failed (err %d)\n", err);
+		LOG_ERR("Bluetooth init failed (err %d)", err);
 		return;
 	}
+  	LOG_INF("Bluetooth initialized");
 
-	bt_ready();
+	bt_start_advertising();
 
 	bt_conn_auth_cb_register(&auth_cb_display);
 

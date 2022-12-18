@@ -18,9 +18,7 @@ LOG_MODULE_DECLARE(main_app_log);
 #include <string.h>
 #include <time.h>
 
-
 // Fonts
-
 // extern const lv_font_t ds_digital_italics;
 extern const lv_font_t ds_digital_bold_italics;
 // extern const lv_font_t ds_digital_bold_italics_60;
@@ -36,28 +34,23 @@ extern const lv_font_t tall_thin_digits_48;
 // extern const lv_font_t tall_thin_digits_38;
 extern const lv_font_t tall_thin_digits_30;
 
-
-// #define LV_TIMER_HANDLER_NUM 490
-// static void lv_timer_handler_cb(void * p_context){
-//     lv_task_handler();
-// }
-
-// APP_TIMER_DEF(timer_id_interface_counter); 
-
-// static void create_interface_timer()
-// {
-//     ret_code_t err_code;
-//     err_code = app_timer_create(&timer_id_lv_tick_inc, APP_TIMER_MODE_REPEATED, lv_tick_inc_preloaded );
-//     APP_ERROR_CHECK(err_code);
-//     APP_ERROR_CHECK(app_timer_start(timer_id_lv_tick_inc, APP_TIMER_TICKS(LV_TICK_INC_NUM), NULL) );
-//     err_code = app_timer_create(&timer_id_lv_timer_handler, APP_TIMER_MODE_REPEATED, lv_timer_handler_cb );
-//     APP_ERROR_CHECK(err_code);
-//     APP_ERROR_CHECK(app_timer_start(timer_id_lv_timer_handler, APP_TIMER_TICKS(LV_TIMER_HANDLER_NUM), NULL) );
-// }
-
 lv_ui ui;
 
+typedef enum {
+    FPS_24HZ = 42,
+    FPS_10HZ = 100,
+    FPS_1HZ = 1000
+} fps_wait_time_t;
+static fps_wait_time_t fps_wait_time = FPS_1HZ;
+
+static struct k_sem display_update_semaphore;
+
 static void change_screen_state(ui_state_t new_state){
+    // if(state_machine_is_state(S_MUSIC)) {
+    //     // Go back to slower updates
+    //     fps_wait_time = FPS_1HZ;
+    // }
+    
     if(new_state == S_TIME){
         state_machine_transition_to_state(S_TIME);
         lv_scr_load(ui.screen_time.screen);
@@ -67,6 +60,8 @@ static void change_screen_state(ui_state_t new_state){
         lv_scr_load(ui.screen_analog_clock.screen);
 
     } else if(new_state == S_MUSIC){
+        // Go to fast refresh mode
+        // fps_wait_time = FPS_10HZ;
         state_machine_transition_to_state(S_MUSIC);
         lv_scr_load(ui.screen_music.screen);
 
@@ -96,10 +91,10 @@ static void change_screen_state(ui_state_t new_state){
     } else {
         LOG_ERR("State not recognised");
     }
-    // lv_task_handler();
+    k_sem_give(&display_update_semaphore);
 }
 
-void interface_notification_callback(struct gb_message_t *gb_message){
+void interface_notification_callback(const struct gb_message_t *gb_message){
     const struct gb_notification_t gb = gb_message->data.gb_notification;
     lv_label_set_text(ui.screen_notification.source, gb.src ? gb.src : "unknown");
     lv_label_set_text(ui.screen_notification.title, gb.title ? gb.title : "unknown");
@@ -215,7 +210,7 @@ static void interface_init_screen_time(){
 }
 
 
-void interface_update_datetime_strings(time_t *rawtime){
+void interface_update_datetime_strings(const time_t *rawtime){
     struct tm *local_time = gmtime(rawtime);
 
     lv_label_set_text_fmt(ui.screen_time.hours_mins,  "%02d:%02d", local_time->tm_hour, local_time->tm_min);
@@ -232,6 +227,9 @@ void interface_update_datetime_strings(time_t *rawtime){
 
     time_t last_sync = clock_timer_time_since_last_sync();
     lv_label_set_text_fmt(ui.screen_time.last_sync, "%dm", ( (int ) last_sync) / 60);
+
+    // Update music:
+    music_song_position_cb();
 }
 
 static void interface_init_screen_notification(){
@@ -367,12 +365,13 @@ static void interface_init_screen_call(){
   
 }
 
-void interface_set_bluetooth_info(char *new_ble_status){
+void interface_set_bluetooth_info(const char *new_ble_status){
     if (ui.screen_time.ble_status){
         lv_label_set_text(ui.screen_time.ble_status, new_ble_status);
+    } else {
+        LOG_DBG("Couldn't set ble status");
     }
 }
-
 
 //#include "lv_lib_gif/lv_gif.h"
 
@@ -454,14 +453,14 @@ void music_song_position_cb()
 
       lv_label_set_text_fmt(ui.screen_music.position, "%d:%02d",ui.screen_music.position_val/60,ui.screen_music.position_val%60);
 
-    //   if(ui.screen_music.duration_val){
-    //     int percentage_complete = 100*ui.screen_music.position_val/ui.screen_music.duration_val;
-    //     percentage_complete = (int) CLAMP(percentage_complete, 0, 100);
-    //     lv_bar_set_value(ui.screen_music.bar, percentage_complete, LV_ANIM_OFF);
+      if(ui.screen_music.duration_val){
+        int percentage_complete = 100*ui.screen_music.position_val/ui.screen_music.duration_val;
+        percentage_complete = (int) CLAMP(percentage_complete, 0, 100);
+        lv_bar_set_value(ui.screen_music.bar, percentage_complete, LV_ANIM_OFF);
 
-    //     int x2 = ((lv_bar_t *)ui.screen_music.bar)->indic_area.x2;
-    //     lv_obj_set_x(ui.screen_music.position, MAX(x2-12,0));
-    //   }
+        int x2 = ((lv_bar_t *)ui.screen_music.bar)->indic_area.x2;
+        lv_obj_set_x(ui.screen_music.position, MAX(x2-12,0));
+      }
     }
   
 }
@@ -543,7 +542,7 @@ static void interface_init_screen_music(){
     lv_label_set_text(ui.screen_music.shuffle_icon, LV_SYMBOL_LOOP);
     lv_obj_set_width(ui.screen_music.shuffle_icon, 64); 
     lv_obj_set_style_text_align(ui.screen_music.shuffle_icon, LV_TEXT_ALIGN_LEFT, 0);
-    lv_obj_align(ui.screen_music.shuffle_icon, LV_ALIGN_RIGHT_MID, -19, 25);
+    lv_obj_align(ui.screen_music.shuffle_icon, LV_ALIGN_RIGHT_MID, -10, 25);
     
     static lv_style_t screen_music_shuffle_icon_style;
     lv_style_init(&screen_music_shuffle_icon_style);
@@ -584,10 +583,9 @@ static void interface_init_screen_music(){
     // Position text
     ui.screen_music.position = lv_label_create(ui.screen_music.screen);
     lv_label_set_long_mode(ui.screen_music.position, LV_LABEL_LONG_SCROLL_CIRCULAR );   
-    lv_label_set_text(ui.screen_music.position, "");
+    lv_label_set_text(ui.screen_music.position, "0:00");
     //lv_obj_set_width(ui.screen_music.position, 40); 
-    lv_obj_set_style_text_align(ui.screen_music.position, LV_TEXT_ALIGN_LEFT, 0);
-    //lv_obj_align(ui.screen_music.position, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_set_style_text_align(ui.screen_music.position, LV_ALIGN_BOTTOM_MID, 0);
     lv_obj_set_y(ui.screen_music.position,108);
     
     static lv_style_t screen_music_position_style;
@@ -620,7 +618,7 @@ static void interface_init_screen_music(){
     ui.screen_music.position_val = 0;
 }
 
-void interface_musicinfo_update_callback(struct gb_message_t *gb_message){
+void interface_musicinfo_update_callback(const struct gb_message_t *gb_message){
     struct gb_musicinfo_t gb = gb_message->data.gb_musicinfo;
     const char *artist_name = gb.artist;
     const char *song_name = gb.track;
@@ -633,11 +631,11 @@ void interface_musicinfo_update_callback(struct gb_message_t *gb_message){
     change_screen_state(S_MUSIC);
 }
 
-void interface_musicstate_update_callback(struct gb_message_t *gb_message){
+void interface_musicstate_update_callback(const struct gb_message_t *gb_message){
     struct gb_musicstate_t gb = gb_message->data.gb_musicstate;
     ui.screen_music.position_val = gb.position;
 
-    music_song_position_cb(NULL);
+    music_song_position_cb();
 
     ui.screen_music.state_paused = strncmp(gb.state, "pause", 5) ? false : true;
     
@@ -762,11 +760,11 @@ static void screen_ble_settings_list_event_handler(lv_event_t * e)
         //}
     //}
 
-    // if(obj == ui.screen_ble_settings.advertise){
-    //     // ble_interface_advertising_start();
-    // }
+    if(obj == ui.screen_ble_settings.advertise){
+        LOG_DBG("Clicked BLE advertise");
+        bt_start_advertising();
+    }
 
-    // lv_task_handler();
 }
 
 
@@ -953,52 +951,52 @@ static void interface_init_screen_weather(){
     lv_obj_add_style(ui.screen_weather.loc, &screen_weather_loc_style, LV_PART_MAIN);
 }
 
-void interface_weather_update_callback(struct gb_message_t *gb_message){
-        struct gb_weather_t gb = gb_message->data.gb_weather;
-        int temp = gb.temp - 273;
-        lv_label_set_text_fmt(ui.screen_weather.temp, "%d°C", temp);
-        lv_label_set_text(ui.screen_weather.desc, gb.txt ? gb.txt : "unknown");
-        lv_label_set_text_fmt(ui.screen_weather.humidity, "%d", gb.hum);
+void interface_weather_update_callback(const struct gb_message_t *gb_message){
+    struct gb_weather_t gb = gb_message->data.gb_weather;
+    int temp = gb.temp - 273;
+    lv_label_set_text_fmt(ui.screen_weather.temp, "%d°C", temp);
+    lv_label_set_text(ui.screen_weather.desc, gb.txt ? gb.txt : "unknown");
+    lv_label_set_text_fmt(ui.screen_weather.humidity, "%d", gb.hum);
 
-        // int wind = atoi(get_str_value_from_key(gb_command, "wind"));
-        // int wdir = atoi(get_str_value_from_key(gb_command, "wdir"));
+    // int wind = atoi(get_str_value_from_key(gb_command, "wind"));
+    // int wdir = atoi(get_str_value_from_key(gb_command, "wdir"));
 
-        // char wdir_fmt[5];
-        // switch (wdir)
-        // {
-        // case 0:
-        //     strcpy(wdir_fmt, "N");
-        //     break;
-        // case 45:
-        //     strcpy(wdir_fmt, "NE");
-        //     break;
-        // case 90:
-        //     strcpy(wdir_fmt, "E");
-        //     break;
-        // case 135:
-        //     strcpy(wdir_fmt, "SE");
-        //     break;
-        // case 180:
-        //     strcpy(wdir_fmt, "S");
-        //     break;
-        // case 225:
-        //     strcpy(wdir_fmt, "SW");
-        //     break;
-        // case 270:
-        //     strcpy(wdir_fmt, "W");
-        //     break;
-        // case 315:
-        //     strcpy(wdir_fmt, "NW");
-        //     break;
-        // default:
-        //     strcpy(wdir_fmt, "--");
-        //     break;
-        // }
-        lv_label_set_text_fmt(ui.screen_weather.wind, "%dkph %d", gb.wind, gb.code);
+    // char wdir_fmt[5];
+    // switch (wdir)
+    // {
+    // case 0:
+    //     strcpy(wdir_fmt, "N");
+    //     break;
+    // case 45:
+    //     strcpy(wdir_fmt, "NE");
+    //     break;
+    // case 90:
+    //     strcpy(wdir_fmt, "E");
+    //     break;
+    // case 135:
+    //     strcpy(wdir_fmt, "SE");
+    //     break;
+    // case 180:
+    //     strcpy(wdir_fmt, "S");
+    //     break;
+    // case 225:
+    //     strcpy(wdir_fmt, "SW");
+    //     break;
+    // case 270:
+    //     strcpy(wdir_fmt, "W");
+    //     break;
+    // case 315:
+    //     strcpy(wdir_fmt, "NW");
+    //     break;
+    // default:
+    //     strcpy(wdir_fmt, "--");
+    //     break;
+    // }
+    lv_label_set_text_fmt(ui.screen_weather.wind, "%dkph %d", gb.wind, gb.code);
 
-        lv_label_set_text(ui.screen_weather.loc, gb.loc ? gb.loc : "unknown");
+    lv_label_set_text(ui.screen_weather.loc, gb.loc ? gb.loc : "unknown");
 
-        change_screen_state(S_WEATHER);
+    change_screen_state(S_WEATHER);
 }
 
 // extern const lv_img_dsc_t qr_code_1;
@@ -1064,6 +1062,7 @@ static void change_settings_list_focus(int direction, int * focus_index, lv_obj_
     lv_obj_scroll_to_view(newly_focused, LV_ANIM_OFF);
 }
 
+
 #define NOTIFICATION_SCROLL_AMOUNT 30
 
 void ui_button_0_callback(void){
@@ -1088,6 +1087,8 @@ void ui_button_0_callback(void){
             ble_send_command_warn_msg("sending pause");
         }
     }
+    // Raise semaphore to signal display update wanted
+    k_sem_give(&display_update_semaphore);
 }
 
 void ui_button_1_callback(void){
@@ -1106,6 +1107,7 @@ void ui_button_1_callback(void){
     } else if (state_machine_is_state(S_NOTIFICATION)){
         change_screen_state(S_TIME);
     }
+    k_sem_give(&display_update_semaphore);
 }
 
 void ui_button_2_callback(void){
@@ -1118,6 +1120,7 @@ void ui_button_2_callback(void){
     } else if(state_machine_is_state(S_MUSIC)){
       ble_send_command_volume_down();
     }
+    k_sem_give(&display_update_semaphore);
 }
 
 void ui_button_3_callback(void){
@@ -1130,23 +1133,39 @@ void ui_button_3_callback(void){
     } else if(state_machine_is_state(S_MUSIC)){
         ble_send_command_volume_up();
     }
+    k_sem_give(&display_update_semaphore);
 }
 
-#define MY_STACK_SIZE 8000
 
-void lvgl_update(void *a, void *b, void *c){
-    lv_task_handler();
-    k_msleep(490);
+
+
+#define REFRESH_SEMAPHORE_STACK_SIZE 128
+K_THREAD_STACK_DEFINE(refresh_semaphore_stack, REFRESH_SEMAPHORE_STACK_SIZE);
+struct k_thread refresh_semaphore_thread_data;
+static void increment_semaphore(void *a, void *b, void *c){
+    while(true){
+        // Signal we want a display update
+        k_sem_give(&display_update_semaphore);
+        k_msleep(fps_wait_time);
+    }
 }
 
-K_THREAD_STACK_DEFINE(my_stack_area, MY_STACK_SIZE);
-struct k_thread my_thread_data;
+#define DISPLAY_UPDATE_STACK_SIZE 8000
+K_THREAD_STACK_DEFINE(display_update_stack, DISPLAY_UPDATE_STACK_SIZE);
+struct k_thread display_update_thread_data;
+
+static void lvgl_update(void *a, void *b, void *c){
+    while(true){
+        lv_task_handler();
+        k_sem_take(&display_update_semaphore, K_FOREVER);
+    }
+}
 
 void display_init(void)
 {   
     LOG_INF("Initializing display");
 
-    const struct device *display_dev;
+    static const struct device *display_dev;
 
     display_dev = DEVICE_DT_GET(DT_CHOSEN(zephyr_display));
 
@@ -1169,24 +1188,24 @@ void display_init(void)
 
     // Start on this screen
     change_screen_state(S_TIME);
-    // lv_task_handler();
 
-    // Start thread
-    // k_tid_t lvgl_update_thread_id = k_thread_create(&my_thread_data, 
-    //                             my_stack_area,
-    //                             K_THREAD_STACK_SIZEOF(my_stack_area),
-    //                             lvgl_update,
-    //                             NULL, NULL, NULL,
-    //                             5, 0, K_NO_WAIT);
-    // k_thread_name_set(lvgl_update_thread_id, "lvgl_update");
+    k_sem_init(&display_update_semaphore, 0, 1);
 
-    while (1) {
-        // if ((count % 10) == 0U) {
-        //     sprintf(count_str, "%d", count/10);
-        //     lv_label_set_text(ui.screen_time.hours_mins, count_str);
-        // }
-        // ++count;
-        lv_task_handler();
-        k_sleep(K_MSEC(100));
-    }
+    //Start a refresh thread
+    k_tid_t lvgl_update_thread_id = k_thread_create(&display_update_thread_data, 
+                                display_update_stack,
+                                K_THREAD_STACK_SIZEOF(display_update_stack),
+                                lvgl_update,
+                                NULL, NULL, NULL,
+                                -1, 0, K_NO_WAIT);
+    k_thread_name_set(lvgl_update_thread_id, "lvgl_update");
+
+    //Start a thread to increment semaphore
+    k_tid_t lvgl_semaphore_thread_id = k_thread_create(&refresh_semaphore_thread_data, 
+                                refresh_semaphore_stack,
+                                K_THREAD_STACK_SIZEOF(refresh_semaphore_stack),
+                                increment_semaphore,
+                                NULL, NULL, NULL,
+                                -1, 0, K_NO_WAIT);
+    k_thread_name_set(lvgl_semaphore_thread_id, "lvgl_semaphore");
 }

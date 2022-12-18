@@ -120,15 +120,15 @@ void ui_button_3_callback(void);
 // void interface_single_tap_cb();
 // void interface_double_tap_cb();
 
-void interface_update_datetime_strings(time_t *rawtime);
-void interface_set_bluetooth_info(char *new_ble_status);
+void interface_update_datetime_strings(const time_t *rawtime);
+void interface_set_bluetooth_info(const char *new_ble_status);
 
-void interface_notification_callback(struct gb_message_t *gb_message);
-void interface_weather_update_callback(struct gb_message_t *gb_message);
-void interface_musicinfo_update_callback(struct gb_message_t *gb_message);
-void interface_musicstate_update_callback(struct gb_message_t *gb_message);
+void interface_notification_callback(const struct gb_message_t *gb_message);
+void interface_weather_update_callback(const struct gb_message_t *gb_message);
+void interface_musicinfo_update_callback(const struct gb_message_t *gb_message);
+void interface_musicstate_update_callback(const struct gb_message_t *gb_message);
 
-// void music_song_position_cb(void *p_context);
+void music_song_position_cb();
 
 // void interface_music_start_timer();
 

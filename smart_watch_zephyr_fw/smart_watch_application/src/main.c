@@ -14,6 +14,8 @@ LOG_MODULE_REGISTER(main_app_log);
 #include "user_interface_state_machine.h"
 #include "user_interface_app.h"
 #include "bluetooth_app.h"
+#include "buzzer.h"
+#include "battery.h"
 
 int change_gpio_voltage(uint32_t target_voltage)
 {
@@ -92,8 +94,6 @@ void main(void)
         LOG_INF("gpio device ready");
     }
 
-    // LOG_ERR("asdasd %s", gpio1_dev->name);
-    // printk("here in prin");
 
     // Set some pins floating. I use two pins on the microcontroller for easier routing
     gpio_pin_configure(gpio0_dev, 30, GPIO_DISCONNECTED); // sw4
@@ -117,8 +117,12 @@ void main(void)
     clock_timer_init();
     buttons_init();
     user_interface_state_machine_init();
-    bluetooth_init();
     display_init();
+    bluetooth_init();
+    buzzer_init();
+    battery_init();
+
+    simple_beep();
 
     while(true){
         k_msleep(100);

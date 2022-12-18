@@ -1,6 +1,7 @@
 #pragma once
 
 void bluetooth_init(void);
+void bt_start_advertising(void);
 
 // Misc commands
 void ble_send_command_info_msg(char *msg);

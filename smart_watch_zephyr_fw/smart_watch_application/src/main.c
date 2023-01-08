@@ -25,6 +25,8 @@ int change_gpio_voltage(uint32_t target_voltage)
     
     uint32_t regout = NRF_UICR->VREGHVOUT;
     LOG_INF("REGOUT = 0x%08x", regout);
+
+    // NRF_UICR->EXTSUPPLY = 1;
     
     if ((regout & UICR_VREGHVOUT_VREGHVOUT_Msk)  != target_voltage) {
         LOG_INF("Target voltage not set. Configuring");
@@ -73,7 +75,7 @@ void main(void)
     } else {
         LOG_INF("Set regout voltage");
     }
-
+    // int err;
     uint32_t dev_id[4];
     hwinfo_get_device_id((uint8_t *) dev_id, sizeof(dev_id));
     LOG_INF("Device ID: 0x%08x%08x%08x%08x", dev_id[0], dev_id[1], dev_id[2], dev_id[3]);
@@ -119,13 +121,14 @@ void main(void)
     user_interface_state_machine_init();
     display_init();
     bluetooth_init();
+    
     buzzer_init();
+    simple_beep();
+    
     battery_init();
 
-    simple_beep();
-
-    while(true){
-        k_msleep(100);
-        while(LOG_PROCESS());
-    }
+    // while(true){
+    //     k_msleep(100);
+    //     while(LOG_PROCESS());
+    // }
 }

@@ -5,6 +5,7 @@ LOG_MODULE_DECLARE(main_app_log);
 
 #include "buttons.h"
 #include "user_interface_app.h"
+#include "buzzer.h"
 
 #define SW0_NODE	DT_ALIAS(sw0)
 #if !DT_NODE_HAS_STATUS(SW0_NODE, okay)
@@ -26,7 +27,7 @@ LOG_MODULE_DECLARE(main_app_log);
 #error "Unsupported board: sw0 devicetree alias is not defined"
 #endif
 
-#define DEBOUNCE_TIMEOUT_MS 50
+#define DEBOUNCE_TIMEOUT_MS 350
 uint64_t last_button_press_time = 0;
 
 static const struct gpio_dt_spec buttons[4] = {
@@ -48,7 +49,7 @@ void button_pressed_handler(const struct device *dev, struct gpio_callback *cb, 
         return;
     }
     last_button_press_time = now;
-
+    simple_beep();
 
     if(cb == &button_cb_data[0]){
         LOG_DBG("Callback for button 0");

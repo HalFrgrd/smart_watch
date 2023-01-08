@@ -63,7 +63,10 @@
             "bluetooth.h": "c",
             "pwm.h": "c",
             "typeinfo": "c",
-            "buzzer.h": "c"
+            "buzzer.h": "c",
+            "init.h": "c",
+            "adc.h": "c",
+            "sensor.h": "c"
         },
         "cortex-debug.registerUseNaturalFormat": false
     }

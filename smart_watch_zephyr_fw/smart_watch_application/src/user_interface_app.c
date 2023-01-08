@@ -232,6 +232,10 @@ void interface_update_datetime_strings(const time_t *rawtime){
     music_song_position_cb();
 }
 
+void interface_update_battery_strings(const int batt_mV, unsigned int batt_pptt){
+    lv_label_set_text_fmt(ui.screen_time.batt_status, "%dmV", batt_mV);
+}
+
 static void interface_init_screen_notification(){
 
     // Create the screen
@@ -1175,6 +1179,8 @@ void display_init(void)
     } else {
         LOG_INF("Display is ready");
     }
+
+    k_sem_init(&display_update_semaphore, 0, 1);
     
     interface_init_screen_time();
     interface_init_screen_notification();
@@ -1188,8 +1194,6 @@ void display_init(void)
 
     // Start on this screen
     change_screen_state(S_TIME);
-
-    k_sem_init(&display_update_semaphore, 0, 1);
 
     //Start a refresh thread
     k_tid_t lvgl_update_thread_id = k_thread_create(&display_update_thread_data, 

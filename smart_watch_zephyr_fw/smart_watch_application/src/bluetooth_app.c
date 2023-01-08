@@ -18,8 +18,32 @@ LOG_MODULE_DECLARE(main_app_log);
 #include <zephyr/bluetooth/services/hrs.h>
 #include <bluetooth/services/nus.h>
 
+// #include <zephyr/mgmt/mcumgr/smp_bt.h>
+
 #include "gadgetbridge.h"
 #include "user_interface_app.h"
+
+// #ifdef CONFIG_MCUMGR_CMD_FS_MGMT
+// #include <zephyr/device.h>
+// #include <zephyr/fs/fs.h>
+// #include "fs_mgmt/fs_mgmt.h"
+// #include <zephyr/fs/littlefs.h>
+// #endif
+// #ifdef CONFIG_MCUMGR_CMD_OS_MGMT
+// #include "os_mgmt/os_mgmt.h"
+// #endif
+// #ifdef CONFIG_MCUMGR_CMD_IMG_MGMT
+// #include "img_mgmt/img_mgmt.h"
+// #endif
+// #ifdef CONFIG_MCUMGR_CMD_STAT_MGMT
+// #include "stat_mgmt/stat_mgmt.h"
+// #endif
+// #ifdef CONFIG_MCUMGR_CMD_SHELL_MGMT
+// #include "shell_mgmt/shell_mgmt.h"
+// #endif
+// #ifdef CONFIG_MCUMGR_CMD_FS_MGMT
+// #include "fs_mgmt/fs_mgmt.h"
+// #endif
 
 static struct bt_conn *current_conn;
 
@@ -353,6 +377,10 @@ BT_CONN_CB_DEFINE(conn_callbacks) = {
 void bluetooth_init(void){
 	int err;
 
+    // os_mgmt_register_group();
+    // img_mgmt_register_group();
+    // stat_mgmt_register_group();
+
 	err = bt_enable(NULL);
 	if (err) {
 		LOG_ERR("Bluetooth init failed (err %d)", err);
@@ -363,6 +391,13 @@ void bluetooth_init(void){
 	bt_start_advertising();
 
 	bt_conn_auth_cb_register(&auth_cb_display);
+
+    // err = smp_bt_register();
+
+    // if (err) {
+    // printk("SMP BT register failed (err: %d)", err);
+    // }
+
 
     /* Heartrate measurements simulation */
     hrs_notify();

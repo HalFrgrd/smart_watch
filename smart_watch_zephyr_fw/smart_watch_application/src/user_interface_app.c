@@ -632,7 +632,7 @@ void interface_musicinfo_update_callback(const struct gb_message_t *gb_message){
 
     ui.screen_music.duration_val = gb.dur;
     lv_label_set_text_fmt(ui.screen_music.duration, "%d:%02d", ui.screen_music.duration_val / 60, ui.screen_music.duration_val % 60);
-    change_screen_state(S_MUSIC);
+    // change_screen_state(S_MUSIC);
 }
 
 void interface_musicstate_update_callback(const struct gb_message_t *gb_message){
@@ -664,7 +664,7 @@ void interface_musicstate_update_callback(const struct gb_message_t *gb_message)
         lv_label_set_text(ui.screen_music.shuffle_icon, "");
     }
 
-    change_screen_state(S_MUSIC);
+    // change_screen_state(S_MUSIC);
 }
 
 static void screen_settings_list_event_handler(lv_event_t * e){

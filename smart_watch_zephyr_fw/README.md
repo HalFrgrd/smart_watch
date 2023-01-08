@@ -79,3 +79,36 @@ When the host and controller are on the same chip (like nrf53) and use shared me
 Errors sending commands: https://devzone.nordicsemi.com/f/nordic-q-a/90152/how-to-correctly-set-mtu-size-in-nordic-connect-sdk-v2-0
 Seems fine with smaller commands, but once >=23 bytes ish then there is a problem.
 This is the MTU (maximum transmission unit) so I haven't set it up for the right length.
+
+
+There are multiple DCDC modes.
+One general, one for app cpu, one for network cpu.
+ISP2053 has the app and network one. ISP2053 test board has all three.
+Rev8 board doesn't have the general one.
+
+
+
+### TODO:
+- Battery monitor
+- Buzzer: need to the correct inductor
+- 3d printed structure to better align screen and buttons.
+- World time screen
+- Maybe rethink ui: allow for forwards and backwards.
+- Get BMA400 working.
+- Consider power management
+    - How aggressive is the sleeping
+- Apple notifications.
+- Try the AE-1200WH
+    - Adapt pcb
+    - get a pcb for the front cutout
+- Improve PCB
+    - Front pads for the buttons
+    - consider how pcb will fit into the case.
+    - No need for USB D+ and USB D-
+    - Maybe just use USB as SWD and use the vertical micro usb.
+- Test backlight
+- Get tube times
+- Crypto prices
+- Wind direction
+- OTA DFU
+- Some real time graphs, maybe an accelerometer three arrows at 60 fps.

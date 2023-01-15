@@ -11,7 +11,7 @@
             "compilerArgs": [
                 "${default}"
             ],
-            "compileCommands": "smart_watch_application/build_cpu/compile_commands.json"
+            "compileCommands": "smart_watch_application/build_debug/compile_commands.json"
         }
     ],
     "version": 4

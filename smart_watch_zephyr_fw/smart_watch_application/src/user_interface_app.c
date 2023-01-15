@@ -6,6 +6,7 @@ LOG_MODULE_DECLARE(main_app_log);
 #include <zephyr/drivers/display.h>
 #include <zephyr/device.h>
 #include <zephyr/devicetree.h>
+#include <zephyr/sys/reboot.h>
 
 #include "user_interface_app.h"
 #include "user_interface_state_machine.h"
@@ -684,6 +685,8 @@ static void screen_settings_list_event_handler(lv_event_t * e){
         }
     } else if(obj == ui.screen_settings.bluetooth){
       change_screen_state(S_BLE_SETTINGS);
+    } else if(obj == ui.screen_settings.reboot){
+        sys_reboot(SYS_REBOOT_COLD);
     }
     // lv_task_handler();
 }
@@ -735,15 +738,11 @@ static void interface_init_screen_settings(){
     lv_obj_add_event_cb(ui.screen_settings.bluetooth, screen_settings_list_event_handler, LV_EVENT_CLICKED, NULL);
     lv_obj_add_style(ui.screen_settings.bluetooth, &button_style_focused, LV_STATE_FOCUSED);
 
-    ui.screen_settings.test_1 = lv_list_add_btn(ui.screen_settings.list, NULL, "Test 1");
-    lv_obj_add_style(ui.screen_settings.test_1, &button_style, LV_PART_MAIN);
-    lv_obj_add_event_cb(ui.screen_settings.test_1, screen_settings_list_event_handler, LV_EVENT_CLICKED, NULL);
-    lv_obj_add_style(ui.screen_settings.test_1, &button_style_focused, LV_STATE_FOCUSED);
+    ui.screen_settings.reboot = lv_list_add_btn(ui.screen_settings.list, NULL, "Reboot");
+    lv_obj_add_style(ui.screen_settings.reboot, &button_style, LV_PART_MAIN);
+    lv_obj_add_event_cb(ui.screen_settings.reboot, screen_settings_list_event_handler, LV_EVENT_CLICKED, NULL);
+    lv_obj_add_style(ui.screen_settings.reboot, &button_style_focused, LV_STATE_FOCUSED);
 
-    ui.screen_settings.test_2 = lv_list_add_btn(ui.screen_settings.list, NULL, "Test 2");
-    lv_obj_add_style(ui.screen_settings.test_2, &button_style, LV_PART_MAIN);
-    lv_obj_add_event_cb(ui.screen_settings.test_2, screen_settings_list_event_handler, LV_EVENT_CLICKED, NULL);
-    lv_obj_add_style(ui.screen_settings.test_2, &button_style_focused, LV_STATE_FOCUSED);
 }
 
 

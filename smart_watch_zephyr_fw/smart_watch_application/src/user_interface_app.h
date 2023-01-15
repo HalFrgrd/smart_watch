@@ -68,8 +68,7 @@ typedef struct
         lv_obj_t *silence_state_icon;
         lv_obj_t *invert_colour;
         lv_obj_t *bluetooth;
-        lv_obj_t *test_1;
-        lv_obj_t *test_2;
+        lv_obj_t *reboot;
         int focus_index;
     } screen_settings;
 

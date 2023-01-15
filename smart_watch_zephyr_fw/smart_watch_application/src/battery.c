@@ -226,17 +226,17 @@ static void battery_test(void *a, void *b, void *c)
 {
 
 	while (true) {
-		int batt_mV = battery_sample();
+	// 	int batt_mV = battery_sample();
 
-		if (batt_mV < 0) {
-			LOG_ERR("Failed to read battery voltage: %d", batt_mV);
-			// break;
-		}
+	// 	if (batt_mV < 0) {
+	// 		LOG_ERR("Failed to read battery voltage: %d", batt_mV);
+	// 		// break;
+	// 	}
 
-		unsigned int batt_pptt = battery_level_pptt(batt_mV, levels);
+	// 	unsigned int batt_pptt = battery_level_pptt(batt_mV, levels);
 
-		LOG_DBG(" %d mV; %u pptt", batt_mV, batt_pptt);
-        interface_update_battery_strings(batt_mV, batt_pptt);
+	// 	LOG_DBG(" %d mV; %u pptt", batt_mV, batt_pptt);
+    //     interface_update_battery_strings(batt_mV, batt_pptt);
 
         k_msleep(1000);
     }

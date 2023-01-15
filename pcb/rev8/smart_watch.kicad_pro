@@ -415,7 +415,7 @@
       "idf": "",
       "netlist": "",
       "specctra_dsn": "",
-      "step": "",
+      "step": "smart_watch.step",
       "vrml": ""
     },
     "page_layout_descr_file": ""

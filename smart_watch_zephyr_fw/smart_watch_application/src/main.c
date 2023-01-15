@@ -4,6 +4,9 @@
 #include <zephyr/drivers/hwinfo.h>
 #include <zephyr/drivers/gpio.h>
 
+#include <pm/pm.h>  
+#include <device.h> 
+
 #include <zephyr/devicetree.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/logging/log_ctrl.h>

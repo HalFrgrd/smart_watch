@@ -100,6 +100,7 @@ void interface_notification_callback(const struct gb_message_t *gb_message){
     lv_label_set_text(ui.screen_notification.source, gb.src ? gb.src : "unknown");
     lv_label_set_text(ui.screen_notification.title, gb.title ? gb.title : "unknown");
     lv_label_set_text(ui.screen_notification.body, gb.body ? gb.body : "unknown");
+    lv_obj_scroll_to(ui.screen_notification.body, 0, 0, LV_ANIM_OFF);
     change_screen_state(S_NOTIFICATION);
 }
 
@@ -299,7 +300,7 @@ static void interface_init_screen_notification(){
     // Body text
     ui.screen_notification.body = lv_label_create(ui.screen_notification.screen);
     lv_label_set_long_mode(ui.screen_notification.body, LV_LABEL_LONG_WRAP );   
-    lv_label_set_text(ui.screen_notification.body, "Lorem Ipsum is simply dummy text of the printing and typesetting industry. Lorem Ipsum has been the industry's standard dummy text ever since the 1500s, when an unknown printer took a galley of type and scrambled it to make a type specimen book.  ");
+    lv_label_set_text(ui.screen_notification.body, "ASDAS DASD ASD ASD ASD ASD ASD ASD ASD ASD");
     lv_obj_set_width(ui.screen_notification.body, 128 ); 
     lv_obj_set_height(ui.screen_notification.body, 80 ); 
 
@@ -763,10 +764,10 @@ static void screen_ble_settings_list_event_handler(lv_event_t * e)
         //}
     //}
 
-    if(obj == ui.screen_ble_settings.advertise){
-        LOG_DBG("Clicked BLE advertise");
-        bt_start_advertising();
-    }
+    // if(obj == ui.screen_ble_settings.advertise){
+    //     LOG_DBG("Clicked BLE advertise");
+    //     start_extended_advertising();
+    // }
 
 }
 

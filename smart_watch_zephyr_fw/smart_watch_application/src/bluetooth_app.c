@@ -25,27 +25,27 @@ LOG_MODULE_DECLARE(main_app_log);
 #include "user_interface_app.h"
 #include "bluetooth_ancs.h"
 
-// #ifdef CONFIG_MCUMGR_CMD_FS_MGMT
-// #include <zephyr/device.h>
-// #include <zephyr/fs/fs.h>
-// #include "fs_mgmt/fs_mgmt.h"
-// #include <zephyr/fs/littlefs.h>
-// #endif
-// #ifdef CONFIG_MCUMGR_CMD_OS_MGMT
-// #include "os_mgmt/os_mgmt.h"
-// #endif
-// #ifdef CONFIG_MCUMGR_CMD_IMG_MGMT
-// #include "img_mgmt/img_mgmt.h"
-// #endif
-// #ifdef CONFIG_MCUMGR_CMD_STAT_MGMT
-// #include "stat_mgmt/stat_mgmt.h"
-// #endif
-// #ifdef CONFIG_MCUMGR_CMD_SHELL_MGMT
-// #include "shell_mgmt/shell_mgmt.h"
-// #endif
-// #ifdef CONFIG_MCUMGR_CMD_FS_MGMT
-// #include "fs_mgmt/fs_mgmt.h"
-// #endif
+#ifdef CONFIG_MCUMGR_CMD_FS_MGMT
+#include <zephyr/device.h>
+#include <zephyr/fs/fs.h>
+#include "fs_mgmt/fs_mgmt.h"
+#include <zephyr/fs/littlefs.h>
+#endif
+#ifdef CONFIG_MCUMGR_CMD_OS_MGMT
+#include "os_mgmt/os_mgmt.h"
+#endif
+#ifdef CONFIG_MCUMGR_CMD_IMG_MGMT
+#include "img_mgmt/img_mgmt.h"
+#endif
+#ifdef CONFIG_MCUMGR_CMD_STAT_MGMT
+#include "stat_mgmt/stat_mgmt.h"
+#endif
+#ifdef CONFIG_MCUMGR_CMD_SHELL_MGMT
+#include "shell_mgmt/shell_mgmt.h"
+#endif
+#ifdef CONFIG_MCUMGR_CMD_FS_MGMT
+#include "fs_mgmt/fs_mgmt.h"
+#endif
 
 static struct bt_conn *current_conn;
 #define DEVICE_NAME CONFIG_BT_DEVICE_NAME
@@ -60,12 +60,7 @@ static const struct bt_data advertising_data[] = {
 	BT_DATA(BT_DATA_NAME_COMPLETE, DEVICE_NAME, DEVICE_NAME_LEN),
 	BT_DATA_BYTES(BT_DATA_UUID128_ALL, BT_UUID_NUS_VAL),
     BT_DATA_BYTES(BT_DATA_SOLICIT128, BT_UUID_ANCS_VAL),
-	// BT_DATA_BYTES(BT_DATA_FLAGS, (BT_LE_AD_GENERAL | BT_LE_AD_NO_BREDR)),
-    // BT_DATA(BT_DATA_NAME_SHORTENED, DEVICE_NAME, DEVICE_NAME_LEN),
 };
-
-// static const struct bt_data scan_response_data[] = {
-// };
 
 static struct bt_le_ext_adv *adv;
 
@@ -76,8 +71,8 @@ static int create_extended_advertising(void)
 	struct bt_le_adv_param param =
 		BT_LE_ADV_PARAM_INIT(BT_LE_ADV_OPT_CONNECTABLE |
 				     BT_LE_ADV_OPT_EXT_ADV,
-				     BT_GAP_ADV_FAST_INT_MIN_2,
-				     BT_GAP_ADV_FAST_INT_MAX_2,
+				     BT_GAP_ADV_SLOW_INT_MIN,
+				     BT_GAP_ADV_SLOW_INT_MAX,
 				     NULL);
 
 	err = bt_le_ext_adv_create(&param, NULL, &adv);
@@ -97,21 +92,27 @@ static int create_extended_advertising(void)
 	return 0;
 }
 
-static void start_extended_advertising(void)
+void start_extended_advertising(void)
 {
 	int err;
 
-	err = bt_le_ext_adv_start(adv, NULL);
+    struct bt_le_ext_adv_start_param start_params = {
+        .timeout = 12000, // *10 ms
+        .num_events = 0
+    };
+
+	err = bt_le_ext_adv_start(adv, &start_params);
 	if (err) {
 		LOG_ERR("Failed to start advertising set (err %d)\n", err);
 		return;
 	}
 
+    interface_set_bluetooth_info("ADV");
 	LOG_INF("Advertiser set started");
 }
 
 
-void bt_start_advertising(void){
+static void bt_init_advertising(void){
 	int err = create_extended_advertising();
     if (err) {
 		LOG_ERR("Creating advertising failed (err %d)", err);
@@ -121,7 +122,6 @@ void bt_start_advertising(void){
     
     // bt_le_adv_start(BT_LE_ADV_CONN, advertising_data, ARRAY_SIZE(advertising_data), scan_response_data, ARRAY_SIZE(scan_response_data));
 
-    interface_set_bluetooth_info("ADV");
 	LOG_INF("Advertising successfully started");
 }
 
@@ -422,6 +422,8 @@ static void disconnected(struct bt_conn *conn, uint8_t reason){
 		bt_conn_unref(current_conn);
 		current_conn = NULL;
 	}
+
+    // start_extended_advertising();
 }
 
 BT_CONN_CB_DEFINE(conn_callbacks) = {
@@ -446,14 +448,14 @@ void bluetooth_init(void){
 	}
   	LOG_INF("Bluetooth initialized");
 
-	bt_start_advertising();
+	bt_init_advertising();
 
 	bt_conn_auth_cb_register(&auth_cb_display);
 
     // err = smp_bt_register();
 
     // if (err) {
-    // printk("SMP BT register failed (err: %d)", err);
+    //     LOG_ERR("SMP BT register failed (err: %d)", err);
     // }
 
 

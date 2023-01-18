@@ -2,15 +2,6 @@
 	"folders": [
         {
             "path": "smart_watch_zephyr_fw"
-        },
-        {
-            "path": "../../ncs/v2.1.1/zephyr/drivers/display"
-        },
-        {
-            "path": "../../ncs/v2.1.1/nrf/samples/bluetooth/peripheral_uart"
-        },
-        {
-            "path": "smart_watch_zephyr_fw/peripheral_hr"
         }
     ],
     "settings": {

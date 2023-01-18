@@ -11,7 +11,8 @@
             "compilerArgs": [
                 "${default}"
             ],
-            "compileCommands": "smart_watch_application/build_debug/compile_commands.json"
+            "compileCommands": "smart_watch_application/build_debug/compile_commands.json",
+            "configurationProvider": "nrf-connect"
         }
     ],
     "version": 4

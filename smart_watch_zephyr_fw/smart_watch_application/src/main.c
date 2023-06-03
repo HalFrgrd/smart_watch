@@ -101,12 +101,14 @@ void main(void)
 
 
     // Set some pins floating. I use two pins on the microcontroller for easier routing
-    gpio_pin_configure(gpio0_dev, 30, GPIO_DISCONNECTED); // sw4
-    gpio_pin_configure(gpio0_dev, 20, GPIO_DISCONNECTED); // PIN_BATT_LEVEL
-    gpio_pin_configure(gpio1_dev,  0, GPIO_DISCONNECTED); // lcd_disp
-    gpio_pin_configure(gpio1_dev,  4, GPIO_DISCONNECTED); // sw2
-    gpio_pin_configure(gpio1_dev,  6, GPIO_DISCONNECTED); // bma_int1
+    gpio_pin_configure(gpio0_dev, 24, GPIO_DISCONNECTED); // sw1
+    gpio_pin_configure(gpio0_dev,  8, GPIO_DISCONNECTED); // sw2
+    gpio_pin_configure(gpio0_dev, 30, GPIO_DISCONNECTED); // sw3
+    gpio_pin_configure(gpio0_dev, 20, GPIO_DISCONNECTED); // batt_level
+    gpio_pin_configure(gpio0_dev, 31, GPIO_DISCONNECTED); // bma_int1
     gpio_pin_configure(gpio1_dev,  7, GPIO_DISCONNECTED); // bma_int2
+    gpio_pin_configure(gpio0_dev, 22, GPIO_DISCONNECTED); // lcd_sclk
+    gpio_pin_configure(gpio1_dev,  0, GPIO_DISCONNECTED); // lcd_sdi
 
     // LCD pins debug
     // gpio_pin_configure(gpio0_dev,  2, GPIO_OUTPUT); 

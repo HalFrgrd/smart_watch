@@ -16,13 +16,13 @@
 
 	ls0xx: ls0xx@0 {
 		compatible = "sharp,ls0xx";
-		spi-max-frequency = <2000000>;
+		spi-max-frequency = <1000000>;
 		reg = <0>;
-		width = <128>;
-		height = <128>;
+		width = <144>;
+		height = <168>;
 		// extcomin-gpios = 
 		extcomin-frequency = <2>;
-		disp-en-gpios = <&gpio0 5 GPIO_ACTIVE_HIGH>;
+		disp-en-gpios = <&gpio0 3 GPIO_ACTIVE_HIGH>;
 	};
 };
 

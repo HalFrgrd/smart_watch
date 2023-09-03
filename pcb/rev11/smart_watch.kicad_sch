@@ -3813,7 +3813,7 @@
     (in_bom yes) (on_board yes)
     (uuid 00000000-0000-0000-0000-00006127bc6e)
     (property "Reference" "R5" (id 0) (at 129.54 91.6178 90))
-    (property "Value" "R" (id 1) (at 129.54 89.3064 90))
+    (property "Value" "8M" (id 1) (at 129.54 89.3064 90))
     (property "Footprint" "Resistor_SMD:R_0603_1608Metric_Pad1.05x0.95mm_HandSolder" (id 2) (at 129.54 88.138 90)
       (effects (font (size 1.27 1.27)) hide)
     )
@@ -3828,7 +3828,7 @@
     (in_bom yes) (on_board yes)
     (uuid 00000000-0000-0000-0000-00006127c123)
     (property "Reference" "R6" (id 0) (at 139.7 91.6178 90))
-    (property "Value" "R" (id 1) (at 139.7 89.3064 90))
+    (property "Value" "4M" (id 1) (at 139.7 89.3064 90))
     (property "Footprint" "Resistor_SMD:R_0603_1608Metric_Pad1.05x0.95mm_HandSolder" (id 2) (at 139.7 88.138 90)
       (effects (font (size 1.27 1.27)) hide)
     )
@@ -5583,10 +5583,10 @@
       (reference "R4") (unit 1) (value "10K") (footprint "Resistor_SMD:R_0603_1608Metric_Pad1.05x0.95mm_HandSolder")
     )
     (path "/00000000-0000-0000-0000-00006127bc6e"
-      (reference "R5") (unit 1) (value "R") (footprint "Resistor_SMD:R_0603_1608Metric_Pad1.05x0.95mm_HandSolder")
+      (reference "R5") (unit 1) (value "8M") (footprint "Resistor_SMD:R_0603_1608Metric_Pad1.05x0.95mm_HandSolder")
     )
     (path "/00000000-0000-0000-0000-00006127c123"
-      (reference "R6") (unit 1) (value "R") (footprint "Resistor_SMD:R_0603_1608Metric_Pad1.05x0.95mm_HandSolder")
+      (reference "R6") (unit 1) (value "4M") (footprint "Resistor_SMD:R_0603_1608Metric_Pad1.05x0.95mm_HandSolder")
     )
     (path "/00000000-0000-0000-0000-0000612da3d7"
       (reference "R7") (unit 1) (value "10k") (footprint "Resistor_SMD:R_0603_1608Metric_Pad1.05x0.95mm_HandSolder")

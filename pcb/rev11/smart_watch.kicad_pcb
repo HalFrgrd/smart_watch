@@ -1632,7 +1632,7 @@
     )
   )
 
-  (footprint "halfr_kicad_footprints:ISP2053AXJT" locked (layer "F.Cu")
+  (footprint "halfr_kicad_footprints:ISP2053AXJT" (layer "F.Cu")
     (tedit 0) (tstamp 67769e36-8983-4646-8dc4-c405b2e7c6f8)
     (at 57.3476 120.3732 180)
     (descr "74-Pad LGA_2022")

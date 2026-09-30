@@ -1,3 +1,3 @@
 [submodule "pcb/kicad_assets"]
 	path = pcb/kicad_assets
-	url = https://github.com/HalFrgrd/kicad_assets
+	url = git@github.com:HalFrgrd/kicad_assets

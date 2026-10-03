@@ -5,6 +5,26 @@
 	(uuid "aad9c93f-a924-4404-a213-5eba7c6bc3fb")
 	(paper "A4")
 	(lib_symbols)
+	(text_box "0.8mm, ENIG, JLCPCB stackup: JLC04081H-3313"
+		(exclude_from_sim no)
+		(at 80.01 21.59 0)
+		(size 77.47 21.59)
+		(margins 0.9525 0.9525 0.9525 0.9525)
+		(stroke
+			(width 0)
+			(type solid)
+		)
+		(fill
+			(type none)
+		)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left top)
+		)
+		(uuid "3916eccf-a300-4fb9-abab-4e66039b405c")
+	)
 	(sheet
 		(at 74.93 115.57)
 		(size 22.86 36.83)

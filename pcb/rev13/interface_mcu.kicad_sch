@@ -5,14 +5,14 @@
 	(uuid "ef30bc0f-a62a-4223-b400-6187f332adcd")
 	(paper "A4")
 	(lib_symbols
-		(symbol "easyeda:STM32G431CBT6"
+		(symbol "easyeda:STM32G431KBU3"
 			(exclude_from_sim no)
 			(in_bom yes)
 			(on_board yes)
 			(in_pos_files yes)
 			(duplicate_pin_numbers_are_jumpers no)
 			(property "Reference" "U"
-				(at 0 57.15 0)
+				(at 0 29.21 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(effects
@@ -21,8 +21,8 @@
 					)
 				)
 			)
-			(property "Value" "STM32G431CBT6"
-				(at 0 -57.15 0)
+			(property "Value" "STM32G431KBU3"
+				(at 0 -29.21 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(effects
@@ -31,8 +31,8 @@
 					)
 				)
 			)
-			(property "Footprint" "easyeda:LQFP-48_L7.0-W7.0-P0.50-LS9.0-BL"
-				(at 0 -59.69 0)
+			(property "Footprint" "easyeda:UFQFPN-32_L5.0-W5.0-P0.50-BL-EP3.5"
+				(at 0 -31.75 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(hide yes)
@@ -42,8 +42,8 @@
 					)
 				)
 			)
-			(property "Datasheet" "https://lcsc.com/product-detail/ST-Microelectronics_STMicroelectronics-STM32G431CBT6_C529355.html"
-				(at 0 -62.23 0)
+			(property "Datasheet" "https://www.lcsc.com/datasheet/C1341901.pdf"
+				(at 0 -34.29 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(hide yes)
@@ -65,7 +65,7 @@
 				)
 			)
 			(property "Manufacturer" "ST(意法半导体)"
-				(at 0 -64.77 0)
+				(at 0 -36.83 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(hide yes)
@@ -75,8 +75,8 @@
 					)
 				)
 			)
-			(property "MPN" "STM32G431CBT6"
-				(at 0 -67.31 0)
+			(property "MPN" "STM32G431KBU3"
+				(at 0 -39.37 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(hide yes)
@@ -86,8 +86,8 @@
 					)
 				)
 			)
-			(property "LCSC Part" "C529355"
-				(at 0 -69.85 0)
+			(property "LCSC Part" "C1341901"
+				(at 0 -41.91 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(hide yes)
@@ -108,10 +108,10 @@
 					)
 				)
 			)
-			(symbol "STM32G431CBT6_0_1"
+			(symbol "STM32G431KBU3_0_1"
 				(rectangle
-					(start -21.59 49.53)
-					(end 21.59 -49.53)
+					(start -15.24 21.59)
+					(end 15.24 -21.59)
 					(stroke
 						(width 0)
 						(type default)
@@ -121,7 +121,7 @@
 					)
 				)
 				(circle
-					(center -20.32 48.26)
+					(center -13.97 20.32)
 					(radius 0.38)
 					(stroke
 						(width 0)
@@ -132,9 +132,9 @@
 					)
 				)
 				(pin unspecified line
-					(at -24.13 21.59 0)
+					(at -17.78 8.89 0)
 					(length 2.54)
-					(name "VBAT"
+					(name "VDD"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -150,9 +150,9 @@
 					)
 				)
 				(pin unspecified line
-					(at -24.13 11.43 0)
+					(at -17.78 6.35 0)
 					(length 2.54)
-					(name "PC13"
+					(name "PF0-OSC_IN"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -168,9 +168,9 @@
 					)
 				)
 				(pin unspecified line
-					(at -24.13 8.89 0)
+					(at -17.78 3.81 0)
 					(length 2.54)
-					(name "PC14-OSC32_IN"
+					(name "PF1-OSC_OUT"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -186,9 +186,9 @@
 					)
 				)
 				(pin unspecified line
-					(at -24.13 6.35 0)
+					(at -17.78 1.27 0)
 					(length 2.54)
-					(name "PC15-OSC32_OUT"
+					(name "PG10-NRST"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -204,9 +204,9 @@
 					)
 				)
 				(pin unspecified line
-					(at -24.13 31.75 0)
+					(at -17.78 -1.27 0)
 					(length 2.54)
-					(name "PF0-OSC_IN"
+					(name "PA0"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -222,9 +222,9 @@
 					)
 				)
 				(pin unspecified line
-					(at -24.13 29.21 0)
+					(at -17.78 -3.81 0)
 					(length 2.54)
-					(name "PF1-OSC_OUT"
+					(name "PA1"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -240,9 +240,9 @@
 					)
 				)
 				(pin unspecified line
-					(at -24.13 39.37 0)
+					(at -17.78 -6.35 0)
 					(length 2.54)
-					(name "PG10-NRST"
+					(name "PA2"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -258,9 +258,9 @@
 					)
 				)
 				(pin unspecified line
-					(at -24.13 -1.27 0)
+					(at -17.78 -8.89 0)
 					(length 2.54)
-					(name "PA0"
+					(name "PA3"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -276,9 +276,9 @@
 					)
 				)
 				(pin unspecified line
-					(at -24.13 -3.81 0)
+					(at -8.89 -24.13 90)
 					(length 2.54)
-					(name "PA1"
+					(name "PA4"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -294,9 +294,9 @@
 					)
 				)
 				(pin unspecified line
-					(at -24.13 -6.35 0)
+					(at -6.35 -24.13 90)
 					(length 2.54)
-					(name "PA2"
+					(name "PA5"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -312,9 +312,9 @@
 					)
 				)
 				(pin unspecified line
-					(at -24.13 -8.89 0)
+					(at -3.81 -24.13 90)
 					(length 2.54)
-					(name "PA3"
+					(name "PA6"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -330,9 +330,9 @@
 					)
 				)
 				(pin unspecified line
-					(at -24.13 -11.43 0)
+					(at -1.27 -24.13 90)
 					(length 2.54)
-					(name "PA4"
+					(name "PA7"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -348,9 +348,9 @@
 					)
 				)
 				(pin unspecified line
-					(at -24.13 -13.97 0)
+					(at 1.27 -24.13 90)
 					(length 2.54)
-					(name "PA5"
+					(name "PB0"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -366,9 +366,9 @@
 					)
 				)
 				(pin unspecified line
-					(at -24.13 -16.51 0)
+					(at 3.81 -24.13 90)
 					(length 2.54)
-					(name "PA6"
+					(name "VSSA"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -384,9 +384,9 @@
 					)
 				)
 				(pin unspecified line
-					(at -24.13 -19.05 0)
+					(at 6.35 -24.13 90)
 					(length 2.54)
-					(name "PA7"
+					(name "VDDA"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -402,9 +402,9 @@
 					)
 				)
 				(pin unspecified line
-					(at 24.13 19.05 180)
+					(at 8.89 -24.13 90)
 					(length 2.54)
-					(name "PB0"
+					(name "VSS"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -420,9 +420,9 @@
 					)
 				)
 				(pin unspecified line
-					(at 24.13 16.51 180)
+					(at 17.78 -8.89 180)
 					(length 2.54)
-					(name "PB1"
+					(name "VDD"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -438,9 +438,9 @@
 					)
 				)
 				(pin unspecified line
-					(at 24.13 13.97 180)
+					(at 17.78 -6.35 180)
 					(length 2.54)
-					(name "PB2"
+					(name "PA8"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -456,9 +456,9 @@
 					)
 				)
 				(pin unspecified line
-					(at 3.81 -52.07 90)
+					(at 17.78 -3.81 180)
 					(length 2.54)
-					(name "VSSA"
+					(name "PA9"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -474,9 +474,9 @@
 					)
 				)
 				(pin unspecified line
-					(at -24.13 19.05 0)
+					(at 17.78 -1.27 180)
 					(length 2.54)
-					(name "VREF+"
+					(name "PA10"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -492,9 +492,9 @@
 					)
 				)
 				(pin unspecified line
-					(at 3.81 52.07 270)
+					(at 17.78 1.27 180)
 					(length 2.54)
-					(name "VDDA"
+					(name "PA11"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -510,9 +510,9 @@
 					)
 				)
 				(pin unspecified line
-					(at 24.13 -6.35 180)
+					(at 17.78 3.81 180)
 					(length 2.54)
-					(name "PB10"
+					(name "PA12"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -528,9 +528,9 @@
 					)
 				)
 				(pin unspecified line
-					(at -3.81 -52.07 90)
+					(at 17.78 6.35 180)
 					(length 2.54)
-					(name "VSS"
+					(name "PA13"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -546,9 +546,9 @@
 					)
 				)
 				(pin unspecified line
-					(at -3.81 52.07 270)
+					(at 17.78 8.89 180)
 					(length 2.54)
-					(name "VDD"
+					(name "PA14"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -564,9 +564,9 @@
 					)
 				)
 				(pin unspecified line
-					(at 24.13 -8.89 180)
+					(at 8.89 24.13 270)
 					(length 2.54)
-					(name "PB11"
+					(name "PA15"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -582,9 +582,9 @@
 					)
 				)
 				(pin unspecified line
-					(at 24.13 -11.43 180)
+					(at 6.35 24.13 270)
 					(length 2.54)
-					(name "PB12"
+					(name "PB3"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -600,9 +600,9 @@
 					)
 				)
 				(pin unspecified line
-					(at 24.13 -13.97 180)
+					(at 3.81 24.13 270)
 					(length 2.54)
-					(name "PB13"
+					(name "PB4"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -618,9 +618,9 @@
 					)
 				)
 				(pin unspecified line
-					(at 24.13 -16.51 180)
+					(at 1.27 24.13 270)
 					(length 2.54)
-					(name "PB14"
+					(name "PB5"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -636,9 +636,9 @@
 					)
 				)
 				(pin unspecified line
-					(at 24.13 -19.05 180)
+					(at -1.27 24.13 270)
 					(length 2.54)
-					(name "PB15"
+					(name "PB6"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -654,9 +654,9 @@
 					)
 				)
 				(pin unspecified line
-					(at -24.13 -21.59 0)
+					(at -3.81 24.13 270)
 					(length 2.54)
-					(name "PA8"
+					(name "PB7"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -672,9 +672,9 @@
 					)
 				)
 				(pin unspecified line
-					(at -24.13 -24.13 0)
+					(at -6.35 24.13 270)
 					(length 2.54)
-					(name "PA9"
+					(name "PB8-BOOT0"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -690,9 +690,9 @@
 					)
 				)
 				(pin unspecified line
-					(at -24.13 -26.67 0)
+					(at -8.89 24.13 270)
 					(length 2.54)
-					(name "PA10"
+					(name "VSS"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -708,9 +708,9 @@
 					)
 				)
 				(pin unspecified line
-					(at -24.13 -29.21 0)
+					(at -17.78 13.97 0)
 					(length 2.54)
-					(name "PA11"
+					(name "EP"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -725,283 +725,33 @@
 						)
 					)
 				)
-				(pin unspecified line
-					(at -24.13 -31.75 0)
-					(length 2.54)
-					(name "PA12"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "34"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin unspecified line
-					(at -1.27 -52.07 90)
-					(length 2.54)
-					(name "VSS"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "35"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin unspecified line
-					(at -1.27 52.07 270)
-					(length 2.54)
-					(name "VDD"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "36"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin unspecified line
-					(at -24.13 -34.29 0)
-					(length 2.54)
-					(name "PA13"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "37"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin unspecified line
-					(at -24.13 -36.83 0)
-					(length 2.54)
-					(name "PA14"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "38"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin unspecified line
-					(at -24.13 -39.37 0)
-					(length 2.54)
-					(name "PA15"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "39"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin unspecified line
-					(at 24.13 11.43 180)
-					(length 2.54)
-					(name "PB3"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "40"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin unspecified line
-					(at 24.13 8.89 180)
-					(length 2.54)
-					(name "PB4"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "41"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin unspecified line
-					(at 24.13 6.35 180)
-					(length 2.54)
-					(name "PB5"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "42"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin unspecified line
-					(at 24.13 3.81 180)
-					(length 2.54)
-					(name "PB6"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "43"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin unspecified line
-					(at 24.13 1.27 180)
-					(length 2.54)
-					(name "PB7"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "44"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin unspecified line
-					(at 24.13 -1.27 180)
-					(length 2.54)
-					(name "PB8-BOOT0"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "45"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin unspecified line
-					(at 24.13 -3.81 180)
-					(length 2.54)
-					(name "PB9"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "46"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin unspecified line
-					(at 1.27 -52.07 90)
-					(length 2.54)
-					(name "VSS"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "47"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin unspecified line
-					(at 1.27 52.07 270)
-					(length 2.54)
-					(name "VDD"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "48"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
 			)
 			(embedded_fonts no)
 		)
 	)
+	(text_box "This is cheap, small, comes with usb bootloader and should do the job of cmsis-dap + custom mass storage stuff"
+		(exclude_from_sim no)
+		(at 63.5 16.51 0)
+		(size 67.31 39.37)
+		(margins 0.9525 0.9525 0.9525 0.9525)
+		(stroke
+			(width 0)
+			(type solid)
+		)
+		(fill
+			(type none)
+		)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left top)
+		)
+		(uuid "f47e4a59-756f-4b1e-b64b-0cec5a7c73cf")
+	)
 	(symbol
-		(lib_id "easyeda:STM32G431CBT6")
-		(at 121.92 96.52 0)
+		(lib_id "easyeda:STM32G431KBU3")
+		(at 99.06 83.82 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -1010,31 +760,29 @@
 		(in_pos_files yes)
 		(dnp no)
 		(fields_autoplaced yes)
-		(uuid "f0f6294e-0614-48e2-856a-d6207a0f00ae")
+		(uuid "2ee8be54-a6bf-428a-8aa7-ac5611e6b328")
 		(property "Reference" "U1"
-			(at 127.8733 41.91 0)
+			(at 123.19 68.5098 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
-				(justify left)
 			)
 		)
-		(property "Value" "STM32G431CBT6"
-			(at 127.8733 44.45 0)
+		(property "Value" "STM32G431KBU3"
+			(at 123.19 71.0498 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
-				(justify left)
 			)
 		)
-		(property "Footprint" "easyeda:LQFP-48_L7.0-W7.0-P0.50-LS9.0-BL"
-			(at 121.92 156.21 0)
+		(property "Footprint" "easyeda:UFQFPN-32_L5.0-W5.0-P0.50-BL-EP3.5"
+			(at 99.06 115.57 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1044,8 +792,8 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://lcsc.com/product-detail/ST-Microelectronics_STMicroelectronics-STM32G431CBT6_C529355.html"
-			(at 121.92 158.75 0)
+		(property "Datasheet" "https://www.lcsc.com/datasheet/C1341901.pdf"
+			(at 99.06 118.11 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1056,7 +804,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 121.92 96.52 0)
+			(at 99.06 83.82 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1067,7 +815,7 @@
 			)
 		)
 		(property "Manufacturer" "ST(意法半导体)"
-			(at 121.92 161.29 0)
+			(at 99.06 120.65 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1077,8 +825,8 @@
 				)
 			)
 		)
-		(property "MPN" "STM32G431CBT6"
-			(at 121.92 163.83 0)
+		(property "MPN" "STM32G431KBU3"
+			(at 99.06 123.19 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1088,8 +836,8 @@
 				)
 			)
 		)
-		(property "LCSC Part" "C529355"
-			(at 121.92 166.37 0)
+		(property "LCSC Part" "C1341901"
+			(at 99.06 125.73 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1098,150 +846,105 @@
 					(size 1.27 1.27)
 				)
 			)
-		)
-		(pin "33"
-			(uuid "5846a645-97e6-4363-8b0a-48e938a04cbe")
-		)
-		(pin "19"
-			(uuid "c0c47593-092e-4466-9f9a-e164c3e787c1")
-		)
-		(pin "13"
-			(uuid "b793bdae-2892-40d6-b9e6-03015b9326d2")
-		)
-		(pin "21"
-			(uuid "6304e44b-c4f9-443a-8390-3718e11db645")
-		)
-		(pin "17"
-			(uuid "11e3c244-d505-4835-a52f-e011ae734f29")
-		)
-		(pin "46"
-			(uuid "a68cabb4-5166-469a-98c8-8feb23eb9219")
-		)
-		(pin "37"
-			(uuid "97d3391b-6b94-42d8-8ca0-5b6c6761dc95")
-		)
-		(pin "39"
-			(uuid "23cd9fa8-ddfd-4541-b53f-196ac3e689ad")
-		)
-		(pin "35"
-			(uuid "ed0b3355-0c3a-4bd3-affe-d8f1e28d8245")
-		)
-		(pin "20"
-			(uuid "a603abb1-8f89-411c-9cc9-3ab0ce6e37c6")
-		)
-		(pin "48"
-			(uuid "78208cfd-17fb-413c-8d3f-ec3156a2d152")
-		)
-		(pin "38"
-			(uuid "09719efb-1d9c-4dbc-b500-ad3bf5d73413")
-		)
-		(pin "45"
-			(uuid "a20b2b7e-0247-4de6-9aa5-afbbaf2376f9")
-		)
-		(pin "18"
-			(uuid "034ca57a-d7d2-44ed-9a56-80cfa568626f")
-		)
-		(pin "43"
-			(uuid "4ddd7bb0-910c-414d-85fb-a1e64bfdd8f7")
-		)
-		(pin "8"
-			(uuid "496c9267-a927-4f24-8365-7de72b72c441")
-		)
-		(pin "22"
-			(uuid "411cff56-70af-420d-afe5-17747bf3a714")
-		)
-		(pin "32"
-			(uuid "5a30f7fe-f6b7-45b7-be89-cd5d7347ec76")
-		)
-		(pin "24"
-			(uuid "da2bae37-2c41-481f-b7c9-9bb58d6a5fd6")
-		)
-		(pin "31"
-			(uuid "3b524f33-57f7-4f55-9735-92ca4e720938")
-		)
-		(pin "11"
-			(uuid "56c04745-9217-41b7-a42a-8622d0ed193c")
-		)
-		(pin "6"
-			(uuid "a100c6ff-2cb1-49e8-9a22-a0a545a1364a")
-		)
-		(pin "3"
-			(uuid "9ae9670f-144d-43ed-8f84-6624f4bc7848")
-		)
-		(pin "7"
-			(uuid "c7f279d7-117f-47d4-b448-83ec403e94aa")
-		)
-		(pin "29"
-			(uuid "87c5f1c5-f24e-4eaf-bdb5-9f095637ffcf")
 		)
 		(pin "26"
-			(uuid "5bb483b1-e62d-4d08-b4eb-06e4d39d0ab6")
+			(uuid "664bec1a-aaeb-413b-97ea-ccd6418324a2")
 		)
-		(pin "14"
-			(uuid "7befcac0-14c7-4af2-a4b5-26c7c0f5c309")
-		)
-		(pin "36"
-			(uuid "2eee05f0-80f3-43f0-9e74-62ab3dc8e0b1")
-		)
-		(pin "2"
-			(uuid "a20be5e6-4b6e-441d-85d1-7c25eb1e1d14")
-		)
-		(pin "15"
-			(uuid "38eab464-014d-4c50-b47e-51f111c70401")
-		)
-		(pin "12"
-			(uuid "027bdd1b-0859-4755-91e3-6f5d76b8fa01")
-		)
-		(pin "5"
-			(uuid "2e962fbc-93e0-4db9-a6cc-94f6e64cca86")
-		)
-		(pin "4"
-			(uuid "95e22da3-6fbf-4987-b962-71cbfa542fb8")
-		)
-		(pin "28"
-			(uuid "9475f0e1-b3c7-4a22-8d4e-4c5d09597e1b")
-		)
-		(pin "16"
-			(uuid "8f234f9d-87e2-4a52-8c74-d212401cc06c")
-		)
-		(pin "42"
-			(uuid "0e91d58f-f3f3-435e-8cbf-b2ecb00dd1dc")
-		)
-		(pin "44"
-			(uuid "8c9a0cbe-6ff8-4557-bd46-c8f8a0375992")
-		)
-		(pin "9"
-			(uuid "71525409-fc4d-46d6-b42a-d2cbe5024d05")
-		)
-		(pin "34"
-			(uuid "2c5a90a5-5879-4b40-9e5e-4ce387554cbe")
-		)
-		(pin "27"
-			(uuid "2cffd653-e060-41a7-99dc-c8c5a5a4fcb8")
+		(pin "24"
+			(uuid "9079e625-964d-44e9-b184-4e106707f6ea")
 		)
 		(pin "30"
-			(uuid "a17d75de-0b87-40a0-9ee1-6f03bfa7f639")
-		)
-		(pin "41"
-			(uuid "a4021e18-de92-4ded-9e65-b4833957bf99")
-		)
-		(pin "23"
-			(uuid "31e204c4-06dc-4163-83dd-d5f6d422d283")
-		)
-		(pin "10"
-			(uuid "67b76ecc-96e2-4880-9f1c-eac895c8ca29")
-		)
-		(pin "47"
-			(uuid "7e1f9f21-7e8d-4a3e-b1dc-e103d8d0570c")
-		)
-		(pin "1"
-			(uuid "89e4ac1b-5ea2-43e6-be7d-bb05bd717bc2")
-		)
-		(pin "40"
-			(uuid "7b16598d-3e60-4a54-91d4-e059a46df167")
+			(uuid "7887e877-cd60-430b-9b40-77263c57bc09")
 		)
 		(pin "25"
-			(uuid "bf3d8e51-781d-4e18-a8d5-a4ee0ef7f350")
+			(uuid "021781ed-d765-451b-bc57-25e878c51846")
+		)
+		(pin "33"
+			(uuid "1a3f7fc1-cd2b-4fd0-9353-ae47a0fd6a31")
+		)
+		(pin "4"
+			(uuid "2b7859ad-dd13-445c-84b8-3f7b04bcf251")
+		)
+		(pin "14"
+			(uuid "14309485-1540-44c4-95e4-456789f60f03")
+		)
+		(pin "29"
+			(uuid "5108adc2-55ed-4551-b9f1-f3a19c85ce0b")
+		)
+		(pin "7"
+			(uuid "81700984-a074-475e-8cde-6ad1cd90ca05")
+		)
+		(pin "18"
+			(uuid "2b9575a6-0bb5-42e1-a28e-82083f84963a")
+		)
+		(pin "31"
+			(uuid "5980378c-c104-4213-8bdd-237b31051d4d")
+		)
+		(pin "32"
+			(uuid "8e5ac4f2-ac8e-4298-90e1-a2c1dbd3988a")
+		)
+		(pin "27"
+			(uuid "68b0f7c3-f71d-4496-b6dc-16846ac1ebf6")
+		)
+		(pin "21"
+			(uuid "a37aa7ac-65cc-49a2-8c09-589a2fbfa500")
+		)
+		(pin "28"
+			(uuid "8b04472a-6437-4a28-ab89-3c17c56d46fe")
+		)
+		(pin "19"
+			(uuid "5a732c0b-ced8-4591-85d5-14f290b8826e")
+		)
+		(pin "3"
+			(uuid "c394807b-a560-44a1-8f3f-04c17bb40251")
+		)
+		(pin "12"
+			(uuid "6d39f932-3386-443d-b199-5513ee2b4452")
+		)
+		(pin "23"
+			(uuid "f3c215b5-bd5c-4670-a5e3-b0a795c2832c")
+		)
+		(pin "8"
+			(uuid "e9116812-7a97-4012-8077-5c309271afc4")
+		)
+		(pin "13"
+			(uuid "475f78ee-6cc2-498d-900d-75946549681d")
+		)
+		(pin "6"
+			(uuid "90617967-34a3-4f78-a19c-54e627cc0591")
+		)
+		(pin "2"
+			(uuid "4e512dff-d4a1-4754-99aa-13975c7472eb")
+		)
+		(pin "20"
+			(uuid "58ae00be-70a3-44c1-ac01-876ba4ac9436")
+		)
+		(pin "15"
+			(uuid "94993c61-e080-442c-8f18-f256b45db29e")
+		)
+		(pin "5"
+			(uuid "23ec445f-a251-4b7e-a057-83aff85c1692")
+		)
+		(pin "9"
+			(uuid "a17921a0-8152-45d7-828b-84e2502bd65d")
+		)
+		(pin "11"
+			(uuid "a26d23ab-9df0-412a-b7b1-7e21985190bc")
+		)
+		(pin "17"
+			(uuid "43c037cb-700b-4d50-a007-cd5ad4e8474f")
+		)
+		(pin "10"
+			(uuid "713cfa01-75c7-407b-8633-0c86a3a54b58")
+		)
+		(pin "16"
+			(uuid "445186f7-242f-41c8-a0de-e86969ac58e8")
+		)
+		(pin "1"
+			(uuid "ac8fc609-701f-450a-82f2-6dbc0609b1ca")
+		)
+		(pin "22"
+			(uuid "e2ef673d-7096-49f1-9430-cf38c495505a")
 		)
 		(instances
 			(project "smart_watch"

@@ -728,6 +728,176 @@
 			)
 			(embedded_fonts no)
 		)
+		(symbol "halfr:Conn_SWD_SlickBug_V1"
+			(exclude_from_sim no)
+			(in_bom no)
+			(on_board yes)
+			(in_pos_files yes)
+			(duplicate_pin_numbers_are_jumpers no)
+			(property "Reference" "J"
+				(at -0.762 10.16 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Value" "Conn_SWD_SlickBug_V1"
+				(at 1.016 7.62 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" "halfr:SlickBug_Target_V1"
+				(at 0 -17.78 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Datasheet" ""
+				(at 0 -15.24 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Description" "Tag-Connect ARM Cortex SWD JTAG connector, 6 pin"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_keywords" "Cortex Debug Connector ARM SWD"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_fp_filters" "*TC2030*"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(symbol "Conn_SWD_SlickBug_V1_0_1"
+				(rectangle
+					(start -5.08 6.35)
+					(end 3.81 -6.35)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type background)
+					)
+				)
+			)
+			(symbol "Conn_SWD_SlickBug_V1_1_0"
+				(pin power_in line
+					(at 6.35 3.81 180)
+					(length 2.54)
+					(name "GND"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin output line
+					(at 6.35 1.27 180)
+					(length 2.54)
+					(name "SWCLK"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin bidirectional line
+					(at 6.35 -1.27 180)
+					(length 2.54)
+					(name "SWDIO"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "3"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin power_in line
+					(at 6.35 -3.81 180)
+					(length 2.54)
+					(name "VCC"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "4"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
 	)
 	(text_box "This is cheap, small, comes with usb bootloader and should do the job of cmsis-dap + custom mass storage stuff"
 		(exclude_from_sim no)
@@ -751,7 +921,7 @@
 	)
 	(symbol
 		(lib_id "easyeda:STM32G431KBU3")
-		(at 99.06 83.82 0)
+		(at 97.79 100.33 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -762,7 +932,7 @@
 		(fields_autoplaced yes)
 		(uuid "2ee8be54-a6bf-428a-8aa7-ac5611e6b328")
 		(property "Reference" "U1"
-			(at 123.19 68.5098 0)
+			(at 121.92 85.0198 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -772,7 +942,7 @@
 			)
 		)
 		(property "Value" "STM32G431KBU3"
-			(at 123.19 71.0498 0)
+			(at 121.92 87.5598 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -782,7 +952,7 @@
 			)
 		)
 		(property "Footprint" "easyeda:UFQFPN-32_L5.0-W5.0-P0.50-BL-EP3.5"
-			(at 99.06 115.57 0)
+			(at 97.79 132.08 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -793,7 +963,7 @@
 			)
 		)
 		(property "Datasheet" "https://www.lcsc.com/datasheet/C1341901.pdf"
-			(at 99.06 118.11 0)
+			(at 97.79 134.62 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -804,7 +974,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 99.06 83.82 0)
+			(at 97.79 100.33 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -815,7 +985,7 @@
 			)
 		)
 		(property "Manufacturer" "ST(意法半导体)"
-			(at 99.06 120.65 0)
+			(at 97.79 137.16 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -826,7 +996,7 @@
 			)
 		)
 		(property "MPN" "STM32G431KBU3"
-			(at 99.06 123.19 0)
+			(at 97.79 139.7 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -837,7 +1007,7 @@
 			)
 		)
 		(property "LCSC Part" "C1341901"
-			(at 99.06 125.73 0)
+			(at 97.79 142.24 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -950,6 +1120,92 @@
 			(project "smart_watch"
 				(path "/aad9c93f-a924-4404-a213-5eba7c6bc3fb/734b55ee-074d-48df-9ee7-4523200450f7"
 					(reference "U1")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "halfr:Conn_SWD_SlickBug_V1")
+		(at 53.34 92.71 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "e8ec2343-1550-4af7-84bb-25e976ce2498")
+		(property "Reference" "J5"
+			(at 52.705 81.28 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "Conn_SWD_SlickBug_V1"
+			(at 52.705 83.82 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "halfr:SlickBug_Target_V1"
+			(at 53.34 110.49 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 53.34 107.95 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Tag-Connect ARM Cortex SWD JTAG connector, 6 pin"
+			(at 53.34 92.71 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "2ee8c49e-77a0-4403-b573-efa1416c8ce1")
+		)
+		(pin "3"
+			(uuid "6e790ccc-138f-471d-8eff-8e1e8cce566f")
+		)
+		(pin "2"
+			(uuid "6ee6971d-38ec-42f6-b8ea-56267dd2ded2")
+		)
+		(pin "4"
+			(uuid "90f6b505-76f7-4b82-9e2f-dfabb71554cf")
+		)
+		(instances
+			(project "smart_watch"
+				(path "/aad9c93f-a924-4404-a213-5eba7c6bc3fb/734b55ee-074d-48df-9ee7-4523200450f7"
+					(reference "J5")
 					(unit 1)
 				)
 			)

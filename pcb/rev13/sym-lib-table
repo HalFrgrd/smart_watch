@@ -2,4 +2,5 @@
 	(version 7)
 	(lib (name "easyeda") (type "KiCad") (uri "${KIPRJMOD}/../kicad_assets/easyeda.kicad_sym") (options "") (descr ""))
 	(lib (name "halfr") (type "KiCad") (uri "${KIPRJMOD}/../kicad_assets/halfr.kicad_sym") (options "") (descr ""))
+	(lib (name "UJ20-C-V-G-SMT-P16-TR-66") (type "KiCad") (uri "/home/hal/projects/smart_watch/pcb/kicad_assets/UJ20-C-V-G-SMT-P16-TR-66.kicad_sym") (options "") (descr ""))
 )

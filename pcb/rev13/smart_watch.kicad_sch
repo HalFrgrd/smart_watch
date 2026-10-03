@@ -181,6 +181,26 @@
 				(justify left top)
 			)
 		)
+		(pin "SWDCLK" input
+			(at 138.43 72.39 180)
+			(uuid "6d2297c0-bb1b-4903-9ea5-c5344eef5e0e")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(pin "SWDIO" input
+			(at 138.43 74.93 180)
+			(uuid "dcfa30a2-2ed8-4136-8fec-58ac841cbb7b")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
 		(instances
 			(project "smart_watch"
 				(path "/aad9c93f-a924-4404-a213-5eba7c6bc3fb"

@@ -5,6 +5,323 @@
 	(uuid "695d9ba6-b47e-42c9-afee-25a80eaecd9c")
 	(paper "A4")
 	(lib_symbols
+		(symbol "PCM_JLCPCB-Resistors:0402,4.7kΩ"
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 0)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(in_pos_files yes)
+			(duplicate_pin_numbers_are_jumpers no)
+			(property "Reference" "R"
+				(at 1.778 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(justify left)
+				)
+			)
+			(property "Value" "4.7kΩ"
+				(at 0 0 90)
+				(show_name no)
+				(do_not_autoplace yes)
+				(effects
+					(font
+						(size 0.8 0.8)
+					)
+				)
+			)
+			(property "Footprint" "PCM_JLCPCB:R_0402"
+				(at -1.778 0 90)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2206010045_UNI-ROYAL-Uniroyal-Elec-0402WGF4701TCE_C25900.pdf"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Description" "62.5mW Thick Film Resistors 50V ±100ppm/°C ±1% 4.7kΩ 0402 Chip Resistor - Surface Mount ROHS"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "LCSC" "C25900"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Stock" "7644059"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Price" "0.004USD"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Process" "SMT"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Minimum Qty" "20"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Attrition Qty" "10"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Class" "Basic Component"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Category" "Resistors,Chip Resistor - Surface Mount"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Manufacturer" "UNI-ROYAL(Uniroyal Elec)"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Part" "0402WGF4701TCE"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Resistance" "4.7kΩ"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Power(Watts)" "62.5mW"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Type" "Thick Film Resistors"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Overload Voltage (Max)" "50V"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Operating Temperature Range" "-55°C~+155°C"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Tolerance" "±1%"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Temperature Coefficient" "±100ppm/°C"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_fp_filters" "R_*"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(symbol "0402,4.7kΩ_0_1"
+				(rectangle
+					(start -1.016 2.54)
+					(end 1.016 -2.54)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(symbol "0402,4.7kΩ_1_1"
+				(pin passive line
+					(at 0 3.81 270)
+					(length 1.27)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 0 -3.81 90)
+					(length 1.27)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
 		(symbol "halfr:Conn_SWD_SlickBug_V1"
 			(exclude_from_sim no)
 			(in_bom no)
@@ -1412,6 +1729,16 @@
 			(embedded_fonts no)
 		)
 	)
+	(text "TODO: are these needed?\n"
+		(exclude_from_sim no)
+		(at 209.042 49.276 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "28fbb236-5480-40ae-a1f0-d37e7e604fbd")
+	)
 	(no_connect
 		(at 176.53 96.52)
 		(uuid "031120ef-4d8a-4ee5-b8cf-c6a1d39aa2b3")
@@ -1431,6 +1758,10 @@
 	(no_connect
 		(at 217.17 88.9)
 		(uuid "27e16800-d088-48f1-a740-2811405a6dae")
+	)
+	(no_connect
+		(at 153.67 83.82)
+		(uuid "4db78794-99a0-486f-a674-699721fe4e87")
 	)
 	(no_connect
 		(at 176.53 93.98)
@@ -1468,7 +1799,92 @@
 		(at 217.17 93.98)
 		(uuid "cd3b22dc-b082-4a3f-b75b-78d854dddc8c")
 	)
-	(hierarchical_label "SWDCLK"
+	(wire
+		(pts
+			(xy 154.94 99.06) (xy 153.67 99.06)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "da9055a5-7ff6-4082-ac5f-7552c77db323")
+	)
+	(wire
+		(pts
+			(xy 154.94 96.52) (xy 154.94 99.06)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "e5fddbda-6961-416e-9744-b97babecfddc")
+	)
+	(wire
+		(pts
+			(xy 153.67 96.52) (xy 154.94 96.52)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "f50628b3-fa6f-412d-9304-a2ded31997bc")
+	)
+	(hierarchical_label "3V0"
+		(shape input)
+		(at 205.74 52.07 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "0273fcec-b836-49d8-9032-55368ff7162b")
+	)
+	(hierarchical_label "SCL"
+		(shape output)
+		(at 151.13 44.45 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "1ac33d44-1dde-458d-97a3-fdb144f53c37")
+	)
+	(hierarchical_label "SDA"
+		(shape input)
+		(at 151.13 46.99 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "39eed0a8-afc1-456e-a41e-aa85da65a1c3")
+	)
+	(hierarchical_label "ISP2454_SWDCLK"
+		(shape input)
+		(at 30.48 86.36 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "5f3e3784-1927-4fb4-9efc-e2f35e50de7f")
+	)
+	(hierarchical_label "3V0"
+		(shape input)
+		(at 153.67 71.12 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "84835ab0-619a-4d12-a678-04bed705f6eb")
+	)
+	(hierarchical_label "ISP2454_SWDCLK"
 		(shape input)
 		(at 153.67 78.74 0)
 		(effects
@@ -1479,7 +1895,29 @@
 		)
 		(uuid "85e9a48d-d884-4295-b238-c25891eeedb7")
 	)
-	(hierarchical_label "SWDIO"
+	(hierarchical_label "ISP2454_SWDIO"
+		(shape input)
+		(at 30.48 88.9 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "af8fd5f9-8982-4d96-9e0b-25d4f05f5267")
+	)
+	(hierarchical_label "SCL"
+		(shape output)
+		(at 212.09 59.69 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "c0c964c6-1afc-4243-82d3-8ea73788f293")
+	)
+	(hierarchical_label "ISP2454_SWDIO"
 		(shape input)
 		(at 153.67 81.28 0)
 		(effects
@@ -1490,9 +1928,299 @@
 		)
 		(uuid "d2b0bc5a-c6f7-4945-8066-587f3ec8461a")
 	)
+	(hierarchical_label "3V0"
+		(shape input)
+		(at 212.09 52.07 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "da9e6304-18a7-4b11-9f04-6e8c801fe4e7")
+	)
+	(hierarchical_label "SDA"
+		(shape input)
+		(at 205.74 59.69 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "daeff1a4-ad8a-4826-a55c-46702ca9ac67")
+	)
+	(symbol
+		(lib_id "PCM_JLCPCB-Resistors:0402,4.7kΩ")
+		(at 212.09 55.88 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "27e81fd7-1b61-4815-ade6-1791aadd38fb")
+		(property "Reference" "R3"
+			(at 214.63 55.8799 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "4.7kΩ"
+			(at 212.09 55.88 90)
+			(show_name no)
+			(do_not_autoplace yes)
+			(effects
+				(font
+					(size 0.8 0.8)
+				)
+			)
+		)
+		(property "Footprint" "PCM_JLCPCB:R_0402"
+			(at 210.312 55.88 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2206010045_UNI-ROYAL-Uniroyal-Elec-0402WGF4701TCE_C25900.pdf"
+			(at 212.09 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "62.5mW Thick Film Resistors 50V ±100ppm/°C ±1% 4.7kΩ 0402 Chip Resistor - Surface Mount ROHS"
+			(at 212.09 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C25900"
+			(at 212.09 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Stock" "7644059"
+			(at 212.09 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Price" "0.004USD"
+			(at 212.09 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Process" "SMT"
+			(at 212.09 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Minimum Qty" "20"
+			(at 212.09 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Attrition Qty" "10"
+			(at 212.09 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Class" "Basic Component"
+			(at 212.09 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Category" "Resistors,Chip Resistor - Surface Mount"
+			(at 212.09 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Manufacturer" "UNI-ROYAL(Uniroyal Elec)"
+			(at 212.09 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Part" "0402WGF4701TCE"
+			(at 212.09 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Resistance" "4.7kΩ"
+			(at 212.09 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Power(Watts)" "62.5mW"
+			(at 212.09 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Type" "Thick Film Resistors"
+			(at 212.09 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Overload Voltage (Max)" "50V"
+			(at 212.09 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Operating Temperature Range" "-55°C~+155°C"
+			(at 212.09 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Tolerance" "±1%"
+			(at 212.09 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Temperature Coefficient" "±100ppm/°C"
+			(at 212.09 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "f1a3db48-d62c-423f-a468-10660e60f9a3")
+		)
+		(pin "2"
+			(uuid "3faef0e9-efd2-406d-b606-103237edbc0d")
+		)
+		(instances
+			(project "smart_watch"
+				(path "/aad9c93f-a924-4404-a213-5eba7c6bc3fb/91bf87c1-8938-4b4a-af60-2e101469818c"
+					(reference "R3")
+					(unit 1)
+				)
+			)
+		)
+	)
 	(symbol
 		(lib_id "halfr:Conn_SWD_SlickBug_V1")
-		(at 43.18 86.36 0)
+		(at 24.13 87.63 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -1503,7 +2231,7 @@
 		(fields_autoplaced yes)
 		(uuid "35f497a5-e0c5-4ecc-953f-4fa424b8503f")
 		(property "Reference" "J4"
-			(at 42.545 74.93 0)
+			(at 23.495 76.2 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -1513,7 +2241,7 @@
 			)
 		)
 		(property "Value" "Conn_SWD_SlickBug_V1"
-			(at 42.545 77.47 0)
+			(at 23.495 78.74 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -1523,7 +2251,7 @@
 			)
 		)
 		(property "Footprint" "halfr:SlickBug_Target_V1"
-			(at 43.18 104.14 0)
+			(at 24.13 105.41 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1534,7 +2262,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 43.18 101.6 0)
+			(at 24.13 102.87 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1545,7 +2273,7 @@
 			)
 		)
 		(property "Description" "Tag-Connect ARM Cortex SWD JTAG connector, 6 pin"
-			(at 43.18 86.36 0)
+			(at 24.13 87.63 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1571,6 +2299,274 @@
 			(project "smart_watch"
 				(path "/aad9c93f-a924-4404-a213-5eba7c6bc3fb/91bf87c1-8938-4b4a-af60-2e101469818c"
 					(reference "J4")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "PCM_JLCPCB-Resistors:0402,4.7kΩ")
+		(at 205.74 55.88 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "828b6f1d-3aad-4aae-bf60-46d4c6256412")
+		(property "Reference" "R2"
+			(at 208.28 55.8799 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "4.7kΩ"
+			(at 205.74 55.88 90)
+			(show_name no)
+			(do_not_autoplace yes)
+			(effects
+				(font
+					(size 0.8 0.8)
+				)
+			)
+		)
+		(property "Footprint" "PCM_JLCPCB:R_0402"
+			(at 203.962 55.88 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2206010045_UNI-ROYAL-Uniroyal-Elec-0402WGF4701TCE_C25900.pdf"
+			(at 205.74 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "62.5mW Thick Film Resistors 50V ±100ppm/°C ±1% 4.7kΩ 0402 Chip Resistor - Surface Mount ROHS"
+			(at 205.74 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C25900"
+			(at 205.74 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Stock" "7644059"
+			(at 205.74 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Price" "0.004USD"
+			(at 205.74 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Process" "SMT"
+			(at 205.74 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Minimum Qty" "20"
+			(at 205.74 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Attrition Qty" "10"
+			(at 205.74 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Class" "Basic Component"
+			(at 205.74 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Category" "Resistors,Chip Resistor - Surface Mount"
+			(at 205.74 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Manufacturer" "UNI-ROYAL(Uniroyal Elec)"
+			(at 205.74 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Part" "0402WGF4701TCE"
+			(at 205.74 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Resistance" "4.7kΩ"
+			(at 205.74 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Power(Watts)" "62.5mW"
+			(at 205.74 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Type" "Thick Film Resistors"
+			(at 205.74 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Overload Voltage (Max)" "50V"
+			(at 205.74 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Operating Temperature Range" "-55°C~+155°C"
+			(at 205.74 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Tolerance" "±1%"
+			(at 205.74 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Temperature Coefficient" "±100ppm/°C"
+			(at 205.74 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "57481ab6-bd3d-4293-bd38-752081c3cfdf")
+		)
+		(pin "2"
+			(uuid "418e6f1d-f1ad-420a-bff9-a6d6cea9d285")
+		)
+		(instances
+			(project "smart_watch"
+				(path "/aad9c93f-a924-4404-a213-5eba7c6bc3fb/91bf87c1-8938-4b4a-af60-2e101469818c"
+					(reference "R2")
 					(unit 1)
 				)
 			)
@@ -1902,190 +2898,190 @@
 			)
 		)
 		(pin "12"
-			(uuid "92a5d9d0-8bb8-49ee-be8e-2259490a680b")
+			(uuid "92a5d9d0-8bb8-49ee-be8e-2259490a680c")
 		)
 		(pin "48"
-			(uuid "ad86fdc5-c3dc-4cc2-a559-65419fc171e9")
+			(uuid "ad86fdc5-c3dc-4cc2-a559-65419fc171ea")
 		)
 		(pin "41"
-			(uuid "f6795021-a797-4c05-99c0-53b46488585f")
+			(uuid "f6795021-a797-4c05-99c0-53b464885860")
 		)
 		(pin "38"
-			(uuid "80f97889-54a2-4b34-bbe2-ab881a1daa37")
+			(uuid "80f97889-54a2-4b34-bbe2-ab881a1daa38")
 		)
 		(pin "32"
-			(uuid "32fca41e-0b3f-4405-b3f0-951ba859bcd7")
+			(uuid "32fca41e-0b3f-4405-b3f0-951ba859bcd8")
 		)
 		(pin "43"
-			(uuid "5be04267-527f-4477-95be-779b30205fc9")
+			(uuid "5be04267-527f-4477-95be-779b30205fca")
 		)
 		(pin "18"
-			(uuid "c1f60fce-2b8d-451e-a449-73844ae0cca1")
+			(uuid "c1f60fce-2b8d-451e-a449-73844ae0cca2")
 		)
 		(pin "33"
-			(uuid "578f9d1c-2adb-42c8-a155-0c36c7adbbc6")
+			(uuid "578f9d1c-2adb-42c8-a155-0c36c7adbbc7")
 		)
 		(pin "17"
-			(uuid "a0de7dac-a4a7-44de-81a4-66ea6e2c09d2")
+			(uuid "a0de7dac-a4a7-44de-81a4-66ea6e2c09d3")
 		)
 		(pin "36"
-			(uuid "c5e0bef0-4db2-40c3-88c7-527d82a6e80c")
+			(uuid "c5e0bef0-4db2-40c3-88c7-527d82a6e80d")
 		)
 		(pin "15"
-			(uuid "f2274579-0c36-4ab4-938f-eef568cbc633")
+			(uuid "f2274579-0c36-4ab4-938f-eef568cbc634")
 		)
 		(pin "49"
-			(uuid "83879463-8ba9-4abc-93b2-dd72ba334a9d")
+			(uuid "83879463-8ba9-4abc-93b2-dd72ba334a9e")
 		)
 		(pin "47"
-			(uuid "1d2c072c-ffa4-4a6c-a20f-63a1564f9b78")
+			(uuid "1d2c072c-ffa4-4a6c-a20f-63a1564f9b79")
 		)
 		(pin "45"
-			(uuid "1255b2f2-fc0d-47c6-9c27-b2cb6051da14")
+			(uuid "1255b2f2-fc0d-47c6-9c27-b2cb6051da15")
 		)
 		(pin "56"
-			(uuid "62d8a1bb-b16a-4610-a3d5-921fe826d00e")
+			(uuid "62d8a1bb-b16a-4610-a3d5-921fe826d00f")
 		)
 		(pin "62"
-			(uuid "160b6a91-231e-40fc-8107-f8d2cdf99441")
+			(uuid "160b6a91-231e-40fc-8107-f8d2cdf99442")
 		)
 		(pin "23"
-			(uuid "a10b82ab-4f96-454e-b25c-ec0b3ca91278")
+			(uuid "a10b82ab-4f96-454e-b25c-ec0b3ca91279")
 		)
 		(pin "16"
-			(uuid "4a9de12e-6b6e-4b74-9286-863281246a18")
+			(uuid "4a9de12e-6b6e-4b74-9286-863281246a19")
 		)
 		(pin "40"
-			(uuid "99b4fa91-5a80-4e42-9510-2183dabb4565")
+			(uuid "99b4fa91-5a80-4e42-9510-2183dabb4566")
 		)
 		(pin "44"
-			(uuid "9ec6f57e-c8e1-4beb-ab67-5c346cf80953")
+			(uuid "9ec6f57e-c8e1-4beb-ab67-5c346cf80954")
 		)
 		(pin "34"
-			(uuid "c8942d35-e933-4c1f-a9cf-67d655f63eb3")
+			(uuid "c8942d35-e933-4c1f-a9cf-67d655f63eb4")
 		)
 		(pin "53"
-			(uuid "e3783e18-7a7e-4977-8819-ca2258eab256")
+			(uuid "e3783e18-7a7e-4977-8819-ca2258eab257")
 		)
 		(pin "51"
-			(uuid "5787714d-a96d-4cf9-908f-aef498c249df")
+			(uuid "5787714d-a96d-4cf9-908f-aef498c249e0")
 		)
 		(pin "39"
-			(uuid "f720c86e-c760-4b2a-8b02-e55711e14ddd")
+			(uuid "f720c86e-c760-4b2a-8b02-e55711e14dde")
 		)
 		(pin "11"
-			(uuid "9caf6a43-1e5c-4454-8d20-7a15b4583b58")
+			(uuid "9caf6a43-1e5c-4454-8d20-7a15b4583b59")
 		)
 		(pin "27"
-			(uuid "8e1c47ab-e7ca-445c-8eed-e54e021eaf66")
+			(uuid "8e1c47ab-e7ca-445c-8eed-e54e021eaf67")
 		)
 		(pin "26"
-			(uuid "eb0383d3-f3eb-458f-9f5a-66255fcd2555")
+			(uuid "eb0383d3-f3eb-458f-9f5a-66255fcd2556")
 		)
 		(pin "58"
-			(uuid "c1719ea1-5679-46cc-984f-db930175af2e")
+			(uuid "c1719ea1-5679-46cc-984f-db930175af2f")
 		)
 		(pin "57"
-			(uuid "1f98743f-a355-42bc-90f3-7e8babb51a38")
+			(uuid "1f98743f-a355-42bc-90f3-7e8babb51a39")
 		)
 		(pin "42"
-			(uuid "155208ab-8bd3-4eda-9ac9-7933c73d66ac")
+			(uuid "155208ab-8bd3-4eda-9ac9-7933c73d66ad")
 		)
 		(pin "50"
-			(uuid "e3625f90-12fe-4d88-9d9a-c521667c87cd")
+			(uuid "e3625f90-12fe-4d88-9d9a-c521667c87ce")
 		)
 		(pin "29"
-			(uuid "1409964c-a5fb-4980-97c2-1510c9bf1781")
+			(uuid "1409964c-a5fb-4980-97c2-1510c9bf1782")
 		)
 		(pin "59"
-			(uuid "5ee51e76-8fab-4d3f-be35-544b3141df98")
+			(uuid "5ee51e76-8fab-4d3f-be35-544b3141df99")
 		)
 		(pin "10"
-			(uuid "ca15cc61-db25-4b2b-8cf5-e05740cc86e6")
+			(uuid "ca15cc61-db25-4b2b-8cf5-e05740cc86e7")
 		)
 		(pin "61"
-			(uuid "7d1ef773-f5cf-483a-b1c9-ba04a964a21d")
+			(uuid "7d1ef773-f5cf-483a-b1c9-ba04a964a21e")
 		)
 		(pin "14"
-			(uuid "d6556a5c-007e-4eaa-a295-6a3d3c5ff5c8")
+			(uuid "d6556a5c-007e-4eaa-a295-6a3d3c5ff5c9")
 		)
 		(pin "19"
-			(uuid "f0a9fb6e-27ee-45f7-aa18-bb73e490528c")
+			(uuid "f0a9fb6e-27ee-45f7-aa18-bb73e490528d")
 		)
 		(pin "60"
-			(uuid "8ddda78f-54c5-45f5-ad07-90272aac3e34")
+			(uuid "8ddda78f-54c5-45f5-ad07-90272aac3e35")
 		)
 		(pin "24"
-			(uuid "844bc6be-832d-45e7-97c8-b848e8b2f0ea")
+			(uuid "844bc6be-832d-45e7-97c8-b848e8b2f0eb")
 		)
 		(pin "35"
-			(uuid "13eb3a72-6a59-489b-be39-9642f4adadda")
+			(uuid "13eb3a72-6a59-489b-be39-9642f4adaddb")
 		)
 		(pin "52"
-			(uuid "b2a70f38-6458-4513-a3a0-ca899fe27c43")
+			(uuid "b2a70f38-6458-4513-a3a0-ca899fe27c44")
 		)
 		(pin "28"
-			(uuid "ecaaa0aa-caab-4a7e-8dac-89e0f0b35839")
+			(uuid "ecaaa0aa-caab-4a7e-8dac-89e0f0b3583a")
 		)
 		(pin "25"
-			(uuid "4d20d4ed-e3b9-49d6-84c8-db68b5a3c002")
+			(uuid "4d20d4ed-e3b9-49d6-84c8-db68b5a3c003")
 		)
 		(pin "55"
-			(uuid "656350d3-2b6c-4a3b-932c-e00aae794f64")
+			(uuid "656350d3-2b6c-4a3b-932c-e00aae794f65")
 		)
 		(pin "13"
-			(uuid "69472927-9664-4586-a9e5-03ba2e82d6b5")
+			(uuid "69472927-9664-4586-a9e5-03ba2e82d6b6")
 		)
 		(pin "22"
-			(uuid "3ebf9757-6871-41cd-ab57-c4bd407579de")
+			(uuid "3ebf9757-6871-41cd-ab57-c4bd407579df")
 		)
 		(pin "54"
-			(uuid "106d5a41-25d0-4311-9ba0-c30b41cc9a9e")
+			(uuid "106d5a41-25d0-4311-9ba0-c30b41cc9a9f")
 		)
 		(pin "37"
-			(uuid "989f3ef9-46d5-4d6f-8125-eedbfa1b6dd8")
+			(uuid "989f3ef9-46d5-4d6f-8125-eedbfa1b6dd9")
 		)
 		(pin "8"
-			(uuid "0b8fb403-4a82-4971-9234-eb0dc4855a68")
+			(uuid "0b8fb403-4a82-4971-9234-eb0dc4855a69")
 		)
 		(pin "1"
-			(uuid "af57d679-1ba4-4d0c-8652-be72101b5971")
+			(uuid "af57d679-1ba4-4d0c-8652-be72101b5972")
 		)
 		(pin "2"
-			(uuid "025da772-5367-45f4-9570-e4528b5434cb")
+			(uuid "025da772-5367-45f4-9570-e4528b5434cc")
 		)
 		(pin "3"
-			(uuid "8629fbee-7d38-4405-8edc-5a2191213e47")
+			(uuid "8629fbee-7d38-4405-8edc-5a2191213e48")
 		)
 		(pin "4"
-			(uuid "01751cd5-a8cb-4fa3-8c23-1cd590c39a00")
+			(uuid "01751cd5-a8cb-4fa3-8c23-1cd590c39a01")
 		)
 		(pin "46"
-			(uuid "590050c2-54ba-4d93-bf85-46e95a936769")
+			(uuid "590050c2-54ba-4d93-bf85-46e95a93676a")
 		)
 		(pin "31"
-			(uuid "a44065ea-7ab7-43cd-98ef-5a03b815b324")
+			(uuid "a44065ea-7ab7-43cd-98ef-5a03b815b325")
 		)
 		(pin "21"
-			(uuid "31f1b956-11f6-4926-bf21-37124ce29e12")
+			(uuid "31f1b956-11f6-4926-bf21-37124ce29e13")
 		)
 		(pin "30"
-			(uuid "bff311ae-2681-426d-ae23-def60f877198")
+			(uuid "bff311ae-2681-426d-ae23-def60f877199")
 		)
 		(pin "5"
-			(uuid "480f60bf-be09-46c0-9616-20904a8ab683")
+			(uuid "480f60bf-be09-46c0-9616-20904a8ab684")
 		)
 		(pin "6"
-			(uuid "82297562-9a3d-48b0-9224-da5507d45c87")
+			(uuid "82297562-9a3d-48b0-9224-da5507d45c88")
 		)
 		(pin "7"
-			(uuid "d92c62bc-c73a-4b69-bff9-bae9f02670b1")
+			(uuid "d92c62bc-c73a-4b69-bff9-bae9f02670b2")
 		)
 		(pin "20"
-			(uuid "5e227e08-9659-4903-9d05-ec972cb10f49")
+			(uuid "5e227e08-9659-4903-9d05-ec972cb10f4a")
 		)
 		(pin "9"
-			(uuid "6db06f78-7945-4ac9-83df-fe078690452e")
+			(uuid "6db06f78-7945-4ac9-83df-fe078690452f")
 		)
 		(instances
 			(project "smart_watch"

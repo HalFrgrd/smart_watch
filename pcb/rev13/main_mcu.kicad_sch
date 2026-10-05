@@ -1851,6 +1851,61 @@
 		)
 		(uuid "1ac33d44-1dde-458d-97a3-fdb144f53c37")
 	)
+	(hierarchical_label "QSPI_IO0"
+		(shape input)
+		(at 72.39 76.2 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "1be370f4-a68e-4a26-bac8-e980c5fbe9e2")
+	)
+	(hierarchical_label "SPI_B_CLK"
+		(shape input)
+		(at 149.86 33.02 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "1ec810b2-aaad-469b-9414-7cdcaac3abf5")
+	)
+	(hierarchical_label "SPI_B_CS_LCD"
+		(shape input)
+		(at 149.86 38.1 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "28a2654f-343f-4803-8173-d6e25e6d9cda")
+	)
+	(hierarchical_label "QSPI_IO3"
+		(shape input)
+		(at 72.39 81.28 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "3568737c-d5cf-4678-b1be-a803925cb71c")
+	)
+	(hierarchical_label "QSPI_IO2"
+		(shape input)
+		(at 72.39 71.12 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "377be512-25dd-44bb-9413-3b404150023f")
+	)
 	(hierarchical_label "SDA"
 		(shape input)
 		(at 151.13 46.99 0)
@@ -1862,6 +1917,39 @@
 		)
 		(uuid "39eed0a8-afc1-456e-a41e-aa85da65a1c3")
 	)
+	(hierarchical_label "QSPI_CS"
+		(shape input)
+		(at 72.39 73.66 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "48ee2672-c3a9-40d9-9f04-5e576c7d4f3c")
+	)
+	(hierarchical_label "STM32_INT"
+		(shape input)
+		(at 149.86 27.94 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "4bde80a6-78ec-46e6-add5-37d0e7b6fdb4")
+	)
+	(hierarchical_label "SPI_A_CLK"
+		(shape input)
+		(at 149.86 15.24 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "5931c5fe-6e23-49b8-9796-62daeaff38ea")
+	)
 	(hierarchical_label "ISP2454_SWDCLK"
 		(shape input)
 		(at 30.48 86.36 0)
@@ -1872,6 +1960,17 @@
 			(justify left)
 		)
 		(uuid "5f3e3784-1927-4fb4-9efc-e2f35e50de7f")
+	)
+	(hierarchical_label "QSPI_IO1"
+		(shape input)
+		(at 72.39 68.58 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "64d2c646-9472-4986-ba71-5991f4f5cdfc")
 	)
 	(hierarchical_label "3V0"
 		(shape input)
@@ -1895,6 +1994,17 @@
 		)
 		(uuid "85e9a48d-d884-4295-b238-c25891eeedb7")
 	)
+	(hierarchical_label "SPI_A_CS_SDNAND"
+		(shape input)
+		(at 149.86 25.4 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "8c46e81b-f670-4c12-bedb-123525d34bcf")
+	)
 	(hierarchical_label "ISP2454_SWDIO"
 		(shape input)
 		(at 30.48 88.9 0)
@@ -1916,6 +2026,28 @@
 			(justify left)
 		)
 		(uuid "c0c964c6-1afc-4243-82d3-8ea73788f293")
+	)
+	(hierarchical_label "SPI_A_MOSI"
+		(shape input)
+		(at 149.86 17.78 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "ca8301ac-a941-404b-b452-a73081f1abf4")
+	)
+	(hierarchical_label "SPI_B_MOSI"
+		(shape input)
+		(at 149.86 35.56 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "ce64f916-aa74-4d97-af26-c2463a412cc1")
 	)
 	(hierarchical_label "ISP2454_SWDIO"
 		(shape input)
@@ -1949,6 +2081,39 @@
 			(justify left)
 		)
 		(uuid "daeff1a4-ad8a-4826-a55c-46702ca9ac67")
+	)
+	(hierarchical_label "SPI_A_CS_STM32"
+		(shape input)
+		(at 149.86 22.86 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "ed152bbc-8161-4998-bf61-8b04c4561283")
+	)
+	(hierarchical_label "QSPI_CLK"
+		(shape input)
+		(at 72.39 78.74 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "f22d62ca-a3a3-47d2-b4a3-32bdc4bf16cc")
+	)
+	(hierarchical_label "SPI_A_MISO"
+		(shape input)
+		(at 149.86 20.32 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "fb79cf9e-ab94-4b8c-a8e2-daee2cd7ae2b")
 	)
 	(symbol
 		(lib_id "PCM_JLCPCB-Resistors:0402,4.7kΩ")

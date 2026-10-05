@@ -3147,7 +3147,7 @@
 		)
 		(uuid "b500606e-333c-4521-838f-bf52b4c53702")
 	)
-	(hierarchical_label "NRF_SPI_SCK"
+	(hierarchical_label "SPI_A_SCK"
 		(shape input)
 		(at 166.37 125.73 270)
 		(effects
@@ -3158,7 +3158,7 @@
 		)
 		(uuid "084f5425-1475-446e-9a89-71539419ccce")
 	)
-	(hierarchical_label "NRF_SPI_MOSI"
+	(hierarchical_label "SPI_A_MOSI"
 		(shape input)
 		(at 171.45 125.73 270)
 		(effects
@@ -3179,6 +3179,17 @@
 			(justify left)
 		)
 		(uuid "159ca930-203c-4802-8b3c-0e234e0be72b")
+	)
+	(hierarchical_label "STM32_INT"
+		(shape input)
+		(at 154.94 129.54 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "23abc009-2c08-4e92-845c-8a061b1c20df")
 	)
 	(hierarchical_label "VBUS_PRESCENCE"
 		(shape input)
@@ -3246,7 +3257,7 @@
 		)
 		(uuid "b66e550d-9719-47ad-9804-c752620f1a27")
 	)
-	(hierarchical_label "NRF_SPI_CS"
+	(hierarchical_label "SPI_A_CS_STM32"
 		(shape input)
 		(at 163.83 125.73 270)
 		(effects
@@ -3279,7 +3290,7 @@
 		)
 		(uuid "e1dee484-e863-4083-a6ad-8baedb96460a")
 	)
-	(hierarchical_label "NRF_SPI_MISO"
+	(hierarchical_label "SPI_A_MISO"
 		(shape input)
 		(at 168.91 125.73 270)
 		(effects

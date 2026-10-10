@@ -329,6 +329,16 @@
 				(justify left)
 			)
 		)
+		(pin "STM32_INT" input
+			(at 90.932 104.14 180)
+			(uuid "0829e7c0-5312-487f-aab8-d35cb8b86314")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
 		(instances
 			(project "smart_watch"
 				(path "/aad9c93f-a924-4404-a213-5eba7c6bc3fb"

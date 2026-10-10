@@ -601,278 +601,14 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "easyeda:MKDV8GIL-ABC"
-			(exclude_from_sim no)
-			(in_bom yes)
-			(on_board yes)
-			(in_pos_files yes)
-			(duplicate_pin_numbers_are_jumpers no)
-			(property "Reference" "U3"
-				(at 0 11.43 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Value" "MKDV8GIL-ABC"
-				(at 0 8.89 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Footprint" "easyeda:LGA-8_L8.0-W6.0-P1.27-TL_MKDV1GCL-ABB"
-				(at 0 -11.43 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Datasheet" "https://www.lcsc.com/datasheet/C55223697.pdf"
-				(at 0 -13.97 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Description" ""
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Manufacturer" "MK(米客方德)"
-				(at 0 -16.51 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "MPN" "MKDV8GIL-ABC"
-				(at 0 -19.05 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "LCSC Part" "C55223697"
-				(at 0 -21.59 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(symbol "MKDV8GIL-ABC_0_1"
-				(rectangle
-					(start -8.89 6.35)
-					(end 8.89 -6.35)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type background)
-					)
-				)
-				(circle
-					(center -7.62 5.08)
-					(radius 0.38)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(pin unspecified line
-					(at -11.43 3.81 0)
-					(length 2.54)
-					(name "DAT2"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "1"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin unspecified line
-					(at -11.43 1.27 0)
-					(length 2.54)
-					(name "DAT3"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "2"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin unspecified line
-					(at -11.43 -1.27 0)
-					(length 2.54)
-					(name "CLK"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "3"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin unspecified line
-					(at -11.43 -3.81 0)
-					(length 2.54)
-					(name "GND"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "4"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-			)
-			(symbol "MKDV8GIL-ABC_1_1"
-				(pin unspecified line
-					(at 11.43 -3.81 180)
-					(length 2.54)
-					(name "CMD"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "5"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin unspecified line
-					(at 11.43 -1.27 180)
-					(length 2.54)
-					(name "DAT0"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "6"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin unspecified line
-					(at 11.43 1.27 180)
-					(length 2.54)
-					(name "DAT1"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "7"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin unspecified line
-					(at 11.43 3.81 180)
-					(length 2.54)
-					(name "VDD"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "8"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-			)
-			(embedded_fonts no)
-		)
-		(symbol "easyeda:MX25R6435FZNIL0"
+		(symbol "easyeda:W25Q512JVEIQTR"
 			(exclude_from_sim no)
 			(in_bom yes)
 			(on_board yes)
 			(in_pos_files yes)
 			(duplicate_pin_numbers_are_jumpers no)
 			(property "Reference" "U"
-				(at 0 10.16 0)
+				(at 0 12.7 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(effects
@@ -881,17 +617,28 @@
 					)
 				)
 			)
-			(property "Value" "MX25R6435FZNIL0"
+			(property "Value" "W25Q512JVEIQ TR"
+				(at 0 -10.16 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" "easyeda:WSON-8_L8.0-W6.0-P1.27-TL-EP"
 				(at 0 -12.7 0)
 				(show_name no)
 				(do_not_autoplace no)
+				(hide yes)
 				(effects
 					(font
 						(size 1.27 1.27)
 					)
 				)
 			)
-			(property "Footprint" "easyeda:WSON-8_L6.0-W5.0-P1.27-BL-EP"
+			(property "Datasheet" "https://www.lcsc.com/datasheet/C7389628.pdf"
 				(at 0 -15.24 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -902,17 +649,6 @@
 					)
 				)
 			)
-			(property "Datasheet" "https://www.lcsc.com/datasheet/C2802849.pdf"
-				(at 0 -17.78 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
 			(property "Description" ""
 				(at 0 0 0)
 				(show_name no)
@@ -924,7 +660,18 @@
 					)
 				)
 			)
-			(property "Manufacturer" "MXIC(旺宏电子)"
+			(property "Manufacturer" "Winbond(华邦)"
+				(at 0 -17.78 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "MPN" "W25Q512JVEIQ"
 				(at 0 -20.32 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -935,7 +682,7 @@
 					)
 				)
 			)
-			(property "MPN" "MX25R6435FZNIL0"
+			(property "LCSC Part" "C7389628"
 				(at 0 -22.86 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -946,32 +693,10 @@
 					)
 				)
 			)
-			(property "LCSC Part" "C2802849"
-				(at 0 -25.4 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "ki_keywords" "Pre-ordered Products"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(symbol "MX25R6435FZNIL0_0_1"
+			(symbol "W25Q512JVEIQTR_0_1"
 				(rectangle
-					(start -30.48 7.62)
-					(end 30.48 -5.08)
+					(start -24.13 5.08)
+					(end 24.13 -7.62)
 					(stroke
 						(width 0)
 						(type default)
@@ -981,7 +706,7 @@
 					)
 				)
 				(circle
-					(center -29.21 6.35)
+					(center -22.86 3.81)
 					(radius 0.38)
 					(stroke
 						(width 0)
@@ -992,9 +717,9 @@
 					)
 				)
 				(pin unspecified line
-					(at -33.02 5.08 0)
+					(at -26.67 2.54 0)
 					(length 2.54)
-					(name "~{CS}"
+					(name "/CS"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1010,9 +735,9 @@
 					)
 				)
 				(pin unspecified line
-					(at -33.02 2.54 0)
+					(at -26.67 0 0)
 					(length 2.54)
-					(name "SO/SIO1"
+					(name "DO(IO1)"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1028,9 +753,9 @@
 					)
 				)
 				(pin unspecified line
-					(at -33.02 0 0)
+					(at -26.67 -2.54 0)
 					(length 2.54)
-					(name "~{WP}/SIO2"
+					(name "/WP(IO2)"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1046,7 +771,7 @@
 					)
 				)
 				(pin unspecified line
-					(at -33.02 -2.54 0)
+					(at -26.67 -5.08 0)
 					(length 2.54)
 					(name "GND"
 						(effects
@@ -1064,9 +789,9 @@
 					)
 				)
 				(pin unspecified line
-					(at 33.02 -2.54 180)
+					(at 26.67 -5.08 180)
 					(length 2.54)
-					(name "SI/SIO0"
+					(name "DI(IO0)"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1082,9 +807,9 @@
 					)
 				)
 				(pin unspecified line
-					(at 33.02 0 180)
+					(at 26.67 -2.54 180)
 					(length 2.54)
-					(name "SCLK"
+					(name "CLK"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1100,9 +825,9 @@
 					)
 				)
 				(pin unspecified line
-					(at 33.02 2.54 180)
+					(at 26.67 0 180)
 					(length 2.54)
-					(name "~{RESET}/~{SIO3*orHOLD}/SIO3*"
+					(name "/HOLDor/RESET(IO3)"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1118,7 +843,7 @@
 					)
 				)
 				(pin unspecified line
-					(at 33.02 5.08 180)
+					(at 26.67 2.54 180)
 					(length 2.54)
 					(name "VCC"
 						(effects
@@ -1136,7 +861,7 @@
 					)
 				)
 				(pin unspecified line
-					(at 0 -7.62 90)
+					(at -6.35 7.62 270)
 					(length 2.54)
 					(name "EP"
 						(effects
@@ -1272,17 +997,7 @@
 			(embedded_fonts no)
 		)
 	)
-	(text ""
-		(exclude_from_sim no)
-		(at 177.038 45.466 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-		)
-		(uuid "cc90ef33-7f0d-48e5-bcfc-0db265b0106b")
-	)
-	(text_box "This chip is on LCSC and used in the nrf54 (and possibly 52/53) development boards. It supports Execute In Place. 64Mbit"
+	(text_box "This is on LCSC, is 512Mbit (64MB). low power consumption.\n\n64MB is the max the nrf54 can support easily. I wanted the extra space because I decided to go without the ~1GB SD NAND chip due to board space and cost."
 		(exclude_from_sim no)
 		(at 175.26 53.34 0)
 		(size 66.04 24.13)
@@ -1302,61 +1017,21 @@
 		)
 		(uuid "2b50a661-3891-4e74-834c-d964926beb68")
 	)
-	(text_box "The standby power is O(100uA) so I will need to power it down and avoid back feeding power.\n\nThis was the most popular LGA8 >=1GB SD NAND chip on LCSC.\n\nTo avoid back-feed, all SPI_B will need to be high-Z when not used."
-		(exclude_from_sim no)
-		(at 57.15 62.23 0)
-		(size 74.295 17.78)
-		(margins 0.9525 0.9525 0.9525 0.9525)
-		(stroke
-			(width 0)
-			(type solid)
-		)
-		(fill
-			(type none)
-		)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left top)
-		)
-		(uuid "d74284c0-37d5-48bf-b66d-0888dfdc4510")
-	)
 	(junction
-		(at 113.03 91.44)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "1e853bfa-6023-4230-bee5-92e0d8ac2052")
-	)
-	(junction
-		(at 102.87 91.44)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "30bf1e93-8ca5-44a9-a041-8ce49dca7d51")
-	)
-	(junction
-		(at 267.97 91.44)
+		(at 255.27 91.44)
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "e90607d3-8915-49ae-97d4-b07be7502d93")
 	)
 	(junction
-		(at 257.81 91.44)
+		(at 245.11 91.44)
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "ecddca87-1456-4142-abd6-9ac1090c1539")
 	)
-	(no_connect
-		(at 64.77 91.44)
-		(uuid "8267cb76-5fb2-435f-8624-6ffae5a24512")
-	)
-	(no_connect
-		(at 87.63 93.98)
-		(uuid "b34c84d7-8832-4963-8661-f6f7c15992c3")
-	)
 	(wire
 		(pts
-			(xy 267.97 91.44) (xy 275.59 91.44)
+			(xy 255.27 91.44) (xy 262.89 91.44)
 		)
 		(stroke
 			(width 0)
@@ -1366,27 +1041,7 @@
 	)
 	(wire
 		(pts
-			(xy 102.87 91.44) (xy 113.03 91.44)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "48832e38-cfea-4334-a1c2-985cdbf517bf")
-	)
-	(wire
-		(pts
-			(xy 113.03 91.44) (xy 120.65 91.44)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "55c33324-f4ad-4e9b-a25a-7be1659f4acb")
-	)
-	(wire
-		(pts
-			(xy 242.57 91.44) (xy 257.81 91.44)
+			(xy 229.87 91.44) (xy 245.11 91.44)
 		)
 		(stroke
 			(width 0)
@@ -1396,23 +1051,13 @@
 	)
 	(wire
 		(pts
-			(xy 257.81 91.44) (xy 267.97 91.44)
+			(xy 245.11 91.44) (xy 255.27 91.44)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
 		(uuid "a65a9584-8f89-4fda-b38c-e724d389af67")
-	)
-	(wire
-		(pts
-			(xy 87.63 91.44) (xy 102.87 91.44)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "e2e4d22d-0c10-458e-8248-00260f6fd3ed")
 	)
 	(hierarchical_label "QSPI_IO1"
 		(shape input)
@@ -1427,7 +1072,7 @@
 	)
 	(hierarchical_label "QSPI_IO3"
 		(shape input)
-		(at 242.57 93.98 0)
+		(at 229.87 93.98 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -1436,42 +1081,9 @@
 		)
 		(uuid "3938b4b4-f2dd-4c01-86c5-f4d72e3d867d")
 	)
-	(hierarchical_label "SPI_A_CLK"
-		(shape input)
-		(at 64.77 96.52 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "46f56ab5-4dab-45e9-b80d-d3d88c050892")
-	)
-	(hierarchical_label "SPI_A_MOSI"
-		(shape input)
-		(at 87.63 99.06 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "4bfd6bac-422c-4726-83ef-c89d784261c7")
-	)
-	(hierarchical_label "SPI_A_MISO"
-		(shape input)
-		(at 87.63 96.52 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "6e62c6bf-d65f-4b19-b67d-f5e43a9fb933")
-	)
 	(hierarchical_label "QSPI_CLK"
 		(shape input)
-		(at 242.57 96.52 0)
+		(at 229.87 96.52 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -1491,20 +1103,9 @@
 		)
 		(uuid "885def82-ecd0-47ca-af66-473a4d559882")
 	)
-	(hierarchical_label "3V0_PERIPH_SECONDARY"
-		(shape input)
-		(at 120.65 91.44 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "935bb740-d7eb-4e26-8468-a110f30ed298")
-	)
 	(hierarchical_label "3V0"
 		(shape input)
-		(at 275.59 91.44 0)
+		(at 262.89 91.44 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -1524,20 +1125,9 @@
 		)
 		(uuid "adde8268-5107-4dcd-95e7-ea2ab5e50980")
 	)
-	(hierarchical_label "SPI_A_CS_SDNAND"
-		(shape input)
-		(at 64.77 93.98 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "e347d0d8-8819-4d3b-a349-6676826023ef")
-	)
 	(hierarchical_label "QSPI_IO0"
 		(shape input)
-		(at 242.57 99.06 0)
+		(at 229.87 99.06 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -1548,7 +1138,7 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 209.55 104.14 0)
+		(at 196.85 86.36 180)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -1559,7 +1149,7 @@
 		(fields_autoplaced yes)
 		(uuid "021d412f-f7e9-4540-a4f4-ea23b154695a")
 		(property "Reference" "#PWR033"
-			(at 209.55 110.49 0)
+			(at 196.85 80.01 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1570,17 +1160,18 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 209.55 109.22 0)
+			(at 199.39 85.0899 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
+				(justify right)
 			)
 		)
 		(property "Footprint" ""
-			(at 209.55 104.14 0)
+			(at 196.85 86.36 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1591,7 +1182,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 209.55 104.14 0)
+			(at 196.85 86.36 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1602,7 +1193,7 @@
 			)
 		)
 		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 209.55 104.14 0)
+			(at 196.85 86.36 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1625,8 +1216,8 @@
 		)
 	)
 	(symbol
-		(lib_id "easyeda:MX25R6435FZNIL0")
-		(at 209.55 96.52 0)
+		(lib_id "easyeda:W25Q512JVEIQTR")
+		(at 203.2 93.98 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -1635,9 +1226,9 @@
 		(in_pos_files yes)
 		(dnp no)
 		(fields_autoplaced yes)
-		(uuid "21788b04-3ad8-4ca9-ad9e-b7a1f2207775")
-		(property "Reference" "U4"
-			(at 209.55 83.82 0)
+		(uuid "0b254638-cdd2-49da-b526-57dab6baa3ee")
+		(property "Reference" "U6"
+			(at 203.2 104.14 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -1646,8 +1237,8 @@
 				)
 			)
 		)
-		(property "Value" "MX25R6435FZNIL0"
-			(at 209.55 86.36 0)
+		(property "Value" "W25Q512JVEIQ TR"
+			(at 203.2 106.68 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -1656,8 +1247,8 @@
 				)
 			)
 		)
-		(property "Footprint" "easyeda:WSON-8_L6.0-W5.0-P1.27-BL-EP"
-			(at 209.55 111.76 0)
+		(property "Footprint" "easyeda:WSON-8_L8.0-W6.0-P1.27-TL-EP"
+			(at 203.2 106.68 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1667,8 +1258,8 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.lcsc.com/datasheet/C2802849.pdf"
-			(at 209.55 114.3 0)
+		(property "Datasheet" "https://www.lcsc.com/datasheet/C7389628.pdf"
+			(at 203.2 109.22 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1679,7 +1270,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 209.55 96.52 0)
+			(at 203.2 93.98 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1689,8 +1280,8 @@
 				)
 			)
 		)
-		(property "Manufacturer" "MXIC(旺宏电子)"
-			(at 209.55 116.84 0)
+		(property "Manufacturer" "Winbond(华邦)"
+			(at 203.2 111.76 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1700,8 +1291,8 @@
 				)
 			)
 		)
-		(property "MPN" "MX25R6435FZNIL0"
-			(at 209.55 119.38 0)
+		(property "MPN" "W25Q512JVEIQ"
+			(at 203.2 114.3 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1711,8 +1302,8 @@
 				)
 			)
 		)
-		(property "LCSC Part" "C2802849"
-			(at 209.55 121.92 0)
+		(property "LCSC Part" "C7389628"
+			(at 203.2 116.84 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1721,117 +1312,38 @@
 					(size 1.27 1.27)
 				)
 			)
-		)
-		(pin "8"
-			(uuid "203ec4cc-b6a0-4dfe-8ee6-fdc73499f6db")
-		)
-		(pin "7"
-			(uuid "c774ea6b-74ce-453a-95d8-37ab78b167ff")
-		)
-		(pin "9"
-			(uuid "434fbbda-b8df-43f3-a719-fe66ad2fb64a")
-		)
-		(pin "6"
-			(uuid "22b7e575-3ddb-43da-a885-399206164b7e")
-		)
-		(pin "1"
-			(uuid "294bd2f0-bfb7-4390-8425-3058937acd60")
 		)
 		(pin "2"
-			(uuid "32a62958-1478-406d-8c97-0bb8c8439ffd")
+			(uuid "a72422cf-fa28-4c48-9b3f-aa7f2a69fd5d")
 		)
-		(pin "3"
-			(uuid "a7ec52ed-98d4-4e6e-a729-887ec6edd319")
+		(pin "9"
+			(uuid "563c8b33-f4b5-4e06-8a9a-5cf92c67204b")
 		)
 		(pin "4"
-			(uuid "5dc17a2a-ba75-4362-bb63-2c04e208fe4f")
+			(uuid "e1be2f89-627f-476b-8291-2a414eb3060e")
 		)
-		(pin "5"
-			(uuid "7ea8f786-d127-40f4-8c43-a86ae30ff4c4")
-		)
-		(instances
-			(project "smart_watch"
-				(path "/aad9c93f-a924-4404-a213-5eba7c6bc3fb/f5bdceb4-96fb-47f5-a9dc-122b7b93ddee"
-					(reference "U4")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "power:GND")
-		(at 64.77 99.06 270)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "21f3d2a9-32a3-4ef3-a915-1e74f36bef86")
-		(property "Reference" "#PWR041"
-			(at 58.42 99.06 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "GND"
-			(at 60.96 99.0599 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "Footprint" ""
-			(at 64.77 99.06 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 64.77 99.06 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 64.77 99.06 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
+		(pin "3"
+			(uuid "6a036969-d182-4a89-bb0d-7f5e27ba70c7")
 		)
 		(pin "1"
-			(uuid "7de74842-24a4-4f2d-b464-c49c2037b675")
+			(uuid "131cb42c-1d21-44b3-9caf-8d8bddca2265")
+		)
+		(pin "8"
+			(uuid "9ba78eb1-c67d-439a-a915-dc9b026f73bb")
+		)
+		(pin "6"
+			(uuid "e3b9f185-b869-44e4-9b12-c14ef0a5e35b")
+		)
+		(pin "5"
+			(uuid "851bd0f9-343e-483b-b263-567d08d2d5a5")
+		)
+		(pin "7"
+			(uuid "0f3ed905-54a7-4aa0-a769-d6c07540b3ba")
 		)
 		(instances
 			(project "smart_watch"
 				(path "/aad9c93f-a924-4404-a213-5eba7c6bc3fb/f5bdceb4-96fb-47f5-a9dc-122b7b93ddee"
-					(reference "#PWR041")
+					(reference "U6")
 					(unit 1)
 				)
 			)
@@ -1839,7 +1351,7 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 257.81 99.06 0)
+		(at 245.11 99.06 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -1850,7 +1362,7 @@
 		(fields_autoplaced yes)
 		(uuid "23c52434-27cb-4070-9b1d-044dd9b35736")
 		(property "Reference" "#PWR035"
-			(at 257.81 105.41 0)
+			(at 245.11 105.41 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1861,7 +1373,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 257.81 104.14 0)
+			(at 245.11 104.14 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -1871,7 +1383,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 257.81 99.06 0)
+			(at 245.11 99.06 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1882,7 +1394,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 257.81 99.06 0)
+			(at 245.11 99.06 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1893,7 +1405,7 @@
 			)
 		)
 		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 257.81 99.06 0)
+			(at 245.11 99.06 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1917,7 +1429,7 @@
 	)
 	(symbol
 		(lib_id "PCM_JLCPCB-Capacitors:0402,1uF")
-		(at 267.97 95.25 0)
+		(at 255.27 95.25 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -1928,7 +1440,7 @@
 		(fields_autoplaced yes)
 		(uuid "3e06d68f-1f34-4d76-8924-e3ae088346e1")
 		(property "Reference" "C15"
-			(at 270.51 92.7099 0)
+			(at 257.81 92.7099 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -1939,7 +1451,7 @@
 			)
 		)
 		(property "Value" "1uF"
-			(at 270.51 95.25 0)
+			(at 257.81 95.25 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -1950,7 +1462,7 @@
 			)
 		)
 		(property "Footprint" "PCM_JLCPCB:C_0402"
-			(at 266.192 95.25 90)
+			(at 253.492 95.25 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1961,7 +1473,7 @@
 			)
 		)
 		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_Samsung-Electro-Mechanics-CL05A105KA5NQNC_C52923.pdf"
-			(at 267.97 95.25 0)
+			(at 255.27 95.25 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1972,7 +1484,7 @@
 			)
 		)
 		(property "Description" "25V 1uF X5R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
-			(at 267.97 95.25 0)
+			(at 255.27 95.25 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1983,7 +1495,7 @@
 			)
 		)
 		(property "LCSC" "C52923"
-			(at 267.97 95.25 0)
+			(at 255.27 95.25 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1994,7 +1506,7 @@
 			)
 		)
 		(property "Stock" "7021828"
-			(at 267.97 95.25 0)
+			(at 255.27 95.25 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2005,7 +1517,7 @@
 			)
 		)
 		(property "Price" "0.006USD"
-			(at 267.97 95.25 0)
+			(at 255.27 95.25 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2016,7 +1528,7 @@
 			)
 		)
 		(property "Process" "SMT"
-			(at 267.97 95.25 0)
+			(at 255.27 95.25 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2027,7 +1539,7 @@
 			)
 		)
 		(property "Minimum Qty" "20"
-			(at 267.97 95.25 0)
+			(at 255.27 95.25 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2038,7 +1550,7 @@
 			)
 		)
 		(property "Attrition Qty" "10"
-			(at 267.97 95.25 0)
+			(at 255.27 95.25 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2049,7 +1561,7 @@
 			)
 		)
 		(property "Class" "Basic Component"
-			(at 267.97 95.25 0)
+			(at 255.27 95.25 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2060,7 +1572,7 @@
 			)
 		)
 		(property "Category" "Capacitors,Multilayer Ceramic Capacitors MLCC - SMD/SMT"
-			(at 267.97 95.25 0)
+			(at 255.27 95.25 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2071,7 +1583,7 @@
 			)
 		)
 		(property "Manufacturer" "Samsung Electro-Mechanics"
-			(at 267.97 95.25 0)
+			(at 255.27 95.25 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2082,7 +1594,7 @@
 			)
 		)
 		(property "Part" "CL05A105KA5NQNC"
-			(at 267.97 95.25 0)
+			(at 255.27 95.25 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2093,7 +1605,7 @@
 			)
 		)
 		(property "Voltage Rated" "25V"
-			(at 270.51 97.79 0)
+			(at 257.81 97.79 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -2104,7 +1616,7 @@
 			)
 		)
 		(property "Tolerance" "±10%"
-			(at 267.97 95.25 0)
+			(at 255.27 95.25 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2115,7 +1627,7 @@
 			)
 		)
 		(property "Capacitance" "1uF"
-			(at 267.97 95.25 0)
+			(at 255.27 95.25 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2126,7 +1638,7 @@
 			)
 		)
 		(property "Temperature Coefficient" "X5R"
-			(at 267.97 95.25 0)
+			(at 255.27 95.25 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2153,7 +1665,7 @@
 	)
 	(symbol
 		(lib_id "PCM_JLCPCB-Capacitors:0402,100nF")
-		(at 257.81 95.25 0)
+		(at 245.11 95.25 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -2164,7 +1676,7 @@
 		(fields_autoplaced yes)
 		(uuid "46f1acbd-5d8a-40ae-aa19-0d85dbf3cfaf")
 		(property "Reference" "C14"
-			(at 260.35 92.7099 0)
+			(at 247.65 92.7099 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -2175,7 +1687,7 @@
 			)
 		)
 		(property "Value" "100nF"
-			(at 260.35 95.25 0)
+			(at 247.65 95.25 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -2186,7 +1698,7 @@
 			)
 		)
 		(property "Footprint" "PCM_JLCPCB:C_0402"
-			(at 256.032 95.25 90)
+			(at 243.332 95.25 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2197,7 +1709,7 @@
 			)
 		)
 		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_Samsung-Electro-Mechanics-CL05B104KO5NNNC_C1525.pdf"
-			(at 257.81 95.25 0)
+			(at 245.11 95.25 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2208,7 +1720,7 @@
 			)
 		)
 		(property "Description" "16V 100nF X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
-			(at 257.81 95.25 0)
+			(at 245.11 95.25 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2219,7 +1731,7 @@
 			)
 		)
 		(property "LCSC" "C1525"
-			(at 257.81 95.25 0)
+			(at 245.11 95.25 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2230,7 +1742,7 @@
 			)
 		)
 		(property "Stock" "20208285"
-			(at 257.81 95.25 0)
+			(at 245.11 95.25 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2241,7 +1753,7 @@
 			)
 		)
 		(property "Price" "0.004USD"
-			(at 257.81 95.25 0)
+			(at 245.11 95.25 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2252,7 +1764,7 @@
 			)
 		)
 		(property "Process" "SMT"
-			(at 257.81 95.25 0)
+			(at 245.11 95.25 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2263,7 +1775,7 @@
 			)
 		)
 		(property "Minimum Qty" "20"
-			(at 257.81 95.25 0)
+			(at 245.11 95.25 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2274,7 +1786,7 @@
 			)
 		)
 		(property "Attrition Qty" "10"
-			(at 257.81 95.25 0)
+			(at 245.11 95.25 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2285,7 +1797,7 @@
 			)
 		)
 		(property "Class" "Basic Component"
-			(at 257.81 95.25 0)
+			(at 245.11 95.25 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2296,7 +1808,7 @@
 			)
 		)
 		(property "Category" "Capacitors,Multilayer Ceramic Capacitors MLCC - SMD/SMT"
-			(at 257.81 95.25 0)
+			(at 245.11 95.25 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2307,7 +1819,7 @@
 			)
 		)
 		(property "Manufacturer" "Samsung Electro-Mechanics"
-			(at 257.81 95.25 0)
+			(at 245.11 95.25 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2318,7 +1830,7 @@
 			)
 		)
 		(property "Part" "CL05B104KO5NNNC"
-			(at 257.81 95.25 0)
+			(at 245.11 95.25 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2329,7 +1841,7 @@
 			)
 		)
 		(property "Voltage Rated" "16V"
-			(at 260.35 97.79 0)
+			(at 247.65 97.79 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -2340,7 +1852,7 @@
 			)
 		)
 		(property "Tolerance" "±10%"
-			(at 257.81 95.25 0)
+			(at 245.11 95.25 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2351,7 +1863,7 @@
 			)
 		)
 		(property "Capacitance" "100nF"
-			(at 257.81 95.25 0)
+			(at 245.11 95.25 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2362,7 +1874,7 @@
 			)
 		)
 		(property "Temperature Coefficient" "X7R"
-			(at 257.81 95.25 0)
+			(at 245.11 95.25 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2388,244 +1900,8 @@
 		)
 	)
 	(symbol
-		(lib_id "PCM_JLCPCB-Capacitors:0402,100nF")
-		(at 102.87 95.25 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "6af63d65-6a70-4b92-9357-7fc9f4391e2e")
-		(property "Reference" "C16"
-			(at 105.41 92.7099 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "100nF"
-			(at 105.41 95.25 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 0.8 0.8)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "PCM_JLCPCB:C_0402"
-			(at 101.092 95.25 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_Samsung-Electro-Mechanics-CL05B104KO5NNNC_C1525.pdf"
-			(at 102.87 95.25 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "16V 100nF X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
-			(at 102.87 95.25 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "LCSC" "C1525"
-			(at 102.87 95.25 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Stock" "20208285"
-			(at 102.87 95.25 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Price" "0.004USD"
-			(at 102.87 95.25 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Process" "SMT"
-			(at 102.87 95.25 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Minimum Qty" "20"
-			(at 102.87 95.25 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Attrition Qty" "10"
-			(at 102.87 95.25 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Class" "Basic Component"
-			(at 102.87 95.25 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Category" "Capacitors,Multilayer Ceramic Capacitors MLCC - SMD/SMT"
-			(at 102.87 95.25 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Manufacturer" "Samsung Electro-Mechanics"
-			(at 102.87 95.25 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Part" "CL05B104KO5NNNC"
-			(at 102.87 95.25 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Voltage Rated" "16V"
-			(at 105.41 97.79 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 0.8 0.8)
-				)
-				(justify left)
-			)
-		)
-		(property "Tolerance" "±10%"
-			(at 102.87 95.25 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Capacitance" "100nF"
-			(at 102.87 95.25 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Temperature Coefficient" "X7R"
-			(at 102.87 95.25 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "fae2eeee-d605-4c48-8174-8febf1441e39")
-		)
-		(pin "2"
-			(uuid "46ed734c-b486-4b28-af34-0c4debd98e3a")
-		)
-		(instances
-			(project "smart_watch"
-				(path "/aad9c93f-a924-4404-a213-5eba7c6bc3fb/f5bdceb4-96fb-47f5-a9dc-122b7b93ddee"
-					(reference "C16")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
 		(lib_id "power:GND")
-		(at 267.97 99.06 0)
+		(at 255.27 99.06 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -2636,7 +1912,7 @@
 		(fields_autoplaced yes)
 		(uuid "83a5f14b-ba81-460a-b9cb-4e75f53d85eb")
 		(property "Reference" "#PWR036"
-			(at 267.97 105.41 0)
+			(at 255.27 105.41 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2647,7 +1923,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 267.97 104.14 0)
+			(at 255.27 104.14 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -2657,7 +1933,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 267.97 99.06 0)
+			(at 255.27 99.06 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2668,7 +1944,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 267.97 99.06 0)
+			(at 255.27 99.06 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2679,7 +1955,7 @@
 			)
 		)
 		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 267.97 99.06 0)
+			(at 255.27 99.06 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2696,373 +1972,6 @@
 			(project "smart_watch"
 				(path "/aad9c93f-a924-4404-a213-5eba7c6bc3fb/f5bdceb4-96fb-47f5-a9dc-122b7b93ddee"
 					(reference "#PWR036")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "PCM_JLCPCB-Capacitors:0402,1uF")
-		(at 113.03 95.25 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "a27c428d-295e-490e-bf7e-2918c2651bb0")
-		(property "Reference" "C17"
-			(at 115.57 92.7099 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "1uF"
-			(at 115.57 95.25 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 0.8 0.8)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "PCM_JLCPCB:C_0402"
-			(at 111.252 95.25 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_Samsung-Electro-Mechanics-CL05A105KA5NQNC_C52923.pdf"
-			(at 113.03 95.25 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "25V 1uF X5R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
-			(at 113.03 95.25 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "LCSC" "C52923"
-			(at 113.03 95.25 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Stock" "7021828"
-			(at 113.03 95.25 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Price" "0.006USD"
-			(at 113.03 95.25 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Process" "SMT"
-			(at 113.03 95.25 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Minimum Qty" "20"
-			(at 113.03 95.25 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Attrition Qty" "10"
-			(at 113.03 95.25 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Class" "Basic Component"
-			(at 113.03 95.25 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Category" "Capacitors,Multilayer Ceramic Capacitors MLCC - SMD/SMT"
-			(at 113.03 95.25 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Manufacturer" "Samsung Electro-Mechanics"
-			(at 113.03 95.25 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Part" "CL05A105KA5NQNC"
-			(at 113.03 95.25 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Voltage Rated" "25V"
-			(at 115.57 97.79 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 0.8 0.8)
-				)
-				(justify left)
-			)
-		)
-		(property "Tolerance" "±10%"
-			(at 113.03 95.25 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Capacitance" "1uF"
-			(at 113.03 95.25 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Temperature Coefficient" "X5R"
-			(at 113.03 95.25 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "2"
-			(uuid "0ba963f6-4391-4f57-b133-b58d0e034060")
-		)
-		(pin "1"
-			(uuid "3c85d896-7fa9-405b-b7cd-af7c6f60ac81")
-		)
-		(instances
-			(project "smart_watch"
-				(path "/aad9c93f-a924-4404-a213-5eba7c6bc3fb/f5bdceb4-96fb-47f5-a9dc-122b7b93ddee"
-					(reference "C17")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "easyeda:MKDV8GIL-ABC")
-		(at 76.2 95.25 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "f5ffa9b6-35c4-4ee1-bbc3-8aafc75bcd2d")
-		(property "Reference" "U3"
-			(at 76.2 83.82 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "MKDV8GIL-ABC"
-			(at 76.2 86.36 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" "easyeda:LGA-8_L8.0-W6.0-P1.27-TL_MKDV1GCL-ABB"
-			(at 76.2 106.68 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" "https://www.lcsc.com/datasheet/C55223697.pdf"
-			(at 76.2 109.22 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" ""
-			(at 76.2 95.25 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Manufacturer" "MK(米客方德)"
-			(at 76.2 111.76 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "MPN" "MKDV8GIL-ABC"
-			(at 76.2 114.3 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "LCSC Part" "C55223697"
-			(at 76.2 116.84 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "3"
-			(uuid "c267c3cd-68a6-4540-bd27-0521afdb925b")
-		)
-		(pin "8"
-			(uuid "0d05392e-d266-43c4-910e-d1a053ab6ee3")
-		)
-		(pin "1"
-			(uuid "d2e4a1fd-6158-4319-9afd-8c8929c25e25")
-		)
-		(pin "2"
-			(uuid "16cff2b2-6ddb-4bd3-8afa-0b0af6865af6")
-		)
-		(pin "4"
-			(uuid "91fd61b4-a430-4ef2-a0da-6efe32aea542")
-		)
-		(pin "5"
-			(uuid "3ca2b227-ccef-487b-81ac-2177f6bdf896")
-		)
-		(pin "6"
-			(uuid "9f6a4a2e-4268-4e82-9cb3-274119718b89")
-		)
-		(pin "7"
-			(uuid "7f812ce3-8ecf-46aa-8932-319e5d34731b")
-		)
-		(instances
-			(project "smart_watch"
-				(path "/aad9c93f-a924-4404-a213-5eba7c6bc3fb/f5bdceb4-96fb-47f5-a9dc-122b7b93ddee"
-					(reference "U3")
 					(unit 1)
 				)
 			)
@@ -3142,162 +2051,6 @@
 			(project "smart_watch"
 				(path "/aad9c93f-a924-4404-a213-5eba7c6bc3fb/f5bdceb4-96fb-47f5-a9dc-122b7b93ddee"
 					(reference "#PWR034")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "power:GND")
-		(at 102.87 99.06 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "f9feec7a-548a-44ee-a05e-21abcde94e82")
-		(property "Reference" "#PWR039"
-			(at 102.87 105.41 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "GND"
-			(at 102.87 104.14 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 102.87 99.06 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 102.87 99.06 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 102.87 99.06 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "63835578-e563-41ef-bf64-dd3451ab4e68")
-		)
-		(instances
-			(project "smart_watch"
-				(path "/aad9c93f-a924-4404-a213-5eba7c6bc3fb/f5bdceb4-96fb-47f5-a9dc-122b7b93ddee"
-					(reference "#PWR039")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "power:GND")
-		(at 113.03 99.06 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "fa2ffd70-581b-4e96-9bad-ed1968afeff5")
-		(property "Reference" "#PWR040"
-			(at 113.03 105.41 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "GND"
-			(at 113.03 104.14 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 113.03 99.06 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 113.03 99.06 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 113.03 99.06 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "0402f22b-3380-4f89-9233-072eb6be50a8")
-		)
-		(instances
-			(project "smart_watch"
-				(path "/aad9c93f-a924-4404-a213-5eba7c6bc3fb/f5bdceb4-96fb-47f5-a9dc-122b7b93ddee"
-					(reference "#PWR040")
 					(unit 1)
 				)
 			)

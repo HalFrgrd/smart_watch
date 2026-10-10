@@ -2891,7 +2891,7 @@
 		)
 		(uuid "5ed3b75b-3c5d-4abf-84c1-6570cb40ca73")
 	)
-	(text_box "QSPI need to be on certain pins.\n\nI get the impression that for the nrf54, keeping peripherals on just one port (and the correct port) is required."
+	(text_box "QSPI need to be on certain pins.\n\nI get the impression that for the nrf54, keeping peripherals on just one port (and the correct port) is required.\n\nQSPI CS will need to be held high when MCU sleeps.\n\nWhen turning off peripheral power rails, we will need to make sure the appropriate data lines are set to high impedence so that we don't backfeed."
 		(exclude_from_sim no)
 		(at 15.24 13.97 0)
 		(size 95.25 40.64)

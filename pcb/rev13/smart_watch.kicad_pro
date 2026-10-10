@@ -555,7 +555,7 @@
       "netlist": "",
       "plot": "",
       "specctra_dsn": "",
-      "step": "smart_watch.step",
+      "step": "smart_watch_snap_off.step",
       "vrml": ""
     },
     "page_layout_descr_file": ""

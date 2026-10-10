@@ -4611,8 +4611,8 @@
 	)
 	(text_box "I will solder the buzzer myself."
 		(exclude_from_sim no)
-		(at 258.445 98.425 0)
-		(size 20.955 26.67)
+		(at 253.746 86.868 0)
+		(size 20.955 11.43)
 		(margins 0.9525 0.9525 0.9525 0.9525)
 		(stroke
 			(width 0)
@@ -8062,7 +8062,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(in_pos_files yes)
-		(dnp yes)
+		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "432e628a-70f1-4812-bc41-4bffbbf5a712")
 		(property "Reference" "U7"
@@ -8256,7 +8256,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(in_pos_files yes)
-		(dnp yes)
+		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "4ab1d3b3-3859-471d-8203-806e2d87e718")
 		(property "Reference" "LED2"
@@ -9126,7 +9126,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(in_pos_files yes)
-		(dnp yes)
+		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "59c2948f-1f97-45db-bb24-d53eb02bddaa")
 		(property "Reference" "LED1"

@@ -153,6 +153,16 @@
 				(justify left)
 			)
 		)
+		(pin "SW_1" input
+			(at 61.976 130.81 180)
+			(uuid "db7f0d92-4ae7-4946-afd8-b13044ab1dc7")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
 		(instances
 			(project "smart_watch"
 				(path "/aad9c93f-a924-4404-a213-5eba7c6bc3fb"
@@ -319,7 +329,7 @@
 				(justify left)
 			)
 		)
-		(pin "SPI_A_SCK" input
+		(pin "SPI_A_CLK" input
 			(at 90.932 101.6 180)
 			(uuid "866b3d3c-7527-43cb-898e-09e3ecd77bdb")
 			(effects
@@ -349,7 +359,7 @@
 	)
 	(sheet
 		(at 21.59 64.77)
-		(size 33.02 35.56)
+		(size 16.51 35.56)
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
@@ -386,7 +396,7 @@
 			)
 		)
 		(pin "USB_D+" input
-			(at 54.61 72.39 0)
+			(at 38.1 72.39 0)
 			(uuid "39590105-7e6e-4e4e-8256-126bbba6e97b")
 			(effects
 				(font
@@ -396,7 +406,7 @@
 			)
 		)
 		(pin "USB_D-" input
-			(at 54.61 74.93 0)
+			(at 38.1 74.93 0)
 			(uuid "9e3e4b64-854b-4ce4-a587-0d61f7b6979d")
 			(effects
 				(font
@@ -406,7 +416,7 @@
 			)
 		)
 		(pin "VBUS_RAW" input
-			(at 54.61 83.82 0)
+			(at 38.1 83.82 0)
 			(uuid "e2cc762c-2fa3-40a6-8cbe-78c360f6bb96")
 			(effects
 				(font
@@ -416,7 +426,7 @@
 			)
 		)
 		(pin "USB_CC1" input
-			(at 54.61 90.17 0)
+			(at 38.1 90.17 0)
 			(uuid "52048c44-fce4-4066-a2c7-cf307978b02f")
 			(effects
 				(font
@@ -426,7 +436,7 @@
 			)
 		)
 		(pin "USB_CC2" input
-			(at 54.61 93.98 0)
+			(at 38.1 93.98 0)
 			(uuid "6dc49746-3aed-422a-afea-813743f1a012")
 			(effects
 				(font
@@ -444,8 +454,8 @@
 		)
 	)
 	(sheet
-		(at 186.69 24.638)
-		(size 62.23 69.85)
+		(at 240.03 17.018)
+		(size 33.02 88.138)
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
@@ -459,7 +469,7 @@
 		)
 		(uuid "91bf87c1-8938-4b4a-af60-2e101469818c")
 		(property "Sheetname" "main_mcu"
-			(at 186.69 23.9264 0)
+			(at 240.03 16.3064 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -470,7 +480,7 @@
 			)
 		)
 		(property "Sheetfile" "main_mcu.kicad_sch"
-			(at 186.436 96.012 0)
+			(at 239.776 108.458 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -481,7 +491,7 @@
 			)
 		)
 		(pin "3V0" input
-			(at 186.69 39.878 180)
+			(at 240.03 32.258 180)
 			(uuid "bc100983-17fa-4a74-a0c7-e6ae5f95bc61")
 			(effects
 				(font
@@ -491,7 +501,7 @@
 			)
 		)
 		(pin "ISP2454_SWDCLK" input
-			(at 186.69 43.688 180)
+			(at 240.03 36.068 180)
 			(uuid "54eb2b81-6b6a-4608-b3e7-7d0226549874")
 			(effects
 				(font
@@ -501,7 +511,7 @@
 			)
 		)
 		(pin "ISP2454_SWDIO" input
-			(at 186.69 47.498 180)
+			(at 240.03 39.878 180)
 			(uuid "ffb17368-2726-4886-a036-906c5e7efb58")
 			(effects
 				(font
@@ -511,7 +521,7 @@
 			)
 		)
 		(pin "SCL" output
-			(at 186.69 50.038 180)
+			(at 240.03 42.418 180)
 			(uuid "662d0d58-e60f-4d04-adb0-e25ffe030d01")
 			(effects
 				(font
@@ -521,7 +531,7 @@
 			)
 		)
 		(pin "SDA" input
-			(at 186.69 53.848 180)
+			(at 240.03 46.228 180)
 			(uuid "01f12fbf-e1d3-4622-81dc-45290e589c7a")
 			(effects
 				(font
@@ -531,7 +541,7 @@
 			)
 		)
 		(pin "QSPI_CLK" input
-			(at 186.69 56.388 180)
+			(at 240.03 48.768 180)
 			(uuid "7cc8b8d3-27f5-4780-a9c0-e53329c3678b")
 			(effects
 				(font
@@ -541,7 +551,7 @@
 			)
 		)
 		(pin "QSPI_CS" input
-			(at 186.69 58.928 180)
+			(at 240.03 51.308 180)
 			(uuid "3d11a985-f0f1-4796-8e06-a4ccd2c7ccc0")
 			(effects
 				(font
@@ -551,7 +561,7 @@
 			)
 		)
 		(pin "QSPI_IO0" input
-			(at 186.69 61.468 180)
+			(at 240.03 53.848 180)
 			(uuid "70cce068-06e2-4e5e-915f-7642df68a504")
 			(effects
 				(font
@@ -561,7 +571,7 @@
 			)
 		)
 		(pin "QSPI_IO1" input
-			(at 186.69 64.008 180)
+			(at 240.03 56.388 180)
 			(uuid "6f4d5f7e-15a8-4990-91fe-4506af51efaa")
 			(effects
 				(font
@@ -571,7 +581,7 @@
 			)
 		)
 		(pin "QSPI_IO2" input
-			(at 186.69 66.548 180)
+			(at 240.03 58.928 180)
 			(uuid "6f76957b-f143-43b5-a92d-efe151582da9")
 			(effects
 				(font
@@ -581,7 +591,7 @@
 			)
 		)
 		(pin "QSPI_IO3" input
-			(at 186.69 69.088 180)
+			(at 240.03 61.468 180)
 			(uuid "a989797b-bf18-466c-91ab-5e37f3a2d6f0")
 			(effects
 				(font
@@ -591,7 +601,7 @@
 			)
 		)
 		(pin "SPI_A_CLK" input
-			(at 186.69 72.136 180)
+			(at 240.03 64.516 180)
 			(uuid "d60174c9-0bf6-4527-bffa-cc18015e6357")
 			(effects
 				(font
@@ -601,7 +611,7 @@
 			)
 		)
 		(pin "SPI_A_CS_SDNAND" input
-			(at 186.69 74.676 180)
+			(at 240.03 67.056 180)
 			(uuid "8bd0d636-3a66-4524-940c-71a566a74828")
 			(effects
 				(font
@@ -611,7 +621,7 @@
 			)
 		)
 		(pin "SPI_A_CS_STM32" input
-			(at 186.69 77.216 180)
+			(at 240.03 69.596 180)
 			(uuid "9aba3f0a-6e74-44a2-a8f6-4b35ee03983f")
 			(effects
 				(font
@@ -621,7 +631,7 @@
 			)
 		)
 		(pin "SPI_A_MISO" input
-			(at 186.69 79.756 180)
+			(at 240.03 72.136 180)
 			(uuid "96b84a36-bd58-4654-9633-8151def5c3c5")
 			(effects
 				(font
@@ -631,7 +641,7 @@
 			)
 		)
 		(pin "SPI_A_MOSI" input
-			(at 186.69 82.296 180)
+			(at 240.03 74.676 180)
 			(uuid "b2756209-67b0-4281-90d4-839549ab37dc")
 			(effects
 				(font
@@ -641,7 +651,7 @@
 			)
 		)
 		(pin "SPI_B_CLK" input
-			(at 186.69 84.836 180)
+			(at 240.03 77.216 180)
 			(uuid "fd2d60a2-bb3a-43c2-bc2e-155ace7cbb55")
 			(effects
 				(font
@@ -651,7 +661,7 @@
 			)
 		)
 		(pin "SPI_B_CS_LCD" input
-			(at 186.69 87.376 180)
+			(at 240.03 79.756 180)
 			(uuid "5e3859bc-f5cf-4049-b62f-6d2878a073bc")
 			(effects
 				(font
@@ -661,7 +671,7 @@
 			)
 		)
 		(pin "SPI_B_MOSI" input
-			(at 186.69 89.916 180)
+			(at 240.03 82.296 180)
 			(uuid "005d92af-25fd-4439-84cb-9650eac1bc9e")
 			(effects
 				(font
@@ -671,8 +681,78 @@
 			)
 		)
 		(pin "STM32_INT" input
-			(at 186.69 92.456 180)
+			(at 240.03 84.836 180)
 			(uuid "586ccbb7-148d-4a1c-abb3-473b2d5870fa")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(pin "BMI270_INT" input
+			(at 240.03 87.63 180)
+			(uuid "57ad0144-b5e7-4917-8184-98f5761e8e98")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(pin "ISP2454_nRESET" input
+			(at 240.03 90.17 180)
+			(uuid "d79f8618-84c9-41eb-96f9-c84002a6ee25")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(pin "LCD_DISP" input
+			(at 240.03 92.71 180)
+			(uuid "2fb8500b-1aff-4ce6-b55e-f5f6256f0177")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(pin "SW_1" input
+			(at 240.03 95.25 180)
+			(uuid "23a9b73d-4fca-4f23-bb15-5f254acaa99b")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(pin "SW_2" input
+			(at 240.03 97.79 180)
+			(uuid "619e4257-9010-4238-95ab-3c6cd469a7d4")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(pin "SW_3" input
+			(at 240.03 100.33 180)
+			(uuid "8c0b58ef-968f-43ce-a8b8-1ac111bdefc2")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(pin "SW_4" input
+			(at 240.03 102.87 180)
+			(uuid "7dd9656c-adb2-417d-a98d-c1577c6ec085")
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -689,13 +769,12 @@
 		)
 	)
 	(sheet
-		(at 186.69 115.57)
-		(size 33.02 40.64)
+		(at 184.15 104.14)
+		(size 33.02 50.8)
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(fields_autoplaced yes)
 		(stroke
 			(width 0.1524)
 			(type solid)
@@ -705,7 +784,7 @@
 		)
 		(uuid "a415719e-7709-4af0-bf4a-d551df4afc5b")
 		(property "Sheetname" "peripherals"
-			(at 186.69 114.8584 0)
+			(at 184.15 103.4284 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -716,7 +795,7 @@
 			)
 		)
 		(property "Sheetfile" "peripherals.kicad_sch"
-			(at 186.69 156.7946 0)
+			(at 183.388 156.718 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -727,7 +806,7 @@
 			)
 		)
 		(pin "LCD_DISP" input
-			(at 186.69 118.11 180)
+			(at 184.15 106.68 180)
 			(uuid "4e0099d7-0a10-497f-bc75-d86e8562dddc")
 			(effects
 				(font
@@ -737,7 +816,7 @@
 			)
 		)
 		(pin "SPI_B_CS_LCD" input
-			(at 186.69 120.65 180)
+			(at 184.15 109.22 180)
 			(uuid "ec8d545e-89bf-4a52-bc7e-f30505afef0a")
 			(effects
 				(font
@@ -747,7 +826,7 @@
 			)
 		)
 		(pin "SPI_B_MOSI" input
-			(at 186.69 123.19 180)
+			(at 184.15 111.76 180)
 			(uuid "bcf2cf7f-43e7-417f-8638-ef9b37493801")
 			(effects
 				(font
@@ -756,8 +835,8 @@
 				(justify left)
 			)
 		)
-		(pin "SPI_B_SCLK" input
-			(at 186.69 125.73 180)
+		(pin "SPI_B_CLK" input
+			(at 184.15 114.3 180)
 			(uuid "dc7382d1-ba69-48ea-a641-6b380b78d0f2")
 			(effects
 				(font
@@ -767,7 +846,7 @@
 			)
 		)
 		(pin "BMI270_INT" input
-			(at 186.69 130.81 180)
+			(at 184.15 119.38 180)
 			(uuid "93dc54a9-2581-4828-8f6e-edd96f6017cb")
 			(effects
 				(font
@@ -777,7 +856,7 @@
 			)
 		)
 		(pin "SCL" input
-			(at 186.69 133.35 180)
+			(at 184.15 121.92 180)
 			(uuid "6e037e3c-0deb-421e-be2a-553338100bef")
 			(effects
 				(font
@@ -787,7 +866,7 @@
 			)
 		)
 		(pin "SDA" input
-			(at 186.69 135.89 180)
+			(at 184.15 124.46 180)
 			(uuid "72dbbbb3-e9a0-4a02-a735-b59cfcf9587a")
 			(effects
 				(font
@@ -797,7 +876,7 @@
 			)
 		)
 		(pin "SW_1" input
-			(at 186.69 138.43 180)
+			(at 184.15 127 180)
 			(uuid "71090f2f-6abd-471a-8f50-c8e8c90b36ea")
 			(effects
 				(font
@@ -807,7 +886,7 @@
 			)
 		)
 		(pin "SW_2" input
-			(at 186.69 140.97 180)
+			(at 184.15 129.54 180)
 			(uuid "64f1f6ec-3ee9-411f-9199-7fa9225f2546")
 			(effects
 				(font
@@ -817,7 +896,7 @@
 			)
 		)
 		(pin "SW_3" input
-			(at 186.69 143.51 180)
+			(at 184.15 132.08 180)
 			(uuid "a6a4a665-6b04-4f68-9501-94bf3dfd3df4")
 			(effects
 				(font
@@ -827,8 +906,38 @@
 			)
 		)
 		(pin "SW_4" input
-			(at 186.69 146.05 180)
+			(at 184.15 134.62 180)
 			(uuid "3f43593a-4c72-4c9d-8bce-697e95dcbb7b")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(pin "3V0" input
+			(at 184.15 137.16 180)
+			(uuid "7c0955e3-111a-4b68-8605-3993fbb65ba1")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(pin "3V0_PERIPH_PRIMARY" input
+			(at 184.15 149.86 180)
+			(uuid "347b37e8-084e-47cf-b663-cbf607e5467e")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(pin "SPI_B_SCLK" input
+			(at 184.15 152.4 180)
+			(uuid "20db7c2e-d44c-4d65-8ee5-275dcd9c0685")
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -942,7 +1051,7 @@
 				(justify left)
 			)
 		)
-		(pin "QSPI_SCK" input
+		(pin "QSPI_CLK" input
 			(at 117.094 137.16 180)
 			(uuid "d015c619-0cc6-44bd-a57f-ad40c34dda1a")
 			(effects

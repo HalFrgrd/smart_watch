@@ -551,7 +551,7 @@
       "netlist": "",
       "plot": "",
       "specctra_dsn": "",
-      "step": "",
+      "step": "smart_watch.step",
       "vrml": ""
     },
     "page_layout_descr_file": ""
@@ -686,7 +686,7 @@
         "uuid": "aad9c93f-a924-4404-a213-5eba7c6bc3fb"
       }
     ],
-    "used_designators": "L1,BT1,R1-6,#PWR1-51,J1-6,SW1-4,C1-20,D1-2,FPC1,U1-8",
+    "used_designators": "L1,BT1,LED1-2,JP1-2,R1-6,#PWR1-81,J1-7,SW1-8,C1-29,D1-2,FPC1,U1-8",
     "variants": []
   },
   "sheets": [

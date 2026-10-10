@@ -1469,7 +1469,7 @@
 		)
 		(uuid "6e62c6bf-d65f-4b19-b67d-f5e43a9fb933")
 	)
-	(hierarchical_label "QSPI_SCK"
+	(hierarchical_label "QSPI_CLK"
 		(shape input)
 		(at 242.57 96.52 0)
 		(effects

@@ -3047,6 +3047,16 @@
 		)
 		(uuid "3aadd180-3392-42c9-99d3-ee7d82205d60")
 	)
+	(text "TODO: Any 5V tolerant pins we could use?"
+		(exclude_from_sim no)
+		(at 76.962 109.474 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "75f0f91c-f44e-479a-bec8-b3dc3a252ed5")
+	)
 	(text_box "SlickBug provides 3V3. So SlickBug's VCC should only be connected to 3V0 when no other power source is active.\n"
 		(exclude_from_sim no)
 		(at 27.94 73.66 0)
@@ -3067,7 +3077,7 @@
 		)
 		(uuid "3ec09ba3-8a05-4361-9920-18552f4bd5c4")
 	)
-	(text_box "This is cheap, small, comes with usb bootloader and should do the job of cmsis-dap + custom mass storage stuff.\n\nPowered by 3V0. It sleeps until it detects VBUS. Then it wakes up and can start talking to the ISP2454. The ISP2454 can then ask the npm1300 about charging status.\nStandy mode should be rougly 120nA.\n\nThe ISP2454 and the STM32 will communicate via SPI for bulk data operations. The ISP2454 will generate logs which will be read by the STM32 over SWD using SEGGER RTT.\n"
+	(text_box "This is cheap, small, comes with usb bootloader and should do the job of cmsis-dap + custom mass storage stuff.\n\nPowered by 3V0. It sleeps until it detects VBUS. Then it wakes up and can start talking to the main MCU. The main MCU can then ask the npm1300 about charging status.\nStandy mode should be rougly 120nA.\n\nThe main MCU and the STM32 will communicate via SPI for bulk data operations. The main MCU will generate logs which will be read by the STM32 over SWD using SEGGER RTT.\n"
 		(exclude_from_sim no)
 		(at 63.5 16.51 0)
 		(size 67.31 39.37)
@@ -3237,6 +3247,16 @@
 	)
 	(wire
 		(pts
+			(xy 80.01 119.38) (xy 80.01 123.19)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "b6ad09ff-d97a-4c87-8b80-078f694ddb03")
+	)
+	(wire
+		(pts
 			(xy 132.08 100.33) (xy 139.7 100.33)
 		)
 		(stroke
@@ -3244,16 +3264,6 @@
 			(type default)
 		)
 		(uuid "bbb90ebc-ff63-4fa6-b601-bd290b372e52")
-	)
-	(wire
-		(pts
-			(xy 80.01 119.38) (xy 80.01 123.19)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "c1105c3f-0186-45ac-a56b-fd637b70d7cd")
 	)
 	(wire
 		(pts
@@ -3336,7 +3346,7 @@
 		(uuid "78495f2e-ffba-4258-9c2b-f63504da2060")
 	)
 	(label "VBUS_PRESCENCE_3VSAFE"
-		(at 80.01 120.65 0)
+		(at 80.01 121.92 0)
 		(effects
 			(font
 				(size 1.27 1.27)

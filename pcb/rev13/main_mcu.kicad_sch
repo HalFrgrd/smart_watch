@@ -2948,12 +2948,28 @@
 		(uuid "a8081bf2-e2fd-4db2-8868-07c140703521")
 	)
 	(no_connect
+		(at 109.22 132.08)
+		(uuid "13380e34-c5fb-4ad3-a8b8-76e465f80e0f")
+	)
+	(no_connect
+		(at 200.66 121.92)
+		(uuid "2a5208bc-741c-47da-a0a6-6af8f479c231")
+	)
+	(no_connect
+		(at 109.22 114.3)
+		(uuid "43c5a275-cc8b-4b40-ab30-f16ea2cf5dd7")
+	)
+	(no_connect
 		(at 200.66 119.38)
 		(uuid "58b5e818-98b1-4d65-8cbb-e6c141204cca")
 	)
 	(no_connect
 		(at 109.22 127)
 		(uuid "90e31f39-6041-48cd-9985-08800b74ad75")
+	)
+	(no_connect
+		(at 109.22 124.46)
+		(uuid "990ba22f-dac4-48df-82ba-cd97918055a0")
 	)
 	(wire
 		(pts
@@ -3353,17 +3369,6 @@
 			(justify left)
 		)
 		(uuid "85e9a48d-d884-4295-b238-c25891eeedb7")
-	)
-	(hierarchical_label "SPI_A_CS_SDNAND"
-		(shape input)
-		(at 109.22 132.08 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "8c46e81b-f670-4c12-bedb-123525d34bcf")
 	)
 	(hierarchical_label "LED_DATA_IN"
 		(shape input)

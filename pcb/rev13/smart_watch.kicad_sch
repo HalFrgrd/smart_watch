@@ -455,16 +455,6 @@
 	)
 	(wire
 		(pts
-			(xy 210.82 58.42) (xy 232.41 58.42)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "c0f91af5-3c69-4b76-8b7b-99f537842b36")
-	)
-	(wire
-		(pts
 			(xy 157.48 125.73) (xy 232.41 125.73)
 		)
 		(stroke
@@ -1231,16 +1221,6 @@
 		(pin "SPI_A_CLK" input
 			(at 232.41 66.04 180)
 			(uuid "d60174c9-0bf6-4527-bffa-cc18015e6357")
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(pin "SPI_A_CS_SDNAND" input
-			(at 232.41 58.42 180)
-			(uuid "8bd0d636-3a66-4524-940c-71a566a74828")
 			(effects
 				(font
 					(size 1.27 1.27)

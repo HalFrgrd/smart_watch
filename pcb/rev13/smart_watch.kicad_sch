@@ -38,10 +38,10 @@
 		(uuid "28894cfa-9ae8-4640-bc4f-e9321ba4e67f")
 	)
 	(junction
-		(at 97.79 143.51)
+		(at 99.06 143.51)
 		(diameter 0)
 		(color 0 0 0 0)
-		(uuid "35e36d89-af22-49ba-9239-438b1a72aa52")
+		(uuid "3e34aa59-5810-471d-a1b9-eda1dec77a91")
 	)
 	(junction
 		(at 162.56 156.21)
@@ -123,7 +123,7 @@
 	)
 	(wire
 		(pts
-			(xy 72.39 73.66) (xy 41.91 73.66)
+			(xy 73.66 72.39) (xy 41.91 72.39)
 		)
 		(stroke
 			(width 0)
@@ -173,7 +173,7 @@
 	)
 	(wire
 		(pts
-			(xy 97.79 143.51) (xy 97.79 105.41)
+			(xy 99.06 143.51) (xy 99.06 105.41)
 		)
 		(stroke
 			(width 0)
@@ -190,6 +190,16 @@
 			(type default)
 		)
 		(uuid "31bd9938-742e-4b36-9dcf-9843746e1a8d")
+	)
+	(wire
+		(pts
+			(xy 63.5 152.4) (xy 111.76 152.4)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "3450e36a-7029-4fd3-9c85-839f8dbbc46f")
 	)
 	(wire
 		(pts
@@ -233,7 +243,7 @@
 	)
 	(wire
 		(pts
-			(xy 63.5 143.51) (xy 97.79 143.51)
+			(xy 63.5 143.51) (xy 99.06 143.51)
 		)
 		(stroke
 			(width 0)
@@ -333,7 +343,7 @@
 	)
 	(wire
 		(pts
-			(xy 72.39 73.66) (xy 72.39 130.81)
+			(xy 73.66 72.39) (xy 73.66 130.81)
 		)
 		(stroke
 			(width 0)
@@ -433,6 +443,16 @@
 	)
 	(wire
 		(pts
+			(xy 99.06 143.51) (xy 111.76 143.51)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "98432f70-7b61-496e-b89c-ef9e0b468e25")
+	)
+	(wire
+		(pts
 			(xy 41.91 80.01) (xy 67.31 80.01)
 		)
 		(stroke
@@ -513,17 +533,7 @@
 	)
 	(wire
 		(pts
-			(xy 97.79 143.51) (xy 111.76 143.51)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "b71b83d0-d676-4876-b654-647801733562")
-	)
-	(wire
-		(pts
-			(xy 97.79 105.41) (xy 232.41 105.41)
+			(xy 99.06 105.41) (xy 232.41 105.41)
 		)
 		(stroke
 			(width 0)
@@ -613,7 +623,7 @@
 	)
 	(wire
 		(pts
-			(xy 63.5 130.81) (xy 72.39 130.81)
+			(xy 63.5 130.81) (xy 73.66 130.81)
 		)
 		(stroke
 			(width 0)
@@ -752,7 +762,7 @@
 		(uuid "346686c7-4e93-4778-b3f3-1b42cc53fe9d")
 	)
 	(label "3V0_PERIPH_SECONDARY"
-		(at 63.5 152.4 0)
+		(at 82.55 152.4 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -1172,7 +1182,7 @@
 			)
 		)
 		(pin "USB_CC2" input
-			(at 41.91 73.66 0)
+			(at 41.91 72.39 0)
 			(uuid "6dc49746-3aed-422a-afea-813743f1a012")
 			(effects
 				(font
@@ -1749,6 +1759,16 @@
 					(size 1.27 1.27)
 				)
 				(justify right)
+			)
+		)
+		(pin "3V0_PERIPH_SECONDARY" input
+			(at 111.76 152.4 180)
+			(uuid "8b030160-45b4-409a-9ec4-f2e033c3251d")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
 			)
 		)
 		(instances

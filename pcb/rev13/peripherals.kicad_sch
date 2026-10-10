@@ -4629,10 +4629,10 @@
 		)
 		(uuid "6ccfb190-1cfc-46ea-a729-db9763b4b8fd")
 	)
-	(text_box "The LEDs will be inserted upside down through a cutout in the board. I will do this manually hence the DNP.\n"
+	(text_box "The LEDs will be inserted upside down through a cutout in the board. I will do this manually hence the DNP.\n\nThese are rated for 3V."
 		(exclude_from_sim no)
-		(at 219.583 18.8738 0)
-		(size 34.925 10.0822)
+		(at 205.486 18.8738 0)
+		(size 74.93 14.1714)
 		(margins 0.9525 0.9525 0.9525 0.9525)
 		(stroke
 			(width 0)

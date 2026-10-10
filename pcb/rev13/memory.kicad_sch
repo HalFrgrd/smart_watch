@@ -1491,7 +1491,7 @@
 		)
 		(uuid "885def82-ecd0-47ca-af66-473a4d559882")
 	)
-	(hierarchical_label "3V0_PERIPHERAL_SECONDARY"
+	(hierarchical_label "3V0_PERIPH_SECONDARY"
 		(shape input)
 		(at 120.65 91.44 0)
 		(effects

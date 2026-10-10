@@ -3234,10 +3234,10 @@
 			(embedded_fonts no)
 		)
 	)
-	(text_box "CC1/CC2 have internal 5.1k pull up resistors.\nBUCK1 has a hardware boot range of 1.0V to 2.7V.\nBUCK2 has a hardware boot range of 1.8V to 3.3V.\nI think each BUCK output can be set over I2C after boot time. The resistors are used to determine output V until then.\nI configure BUCK2 boot time to 3V0 with a 150 ohm resistor and disable BUCK1.\n\nThe LDO's are good for controlling peripherals.\n\nVOUT1 is set to POWER_PATH_OUTPUT as per the configuration 2 reference circuitry.\n\nNTC will need to be disabled via I2C.\n\nHolding down SW1 for 10s will perform a hardware level power cycle."
+	(text_box "CC1/CC2 have internal 5.1k pull up resistors.\nBUCK1 has a hardware boot range of 1.0V to 2.7V.\nBUCK2 has a hardware boot range of 1.8V to 3.3V.\nI think each BUCK output can be set over I2C after boot time. The resistors are used to determine output V until then.\nI configure BUCK2 boot time to 3V0 with a 150 ohm resistor and disable BUCK1.\n\nThe LDO's are good for controlling peripherals.\n\nVOUT1 is set to POWER_PATH_OUTPUT as per the configuration 2 reference circuitry.\n\nNTC will need to be disabled via I2C.\n\nHolding down SW1 for 10s will perform a hardware level power cycle.\n\n\n\n\n3V0_PERIPH_PRIMARY is for peripherals that are always on.\r\n3V0_PERIPH_ is for peripherals that will only be on briefly."
 		(exclude_from_sim no)
 		(at 13.97 13.335 0)
-		(size 82.55 34.925)
+		(size 82.55 64.135)
 		(margins 0.9525 0.9525 0.9525 0.9525)
 		(stroke
 			(width 0)

@@ -123,16 +123,6 @@
 	)
 	(wire
 		(pts
-			(xy 63.5 152.4) (xy 111.76 152.4)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "1bd5c5a4-7216-4859-b22c-95b1dcf54b89")
-	)
-	(wire
-		(pts
 			(xy 72.39 73.66) (xy 41.91 73.66)
 		)
 		(stroke
@@ -762,12 +752,12 @@
 		(uuid "346686c7-4e93-4778-b3f3-1b42cc53fe9d")
 	)
 	(label "3V0_PERIPH_SECONDARY"
-		(at 107.95 152.4 180)
+		(at 63.5 152.4 0)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right bottom)
+			(justify left bottom)
 		)
 		(uuid "4647cbe1-a141-4d83-8e29-d2d1ca5244e9")
 	)
@@ -985,7 +975,7 @@
 				(justify left)
 			)
 		)
-		(pin "ISP2454_SWDCLK" input
+		(pin "NRF_SWDCLK" input
 			(at 135.89 78.74 0)
 			(uuid "585450e6-b991-4e6e-8e47-9a1236c2a3f7")
 			(effects
@@ -995,7 +985,7 @@
 				(justify right)
 			)
 		)
-		(pin "ISP2454_SWDIO" input
+		(pin "NRF_SWDIO" input
 			(at 135.89 81.28 0)
 			(uuid "4e525ac9-99dd-4585-9c26-73f64d5b91c8")
 			(effects
@@ -1005,7 +995,7 @@
 				(justify right)
 			)
 		)
-		(pin "ISP2454_nRESET" input
+		(pin "NRF_nRESET" input
 			(at 135.89 83.82 0)
 			(uuid "97aceb6d-dbf0-4817-ae7f-0da398e03452")
 			(effects
@@ -1200,8 +1190,8 @@
 		)
 	)
 	(sheet
-		(at 232.41 17.145)
-		(size 33.02 145.415)
+		(at 232.41 30.734)
+		(size 33.02 131.826)
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
@@ -1215,7 +1205,7 @@
 		)
 		(uuid "91bf87c1-8938-4b4a-af60-2e101469818c")
 		(property "Sheetname" "main_mcu"
-			(at 232.41 16.4334 0)
+			(at 232.41 30.0224 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -1226,7 +1216,7 @@
 			)
 		)
 		(property "Sheetfile" "main_mcu.kicad_sch"
-			(at 232.41 164.084 0)
+			(at 232.41 177.673 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -1246,7 +1236,7 @@
 				(justify left)
 			)
 		)
-		(pin "ISP2454_SWDCLK" input
+		(pin "NRF_SWDCLK" input
 			(at 232.41 78.74 180)
 			(uuid "54eb2b81-6b6a-4608-b3e7-7d0226549874")
 			(effects
@@ -1256,7 +1246,7 @@
 				(justify left)
 			)
 		)
-		(pin "ISP2454_SWDIO" input
+		(pin "NRF_SWDIO" input
 			(at 232.41 81.28 180)
 			(uuid "ffb17368-2726-4886-a036-906c5e7efb58")
 			(effects
@@ -1446,7 +1436,7 @@
 				(justify left)
 			)
 		)
-		(pin "ISP2454_nRESET" input
+		(pin "NRF_nRESET" input
 			(at 232.41 83.82 180)
 			(uuid "d79f8618-84c9-41eb-96f9-c84002a6ee25")
 			(effects
@@ -1714,16 +1704,6 @@
 		(pin "3V0_PERIPH_PRIMARY" input
 			(at 111.76 148.59 180)
 			(uuid "347b37e8-084e-47cf-b663-cbf607e5467e")
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(pin "3V0_PERIPH_SECONDARY" input
-			(at 111.76 152.4 180)
-			(uuid "43086396-9052-4d22-805f-f25f2286bb23")
 			(effects
 				(font
 					(size 1.27 1.27)

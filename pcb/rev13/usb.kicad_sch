@@ -1625,6 +1625,16 @@
 			(embedded_fonts no)
 		)
 	)
+	(text "TODO: USB protection?\nTODO: grounding the watch backplate\n"
+		(exclude_from_sim no)
+		(at 150.114 29.464 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "474924c4-b83d-4539-8c52-2acd343a357a")
+	)
 	(junction
 		(at 91.44 120.65)
 		(diameter 0)
@@ -1674,19 +1684,19 @@
 		(uuid "fd5de70e-aec2-46a4-b101-fb85ee707d37")
 	)
 	(no_connect
-		(at 242.57 85.09)
+		(at 245.11 87.63)
 		(uuid "6989dfa3-af3a-49bd-a4de-eb8e648be3e1")
 	)
 	(no_connect
-		(at 242.57 92.71)
+		(at 245.11 95.25)
 		(uuid "7c69ec20-cd31-446b-83ff-83009b4b2699")
 	)
 	(no_connect
-		(at 242.57 90.17)
+		(at 245.11 92.71)
 		(uuid "94fc6b55-dce7-4ad0-a326-d6b2a7d1e3a4")
 	)
 	(no_connect
-		(at 242.57 82.55)
+		(at 245.11 85.09)
 		(uuid "9cc2f158-e72b-4188-b828-657f43e11ca6")
 	)
 	(no_connect
@@ -2050,7 +2060,7 @@
 	)
 	(hierarchical_label "USB_D+"
 		(shape input)
-		(at 222.25 82.55 180)
+		(at 224.79 85.09 180)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -2061,7 +2071,7 @@
 	)
 	(hierarchical_label "USB_CC1"
 		(shape input)
-		(at 222.25 90.17 180)
+		(at 224.79 92.71 180)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -2105,7 +2115,7 @@
 	)
 	(hierarchical_label "USB_CC2"
 		(shape input)
-		(at 222.25 92.71 180)
+		(at 224.79 95.25 180)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -2127,7 +2137,7 @@
 	)
 	(hierarchical_label "USB_D-"
 		(shape input)
-		(at 222.25 85.09 180)
+		(at 224.79 87.63 180)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -2138,7 +2148,7 @@
 	)
 	(symbol
 		(lib_id "easyeda:TPD4E05U06DQAR_C138714")
-		(at 232.41 87.63 0)
+		(at 234.95 90.17 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -2149,7 +2159,7 @@
 		(fields_autoplaced yes)
 		(uuid "09803f70-fe66-4147-958c-682f97aaa7e7")
 		(property "Reference" "D1"
-			(at 232.41 74.93 0)
+			(at 234.95 77.47 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -2159,7 +2169,7 @@
 			)
 		)
 		(property "Value" "TPD4E05U06DQAR_C138714"
-			(at 232.41 77.47 0)
+			(at 234.95 80.01 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -2169,7 +2179,7 @@
 			)
 		)
 		(property "Footprint" "easyeda:USON-10_L2.5-W1.0-P0.50-BL"
-			(at 232.41 100.33 0)
+			(at 234.95 102.87 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2180,7 +2190,7 @@
 			)
 		)
 		(property "Datasheet" "https://lcsc.com/product-detail/TVS_TI_TPD4E05U06DQAR_TPD4E05U06DQAR_C138714.html"
-			(at 232.41 102.87 0)
+			(at 234.95 105.41 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2191,7 +2201,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 232.41 87.63 0)
+			(at 234.95 90.17 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2202,7 +2212,7 @@
 			)
 		)
 		(property "Manufacturer" "TI(德州仪器)"
-			(at 232.41 105.41 0)
+			(at 234.95 107.95 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2213,7 +2223,7 @@
 			)
 		)
 		(property "MPN" "TPD4E05U06DQAR"
-			(at 232.41 107.95 0)
+			(at 234.95 110.49 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2224,7 +2234,7 @@
 			)
 		)
 		(property "LCSC Part" "C138714"
-			(at 232.41 110.49 0)
+			(at 234.95 113.03 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2275,7 +2285,7 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 222.25 87.63 270)
+		(at 224.79 90.17 270)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -2286,7 +2296,7 @@
 		(fields_autoplaced yes)
 		(uuid "15d92953-a4ea-4a90-839a-515576150a18")
 		(property "Reference" "#PWR07"
-			(at 215.9 87.63 0)
+			(at 218.44 90.17 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2297,7 +2307,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 218.44 87.6299 90)
+			(at 220.98 90.1699 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -2308,7 +2318,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 222.25 87.63 0)
+			(at 224.79 90.17 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2319,7 +2329,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 222.25 87.63 0)
+			(at 224.79 90.17 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2330,7 +2340,7 @@
 			)
 		)
 		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 222.25 87.63 0)
+			(at 224.79 90.17 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2787,7 +2797,7 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 242.57 87.63 90)
+		(at 245.11 90.17 90)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -2798,7 +2808,7 @@
 		(fields_autoplaced yes)
 		(uuid "aded4231-038c-4d52-8e39-f6b79b6cf47b")
 		(property "Reference" "#PWR06"
-			(at 248.92 87.63 0)
+			(at 251.46 90.17 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2809,7 +2819,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 246.38 87.6299 90)
+			(at 248.92 90.1699 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -2820,7 +2830,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 242.57 87.63 0)
+			(at 245.11 90.17 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2831,7 +2841,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 242.57 87.63 0)
+			(at 245.11 90.17 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2842,7 +2852,7 @@
 			)
 		)
 		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 242.57 87.63 0)
+			(at 245.11 90.17 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)

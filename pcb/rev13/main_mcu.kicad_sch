@@ -3299,7 +3299,7 @@
 		)
 		(uuid "5931c5fe-6e23-49b8-9796-62daeaff38ea")
 	)
-	(hierarchical_label "ISP2454_SWDCLK"
+	(hierarchical_label "NRF_SWDCLK"
 		(shape input)
 		(at 35.56 88.9 0)
 		(effects
@@ -3343,7 +3343,7 @@
 		)
 		(uuid "84835ab0-619a-4d12-a678-04bed705f6eb")
 	)
-	(hierarchical_label "ISP2454_SWDCLK"
+	(hierarchical_label "NRF_SWDCLK"
 		(shape input)
 		(at 200.66 134.62 0)
 		(effects
@@ -3387,7 +3387,7 @@
 		)
 		(uuid "9c5f7181-a31a-4cb0-852a-46cde2073dfa")
 	)
-	(hierarchical_label "ISP2454_SWDIO"
+	(hierarchical_label "NRF_SWDIO"
 		(shape input)
 		(at 35.56 91.44 0)
 		(effects
@@ -3431,7 +3431,7 @@
 		)
 		(uuid "c5fdc10f-41bc-4c24-9fd0-8c1391c50489")
 	)
-	(hierarchical_label "ISP2454_nRESET"
+	(hierarchical_label "NRF_nRESET"
 		(shape input)
 		(at 200.66 111.76 0)
 		(effects
@@ -3475,7 +3475,7 @@
 		)
 		(uuid "ce64f916-aa74-4d97-af26-c2463a412cc1")
 	)
-	(hierarchical_label "ISP2454_SWDIO"
+	(hierarchical_label "NRF_SWDIO"
 		(shape input)
 		(at 109.22 101.6 180)
 		(effects

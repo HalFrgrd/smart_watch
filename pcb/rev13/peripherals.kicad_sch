@@ -4589,6 +4589,26 @@
 		)
 		(uuid "e228aa1a-6878-48e1-9fe5-fd1609f4dddf")
 	)
+	(text_box "The buck has enough power for the buzzer and the mosfet means it consumes ~0 power when not used."
+		(exclude_from_sim no)
+		(at 187.1979 86.868 0)
+		(size 52.5781 9.4037)
+		(margins 0.9525 0.9525 0.9525 0.9525)
+		(stroke
+			(width 0)
+			(type solid)
+		)
+		(fill
+			(type none)
+		)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left top)
+		)
+		(uuid "12f202ce-59df-4c17-807d-68127e190ec9")
+	)
 	(text_box "I will solder the buzzer myself."
 		(exclude_from_sim no)
 		(at 258.445 98.425 0)
@@ -5470,6 +5490,17 @@
 		)
 		(uuid "c9ec95f5-043f-4ff6-ad90-c8edc9ee4af9")
 	)
+	(hierarchical_label "3V0"
+		(shape input)
+		(at 186.69 102.87 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "dd788777-c6aa-493d-a9b1-edbca2a9bc01")
+	)
 	(hierarchical_label "3V0_PERIPH_PRIMARY"
 		(shape input)
 		(at 50.8 85.09 180)
@@ -5513,17 +5544,6 @@
 			(justify left)
 		)
 		(uuid "e61b1357-b062-44f9-aff8-21e8d10b43f5")
-	)
-	(hierarchical_label "3V0_PERIPH_SECONDARY"
-		(shape input)
-		(at 186.69 102.87 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "ec9c7770-71db-4382-84ac-f2556442cf7b")
 	)
 	(symbol
 		(lib_id "PCM_JLCPCB-Transistors:NMOS,AO3400A")

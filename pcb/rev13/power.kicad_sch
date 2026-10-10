@@ -3234,10 +3234,10 @@
 			(embedded_fonts no)
 		)
 	)
-	(text_box "CC1/CC2 have internal 5.1k pull up resistors.\nBUCK1 has a hardware boot range of 1.0V to 2.7V.\nBUCK2 has a hardware boot range of 1.8V to 3.3V.\nI think each BUCK output can be set over I2C after boot time. The resistors are used to determine output V until then.\nI configure BUCK2 boot time to 3V0 with a 150 ohm resistor and disable BUCK1.\n\nThe LDO's are good for controlling peripherals.\n\nVOUT1 is set to POWER_PATH_OUTPUT as per the configuration 2 reference circuitry.\n\nNTC will need to be disabled via I2C.\n\nHolding down SW1 for 10s will perform a hardware level power cycle.\n\n\n\n\n3V0_PERIPH_PRIMARY is for peripherals that are always on.\r\n3V0_PERIPH_ is for peripherals that will only be on briefly."
+	(text_box "CC1/CC2 have internal 5.1k pull up resistors.\nBUCK1 has a hardware boot range of 1.0V to 2.7V.\nBUCK2 has a hardware boot range of 1.8V to 3.3V.\nI think each BUCK output can be set over I2C after boot time. The resistors are used to determine output V until then.\nI configure BUCK2 boot time to 3V0 with a 150 ohm resistor and disable BUCK1.\n\nThe LDO's are good for controlling peripherals.\n\nVOUT1 is unused and set to POWER_PATH_OUTPUT as per the configuration 2 reference circuitry.\n\nNTC will need to be disabled via I2C.\n\nHolding down SW1 for 10s will perform a hardware level power cycle.\n\n\n\n\n3V0_PERIPH_PRIMARY is for peripherals that are always on.\r\n3V0_PERIPH_ is for peripherals that will only be on briefly."
 		(exclude_from_sim no)
 		(at 13.97 13.335 0)
-		(size 82.55 64.135)
+		(size 82.55 48.895)
 		(margins 0.9525 0.9525 0.9525 0.9525)
 		(stroke
 			(width 0)
@@ -3805,7 +3805,7 @@
 	)
 	(symbol
 		(lib_id "easyeda:1N5819WS")
-		(at 67.31 128.27 90)
+		(at 67.31 128.27 270)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -3816,29 +3816,29 @@
 		(fields_autoplaced yes)
 		(uuid "00ccf605-c5f5-403d-9c59-c45266aa7fa1")
 		(property "Reference" "D2"
-			(at 71.12 127.2549 90)
+			(at 71.12 126.7449 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
-				(justify right)
+				(justify left)
 			)
 		)
 		(property "Value" "1N5819WS"
-			(at 71.12 129.7949 90)
+			(at 71.12 129.2849 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
-				(justify right)
+				(justify left)
 			)
 		)
 		(property "Footprint" "easyeda:SOD-323_L1.8-W1.3-LS2.5-RD"
-			(at 74.93 128.27 0)
+			(at 59.69 128.27 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3849,7 +3849,7 @@
 			)
 		)
 		(property "Datasheet" "https://lcsc.com/product-detail/Others_B5819WS_C191023.html"
-			(at 77.47 128.27 0)
+			(at 57.15 128.27 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3871,7 +3871,7 @@
 			)
 		)
 		(property "Manufacturer" "Hottech(合科泰)"
-			(at 80.01 128.27 0)
+			(at 54.61 128.27 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3882,7 +3882,7 @@
 			)
 		)
 		(property "MPN" "1N5819WS"
-			(at 82.55 128.27 0)
+			(at 52.07 128.27 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3893,7 +3893,7 @@
 			)
 		)
 		(property "LCSC Part" "C191023"
-			(at 85.09 128.27 0)
+			(at 49.53 128.27 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6219,10 +6219,9 @@
 		(on_board yes)
 		(in_pos_files yes)
 		(dnp no)
-		(fields_autoplaced yes)
 		(uuid "942522b7-3738-491f-87ae-692c49b6babe")
 		(property "Reference" "R1"
-			(at 166.3699 90.17 0)
+			(at 170.688 93.472 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects

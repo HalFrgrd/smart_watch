@@ -3077,7 +3077,7 @@
 		)
 		(uuid "3ec09ba3-8a05-4361-9920-18552f4bd5c4")
 	)
-	(text_box "This is cheap, small, comes with usb bootloader and should do the job of cmsis-dap + custom mass storage stuff.\n\nPowered by 3V0. It sleeps until it detects VBUS. Then it wakes up and can start talking to the main MCU. The main MCU can then ask the npm1300 about charging status.\nStandy mode should be rougly 120nA.\n\nThe main MCU and the STM32 will communicate via SPI for bulk data operations. The main MCU will generate logs which will be read by the STM32 over SWD using SEGGER RTT.\n"
+	(text_box "This is cheap, small, comes with usb bootloader and should do the job of cmsis-dap + custom mass storage stuff.\n\nPowered by 3V0. It sleeps until it detects VBUS. Then it wakes up and can start talking to the main MCU. The main MCU can then ask the npm1300 about charging status.\nStandy mode should be rougly 120nA.\n\nThe main MCU and the STM32 will communicate via SPI for bulk data operations. The main MCU will generate logs which will be read by the STM32 over SWD using SEGGER RTT.\n\nSWDCLK and SWDIO for the nrf should be kept in High-Z unless actively using them. This avoid conflict when we use an external debugger."
 		(exclude_from_sim no)
 		(at 63.5 16.51 0)
 		(size 67.31 39.37)

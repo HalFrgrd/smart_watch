@@ -1302,10 +1302,10 @@
 		)
 		(uuid "2b50a661-3891-4e74-834c-d964926beb68")
 	)
-	(text_box "The standby power is O(100uA) so I will need to power it down and avoid back feeding power.\n\nThis was the most popular LGA8 >=1GB SD NAND chip on LCSC.\n"
+	(text_box "The standby power is O(100uA) so I will need to power it down and avoid back feeding power.\n\nThis was the most popular LGA8 >=1GB SD NAND chip on LCSC.\n\nTo avoid back-feed, all SPI_B will need to be high-Z when not used."
 		(exclude_from_sim no)
 		(at 57.15 62.23 0)
-		(size 34.29 17.78)
+		(size 74.295 17.78)
 		(margins 0.9525 0.9525 0.9525 0.9525)
 		(stroke
 			(width 0)

@@ -2039,7 +2039,7 @@
 	)
 	(hierarchical_label "USB_D+"
 		(shape input)
-		(at 172.72 87.63 180)
+		(at 172.72 85.09 180)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -2083,7 +2083,7 @@
 	)
 	(hierarchical_label "USB_D-"
 		(shape input)
-		(at 172.72 85.09 180)
+		(at 172.72 87.63 180)
 		(effects
 			(font
 				(size 1.27 1.27)

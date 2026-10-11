@@ -791,7 +791,7 @@
 				(justify right)
 			)
 		)
-		(pin "SW_1" input
+		(pin "SW_2" input
 			(at 63.5 156.21 0)
 			(uuid "db7f0d92-4ae7-4946-afd8-b13044ab1dc7")
 			(effects
@@ -1328,7 +1328,7 @@
 				(justify left)
 			)
 		)
-		(pin "SW_1" input
+		(pin "SW_2" input
 			(at 232.41 156.21 180)
 			(uuid "23a9b73d-4fca-4f23-bb15-5f254acaa99b")
 			(effects
@@ -1338,7 +1338,7 @@
 				(justify left)
 			)
 		)
-		(pin "SW_2" input
+		(pin "SW_1" input
 			(at 232.41 153.67 180)
 			(uuid "619e4257-9010-4238-95ab-3c6cd469a7d4")
 			(effects
@@ -1523,7 +1523,7 @@
 				(justify left)
 			)
 		)
-		(pin "SW_1" input
+		(pin "SW_2" input
 			(at 157.48 156.21 0)
 			(uuid "71090f2f-6abd-471a-8f50-c8e8c90b36ea")
 			(effects
@@ -1533,7 +1533,7 @@
 				(justify right)
 			)
 		)
-		(pin "SW_2" input
+		(pin "SW_1" input
 			(at 157.48 153.67 0)
 			(uuid "64f1f6ec-3ee9-411f-9199-7fa9225f2546")
 			(effects

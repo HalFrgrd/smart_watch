@@ -3726,7 +3726,7 @@
 		)
 		(uuid "76c7f316-d8c1-4bac-bbb2-c268a96bb545")
 	)
-	(hierarchical_label "SW_1"
+	(hierarchical_label "SW_2"
 		(shape input)
 		(at 67.31 123.19 180)
 		(effects
@@ -6510,7 +6510,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Connector_PinHeader_1.27mm:PinHeader_1x02_P1.27mm_Vertical"
 			(at 252.73 53.086 90)
 			(hide yes)
 			(show_name no)

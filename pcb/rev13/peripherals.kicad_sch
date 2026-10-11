@@ -5495,17 +5495,6 @@
 		)
 		(uuid "de727a1d-dadb-4d65-9c8c-3076189d302e")
 	)
-	(hierarchical_label "3V0_PERIPH_PRIMARY"
-		(shape input)
-		(at 148.59 139.7 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "02a7e4e2-6986-4d1c-8efa-0bd6e6ad1370")
-	)
 	(hierarchical_label "3V0_PERIPH_SECONDARY"
 		(shape input)
 		(at 247.65 36.83 0)
@@ -5539,7 +5528,7 @@
 		)
 		(uuid "21f2bfb4-8f10-4bc0-96b4-ac645b0fa91f")
 	)
-	(hierarchical_label "3V0_PERIPH_PRIMARY"
+	(hierarchical_label "3V0"
 		(shape input)
 		(at 78.74 116.84 0)
 		(effects
@@ -5549,6 +5538,17 @@
 			(justify left)
 		)
 		(uuid "22639377-1b6e-4380-abaf-def2e330f993")
+	)
+	(hierarchical_label "3V0"
+		(shape input)
+		(at 148.59 139.7 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "2a7e7ba5-7df0-425d-960e-d84548ee29b9")
 	)
 	(hierarchical_label "SCL"
 		(shape input)
@@ -5585,6 +5585,17 @@
 	)
 	(hierarchical_label "3V0"
 		(shape input)
+		(at 50.8 85.09 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "5ce28786-8e83-406f-ba6e-ff0d9cfc173a")
+	)
+	(hierarchical_label "3V0"
+		(shape input)
 		(at 67.31 36.83 180)
 		(effects
 			(font
@@ -5593,17 +5604,6 @@
 			(justify right)
 		)
 		(uuid "60fc153e-240d-4a0d-a8e4-10875052b7c6")
-	)
-	(hierarchical_label "3V0_PERIPH_PRIMARY"
-		(shape input)
-		(at 49.53 152.4 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "62386eb6-0c1f-4de8-821c-9260378e9e0a")
 	)
 	(hierarchical_label "BUZZER_PWM"
 		(shape input)
@@ -5627,6 +5627,17 @@
 		)
 		(uuid "81728999-fe3f-42b0-aa38-8e9e3bcee2c5")
 	)
+	(hierarchical_label "3V0"
+		(shape input)
+		(at 49.53 111.76 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "98410e7b-2262-424c-8eaf-15ba1266dc78")
+	)
 	(hierarchical_label "BMI270_INT"
 		(shape input)
 		(at 69.85 82.55 180)
@@ -5648,6 +5659,17 @@
 			(justify right)
 		)
 		(uuid "9fd0757c-d275-4bb8-8082-5bab7d8d6b10")
+	)
+	(hierarchical_label "3V0"
+		(shape input)
+		(at 92.71 80.01 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "b294525e-cea0-490e-84c4-7816e22f4aa0")
 	)
 	(hierarchical_label "3V0"
 		(shape input)
@@ -5693,6 +5715,17 @@
 		)
 		(uuid "bbc8a34d-6be6-4961-83cb-c03ba4ce2343")
 	)
+	(hierarchical_label "3V0"
+		(shape input)
+		(at 135.89 100.33 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "be5c08bf-f47c-4c1c-adf7-9597bdf891c3")
+	)
 	(hierarchical_label "SW_1"
 		(shape input)
 		(at 31.75 189.23 270)
@@ -5703,17 +5736,6 @@
 			(justify right)
 		)
 		(uuid "c00552ae-3ef4-4bad-96c4-f26a10a1b3e5")
-	)
-	(hierarchical_label "3V0_PERIPH_PRIMARY"
-		(shape input)
-		(at 135.89 100.33 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "c05865ee-f8d2-4147-a418-7f635be530d8")
 	)
 	(hierarchical_label "LED_DATA_IN"
 		(shape input)
@@ -5737,16 +5759,16 @@
 		)
 		(uuid "c5bce9f9-568b-4ba9-b41e-2588c108869d")
 	)
-	(hierarchical_label "3V0_PERIPH_PRIMARY"
+	(hierarchical_label "3V0"
 		(shape input)
-		(at 92.71 80.01 0)
+		(at 106.68 90.17 0)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
 			(justify left)
 		)
-		(uuid "c9ec95f5-043f-4ff6-ad90-c8edc9ee4af9")
+		(uuid "d6a3d3ea-e2e5-4cbc-8c56-5bdb7e0928bd")
 	)
 	(hierarchical_label "3V0"
 		(shape input)
@@ -5759,17 +5781,6 @@
 		)
 		(uuid "dd788777-c6aa-493d-a9b1-edbca2a9bc01")
 	)
-	(hierarchical_label "3V0_PERIPH_PRIMARY"
-		(shape input)
-		(at 50.8 85.09 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "de943a31-6586-4f59-b1e2-463e85ebdf4f")
-	)
 	(hierarchical_label "SDA"
 		(shape input)
 		(at 92.71 74.93 0)
@@ -5781,27 +5792,16 @@
 		)
 		(uuid "def629fd-77c5-4682-9418-14dad3e1dc93")
 	)
-	(hierarchical_label "3V0_PERIPH_PRIMARY"
+	(hierarchical_label "3V0"
 		(shape input)
-		(at 49.53 111.76 180)
+		(at 49.53 152.4 180)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
 			(justify right)
 		)
-		(uuid "e3372ad4-1d64-45f8-8b69-66d7fee4b406")
-	)
-	(hierarchical_label "3V0_PERIPH_PRIMARY"
-		(shape input)
-		(at 106.68 90.17 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "e61b1357-b062-44f9-aff8-21e8d10b43f5")
+		(uuid "e2493971-befb-447c-814c-0317670ffaa3")
 	)
 	(hierarchical_label "SDA"
 		(shape input)

@@ -315,16 +315,6 @@
 	)
 	(wire
 		(pts
-			(xy 63.5 148.59) (xy 111.76 148.59)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "8869bdee-c027-49b7-b7e8-357fc55b6664")
-	)
-	(wire
-		(pts
 			(xy 101.6 146.05) (xy 101.6 107.95)
 		)
 		(stroke
@@ -643,16 +633,6 @@
 		)
 		(uuid "346686c7-4e93-4778-b3f3-1b42cc53fe9d")
 	)
-	(label "3V0_PERIPH_SECONDARY"
-		(at 82.55 152.4 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "4647cbe1-a141-4d83-8e29-d2d1ca5244e9")
-	)
 	(label "3V0"
 		(at 111.76 123.19 180)
 		(effects
@@ -709,16 +689,6 @@
 					(size 1.27 1.27)
 				)
 				(justify left)
-			)
-		)
-		(pin "3V0_PERIPH_PRIMARY" output
-			(at 63.5 148.59 0)
-			(uuid "2857c43b-2850-4e94-9b13-2f13d173d9b2")
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
 			)
 		)
 		(pin "3V0_PERIPH_SECONDARY" output
@@ -1566,16 +1536,6 @@
 		(pin "3V0" input
 			(at 111.76 123.19 180)
 			(uuid "7c0955e3-111a-4b68-8605-3993fbb65ba1")
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(pin "3V0_PERIPH_PRIMARY" input
-			(at 111.76 148.59 180)
-			(uuid "347b37e8-084e-47cf-b663-cbf607e5467e")
 			(effects
 				(font
 					(size 1.27 1.27)

@@ -3445,52 +3445,52 @@
 		(uuid "c6ea6e8b-ce1c-4410-8019-444e8bba2839")
 	)
 	(no_connect
-		(at 207.01 128.27)
-		(uuid "05096b48-29fd-4a4d-905d-1c30f0655c91")
-	)
-	(no_connect
 		(at 173.99 92.71)
 		(uuid "1f38f5a6-df45-48fd-b7ec-646ef222eef3")
 	)
 	(no_connect
-		(at 204.47 69.85)
-		(uuid "3758e529-a56e-4759-82e9-5c42640849fc")
+		(at 207.01 128.27)
+		(uuid "2ce7cba8-348c-463f-85f2-eea7225d9aa6")
 	)
 	(no_connect
-		(at 207.01 69.85)
-		(uuid "46b37aa6-ff85-4d95-abb4-abf0ab0dcadb")
+		(at 199.39 128.27)
+		(uuid "4071dd2e-3422-4e86-9422-bc44408716bb")
+	)
+	(no_connect
+		(at 194.31 128.27)
+		(uuid "4103c4ca-88d2-437d-acfd-c95a1e7d2bbf")
+	)
+	(no_connect
+		(at 196.85 128.27)
+		(uuid "4ca2a5e1-a3cb-483a-97bd-899aceb730f4")
 	)
 	(no_connect
 		(at 173.99 95.25)
 		(uuid "4e2a7155-9f46-4698-95bb-5fd37c90d798")
 	)
 	(no_connect
-		(at 232.41 102.87)
-		(uuid "60cce3b7-2526-4f4c-b1d3-aaa6df4b45a9")
+		(at 204.47 128.27)
+		(uuid "58462e77-4f40-4a26-92c2-1ab876683007")
 	)
 	(no_connect
-		(at 199.39 69.85)
-		(uuid "74c9d08d-e30a-4854-9ba5-d5c01fcf3231")
+		(at 232.41 102.87)
+		(uuid "60cce3b7-2526-4f4c-b1d3-aaa6df4b45a9")
 	)
 	(no_connect
 		(at 232.41 105.41)
 		(uuid "87c24ea7-37c1-48af-a330-6f426ccef841")
 	)
 	(no_connect
-		(at 209.55 69.85)
-		(uuid "8b142231-a326-4dd9-926d-6bb1c949eff4")
+		(at 209.55 128.27)
+		(uuid "c4ea2b7b-8abc-4f67-aa6f-38f9000e6545")
 	)
 	(no_connect
 		(at 232.41 100.33)
 		(uuid "ca38f8d4-ab9c-48cb-9632-2ff7336991a7")
 	)
 	(no_connect
-		(at 212.09 69.85)
-		(uuid "cd956ac2-821a-4a4a-a120-ca08c554fb45")
-	)
-	(no_connect
-		(at 201.93 69.85)
-		(uuid "d3000ab5-aaff-4da4-92a5-385b2c5e13ec")
+		(at 201.93 128.27)
+		(uuid "ea22517a-5e60-4fa8-af78-e3105f88b504")
 	)
 	(wire
 		(pts
@@ -3704,23 +3704,23 @@
 	)
 	(hierarchical_label "SPI_A_CLK"
 		(shape input)
-		(at 199.39 128.27 270)
+		(at 209.55 69.85 90)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right)
+			(justify left)
 		)
 		(uuid "084f5425-1475-446e-9a89-71539419ccce")
 	)
 	(hierarchical_label "SPI_A_MOSI"
 		(shape input)
-		(at 204.47 128.27 270)
+		(at 204.47 69.85 90)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right)
+			(justify left)
 		)
 		(uuid "12c72128-981d-45bb-9af6-245095901a12")
 	)
@@ -3737,12 +3737,12 @@
 	)
 	(hierarchical_label "STM32_INT"
 		(shape input)
-		(at 209.55 128.27 270)
+		(at 199.39 69.85 90)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right)
+			(justify left)
 		)
 		(uuid "23abc009-2c08-4e92-845c-8a061b1c20df")
 	)
@@ -3781,12 +3781,12 @@
 	)
 	(hierarchical_label "NRF_nRESET"
 		(shape input)
-		(at 194.31 128.27 270)
+		(at 201.93 69.85 90)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right)
+			(justify left)
 		)
 		(uuid "4f43ff2c-9502-433c-a1a2-0f382d45b531")
 	)
@@ -3825,12 +3825,12 @@
 	)
 	(hierarchical_label "SPI_A_CS_STM32"
 		(shape input)
-		(at 196.85 128.27 270)
+		(at 212.09 69.85 90)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right)
+			(justify left)
 		)
 		(uuid "cbed8f80-6eec-4ead-a793-dc41c561688c")
 	)
@@ -3858,12 +3858,12 @@
 	)
 	(hierarchical_label "SPI_A_MISO"
 		(shape input)
-		(at 201.93 128.27 270)
+		(at 207.01 69.85 90)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right)
+			(justify left)
 		)
 		(uuid "f89b86fd-0421-4ec8-b406-50a78b8d6ad0")
 	)
@@ -5068,10 +5068,9 @@
 		(on_board yes)
 		(in_pos_files yes)
 		(dnp no)
-		(fields_autoplaced yes)
 		(uuid "439bd89d-17cf-45d5-8029-103da5da31be")
 		(property "Reference" "R6"
-			(at 199.39 66.0399 0)
+			(at 195.834 62.23 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects

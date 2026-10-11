@@ -2948,16 +2948,8 @@
 		(uuid "a8081bf2-e2fd-4db2-8868-07c140703521")
 	)
 	(no_connect
-		(at 109.22 132.08)
-		(uuid "13380e34-c5fb-4ad3-a8b8-76e465f80e0f")
-	)
-	(no_connect
 		(at 200.66 121.92)
 		(uuid "2a5208bc-741c-47da-a0a6-6af8f479c231")
-	)
-	(no_connect
-		(at 109.22 114.3)
-		(uuid "43c5a275-cc8b-4b40-ab30-f16ea2cf5dd7")
 	)
 	(no_connect
 		(at 200.66 119.38)
@@ -2968,8 +2960,16 @@
 		(uuid "90e31f39-6041-48cd-9985-08800b74ad75")
 	)
 	(no_connect
-		(at 109.22 124.46)
-		(uuid "990ba22f-dac4-48df-82ba-cd97918055a0")
+		(at 200.66 101.6)
+		(uuid "a3e02c41-c72b-4516-b699-b93e4eb1078b")
+	)
+	(no_connect
+		(at 200.66 104.14)
+		(uuid "b13c6910-a21f-4ec0-bca8-8cd648d3199d")
+	)
+	(no_connect
+		(at 200.66 139.7)
+		(uuid "c5ba6d49-709e-48a8-be8f-372f37691088")
 	)
 	(wire
 		(pts
@@ -3174,12 +3174,12 @@
 	)
 	(hierarchical_label "SW_3"
 		(shape input)
-		(at 200.66 104.14 0)
+		(at 109.22 132.08 180)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify left)
+			(justify right)
 		)
 		(uuid "070287b9-bae8-42d3-a41b-61588bc1a788")
 	)
@@ -3262,12 +3262,12 @@
 	)
 	(hierarchical_label "SW_4"
 		(shape input)
-		(at 200.66 139.7 0)
+		(at 109.22 114.3 180)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify left)
+			(justify right)
 		)
 		(uuid "42484f80-524b-4ff1-824b-6725a9ea5057")
 	)
@@ -3372,12 +3372,12 @@
 	)
 	(hierarchical_label "LED_DATA_IN"
 		(shape input)
-		(at 200.66 101.6 0)
+		(at 109.22 124.46 180)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify left)
+			(justify right)
 		)
 		(uuid "9abc9d5d-9ffb-4ab5-8d0d-cc08759dfbbe")
 	)

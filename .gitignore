@@ -38,3 +38,14 @@ build/
 build*/
 test_application/
 jlcpcb/
+
+# Zephyr / nRF Connect SDK workspace dependencies
+firmware/.west/
+firmware/zephyr/
+firmware/nrf/
+firmware/modules/
+firmware/bootloader/
+firmware/nrfxlib/
+firmware/tools/
+firmware/test/
+firmware/build/

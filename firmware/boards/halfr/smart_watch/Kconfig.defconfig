@@ -1,0 +1,9 @@
+# Copyright (c) 2026 SmartWatch Project
+# SPDX-License-Identifier: Apache-2.0
+
+if BOARD_SMART_WATCH
+
+config BOARD
+	default "smart_watch"
+
+endif # BOARD_SMART_WATCH

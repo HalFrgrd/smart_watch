@@ -16308,9 +16308,9 @@
 	(footprint "easyeda:SOD-323_L1.8-W1.3-LS2.5-RD"
 		(layer "F.Cu")
 		(uuid "8bb8dee0-3e56-49f6-8451-a2f22e8db2a8")
-		(at 123.8 94.6)
+		(at 122.3 93.3 90)
 		(property "Reference" "D3"
-			(at 0 -4 0)
+			(at 0 -4 90)
 			(layer "F.SilkS")
 			(uuid "59c4fed8-bb9a-415f-81e2-475995cfb9fe")
 			(effects
@@ -16321,7 +16321,7 @@
 			)
 		)
 		(property "Value" "1N5819WS"
-			(at 0 4 0)
+			(at 0 4 90)
 			(layer "F.Fab")
 			(uuid "e4a7d7ad-e4fc-4e2e-859d-4cc6025fff8a")
 			(effects
@@ -16332,7 +16332,7 @@
 			)
 		)
 		(property "Datasheet" "https://lcsc.com/product-detail/Others_B5819WS_C191023.html"
-			(at 0 0 0)
+			(at 0 0 90)
 			(layer "F.Fab")
 			(hide yes)
 			(uuid "1a00146c-958f-4add-b695-cb04597b21a5")
@@ -16343,7 +16343,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 0 0 0)
+			(at 0 0 90)
 			(layer "F.Fab")
 			(hide yes)
 			(uuid "30e9d18c-7439-4736-a254-a82ccfbf0b06")
@@ -16354,7 +16354,7 @@
 			)
 		)
 		(property "LCSC Part" "C191023"
-			(at 0 0 0)
+			(at 0 0 90)
 			(layer "F.Fab")
 			(hide yes)
 			(uuid "4cb664f9-24f8-4ea2-9728-ca63946059af")
@@ -16366,7 +16366,7 @@
 			)
 		)
 		(property "Manufacturer" "Hottech(合科泰)"
-			(at 0 0 0)
+			(at 0 0 90)
 			(unlocked yes)
 			(layer "F.Fab")
 			(hide yes)
@@ -16379,7 +16379,7 @@
 			)
 		)
 		(property "MPN" "1N5819WS"
-			(at 0 0 0)
+			(at 0 0 90)
 			(unlocked yes)
 			(layer "F.Fab")
 			(hide yes)
@@ -16403,24 +16403,14 @@
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
-			(start -0.85 -0.73)
-			(end 0.9 -0.73)
+			(start 0.9 -0.73)
+			(end 0.9 -0.53)
 			(stroke
 				(width 0.15)
 				(type solid)
 			)
 			(layer "F.SilkS")
-			(uuid "e07302d9-8ff7-44bf-9a1a-d35ffe6d6a5d")
-		)
-		(fp_line
-			(start -0.85 0.73)
-			(end 0.9 0.73)
-			(stroke
-				(width 0.15)
-				(type solid)
-			)
-			(layer "F.SilkS")
-			(uuid "0d4561ef-9ccf-4057-95b1-6d5f060e5ab1")
+			(uuid "4f01f0b5-32ed-417f-8cb5-e19129c0678a")
 		)
 		(fp_line
 			(start -0.45 -0.73)
@@ -16433,14 +16423,14 @@
 			(uuid "0f5a1e6d-ad2c-4c76-ab5a-32b83237a49e")
 		)
 		(fp_line
-			(start 0.9 -0.73)
-			(end 0.9 -0.53)
+			(start -0.85 -0.73)
+			(end 0.9 -0.73)
 			(stroke
 				(width 0.15)
 				(type solid)
 			)
 			(layer "F.SilkS")
-			(uuid "4f01f0b5-32ed-417f-8cb5-e19129c0678a")
+			(uuid "e07302d9-8ff7-44bf-9a1a-d35ffe6d6a5d")
 		)
 		(fp_line
 			(start 0.9 0.73)
@@ -16451,6 +16441,16 @@
 			)
 			(layer "F.SilkS")
 			(uuid "63fd152d-d5ca-48ee-a3ef-cb2c4fc0cdc2")
+		)
+		(fp_line
+			(start -0.85 0.73)
+			(end 0.9 0.73)
+			(stroke
+				(width 0.15)
+				(type solid)
+			)
+			(layer "F.SilkS")
+			(uuid "0d4561ef-9ccf-4057-95b1-6d5f060e5ab1")
 		)
 		(fp_circle
 			(center -1.23 0.65)
@@ -16490,26 +16490,6 @@
 			(uuid "9bd1ee78-2cfc-49d6-9624-b87989507ed5")
 		)
 		(fp_line
-			(start -0.82 -0.65)
-			(end 0.88 -0.65)
-			(stroke
-				(width 0.05)
-				(type solid)
-			)
-			(layer "F.CrtYd")
-			(uuid "cf579c43-8e91-4419-829b-ac8195d40212")
-		)
-		(fp_line
-			(start -0.82 0.65)
-			(end -0.82 -0.65)
-			(stroke
-				(width 0.05)
-				(type solid)
-			)
-			(layer "F.CrtYd")
-			(uuid "7667f87c-39e6-42a3-918b-b1f15352951c")
-		)
-		(fp_line
 			(start 0.88 -0.65)
 			(end 0.88 0.65)
 			(stroke
@@ -16518,6 +16498,16 @@
 			)
 			(layer "F.CrtYd")
 			(uuid "a9fb0be9-4423-4930-aadf-1809309fb8a6")
+		)
+		(fp_line
+			(start -0.82 -0.65)
+			(end 0.88 -0.65)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+			(uuid "cf579c43-8e91-4419-829b-ac8195d40212")
 		)
 		(fp_line
 			(start 0.88 0.65)
@@ -16529,8 +16519,18 @@
 			(layer "F.CrtYd")
 			(uuid "855a4e5e-e565-4d21-9255-e0d7537cf088")
 		)
+		(fp_line
+			(start -0.82 0.65)
+			(end -0.82 -0.65)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+			(uuid "7667f87c-39e6-42a3-918b-b1f15352951c")
+		)
 		(fp_text user "${REFERENCE}"
-			(at 0 0 0)
+			(at 0 0 90)
 			(layer "F.Fab")
 			(uuid "cc38d094-1565-4801-b043-6e6645713bc2")
 			(effects
@@ -16541,7 +16541,7 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -1.17 0)
+			(at -1.17 0 90)
 			(size 1 0.7)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "/3V0")
@@ -16550,7 +16550,7 @@
 			(uuid "2deb0e2d-e811-4dde-aa29-4761ae4b6758")
 		)
 		(pad "2" smd rect
-			(at 1.17 0)
+			(at 1.17 0 90)
 			(size 1 0.7)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "Net-(D3-A)")
@@ -25743,7 +25743,7 @@
 	(footprint "TestPoint:TestPoint_Pad_D2.5mm"
 		(layer "F.Cu")
 		(uuid "dd837f52-7517-4c1e-b2ed-e3009ebcd7fc")
-		(at 125.4 91.5)
+		(at 125 93)
 		(descr "SMD pad as test Point, diameter 2.5mm")
 		(tags "test point SMD pad")
 		(property "Reference" "J7"

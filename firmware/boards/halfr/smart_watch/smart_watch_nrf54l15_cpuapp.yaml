@@ -1,0 +1,16 @@
+identifier: smart_watch/nrf54l15/cpuapp
+name: SmartWatch-nRF54L15-Application
+type: mcu
+arch: arm
+toolchain:
+  - gnuarmemb
+  - zephyr
+ram: 256
+flash: 1524
+supported:
+  - gpio
+  - i2c
+  - spi
+  - pwm
+  - display
+  - sensor

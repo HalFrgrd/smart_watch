@@ -1,0 +1,25 @@
+manifest:
+  remotes:
+    - name: nrfconnect
+      url-base: https://github.com/nrfconnect
+
+  defaults:
+    remote: nrfconnect
+
+  projects:
+    - name: nrf
+      repo-path: sdk-nrf
+      revision: v2.8.0
+      import:
+        name-blocklist:
+          - matter
+          - openthread
+          - homekit-adk
+          - memfault-firmware-sdk
+          - civetweb
+          - hostap
+          - tf-m-tests
+          - zcbor
+
+  self:
+    path: smart_watch_firmware

@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "project": "smart_watch.kicad_pro",
+  "current": "2026-10-11_0941",
+  "runs": {
+    "2026-10-10_2301": {
+      "source_hashes": {
+        "smart_watch.kicad_sch": "sha256:2fc0a801a8a1082c674dcb3a8b04ddbd4f40c71206eea0c7b909392fe6b19406",
+        "smart_watch.kicad_pcb": "sha256:9f18af76b05314c59edccf197890764e636ff52cc700a82a4e720d9457023cce"
+      },
+      "outputs": {
+        "schematic": "schematic.json",
+        "pcb": "pcb.json",
+        "cross_analysis": "cross_analysis.json"
+      },
+      "scripts": {
+        "schematic": "analyze_schematic.py smart_watch.kicad_sch"
+      },
+      "generated": "2026-10-11T07:49:38+00:00",
+      "pinned": false
+    },
+    "2026-10-11_0929": {
+      "source_hashes": {
+        "smart_watch.kicad_pcb": "sha256:ec50c0360b2de9fa1577c46db1a461bf723ecdb3b9a0d3ca3ef7e7164485cef0"
+      },
+      "outputs": {
+        "schematic": "schematic.json",
+        "pcb": "pcb.json",
+        "cross_analysis": "cross_analysis.json"
+      },
+      "scripts": {
+        "pcb": "analyze_pcb.py smart_watch.kicad_pcb"
+      },
+      "generated": "2026-10-11T09:29:25+00:00",
+      "pinned": false
+    },
+    "2026-10-11_0941": {
+      "source_hashes": {
+        "smart_watch.kicad_sch": "sha256:b01f795dd8c985e1e87774ae747f3755a8e2463ab74a8d7000195d10c3467ccb",
+        "smart_watch.kicad_pcb": "sha256:8f8c1fbe5342c99e164228e6873ddd2c21d3e3787445fac7837b1115fa4c17a7"
+      },
+      "outputs": {
+        "schematic": "schematic.json",
+        "pcb": "pcb.json",
+        "cross_analysis": "cross_analysis.json"
+      },
+      "scripts": {
+        "schematic": "analyze_schematic.py smart_watch.kicad_sch"
+      },
+      "generated": "2026-10-11T09:41:44+00:00",
+      "pinned": false
+    }
+  }
+}

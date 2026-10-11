@@ -1,0 +1,33 @@
+manifest:
+  remotes:
+    - name: nrfconnect
+      url-base: https://github.com/nrfconnect
+    - name: zephyrproject
+      url-base: https://github.com/zephyrproject-rtos
+
+  defaults:
+    remote: nrfconnect
+
+  projects:
+    - name: nrf
+      repo-path: sdk-nrf
+      revision: v2.8.0
+      import:
+        name-blocklist:
+          - matter
+          - openthread
+          - homekit-adk
+          - memfault-firmware-sdk
+          - civetweb
+          - hostap
+          - tf-m-tests
+          - zcbor
+
+    - name: hal_stm32
+      remote: zephyrproject
+      repo-path: hal_stm32
+      path: modules/hal/stm32
+      revision: c4099c229323f305eef75ff6ba93ee9b89827581
+
+  self:
+    path: app

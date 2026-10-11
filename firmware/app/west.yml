@@ -11,7 +11,7 @@ manifest:
   projects:
     - name: nrf
       repo-path: sdk-nrf
-      revision: v2.8.0
+      revision: v3.4.1
       import:
         name-blocklist:
           - matter
@@ -27,7 +27,7 @@ manifest:
       remote: zephyrproject
       repo-path: hal_stm32
       path: modules/hal/stm32
-      revision: c4099c229323f305eef75ff6ba93ee9b89827581
+      revision: fc11896dd39cfca37bf9b4aeaaa2df8861b81875
 
   self:
     path: app

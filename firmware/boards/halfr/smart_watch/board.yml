@@ -1,5 +1,6 @@
 board:
   name: smart_watch
+  full_name: SmartWatch nRF54L15
   vendor: halfr
   socs:
     - name: nrf54l15

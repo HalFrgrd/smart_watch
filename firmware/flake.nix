@@ -20,6 +20,8 @@
             pyelftools
             pyyaml
             pykwalify
+            jsonschema
+            requests
             canopen
             packaging
             progress
@@ -66,6 +68,7 @@
               pkgs.dtc
               pkgs.gcc-arm-embedded
               pkgs.git
+              pkgs.probe-rs-tools
             ];
 
             env = {

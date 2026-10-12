@@ -4867,6 +4867,26 @@
 		)
 		(uuid "9d5bc20d-3830-46d2-be81-cce64df5e105")
 	)
+	(text_box "These need care. Tehey aren't mounted how they are supposed to be mounted. They are upside down and not sunk into the board. They also overhanging the board edge slightly. Consult the 3d model.\n"
+		(exclude_from_sim no)
+		(at 77.47 168.9878 0)
+		(size 53.34 10.0822)
+		(margins 0.9525 0.9525 0.9525 0.9525)
+		(stroke
+			(width 0)
+			(type solid)
+		)
+		(fill
+			(type none)
+		)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left top)
+		)
+		(uuid "fc2c7e6f-b9e1-412c-8e78-c5e182386c75")
+	)
 	(junction
 		(at 53.34 85.09)
 		(diameter 0)

@@ -3174,7 +3174,7 @@
 	)
 	(hierarchical_label "SW_3"
 		(shape input)
-		(at 109.22 132.08 180)
+		(at 109.22 99.06 180)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -3262,7 +3262,7 @@
 	)
 	(hierarchical_label "SW_4"
 		(shape input)
-		(at 109.22 114.3 180)
+		(at 109.22 149.86 180)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -3273,12 +3273,12 @@
 	)
 	(hierarchical_label "SW_2"
 		(shape input)
-		(at 200.66 137.16 0)
+		(at 109.22 124.46 180)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify left)
+			(justify right)
 		)
 		(uuid "48ae4aac-edc9-4765-b101-a2f3226ada9b")
 	)
@@ -3339,7 +3339,7 @@
 	)
 	(hierarchical_label "LCD_DISP"
 		(shape input)
-		(at 109.22 149.86 180)
+		(at 109.22 132.08 180)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -3372,12 +3372,12 @@
 	)
 	(hierarchical_label "LED_DATA_IN"
 		(shape input)
-		(at 109.22 124.46 180)
+		(at 200.66 137.16 0)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right)
+			(justify left)
 		)
 		(uuid "9abc9d5d-9ffb-4ab5-8d0d-cc08759dfbbe")
 	)
@@ -3405,7 +3405,7 @@
 	)
 	(hierarchical_label "BMI270_INT"
 		(shape input)
-		(at 109.22 147.32 180)
+		(at 109.22 114.3 180)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -3526,7 +3526,7 @@
 	)
 	(hierarchical_label "SW_1"
 		(shape input)
-		(at 109.22 99.06 180)
+		(at 109.22 147.32 180)
 		(effects
 			(font
 				(size 1.27 1.27)

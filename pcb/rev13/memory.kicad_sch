@@ -997,10 +997,10 @@
 			(embedded_fonts no)
 		)
 	)
-	(text_box "This is on LCSC, is 512Mbit (64MB). low power consumption.\n\n64MB is the max the nrf54 can support easily. I wanted the extra space because I decided to go without the ~1GB SD NAND chip due to board space and cost."
+	(text_box "This is on LCSC, is 512Mbit (64MB). low power consumption.\n\n64MB is the max the nrf54 can support easily. I wanted the extra space because I decided to go without the ~1GB SD NAND chip due to board space and cost.\n\nRouting:\n- Signal length matching isn't too important. A differnce of 7mm at 6.5ps/mm equates to a skew of 45ps. So at 64Mhz, the period is 15625ps. So there is no need for meanders.\n- Use 0.1mm traces. On this stackup, it's reasonably close to 50 ohm impedance.\n- But try and keep 2x0.1mm spacing between the lines (including clk)\n- Try and keep CLK clean, no vias."
 		(exclude_from_sim no)
-		(at 175.26 53.34 0)
-		(size 66.04 24.13)
+		(at 175.26 15.24 0)
+		(size 66.04 62.23)
 		(margins 0.9525 0.9525 0.9525 0.9525)
 		(stroke
 			(width 0)
@@ -1815,6 +1815,84 @@
 			(project "smart_watch"
 				(path "/aad9c93f-a924-4404-a213-5eba7c6bc3fb/f5bdceb4-96fb-47f5-a9dc-122b7b93ddee"
 					(reference "C14")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:GND")
+		(at 196.85 86.36 180)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "6bb7c411-4dee-4b4e-a9c2-3c5ec88394ec")
+		(property "Reference" "#PWR041"
+			(at 196.85 80.01 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "GND"
+			(at 196.85 81.28 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 196.85 86.36 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 196.85 86.36 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
+			(at 196.85 86.36 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "f886d705-e5c0-41b1-84e3-188b754cc43b")
+		)
+		(instances
+			(project "smart_watch"
+				(path "/aad9c93f-a924-4404-a213-5eba7c6bc3fb/f5bdceb4-96fb-47f5-a9dc-122b7b93ddee"
+					(reference "#PWR041")
 					(unit 1)
 				)
 			)

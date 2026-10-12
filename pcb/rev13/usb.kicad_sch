@@ -1775,6 +1775,26 @@
 		)
 		(uuid "474924c4-b83d-4539-8c52-2acd343a357a")
 	)
+	(text_box "10.2.1 TPD4E05U06 Layout Example shows the traces routed through the IC so I need to connect the NC's so DRC doesn't complain."
+		(exclude_from_sim no)
+		(at 220.98 59.69 0)
+		(size 30.48 16.51)
+		(margins 0.9525 0.9525 0.9525 0.9525)
+		(stroke
+			(width 0)
+			(type solid)
+		)
+		(fill
+			(type none)
+		)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left top)
+		)
+		(uuid "6538eb88-852d-465c-ab90-d114d6ebde08")
+	)
 	(junction
 		(at 91.44 120.65)
 		(diameter 0)
@@ -1822,22 +1842,6 @@
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "fd5de70e-aec2-46a4-b101-fb85ee707d37")
-	)
-	(no_connect
-		(at 245.11 87.63)
-		(uuid "6989dfa3-af3a-49bd-a4de-eb8e648be3e1")
-	)
-	(no_connect
-		(at 245.11 95.25)
-		(uuid "7c69ec20-cd31-446b-83ff-83009b4b2699")
-	)
-	(no_connect
-		(at 245.11 92.71)
-		(uuid "94fc6b55-dce7-4ad0-a326-d6b2a7d1e3a4")
-	)
-	(no_connect
-		(at 245.11 85.09)
-		(uuid "9cc2f158-e72b-4188-b828-657f43e11ca6")
 	)
 	(no_connect
 		(at 86.36 97.79)
@@ -2200,7 +2204,7 @@
 	)
 	(hierarchical_label "USB_D+"
 		(shape input)
-		(at 224.79 85.09 180)
+		(at 224.79 87.63 180)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -2219,6 +2223,17 @@
 			(justify right)
 		)
 		(uuid "435a1ddc-f24d-4cd3-8d04-e0dd346c5607")
+	)
+	(hierarchical_label "USB_D+"
+		(shape input)
+		(at 245.11 87.63 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "589b20fa-27f1-4f9d-9a29-6513a53fe759")
 	)
 	(hierarchical_label "USB_CC1"
 		(shape input)
@@ -2253,6 +2268,17 @@
 		)
 		(uuid "75efa7cf-f99f-40f5-9cc2-24904cc98973")
 	)
+	(hierarchical_label "USB_CC1"
+		(shape input)
+		(at 245.11 92.71 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "7f55eda9-fb37-4a27-9988-25c4007e80a7")
+	)
 	(hierarchical_label "USB_CC2"
 		(shape input)
 		(at 224.79 95.25 180)
@@ -2263,6 +2289,17 @@
 			(justify right)
 		)
 		(uuid "9aae5b6a-0dd0-4986-bc64-3b29b3a0eb1f")
+	)
+	(hierarchical_label "USB_CC2"
+		(shape input)
+		(at 245.11 95.25 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "a3f5161b-67d5-4135-94a4-afad2e1d5e4a")
 	)
 	(hierarchical_label "USB_CC2"
 		(shape input)
@@ -2277,7 +2314,18 @@
 	)
 	(hierarchical_label "USB_D-"
 		(shape input)
-		(at 224.79 87.63 180)
+		(at 245.11 85.09 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "ec4615cf-7264-4bf9-9ac6-24cf1473489f")
+	)
+	(hierarchical_label "USB_D-"
+		(shape input)
+		(at 224.79 85.09 180)
 		(effects
 			(font
 				(size 1.27 1.27)

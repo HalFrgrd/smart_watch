@@ -2911,6 +2911,26 @@
 		)
 		(uuid "7b0efd1a-f76c-4936-98f2-1d14c8126f6f")
 	)
+	(text_box "Pin selection:\n- QSPI has set pins on port 2.\n- Port 0 and port 1 can wake up the MCU from deep sleep. Try and put all interrupting pins on this bank: SW_{1,2,3,4}, BMI_270_INT, STM32_INT.\n- I2C can't go on port 2. \n- Clock pins must be on certain pins.\n- All pins for a certain periph must be on the same port.\n- HW PWM (buzzer pin) must be on port 1.\n\nhttps://devzone.nordicsemi.com/nordic/nordic-blog/b/blog/posts/essential-pin-planning-guidelines-for-the-nrf54l-series#:~:text=*%20Dedicated%20clock%20pins%3A%20Some%20peripherals%20with,do%20not%20support%20Sense%2FDETECT%20or%20GPIOTE%20functionality."
+		(exclude_from_sim no)
+		(at 113.665 69.85 0)
+		(size 74.93 22.35)
+		(margins 0.9525 0.9525 0.9525 0.9525)
+		(stroke
+			(width 0)
+			(type solid)
+		)
+		(fill
+			(type none)
+		)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left top)
+		)
+		(uuid "81a34300-72d2-4d43-9848-e992e306cc12")
+	)
 	(junction
 		(at 240.03 99.06)
 		(diameter 0)
@@ -3262,12 +3282,12 @@
 	)
 	(hierarchical_label "SW_4"
 		(shape input)
-		(at 109.22 149.86 180)
+		(at 200.66 137.16 0)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right)
+			(justify left)
 		)
 		(uuid "42484f80-524b-4ff1-824b-6725a9ea5057")
 	)
@@ -3306,7 +3326,7 @@
 	)
 	(hierarchical_label "SPI_A_CLK"
 		(shape input)
-		(at 109.22 134.62 180)
+		(at 109.22 139.7 180)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -3372,12 +3392,12 @@
 	)
 	(hierarchical_label "LED_DATA_IN"
 		(shape input)
-		(at 200.66 137.16 0)
+		(at 109.22 149.86 180)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify left)
+			(justify right)
 		)
 		(uuid "9abc9d5d-9ffb-4ab5-8d0d-cc08759dfbbe")
 	)
@@ -3449,12 +3469,12 @@
 	)
 	(hierarchical_label "SPI_A_MOSI"
 		(shape input)
-		(at 109.22 139.7 180)
+		(at 200.66 124.46 0)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right)
+			(justify left)
 		)
 		(uuid "ca8301ac-a941-404b-b452-a73081f1abf4")
 	)
@@ -3537,12 +3557,12 @@
 	)
 	(hierarchical_label "SPI_A_CS_STM32"
 		(shape input)
-		(at 200.66 124.46 0)
+		(at 109.22 142.24 180)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify left)
+			(justify right)
 		)
 		(uuid "ed152bbc-8161-4998-bf61-8b04c4561283")
 	)
@@ -3559,7 +3579,7 @@
 	)
 	(hierarchical_label "SPI_A_MISO"
 		(shape input)
-		(at 109.22 142.24 180)
+		(at 109.22 134.62 180)
 		(effects
 			(font
 				(size 1.27 1.27)

@@ -3293,7 +3293,7 @@
 	)
 	(hierarchical_label "SW_2"
 		(shape input)
-		(at 109.22 124.46 180)
+		(at 109.22 114.3 180)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -3425,7 +3425,7 @@
 	)
 	(hierarchical_label "BMI270_INT"
 		(shape input)
-		(at 109.22 114.3 180)
+		(at 109.22 124.46 180)
 		(effects
 			(font
 				(size 1.27 1.27)

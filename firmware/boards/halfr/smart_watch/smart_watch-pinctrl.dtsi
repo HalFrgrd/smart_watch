@@ -6,7 +6,7 @@
 #include <zephyr/dt-bindings/pinctrl/nrf-pinctrl.h>
 
 &pinctrl {
-	/* Main I2C on Port 1 (SDA = P1.06, SCL = P1.08) */
+	/* Main I2C on Port 1 (SDA = P1.06 Pad 9, SCL = P1.08 Pad 10 Clock pin) */
 	i2c20_default: i2c20_default {
 		group1 {
 			psels = <NRF_PSEL(TWIM_SDA, 1, 6)>,
@@ -23,25 +23,93 @@
 		};
 	};
 
-	/* Inter-MCU SPI Master on Port 1 (SCK = P1.11, MOSI = P1.12, MISO = P1.10) */
+	/*
+	 * Inter-MCU SPI_A Master on Port 1 (nRF54L15 SPIM21 <-> STM32L432 SPI1, max 8 MHz):
+	 * - SPI_A_CLK:      P1.12 (Pad 17, Clock pin) <-> STM32 PB3 (SPI1_SCK)
+	 * - SPI_A_MOSI:     P1.14 (Pad 32)            <-> STM32 PB5 (SPI1_MOSI)
+	 * - SPI_A_MISO:     P1.11 (Pad 15)            <-> STM32 PB4 (SPI1_MISO)
+	 * - SPI_A_CS_STM32: P1.10 (Pad 18)            <-> STM32 PA15 (SPI1_NSS)
+	 */
 	spi21_default: spi21_default {
 		group1 {
-			psels = <NRF_PSEL(SPIM_SCK, 1, 11)>,
-				<NRF_PSEL(SPIM_MOSI, 1, 12)>,
-				<NRF_PSEL(SPIM_MISO, 1, 10)>;
+			psels = <NRF_PSEL(SPIM_SCK, 1, 12)>,
+				<NRF_PSEL(SPIM_MOSI, 1, 14)>,
+				<NRF_PSEL(SPIM_MISO, 1, 11)>;
 		};
 	};
 
 	spi21_sleep: spi21_sleep {
 		group1 {
-			psels = <NRF_PSEL(SPIM_SCK, 1, 11)>,
-				<NRF_PSEL(SPIM_MOSI, 1, 12)>,
-				<NRF_PSEL(SPIM_MISO, 1, 10)>;
+			psels = <NRF_PSEL(SPIM_SCK, 1, 12)>,
+				<NRF_PSEL(SPIM_MOSI, 1, 14)>,
+				<NRF_PSEL(SPIM_MISO, 1, 11)>;
 			low-power-enable;
 		};
 	};
 
-	/* Display SPI Master on Port 2 (SCK = P2.06, MOSI = P2.08) */
+	/*
+	 * QSPI NOR Flash (U6 Winbond W25Q512JVEIQ 64MB on 3V0 rail, P2.00-P2.05 via FLPR sQSPI):
+	 * - QSPI_IO3: P2.00 (Pad 5)
+	 * - QSPI_CLK: P2.01 (Pad 6, Clock pin)
+	 * - QSPI_IO0: P2.02 (Pad 13)
+	 * - QSPI_IO2: P2.03 (Pad 35)
+	 * - QSPI_IO1: P2.04 (Pad 38)
+	 * - QSPI_CS:  P2.05 (Pad 4)
+	 */
+	sqspi_default: sqspi_default {
+		group1 {
+			psels = <NRF_PSEL(SDP_MSPI_SCK, 2, 1)>,
+				<NRF_PSEL(SDP_MSPI_CS0, 2, 5)>,
+				<NRF_PSEL(SDP_MSPI_DQ0, 2, 2)>;
+			nordic,drive-mode = <NRF_DRIVE_E0E1>;
+		};
+
+		group2 {
+			psels = <NRF_PSEL(SDP_MSPI_DQ1, 2, 4)>,
+				<NRF_PSEL(SDP_MSPI_DQ2, 2, 3)>,
+				<NRF_PSEL(SDP_MSPI_DQ3, 2, 0)>;
+			nordic,drive-mode = <NRF_DRIVE_E0E1>;
+			bias-pull-up;
+		};
+	};
+
+	sqspi_sleep: sqspi_sleep {
+		group1 {
+			low-power-enable;
+			psels = <NRF_PSEL(SDP_MSPI_SCK, 2, 1)>,
+				<NRF_PSEL(SDP_MSPI_CS0, 2, 5)>,
+				<NRF_PSEL(SDP_MSPI_DQ0, 2, 2)>,
+				<NRF_PSEL(SDP_MSPI_DQ1, 2, 4)>,
+				<NRF_PSEL(SDP_MSPI_DQ2, 2, 3)>,
+				<NRF_PSEL(SDP_MSPI_DQ3, 2, 0)>;
+		};
+	};
+
+	/* Optional 1-bit SPIM00 pinctrl for U6 W25Q512JVEIQ (SCK = P2.01, MOSI = P2.02, MISO = P2.04) */
+	/omit-if-no-ref/ spi00_qspi_default: spi00_qspi_default {
+		group1 {
+			psels = <NRF_PSEL(SPIM_SCK, 2, 1)>,
+				<NRF_PSEL(SPIM_MOSI, 2, 2)>,
+				<NRF_PSEL(SPIM_MISO, 2, 4)>;
+		};
+	};
+
+	/omit-if-no-ref/ spi00_qspi_sleep: spi00_qspi_sleep {
+		group1 {
+			psels = <NRF_PSEL(SPIM_SCK, 2, 1)>,
+				<NRF_PSEL(SPIM_MOSI, 2, 2)>,
+				<NRF_PSEL(SPIM_MISO, 2, 4)>;
+			low-power-enable;
+		};
+	};
+
+	/*
+	 * Display SPI_B Master on Port 2 (Sharp Memory LCD on FPC1):
+	 * - SPI_B_CLK:    P2.06 (Pad 29, Clock pin)
+	 * - SPI_B_MOSI:   P2.08 (Pad 16)
+	 * - SPI_B_CS_LCD: P2.10 (Pad 3)
+	 * - LCD_DISP:     P1.13 (Pad 14)
+	 */
 	spi00_default: spi00_default {
 		group1 {
 			psels = <NRF_PSEL(SPIM_SCK, 2, 6)>,
@@ -57,7 +125,7 @@
 		};
 	};
 
-	/* PWM for Buzzer on Port 1: P1.09 */
+	/* PWM for Buzzer (U7 CMT-4023S-SMT-TR via Q1 AO3400A) on Port 1: P1.09 (Pad 36) */
 	pwm20_default: pwm20_default {
 		group1 {
 			psels = <NRF_PSEL(PWM_OUT0, 1, 9)>;
@@ -71,3 +139,4 @@
 		};
 	};
 };
+

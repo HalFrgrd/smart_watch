@@ -6,10 +6,13 @@
 /dts-v1/;
 #include <nordic/nrf54l15_cpuapp.dtsi>
 #include <zephyr/dt-bindings/regulator/nrf5x.h>
+#include <zephyr/dt-bindings/regulator/npm13xx.h>
+#include <zephyr/dt-bindings/led/led.h>
+#include <zephyr/dt-bindings/pwm/pwm.h>
 #include "smart_watch-pinctrl.dtsi"
 
 / {
-	model = "SmartWatch nRF54L15";
+	model = "SmartWatch nRF54L15 (rev13)";
 	compatible = "halfr,smart-watch";
 
 	chosen {
@@ -17,29 +20,124 @@
 		zephyr,flash = &cpuapp_rram;
 		zephyr,console = &rtt_console;
 		zephyr,display = &ls0xx;
+		zephyr,led-strip = &rgb_leds;
+		nordic,pm-ext-flash = &w25q512jv;
 	};
 
 	rtt_console: rtt_console {
 		compatible = "segger,rtt-uart";
 	};
 
+	/*
+	 * Pushbuttons (rev13 schematic: SW8, SW9, SW10, SW11):
+	 * - SW_1 (SW11): P0.04 (U1 Pad 20, shared with STM32 PA3 Pin 9)
+	 * - SW_2 (SW10): P1.07 (U1 Pad 7, also wired via Schottky diode D2 to nPM1300 SHPHLD Pin 15)
+	 * - SW_3 (SW9):  P0.00 (U1 Pad 1)
+	 * - SW_4 (SW8):  P0.01 (U1 Pad 27)
+	 */
 	buttons {
 		compatible = "gpio-keys";
 		button1: button_1 {
-			gpios = <&gpio0 0 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+			gpios = <&gpio0 4 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
 			label = "SW_1";
 		};
 		button2: button_2 {
-			gpios = <&gpio0 1 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+			/*
+			 * CRITICAL: P1.07 is also wired via Schottky diode D2 (1N5819WS) to
+			 * nPM1300 SHPHLD (Pin 15). Must ALWAYS be configured with internal
+			 * pull-up (GPIO_PULL_UP), never pull-down or driven low!
+			 */
+			gpios = <&gpio1 7 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
 			label = "SW_2";
 		};
 		button3: button_3 {
-			gpios = <&gpio0 2 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+			gpios = <&gpio0 0 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
 			label = "SW_3";
 		};
 		button4: button_4 {
-			gpios = <&gpio0 3 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+			gpios = <&gpio0 1 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
 			label = "SW_4";
+		};
+	};
+
+	/* Magnetic Buzzer U7 (CMT-4023S-SMT-TR driven by Q1 AO3400A on P1.09 / PWM20) */
+	pwmbuzzer {
+		compatible = "pwm-leds";
+		buzzer_pwm: buzzer_pwm {
+			pwms = <&pwm20 0 PWM_USEC(250) PWM_POLARITY_NORMAL>;
+			label = "BUZZER_PWM";
+		};
+	};
+
+	/*
+	 * RGB LEDs LED1, LED2 (XL-2121RGBC-WS2812B, powered by switched 3V0_PERIPH_SECONDARY
+	 * rail from nPM1300 LSOUT2/LDO2):
+	 * LED_DATA_IN: P2.07 (U1 Pad 21) -> LED2 -> LED1
+	 */
+	rgb_leds: ws2812 {
+		compatible = "worldsemi,ws2812-gpio";
+		chain-length = <2>;
+		color-mapping = <LED_COLOR_ID_GREEN
+				 LED_COLOR_ID_RED
+				 LED_COLOR_ID_BLUE>;
+		gpios = <&gpio2 7 GPIO_ACTIVE_HIGH>;
+	};
+
+	/*
+	 * Board-specific control/interrupt GPIOs:
+	 * - stm32-int-gpios: P1.15 (U1 Pad 31) <-> STM32 PB7 (Pin 30) Inter-MCU wakeup interrupt
+	 * - led-data-gpios:  P2.07 (U1 Pad 21) -> LED2 -> LED1 WS2812B data line
+	 */
+	zephyr,user {
+		stm32-int-gpios = <&gpio1 15 GPIO_ACTIVE_HIGH>;
+		led-data-gpios = <&gpio2 7 GPIO_ACTIVE_HIGH>;
+	};
+
+	/* Reserved 16 KB SRAM region for FLPR Software-Defined QSPI (sQSPI) peripheral */
+	reserved-memory {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		softperiph_ram: memory@2003c000 {
+			reg = <0x2003c000 0x4000>;
+			ranges = <0 0x2003c000 0x4000>;
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			/*
+			 * U6 Winbond W25Q512JVEIQ (512 Mbit / 64 MB QSPI NOR Flash on 3V0 rail)
+			 * Connected to P2.00-P2.05 (IO3=P2.00, CLK=P2.01, IO0=P2.02, IO2=P2.03,
+			 * IO1=P2.04, CS=P2.05)
+			 */
+			sqspi: sqspi@3b40 {
+				compatible = "nordic,nrf-sqspi";
+				#address-cells = <1>;
+				#size-cells = <0>;
+				reg = <0x3b40 0x200>;
+				status = "okay";
+				zephyr,pm-device-runtime-auto;
+
+				w25q512jv: w25q512jv@0 {
+					compatible = "jedec,mspi-nor";
+					status = "okay";
+					reg = <0>;
+					jedec-id = [ef 40 20];
+					size = <DT_SIZE_M(512)>;
+					quad-enable-requirements = "S2B1v1";
+					use-4byte-addressing;
+					has-dpd;
+					t-enter-dpd = <3000>;
+					t-exit-dpd = <30000>;
+					mspi-max-frequency = <DT_FREQ_M(16)>;
+					mspi-io-mode = "MSPI_IO_MODE_QUAD_1_4_4";
+					mspi-data-rate = "MSPI_DATA_RATE_SINGLE";
+					mspi-hardware-ce-num = <0>;
+					mspi-cpp-mode = "MSPI_CPP_MODE_0";
+					mspi-endian = "MSPI_BIG_ENDIAN";
+					mspi-ce-polarity = "MSPI_CE_ACTIVE_LOW";
+				};
+			};
 		};
 	};
 
@@ -48,13 +146,26 @@
 		sw1 = &button2;
 		sw2 = &button3;
 		sw3 = &button4;
+		pwm-led0 = &buzzer_pwm;
+		led-strip = &rgb_leds;
 		ambient-temp0 = &sht41;
 		imu0 = &bmi270;
 		pmic0 = &npm1300;
+		ext-flash0 = &w25q512jv;
 	};
 };
 
 &cpuapp_sram {
+	status = "okay";
+	reg = <0x20000000 DT_SIZE_K(240)>;
+	ranges = <0x0 0x20000000 DT_SIZE_K(240)>;
+};
+
+&cpuflpr_vpr {
+	pinctrl-0 = <&sqspi_default>;
+	pinctrl-1 = <&sqspi_sleep>;
+	pinctrl-names = "default", "sleep";
+	interrupts = <76 NRF_DEFAULT_IRQ_PRIORITY>;
 	status = "okay";
 };
 
@@ -70,6 +181,11 @@
 &grtc {
 	owned-channels = <0 1 2 3 4 5 6 7 8 9 10 11>;
 	child-owned-channels = <3 4 7 8 9 10 11>;
+	status = "okay";
+};
+
+/* NFC Tag on P1.02 (NFC1, Pad 8) and P1.03 (NFC2, Pad 30) to J6 (with C35 22pF) */
+&nfct {
 	status = "okay";
 };
 
@@ -93,7 +209,7 @@
 	status = "okay";
 };
 
-/* Main I2C on Port 1 */
+/* Main I2C on Port 1 (SDA = P1.06 Pad 9, SCL = P1.08 Pad 10, 3V0 rail with 4.7k pull-ups R2/R3) */
 &i2c20 {
 	status = "okay";
 	pinctrl-0 = <&i2c20_default>;
@@ -101,17 +217,69 @@
 	pinctrl-names = "default", "sleep";
 	clock-frequency = <I2C_BITRATE_FAST>;
 
+	/*
+	 * U8 nPM1300 PMIC (I2C addr 0x6B):
+	 * - BUCK1: Unused (VOUT1 tied to VSYS, VSET1=GND, SW1 floating — NEVER enable in firmware!)
+	 * - BUCK2: Outputs continuous 3V0 (VSET2 = 150kOhm R1 to GND)
+	 * - LOADSW1 / LDO1: Unused (LSOUT1/LSIN1 tied to GND)
+	 * - LOADSW2 / LDO2: Switched 3V0_PERIPH_SECONDARY rail for LED1 & LED2 (WS2812B)
+	 * - NTC (Pin 18): Tied to GND — thermistor-ohms = <0> sets BCHGDISABLESET.DISABLENTC = 1
+	 */
 	npm1300: npm1300@6b {
 		compatible = "nordic,npm1300";
 		reg = <0x6b>;
+
+		npm1300_regulators: regulators {
+			compatible = "nordic,npm1300-regulator";
+
+			npm1300_buck1: BUCK1 {
+				status = "disabled";
+			};
+
+			npm1300_buck2: BUCK2 {
+				regulator-min-microvolt = <3000000>;
+				regulator-max-microvolt = <3000000>;
+				regulator-always-on;
+				regulator-boot-on;
+			};
+
+			npm1300_ldo1: LDO1 {
+				status = "disabled";
+			};
+
+			npm1300_ldo2: LDO2 {
+				regulator-min-microvolt = <3000000>;
+				regulator-max-microvolt = <3000000>;
+				regulator-allowed-modes = <NPM13XX_LDSW_MODE_LDSW>;
+				regulator-initial-mode = <NPM13XX_LDSW_MODE_LDSW>;
+			};
+		};
+
+		npm1300_charger: charger {
+			compatible = "nordic,npm1300-charger";
+			term-microvolt = <4200000>;
+			term-warm-microvolt = <4000000>;
+			current-microamp = <100000>;
+			dischg-limit-microamp = <1000000>;
+			vbus-limit-microamp = <500000>;
+			thermistor-ohms = <0>;
+			thermistor-beta = <0>;
+			charging-enable;
+		};
 	};
 
+	/*
+	 * U5 Bosch BMI270 6-axis IMU (I2C addr 0x68, INT1 on P1.05 Pad 11).
+	 * Note: U9 Bosch BMM150 magnetometer (WLCSP-12, PS=3V0 for I2C mode) is connected
+	 * to the BMI270 auxiliary I2C master bus (ASDx/ASCx on 3V0 rail via 4.7k R13/R14).
+	 */
 	bmi270: bmi270@68 {
 		compatible = "bosch,bmi270";
 		reg = <0x68>;
-		irq-gpios = <&gpio0 4 GPIO_ACTIVE_HIGH>;
+		irq-gpios = <&gpio1 5 GPIO_ACTIVE_HIGH>;
 	};
 
+	/* U3 Sensirion SHT41-P-NF temperature & humidity sensor (I2C addr 0x44, 3V0 rail) */
 	sht41: sht4x@44 {
 		compatible = "sensirion,sht4x";
 		reg = <0x44>;
@@ -119,16 +287,30 @@
 	};
 };
 
-/* Inter-MCU SPI Master on Port 1 (nRF54 = Master, STM32 = Slave) */
+/*
+ * Inter-MCU SPI_A Master on Port 1 (nRF54L15 SPIM21 = Master, STM32L432 SPI1 = Slave, max 8 MHz):
+ * - CS:   P1.10 (Pad 18) <-> STM32 PA15
+ * - MISO: P1.11 (Pad 15) <-> STM32 PB4
+ * - CLK:  P1.12 (Pad 17) <-> STM32 PB3
+ * - MOSI: P1.14 (Pad 32) <-> STM32 PB5
+ * - INT:  P1.15 (Pad 31) <-> STM32 PB7
+ */
 &spi21 {
 	status = "okay";
 	pinctrl-0 = <&spi21_default>;
 	pinctrl-1 = <&spi21_sleep>;
 	pinctrl-names = "default", "sleep";
-	cs-gpios = <&gpio1 14 GPIO_ACTIVE_LOW>;
+	cs-gpios = <&gpio1 10 GPIO_ACTIVE_LOW>;
 };
 
-/* Display SPI Master on Port 2 */
+/*
+ * Display SPI_B Master on Port 2 (Sharp Memory LCD LS013B7DH03 / LS013B7DH05 on FPC1, 3V0 rail):
+ * - CLK:  P2.06 (Pad 29)
+ * - MOSI: P2.08 (Pad 16)
+ * - CS:   P2.10 (Pad 3, active HIGH)
+ * - DISP: P1.13 (Pad 14)
+ * - EXTCOMIN & EXTMODE: tied to GND (software SPI COM inversion via M1 bit)
+ */
 &spi00 {
 	status = "okay";
 	pinctrl-0 = <&spi00_default>;
@@ -142,14 +324,16 @@
 		spi-max-frequency = <2000000>;
 		width = <144>;
 		height = <168>;
-		disp-en-gpios = <&gpio2 7 GPIO_ACTIVE_HIGH>;
+		disp-en-gpios = <&gpio1 13 GPIO_ACTIVE_HIGH>;
+		serial-vcom-inversion;
 	};
 };
 
-/* Buzzer PWM on Port 1: P1.09 */
+/* Buzzer PWM on Port 1: P1.09 (Pad 36) */
 &pwm20 {
 	status = "okay";
 	pinctrl-0 = <&pwm20_default>;
 	pinctrl-1 = <&pwm20_sleep>;
 	pinctrl-names = "default", "sleep";
 };
+

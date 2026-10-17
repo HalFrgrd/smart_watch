@@ -3,12 +3,25 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+/delete-node/ &green_led;
+
 / {
 	chosen {
 		/delete-property/ zephyr,console;
 		/delete-property/ zephyr,shell-uart;
 	};
 
+	aliases {
+		/delete-property/ led0;
+		sw0 = &button1;
+	};
+
+	/*
+	 * On-board CMSIS-DAP SWD programmer to nRF54L15 (U1):
+	 * - PA1 (Pin 7):  NRF_SWDCLK (via R15 = 470 Ohm)
+	 * - PA2 (Pin 8):  NRF_SWDIO  (via R16 = 470 Ohm)
+	 * - PB6 (Pin 29): NRF_nRESET
+	 */
 	dp0: dp0 {
 		compatible = "zephyr,swdp-gpio";
 		status = "okay";
@@ -17,16 +30,54 @@
 		reset-gpios = <&gpiob 6 GPIO_ACTIVE_LOW>;
 		port-write-cycles = <1>;
 	};
+
+	/* Shared SW_1 pushbutton (SW11, connected to STM32 PA3 Pin 9 and nRF54L15 P0.04) */
+	buttons {
+		compatible = "gpio-keys";
+		button1: button_1 {
+			gpios = <&gpioa 3 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+			label = "SW_1";
+		};
+	};
+
+	/*
+	 * Board-specific control/sense GPIOs:
+	 * - vbus-detect-gpios: PA0 (WKUP1, Pin 6) VBUS_3VSAFE (R5=100k / R4=150k divider from VBUS_PRESCENCE)
+	 * - nrf-int-gpios:     PB7 (Pin 30) STM32_INT wakeup line to nRF54L15 P1.15
+	 */
+	zephyr,user {
+		vbus-detect-gpios = <&gpioa 0 GPIO_ACTIVE_HIGH>;
+		nrf-int-gpios = <&gpiob 7 GPIO_ACTIVE_HIGH>;
+	};
 };
 
 &clk_hsi48 {
 	status = "okay";
 };
 
+/* USB 2.0 FS on PA11 (USB_D-, Pin 21) and PA12 (USB_D+, Pin 22) */
 zephyr_udc0: &usb {
 	pinctrl-0 = <&usb_dm_pa11 &usb_dp_pa12>;
 	pinctrl-names = "default";
 	status = "okay";
+};
+
+/*
+ * Inter-MCU SPI_A Slave link (max 8 MHz):
+ * - PA15 (Pin 25): SPI_A_CS_STM32 (SPI1_NSS)  <-> nRF54L15 P1.10
+ * - PB3  (Pin 26): SPI_A_CLK      (SPI1_SCK)  <-> nRF54L15 P1.12
+ * - PB4  (Pin 27): SPI_A_MISO     (SPI1_MISO) <-> nRF54L15 P1.11
+ * - PB5  (Pin 28): SPI_A_MOSI     (SPI1_MOSI) <-> nRF54L15 P1.14
+ */
+&spi1 {
+	pinctrl-0 = <&spi1_nss_pa15 &spi1_sck_pb3
+		     &spi1_miso_pb4 &spi1_mosi_pb5>;
+	pinctrl-names = "default";
+	status = "okay";
+};
+
+&timers2 {
+	status = "disabled";
 };
 
 &usart2 {
@@ -40,3 +91,23 @@ zephyr_udc0: &usb {
 &i2c1 {
 	status = "disabled";
 };
+
+/* U2 is STM32L432KBU6 (128 KB Flash, 64 KB SRAM) */
+/delete-node/ &storage_partition;
+
+&flash0 {
+	reg = <0x08000000 DT_SIZE_K(128)>;
+
+	partitions {
+		compatible = "fixed-partitions";
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		storage_partition: partition@1c000 {
+			label = "storage";
+			reg = <0x0001c000 DT_SIZE_K(16)>;
+		};
+	};
+};
+
+

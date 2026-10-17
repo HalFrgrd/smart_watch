@@ -3445,7 +3445,7 @@
 		)
 		(uuid "c0c964c6-1afc-4243-82d3-8ea73788f293")
 	)
-	(hierarchical_label "NFC_1"
+	(hierarchical_label "NFC_+"
 		(shape input)
 		(at 185.42 53.34 0)
 		(effects
@@ -3478,7 +3478,7 @@
 		)
 		(uuid "ca8301ac-a941-404b-b452-a73081f1abf4")
 	)
-	(hierarchical_label "NFC_2"
+	(hierarchical_label "NFC_-"
 		(shape input)
 		(at 185.42 60.96 0)
 		(effects

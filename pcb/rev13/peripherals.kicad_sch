@@ -5526,9 +5526,9 @@
 		)
 		(uuid "17fea9ae-4cd7-425f-9dbd-f12e6e5db65c")
 	)
-	(hierarchical_label "NFC_2"
+	(hierarchical_label "NFC_+"
 		(shape input)
-		(at 149.86 22.86 180)
+		(at 149.86 20.32 180)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -5625,9 +5625,9 @@
 		)
 		(uuid "70b8e44e-e678-4e6f-9fbd-6f972661b9ad")
 	)
-	(hierarchical_label "NFC_1"
+	(hierarchical_label "NFC_-"
 		(shape input)
-		(at 149.86 20.32 180)
+		(at 149.86 22.86 180)
 		(effects
 			(font
 				(size 1.27 1.27)

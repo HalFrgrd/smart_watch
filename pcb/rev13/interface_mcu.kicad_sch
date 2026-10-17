@@ -3457,10 +3457,6 @@
 		(uuid "4071dd2e-3422-4e86-9422-bc44408716bb")
 	)
 	(no_connect
-		(at 194.31 128.27)
-		(uuid "4103c4ca-88d2-437d-acfd-c95a1e7d2bbf")
-	)
-	(no_connect
 		(at 196.85 128.27)
 		(uuid "4ca2a5e1-a3cb-483a-97bd-899aceb730f4")
 	)
@@ -3745,6 +3741,17 @@
 			(justify left)
 		)
 		(uuid "23abc009-2c08-4e92-845c-8a061b1c20df")
+	)
+	(hierarchical_label "SW_1"
+		(shape input)
+		(at 194.31 128.27 270)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "2c8cc97c-f5e1-4cf5-be9a-6d5b824c0a4a")
 	)
 	(hierarchical_label "3V0"
 		(shape input)

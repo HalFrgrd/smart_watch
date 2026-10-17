@@ -26,6 +26,12 @@
 		(uuid "3916eccf-a300-4fb9-abab-4e66039b405c")
 	)
 	(junction
+		(at 166.37 153.67)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "0074b708-0da7-4dc0-a90d-f3cb280ac613")
+	)
+	(junction
 		(at 99.06 143.51)
 		(diameter 0)
 		(color 0 0 0 0)
@@ -115,6 +121,16 @@
 	)
 	(wire
 		(pts
+			(xy 166.37 180.34) (xy 90.17 180.34)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "239c4313-7d5a-4cc4-8273-7842c6842b2e")
+	)
+	(wire
+		(pts
 			(xy 135.89 90.17) (xy 232.41 90.17)
 		)
 		(stroke
@@ -162,6 +178,16 @@
 			(type default)
 		)
 		(uuid "3450e36a-7029-4fd3-9c85-839f8dbbc46f")
+	)
+	(wire
+		(pts
+			(xy 90.17 91.44) (xy 102.87 91.44)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "357eecd1-445a-4f91-83d5-80f345ed87d7")
 	)
 	(wire
 		(pts
@@ -225,7 +251,7 @@
 	)
 	(wire
 		(pts
-			(xy 157.48 153.67) (xy 232.41 153.67)
+			(xy 157.48 153.67) (xy 166.37 153.67)
 		)
 		(stroke
 			(width 0)
@@ -295,6 +321,16 @@
 	)
 	(wire
 		(pts
+			(xy 166.37 153.67) (xy 166.37 180.34)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "76a88480-ca43-49b8-91cd-9c481b68437e")
+	)
+	(wire
+		(pts
 			(xy 41.91 69.85) (xy 76.2 69.85)
 		)
 		(stroke
@@ -302,6 +338,16 @@
 			(type default)
 		)
 		(uuid "7c975d81-bd3c-4f02-8ced-72a58d6109d6")
+	)
+	(wire
+		(pts
+			(xy 166.37 153.67) (xy 232.41 153.67)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "850ec819-d08b-41d2-9375-ae335e0cab2e")
 	)
 	(wire
 		(pts
@@ -532,6 +578,16 @@
 			(type default)
 		)
 		(uuid "e4abf446-bd11-4b68-aa95-198fdb72a650")
+	)
+	(wire
+		(pts
+			(xy 90.17 180.34) (xy 90.17 91.44)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "e7dc91a7-5636-46fb-9768-46c11e5bf3df")
 	)
 	(wire
 		(pts
@@ -935,6 +991,16 @@
 					(size 1.27 1.27)
 				)
 				(justify right)
+			)
+		)
+		(pin "SW_1" input
+			(at 102.87 91.44 180)
+			(uuid "a20ed611-5fe7-452b-95d7-68ccefd6f4a0")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
 			)
 		)
 		(instances
@@ -1358,7 +1424,7 @@
 				(justify left)
 			)
 		)
-		(pin "NFC_1" input
+		(pin "NFC_+" input
 			(at 232.41 138.43 180)
 			(uuid "d7f713e9-dcbd-4a15-8d31-f2739122c6f3")
 			(effects
@@ -1368,7 +1434,7 @@
 				(justify left)
 			)
 		)
-		(pin "NFC_2" input
+		(pin "NFC_-" input
 			(at 232.41 140.97 180)
 			(uuid "0b983c7d-fb7b-4056-97c2-722de393d3df")
 			(effects
@@ -1563,7 +1629,7 @@
 				(justify right)
 			)
 		)
-		(pin "NFC_1" input
+		(pin "NFC_+" input
 			(at 157.48 138.43 0)
 			(uuid "58b9875e-31cf-4f8b-9652-966d4a24917f")
 			(effects
@@ -1573,7 +1639,7 @@
 				(justify right)
 			)
 		)
-		(pin "NFC_2" input
+		(pin "NFC_-" input
 			(at 157.48 140.97 0)
 			(uuid "a048aaff-8de5-4ae8-9406-13c065068358")
 			(effects

@@ -6918,7 +6918,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(in_pos_files yes)
-		(dnp no)
+		(dnp yes)
 		(fields_autoplaced yes)
 		(uuid "0ade197d-fe0d-44f5-b1fd-30f818c37e63")
 		(property "Reference" "SW8"
@@ -7826,7 +7826,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(in_pos_files yes)
-		(dnp no)
+		(dnp yes)
 		(fields_autoplaced yes)
 		(uuid "3452a3bd-18b7-4c8e-9812-ca57938983af")
 		(property "Reference" "SW11"
@@ -8999,7 +8999,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(in_pos_files yes)
-		(dnp no)
+		(dnp yes)
 		(fields_autoplaced yes)
 		(uuid "4238ffd3-50de-43c1-80c6-2cc43542e95b")
 		(property "Reference" "SW10"
@@ -9121,7 +9121,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(in_pos_files yes)
-		(dnp no)
+		(dnp yes)
 		(fields_autoplaced yes)
 		(uuid "432e628a-70f1-4812-bc41-4bffbbf5a712")
 		(property "Reference" "U7"
@@ -9236,7 +9236,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(in_pos_files yes)
-		(dnp no)
+		(dnp yes)
 		(fields_autoplaced yes)
 		(uuid "4ab1d3b3-3859-471d-8203-806e2d87e718")
 		(property "Reference" "LED2"
@@ -9985,7 +9985,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(in_pos_files yes)
-		(dnp no)
+		(dnp yes)
 		(fields_autoplaced yes)
 		(uuid "59c2948f-1f97-45db-bb24-d53eb02bddaa")
 		(property "Reference" "LED1"
@@ -10183,7 +10183,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(in_pos_files yes)
-		(dnp no)
+		(dnp yes)
 		(fields_autoplaced yes)
 		(uuid "5d73121a-7ff2-40bd-97a6-2822cd7eef5f")
 		(property "Reference" "J6"
@@ -12248,7 +12248,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(in_pos_files yes)
-		(dnp no)
+		(dnp yes)
 		(fields_autoplaced yes)
 		(uuid "b18f3813-5560-4ff4-9fca-7910f9ca29f1")
 		(property "Reference" "SW9"

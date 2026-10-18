@@ -3158,7 +3158,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(in_pos_files yes)
-		(dnp no)
+		(dnp yes)
 		(fields_autoplaced yes)
 		(uuid "b701f6aa-790a-414c-9dd4-fcbdfc93257a")
 		(property "Reference" "J3"

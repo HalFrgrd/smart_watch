@@ -186,7 +186,7 @@ nix develop
 
 ### Step 2: Build the Main nRF54L15 Application
 ```bash
-west build --no-sysbuild -b smart_watch/nrf54l15/cpuapp app -p always -- -DBOARD_ROOT=/home/hal/projects/smart_watch/firmware
+west build --no-sysbuild -b smart_watch/nrf54l15/cpuapp app -p always -- -DBOARD_ROOT=$(pwd)
 ```
 * **Binary:** `build/zephyr/zephyr.elf`
 

@@ -28147,7 +28147,7 @@
 		)
 		(embedded_fonts no)
 	)
-	(footprint "halfr:SlickBug_Target_V1"
+	(footprint "slick_bug_target:SlickBug_Target_V1"
 		(layer "B.Cu")
 		(uuid "94e8a701-ad83-4773-8a30-c85e21872dd3")
 		(at 125.955 90.85)
@@ -28666,7 +28666,7 @@
 		)
 		(embedded_fonts no)
 	)
-	(footprint "halfr:SlickBug_Target_V1"
+	(footprint "slick_bug_target:SlickBug_Target_V1"
 		(layer "B.Cu")
 		(uuid "cd699262-f824-4a26-8fa3-2b860c1b6cba")
 		(at 134.035 94.1)

@@ -2,5 +2,5 @@
 	(version 7)
 	(lib (name "easyeda") (type "KiCad") (uri "${KIPRJMOD}/../kicad_assets/easyeda.kicad_sym") (options "") (descr ""))
 	(lib (name "halfr") (type "KiCad") (uri "${KIPRJMOD}/../kicad_assets/halfr.kicad_sym") (options "") (descr ""))
-	(lib (name "UJ20-C-V-G-SMT-P16-TR-66") (type "KiCad") (uri "${KIPRJMOD}/../kicad_assets/UJ20-C-V-G-SMT-P16-TR-66.kicad_sym") (options "") (descr ""))
+	(lib (name "slick_bug_target") (type "KiCad") (uri "${KIPRJMOD}/../kicad_assets/slickbug/hardware/slick_bug_target/slick_bug_target.kicad_sym") (options "") (descr "SlickBug SWD Target Connector"))
 )

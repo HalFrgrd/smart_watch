@@ -7364,8 +7364,8 @@
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
+		(in_pos_files no)
+		(dnp yes)
 		(uuid "c9d82bf1-ba48-41a4-9084-9539b0dfa9a7")
 		(property "Reference" "JP1"
 			(at 51.562 104.394 0)
@@ -7521,8 +7521,8 @@
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
+		(in_pos_files no)
+		(dnp yes)
 		(fields_autoplaced yes)
 		(uuid "e8ec2343-1550-4af7-84bb-25e976ce2498")
 		(property "Reference" "J5"

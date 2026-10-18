@@ -413,7 +413,7 @@
 			)
 		)
 		(solder_mask_margin 0.038)
-		(attr smd exclude_from_bom dnp)
+		(attr smd exclude_from_bom dnp exclude_from_pos_files)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start 0.9 0.4)
@@ -2972,6 +2972,7 @@
 			)
 		)
 		(solder_mask_margin 0.038)
+		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start 0.9 0.4)
@@ -3344,6 +3345,7 @@
 			)
 		)
 		(solder_mask_margin 0.038)
+		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start 0.9 0.4)
@@ -3716,6 +3718,7 @@
 			)
 		)
 		(solder_mask_margin 0.038)
+		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start 0.9 0.4)
@@ -4198,7 +4201,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://www.lcsc.com/datasheet/C5349957.pdf"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -4228,13 +4231,46 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Manufacturer" "XINGLIGHT(成兴光)"
+			(at 0 0 0)
+			(unlocked yes)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "b22429dc-8b00-45db-aaeb-f935f443f439")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "MPN" "XL-2121RGBC-2812B"
+			(at 0 0 0)
+			(unlocked yes)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "abf77318-fcaa-4d83-8022-0273fa792da5")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
 				)
 			)
 		)
 		(path "/a415719e-7709-4af0-bf4a-d551df4afc5b/59c2948f-1f97-45db-bb24-d53eb02bddaa")
 		(sheetname "/peripherals/")
 		(sheetfile "peripherals.kicad_sch")
-		(attr smd)
+		(units
+			(unit
+				(name "A")
+				(pins "3" "4" "2" "1")
+			)
+		)
+		(attr smd dnp exclude_from_pos_files exclude_from_bom)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -1.05 -1.3)
@@ -4639,6 +4675,7 @@
 			)
 		)
 		(solder_mask_margin 0.038)
+		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start 0.9 0.4)
@@ -5383,6 +5420,7 @@
 			)
 		)
 		(solder_mask_margin 0.038)
+		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start 0.9 -0.4)
@@ -5755,6 +5793,7 @@
 			)
 		)
 		(solder_mask_margin 0.038)
+		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start 0.9 -0.4)
@@ -7243,6 +7282,7 @@
 			)
 		)
 		(solder_mask_margin 0.038)
+		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start 0.9 -0.4)
@@ -7422,7 +7462,7 @@
 				(pins "3" "1" "5" "2" "4")
 			)
 		)
-		(attr smd)
+		(attr smd dnp exclude_from_pos_files exclude_from_bom)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start 2.79 -1.27)
@@ -8003,6 +8043,7 @@
 			)
 		)
 		(solder_mask_margin 0.038)
+		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.9 -0.4)
@@ -8523,7 +8564,7 @@
 				(pins "1" "2" "3" "4" "5" "6")
 			)
 		)
-		(attr smd)
+		(attr smd dnp exclude_from_pos_files exclude_from_bom)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -5.1 -3)
@@ -9812,6 +9853,7 @@
 			)
 		)
 		(solder_mask_margin 0.038)
+		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.9 -0.4)
@@ -10928,6 +10970,7 @@
 			)
 		)
 		(solder_mask_margin 0.038)
+		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start 0.9 0.4)
@@ -11300,6 +11343,7 @@
 			)
 		)
 		(solder_mask_margin 0.038)
+		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start 0.9 0.4)
@@ -13662,7 +13706,7 @@
 				(pins "3" "1" "5" "2" "4")
 			)
 		)
-		(attr smd)
+		(attr smd dnp exclude_from_pos_files exclude_from_bom)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start 2.79 -1.27)
@@ -14050,7 +14094,7 @@
 				(pins "3" "1" "5" "2" "4")
 			)
 		)
-		(attr smd)
+		(attr smd dnp exclude_from_pos_files exclude_from_bom)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -1.1 2.54)
@@ -14812,7 +14856,7 @@
 				)
 			)
 		)
-		(attr through_hole)
+		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start 2.58 2.58)
@@ -15865,6 +15909,7 @@
 			)
 		)
 		(solder_mask_margin 0.038)
+		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.9 -0.4)
@@ -16044,7 +16089,7 @@
 				(pins "3" "1" "5" "2" "4")
 			)
 		)
-		(attr smd)
+		(attr smd dnp exclude_from_pos_files exclude_from_bom)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -1.1 2.54)
@@ -16625,6 +16670,7 @@
 			)
 		)
 		(solder_mask_margin 0.038)
+		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start 0.9 0.4)
@@ -16997,6 +17043,7 @@
 			)
 		)
 		(solder_mask_margin 0.038)
+		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start 0.9 0.4)
@@ -17369,6 +17416,7 @@
 			)
 		)
 		(solder_mask_margin 0.038)
+		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start 0.9 -0.4)
@@ -17936,7 +17984,7 @@
 				)
 			)
 		)
-		(attr smd)
+		(attr smd exclude_from_pos_files exclude_from_bom dnp)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_poly
 			(pts
@@ -18582,7 +18630,7 @@
 				)
 			)
 		)
-		(attr through_hole)
+		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start 2.4 2.4)
@@ -20189,7 +20237,7 @@
 				)
 			)
 		)
-		(property "Description" ""
+		(property "Description" "Generic connector, single row, 01x06, script generated"
 			(at 0 0 0)
 			(unlocked yes)
 			(layer "F.Fab")
@@ -20206,7 +20254,13 @@
 		(path "/8c1de374-fcea-4464-abcf-0fcda06e5a1d/abd80ea0-0b68-4279-b36f-4d98bf7c17bb")
 		(sheetname "/usb/")
 		(sheetfile "usb.kicad_sch")
-		(attr smd)
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2" "3" "4" "5" "6")
+			)
+		)
+		(attr smd exclude_from_pos_files exclude_from_bom dnp)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -5.1 -3)
@@ -22513,7 +22567,7 @@
 				(pins "1" "2")
 			)
 		)
-		(attr through_hole)
+		(attr through_hole exclude_from_pos_files exclude_from_bom dnp)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -2.13 2.05)
@@ -23352,7 +23406,7 @@
 			)
 		)
 		(solder_mask_margin 0.038)
-		(attr smd exclude_from_bom dnp)
+		(attr smd exclude_from_bom dnp exclude_from_pos_files)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.9 -0.4)
@@ -24546,7 +24600,7 @@
 				(pins "1" "2")
 			)
 		)
-		(attr through_hole)
+		(attr through_hole dnp exclude_from_pos_files exclude_from_bom)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -1.16 -0.81)
@@ -25171,6 +25225,7 @@
 				(pins "1")
 			)
 		)
+		(attr dnp exclude_from_pos_files exclude_from_bom)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_circle
 			(center 0 0)
@@ -25683,7 +25738,7 @@
 				(pins "1" "2")
 			)
 		)
-		(attr smd)
+		(attr smd dnp exclude_from_pos_files exclude_from_bom)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -2.03 -2.03)
@@ -26260,7 +26315,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://www.lcsc.com/datasheet/C5349957.pdf"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -26290,13 +26345,46 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Manufacturer" "XINGLIGHT(成兴光)"
+			(at 0 0 0)
+			(unlocked yes)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "7a42d2d4-9c6e-4e1a-bb2f-7de2cc3ca360")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "MPN" "XL-2121RGBC-2812B"
+			(at 0 0 0)
+			(unlocked yes)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "c4212df2-fe63-484f-8fea-8cdc8a8778ef")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
 				)
 			)
 		)
 		(path "/a415719e-7709-4af0-bf4a-d551df4afc5b/4ab1d3b3-3859-471d-8203-806e2d87e718")
 		(sheetname "/peripherals/")
 		(sheetfile "peripherals.kicad_sch")
-		(attr smd)
+		(units
+			(unit
+				(name "A")
+				(pins "3" "4" "2" "1")
+			)
+		)
+		(attr smd dnp exclude_from_pos_files exclude_from_bom)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -1.05 -1.3)
@@ -27695,6 +27783,7 @@
 			)
 		)
 		(solder_mask_margin 0.038)
+		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start 0.9 -0.4)
@@ -27847,7 +27936,7 @@
 			)
 		)
 		(zone_connect 1)
-		(attr exclude_from_bom allow_soldermask_bridges)
+		(attr exclude_from_bom allow_soldermask_bridges exclude_from_pos_files dnp)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_rect
 			(start -0.15 0.75)
@@ -28125,7 +28214,7 @@
 				(pins "1" "2" "3" "4")
 			)
 		)
-		(attr exclude_from_bom)
+		(attr exclude_from_bom exclude_from_pos_files dnp)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_rect
 			(start -2.52 0.611)
@@ -28366,7 +28455,7 @@
 			)
 		)
 		(zone_connect 1)
-		(attr exclude_from_bom allow_soldermask_bridges)
+		(attr exclude_from_bom allow_soldermask_bridges exclude_from_pos_files dnp)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_rect
 			(start -0.15 0.75)
@@ -28644,7 +28733,7 @@
 				(pins "1" "2" "3" "4")
 			)
 		)
-		(attr exclude_from_bom)
+		(attr exclude_from_bom exclude_from_pos_files dnp)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_rect
 			(start -2.52 0.611)

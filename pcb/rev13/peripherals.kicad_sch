@@ -4747,26 +4747,6 @@
 			(embedded_fonts no)
 		)
 	)
-	(text "TODO: check fpc orientation\n"
-		(exclude_from_sim no)
-		(at 162.052 -6.096 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-		)
-		(uuid "bfc03f9f-a1d3-4f42-a20a-1463ffc57367")
-	)
-	(text "TODO: think about back-feed leakage\n"
-		(exclude_from_sim no)
-		(at 162.052 -9.144 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-		)
-		(uuid "e228aa1a-6878-48e1-9fe5-fd1609f4dddf")
-	)
 	(text_box "The buck has enough power for the buzzer and the mosfet means it consumes ~0 power when not used."
 		(exclude_from_sim no)
 		(at 187.1979 86.868 0)

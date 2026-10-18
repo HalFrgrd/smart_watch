@@ -1765,16 +1765,6 @@
 			(embedded_fonts no)
 		)
 	)
-	(text "TODO: USB protection?\nTODO: grounding the watch backplate\n"
-		(exclude_from_sim no)
-		(at 150.114 29.464 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-		)
-		(uuid "474924c4-b83d-4539-8c52-2acd343a357a")
-	)
 	(text_box "10.2.1 TPD4E05U06 Layout Example shows the traces routed through the IC so I need to connect the NC's so DRC doesn't complain."
 		(exclude_from_sim no)
 		(at 220.98 59.69 0)

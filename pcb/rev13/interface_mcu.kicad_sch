@@ -3354,26 +3354,6 @@
 			(embedded_fonts no)
 		)
 	)
-	(text "TODO: are the decoupling caps good?\n\nhow do the two mcus communicate?\n\nhave we chosen correct pins for swd / spi stuff?\n\n"
-		(exclude_from_sim no)
-		(at 167.386 42.926 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-		)
-		(uuid "3aadd180-3392-42c9-99d3-ee7d82205d60")
-	)
-	(text "TODO: Any 5V tolerant pins we could use?"
-		(exclude_from_sim no)
-		(at 76.962 109.474 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-		)
-		(uuid "75f0f91c-f44e-479a-bec8-b3dc3a252ed5")
-	)
 	(text_box "SlickBug provides 3V3. So SlickBug's VCC should only be connected to 3V0 when no other power source is active.\n"
 		(exclude_from_sim no)
 		(at 27.686 69.6738 0)

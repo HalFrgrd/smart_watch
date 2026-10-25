@@ -5,7 +5,7 @@
 	(uuid "aad9c93f-a924-4404-a213-5eba7c6bc3fb")
 	(paper "A4")
 	(lib_symbols)
-	(text_box "Ordering: 0.8mm, ENIG, JLCPCB stackup: JLC04081H-3313"
+	(text_box "Ordering: 0.8mm, ENIG. No specific stackup needed"
 		(exclude_from_sim no)
 		(at 12.7 12.7 0)
 		(size 77.47 21.59)

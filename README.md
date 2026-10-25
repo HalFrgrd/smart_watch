@@ -1,21 +1,13 @@
 
-
-
-
-
-
-
-
-
-
-
 # Design
 
 - Picoblade battery connector
 - 
 
 # Ordering
-From JLCPCB: 0.8mm, ENIG, stackup: JLC04081H-3313
+- Main pcb from JLCPCB: 0.8mm, ENIG, no paricular stackup.
+- USB shim pcb: 0.8mm, 2 layer
+
 Non PCB assembled parts that you need to get seperately:
 - AE1200 (or a SKMEI fake)
 - Buttons
@@ -32,4 +24,5 @@ Non PCB assembled parts that you need to get seperately:
 - The USB shim should be carefully positioned to align with the cutout in the backplate. It should be held in place by the internal jig while soldering. Make sure you trip the shell legs so they don't poke beyond the shim pcb.
 - The buttons need care. Consult the schematic and 3d model.
 - Desolder the leads from the lipo to solder on some picoblade connector. Then you can get the right length without excess wire getting in the way.
+- The battery connector will need to be trimmed before soldering
 

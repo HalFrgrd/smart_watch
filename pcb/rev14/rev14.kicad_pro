@@ -530,7 +530,7 @@
     "classes": [
       {
         "bus_width": 12,
-        "clearance": 0.1,
+        "clearance": 0.09,
         "diff_pair_gap": 0.2,
         "diff_pair_via_gap": 0.25,
         "diff_pair_width": 0.2,
@@ -707,7 +707,7 @@
         "uuid": "aad9c93f-a924-4404-a213-5eba7c6bc3fb"
       }
     ],
-    "used_designators": "#PWR1-110,BT1,C1-38,CN1,Card1,D1-3,FPC1,J1-7,JP1-2,L1,LED1-2,Q1,R1-16,SW1-11,U1-9",
+    "used_designators": "#PWR1-110,BT1,C1-38,CN1,Card1,D1-3,FPC1,J1-7,JP1-2,L1-2,LED1-2,Q1,R1-16,SW1-11,U1-12",
     "variants": []
   },
   "sheets": [
@@ -730,10 +730,6 @@
     [
       "19bd87b1-a9f6-4cf3-8c01-a89b41dcebc6",
       "power"
-    ],
-    [
-      "f5bdceb4-96fb-47f5-a9dc-122b7b93ddee",
-      "memory"
     ],
     [
       "a415719e-7709-4af0-bf4a-d551df4afc5b",

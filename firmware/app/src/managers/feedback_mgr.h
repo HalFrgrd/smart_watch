@@ -34,5 +34,7 @@ bool feedback_mgr_get_sound_enabled(void);
 void feedback_mgr_toggle_sound(void);
 void feedback_mgr_click(void);
 void feedback_mgr_chirp(void);
+void feedback_mgr_play_morning_mood(void);
+void feedback_mgr_stop_melody(void);
 
 #endif /* SMARTWATCH_MANAGERS_FEEDBACK_MGR_H_ */

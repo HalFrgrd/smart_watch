@@ -468,6 +468,17 @@ void feedback_mgr_chirp(void)
 	}
 }
 
+void feedback_mgr_play_morning_mood(void)
+{
+	if (sim_sound_en) {
+		printf("[SIM] Playing Grieg 'Morning Mood' (~10s)...\n");
+	}
+}
+
+void feedback_mgr_stop_melody(void)
+{
+}
+
 /* =========================================================================
  * 7. Mock Sensor Manager (SHT41 + Interactive 9-Axis Synthetic IMU/Mag)
  * ========================================================================= */

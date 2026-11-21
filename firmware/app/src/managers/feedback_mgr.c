@@ -38,10 +38,68 @@ static enum watch_light_level light_level = WATCH_LIGHT_MED;
 static void backlight_off_work_fn(struct k_work *work);
 static void vcom_keepalive_work_fn(struct k_work *work);
 static void buzzer_off_work_fn(struct k_work *work);
+static void melody_step_work_fn(struct k_work *work);
 
 static K_WORK_DELAYABLE_DEFINE(backlight_off_work, backlight_off_work_fn);
 static K_WORK_DELAYABLE_DEFINE(vcom_keepalive_work, vcom_keepalive_work_fn);
 static K_WORK_DELAYABLE_DEFINE(buzzer_off_work, buzzer_off_work_fn);
+static K_WORK_DELAYABLE_DEFINE(melody_step_work, melody_step_work_fn);
+
+/*
+ * Edvard Grieg — "Morning Mood" (Peer Gynt, Op. 46 No. 1), opening 8 bars in E Major (6/8)
+ * Pitched in octaves 6–7 (1319–2637 Hz) for crisp acoustic output on CMT-4023S-SMT-TR.
+ * 48 eighth-note beats @ 210 ms/beat = ~10.1 seconds total.
+ */
+struct melody_note {
+	uint16_t freq_hz; /* 0 = rest */
+	uint16_t dur_ms;
+};
+
+#define NOTE_E6   1319U
+#define NOTE_FS6  1480U
+#define NOTE_GS6  1661U
+#define NOTE_A6   1760U
+#define NOTE_B6   1976U
+#define NOTE_CS7  2217U
+#define NOTE_DS7  2489U
+#define NOTE_E7   2637U
+
+#define BEAT_8TH  210U
+#define BEAT_16TH 105U
+#define BEAT_DQ   630U /* Dotted quarter (3 eighths) */
+#define NOTE_GAP_MS 22U
+
+static const struct melody_note morning_mood_notes[] = {
+	/* Bar 1: B - G# - F# - E - F# - G# */
+	{ NOTE_B6,  BEAT_8TH }, { NOTE_GS6, BEAT_8TH }, { NOTE_FS6, BEAT_8TH },
+	{ NOTE_E6,  BEAT_8TH }, { NOTE_FS6, BEAT_8TH }, { NOTE_GS6, BEAT_8TH },
+	/* Bar 2: B - G# - F# - E - (F#-G#-F#-G#) */
+	{ NOTE_B6,  BEAT_8TH }, { NOTE_GS6, BEAT_8TH }, { NOTE_FS6, BEAT_8TH },
+	{ NOTE_E6,  BEAT_8TH }, { NOTE_FS6, BEAT_16TH }, { NOTE_GS6, BEAT_16TH },
+	{ NOTE_FS6, BEAT_16TH }, { NOTE_GS6, BEAT_16TH },
+	/* Bar 3: B - G# - B - C# - G# - C# */
+	{ NOTE_B6,  BEAT_8TH }, { NOTE_GS6, BEAT_8TH }, { NOTE_B6,  BEAT_8TH },
+	{ NOTE_CS7, BEAT_8TH }, { NOTE_GS6, BEAT_8TH }, { NOTE_CS7, BEAT_8TH },
+	/* Bar 4: B - G# - F# - E (dotted quarter) */
+	{ NOTE_B6,  BEAT_8TH }, { NOTE_GS6, BEAT_8TH }, { NOTE_FS6, BEAT_8TH },
+	{ NOTE_E6,  BEAT_DQ  },
+	/* Bar 5: D# - B - A - G# - A - B */
+	{ NOTE_DS7, BEAT_8TH }, { NOTE_B6,  BEAT_8TH }, { NOTE_A6,  BEAT_8TH },
+	{ NOTE_GS6, BEAT_8TH }, { NOTE_A6,  BEAT_8TH }, { NOTE_B6,  BEAT_8TH },
+	/* Bar 6: D# - B - A - G# - A - B */
+	{ NOTE_DS7, BEAT_8TH }, { NOTE_B6,  BEAT_8TH }, { NOTE_A6,  BEAT_8TH },
+	{ NOTE_GS6, BEAT_8TH }, { NOTE_A6,  BEAT_8TH }, { NOTE_B6,  BEAT_8TH },
+	/* Bar 7: D# - B - D# - E - B - E */
+	{ NOTE_DS7, BEAT_8TH }, { NOTE_B6,  BEAT_8TH }, { NOTE_DS7, BEAT_8TH },
+	{ NOTE_E7,  BEAT_8TH }, { NOTE_B6,  BEAT_8TH }, { NOTE_E7,  BEAT_8TH },
+	/* Bar 8: D# - B - A - G# (dotted quarter resolve) */
+	{ NOTE_DS7, BEAT_8TH }, { NOTE_B6,  BEAT_8TH }, { NOTE_A6,  BEAT_8TH },
+	{ NOTE_GS6, BEAT_DQ  },
+};
+
+static size_t melody_idx;
+static bool melody_in_gap;
+static bool melody_playing;
 
 static void level_to_rgb(enum watch_light_level lvl, uint8_t *r, uint8_t *g, uint8_t *b)
 {
@@ -91,9 +149,52 @@ static void buzzer_off_work_fn(struct k_work *work)
 	}
 }
 
+static void melody_step_work_fn(struct k_work *work)
+{
+	ARG_UNUSED(work);
+
+	if (!melody_playing || !sound_enabled || !pwm_is_ready_dt(&buzzer_pwm)) {
+		feedback_mgr_stop_melody();
+		return;
+	}
+
+	if (melody_in_gap) {
+		melody_in_gap = false;
+		(void)pwm_set_dt(&buzzer_pwm, PWM_USEC(250), 0U);
+		melody_idx++;
+		if (melody_idx >= ARRAY_SIZE(morning_mood_notes)) {
+			melody_playing = false;
+			return;
+		}
+		(void)k_work_reschedule(&melody_step_work, K_MSEC(NOTE_GAP_MS));
+		return;
+	}
+
+	if (melody_idx >= ARRAY_SIZE(morning_mood_notes)) {
+		feedback_mgr_stop_melody();
+		return;
+	}
+
+	const struct melody_note *n = &morning_mood_notes[melody_idx];
+
+	if (n->freq_hz > 0U) {
+		uint32_t period_us = 1000000U / (uint32_t)n->freq_hz;
+		uint32_t pulse_us = period_us / 5U; /* Gentle 20% musical duty cycle */
+
+		(void)pwm_set_dt(&buzzer_pwm, PWM_USEC(period_us), PWM_USEC(pulse_us));
+	} else {
+		(void)pwm_set_dt(&buzzer_pwm, PWM_USEC(250), 0U);
+	}
+
+	uint32_t tone_ms = (n->dur_ms > NOTE_GAP_MS) ? (n->dur_ms - NOTE_GAP_MS) : n->dur_ms;
+
+	melody_in_gap = true;
+	(void)k_work_reschedule(&melody_step_work, K_MSEC(tone_ms));
+}
+
 static void play_tone_async(uint32_t period_usec, uint32_t pulse_usec, uint32_t duration_ms)
 {
-	if (!sound_enabled || !pwm_is_ready_dt(&buzzer_pwm)) {
+	if (!sound_enabled || melody_playing || !pwm_is_ready_dt(&buzzer_pwm)) {
 		return;
 	}
 	if (pwm_set_dt(&buzzer_pwm, PWM_USEC(period_usec), PWM_USEC(pulse_usec)) == 0) {
@@ -192,6 +293,9 @@ bool feedback_mgr_get_sound_enabled(void)
 void feedback_mgr_toggle_sound(void)
 {
 	sound_enabled = !sound_enabled;
+	if (!sound_enabled) {
+		feedback_mgr_stop_melody();
+	}
 	if (IS_ENABLED(CONFIG_SETTINGS)) {
 		uint8_t v = sound_enabled ? 1U : 0U;
 
@@ -212,4 +316,26 @@ void feedback_mgr_chirp(void)
 {
 	/* 32 ms 4.0 kHz resonant confirmation chirp (40% duty cycle) */
 	play_tone_async(250U, 100U, 32U);
+}
+
+void feedback_mgr_play_morning_mood(void)
+{
+	if (!sound_enabled || !pwm_is_ready_dt(&buzzer_pwm)) {
+		return;
+	}
+	(void)k_work_cancel_delayable(&buzzer_off_work);
+	melody_idx = 0U;
+	melody_in_gap = false;
+	melody_playing = true;
+	(void)k_work_reschedule(&melody_step_work, K_NO_WAIT);
+}
+
+void feedback_mgr_stop_melody(void)
+{
+	melody_playing = false;
+	melody_in_gap = false;
+	(void)k_work_cancel_delayable(&melody_step_work);
+	if (pwm_is_ready_dt(&buzzer_pwm)) {
+		(void)pwm_set_dt(&buzzer_pwm, PWM_USEC(250), 0U);
+	}
 }

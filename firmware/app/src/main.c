@@ -42,7 +42,7 @@ static void print_rtt_help(void)
 	printk("  next / screen [0..2]  : Cycle or jump to screen (0=Clock, 1=Cube, 2=Settings)\n");
 	printk("  ble [adv|on|off]      : Cycle or set BLE mode\n");
 	printk("  bl                    : Trigger 5-second white cutout backlight\n");
-	printk("  beep                  : Play confirmation buzzer chirp\n");
+	printk("  beep / tune           : Play buzzer chirp or 'Morning Mood' startup tune\n");
 	printk("  time YYYY-MM-DD HH:MM : Set wall-clock calendar & save to RRAM\n");
 	printk("  btn <1..4> [long]     : Inject virtual button press (1=TR,2=TL,3=BL,4=BR)\n");
 	printk("  reboot                : Cold-reboot nRF54L15\n");
@@ -147,6 +147,9 @@ static void handle_rtt_cmd(char *line)
 	} else if (strcmp(line, "beep") == 0) {
 		feedback_mgr_chirp();
 		printk("[SND] Buzzer chirp triggered.\n");
+	} else if (strcmp(line, "tune") == 0) {
+		feedback_mgr_play_morning_mood();
+		printk("[SND] Playing Grieg 'Morning Mood' (~10s)...\n");
 	} else if (strncmp(line, "time ", 5) == 0) {
 		unsigned int y = 0U, m = 0U, d = 0U, hh = 0U, mm = 0U, ss = 0U;
 		int matched = sscanf(line + 5, "%u-%u-%u %u:%u:%u", &y, &m, &d, &hh, &mm, &ss);
@@ -205,6 +208,9 @@ int main(void)
 
 	/* 3. Launch Unified SMF + Iterable Watch App UI Thread */
 	(void)app_mgr_start();
+
+	/* 4. Play non-blocking ~10s Grieg 'Morning Mood' power-on melody (if SOUND=ON) */
+	feedback_mgr_play_morning_mood();
 
 	print_rtt_status();
 	printk("sw13> ");

@@ -32,6 +32,7 @@
 
 #include <zephyr/kernel.h>
 #include <SDL2/SDL.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -185,14 +186,44 @@ static int run_headless_snap(const char *out_dir)
 			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
 				printf("[SIM] Saved %s\n", path);
 			}
-			/* Close Hour popup, scroll 3x down to PWR OFF, open YES/NO popup */
+			/* Close Hour popup, scroll 2x down to POWER OFF, snap list + open YES/NO popup */
 			dispatch_button(WATCH_BTN_SW4_BOTTOM_RIGHT, WATCH_INPUT_SHORT_PRESS);
-			for (int k = 0; k < 3; k++) {
+			for (int k = 0; k < 2; k++) {
 				dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
+			}
+			cur_app->on_render(current_pwr_state());
+			snprintf(path, sizeof(path), "%s/02_settings_bottom.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+				printf("[SIM] Saved %s\n", path);
 			}
 			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
 			cur_app->on_render(current_pwr_state());
 			snprintf(path, sizeof(path), "%s/02_settings_pwroff.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+				printf("[SIM] Saved %s\n", path);
+			}
+		}
+
+		if (i == 3U && cur_app->on_input != NULL && cur_app->on_render != NULL) {
+			/* Scroll down to Mode 1 (Temp/RH Graphs) and snapshot */
+			dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
+			cur_app->on_render(current_pwr_state());
+			snprintf(path, sizeof(path), "%s/03_sensors_env.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+				printf("[SIM] Saved %s\n", path);
+			}
+			/* Cycle X-axis span to 24H via Top-Right SW_1 and snapshot */
+			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			cur_app->on_render(current_pwr_state());
+			snprintf(path, sizeof(path), "%s/03_sensors_env_24h.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+				printf("[SIM] Saved %s\n", path);
+			}
+			/* Scroll down to Mode 2 (Power / Batt SoH) and snapshot */
+			dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
+			cur_app->on_render(current_pwr_state());
+			snprintf(path, sizeof(path), "%s/03_sensors_pwr.bmp", out_dir);
 			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
 				printf("[SIM] Saved %s\n", path);
 			}
@@ -207,6 +238,89 @@ static const SDL_Rect btn_rects[4] = {
 	[WATCH_BTN_SW3_BOTTOM_LEFT]  = { 8,                       WIN_H - BEZEL_PAD_Y - 108, 42, 68 },
 	[WATCH_BTN_SW4_BOTTOM_RIGHT] = { WIN_W - BEZEL_PAD_X + 8, WIN_H - BEZEL_PAD_Y - 108, 42, 68 },
 };
+
+static const SDL_Rect speaker_rect = {
+	WIN_W - BEZEL_PAD_X + 8, (WIN_H / 2) - 21, 42, 42
+};
+
+static bool hit_test_rect(const SDL_Rect *r, int mx, int my)
+{
+	return (mx >= r->x && mx < (r->x + r->w) && my >= r->y && my < (r->y + r->h));
+}
+
+static void draw_speaker_icon(SDL_Renderer *ren, bool muted, bool active, int64_t now_ms)
+{
+	float pulse = active ? (0.5f + 0.5f * sinf((float)now_ms * 0.018f)) : 0.0f;
+
+	/* Expanding pulsating glow ring behind button whenever sound is playing */
+	if (active) {
+		int pad = 2 + (int)(pulse * 3.5f);
+		SDL_Rect ring = {
+			speaker_rect.x - pad, speaker_rect.y - pad,
+			speaker_rect.w + 2 * pad, speaker_rect.h + 2 * pad
+		};
+		Uint8 gr = muted ? (Uint8)(140 + (int)(pulse * 90.0f)) : (Uint8)(40 + (int)(pulse * 40.0f));
+		Uint8 gg = muted ? (Uint8)(125 + (int)(pulse * 75.0f)) : (Uint8)(180 + (int)(pulse * 75.0f));
+		Uint8 gb = muted ? (Uint8)(60  + (int)(pulse * 40.0f)) : (Uint8)(210 + (int)(pulse * 45.0f));
+
+		SDL_SetRenderDrawColor(ren, gr, gg, gb, 255);
+		SDL_RenderDrawRect(ren, &ring);
+	}
+
+	/* Button background */
+	if (muted) {
+		int boost = active ? (int)(pulse * 38.0f) : 0;
+
+		SDL_SetRenderDrawColor(ren, (Uint8)(58 + boost), (Uint8)(60 + boost), 68, 255);
+	} else {
+		int boost = active ? (int)(pulse * 48.0f) : 0;
+
+		SDL_SetRenderDrawColor(ren, 42, (Uint8)(105 + boost), (Uint8)(125 + boost), 255);
+	}
+	SDL_RenderFillRect(ren, &speaker_rect);
+
+	/* Crisp 1px border */
+	SDL_SetRenderDrawColor(ren, muted ? 108 : 110, muted ? 114 : 210, muted ? 126 : 230, 255);
+	SDL_RenderDrawRect(ren, &speaker_rect);
+
+	/* Speaker body + flare cone (centered-left inside 42x42 box) */
+	int cx = speaker_rect.x + 11;
+	int cy = speaker_rect.y + 21;
+
+	SDL_SetRenderDrawColor(ren, 232, 238, 245, 255);
+	SDL_Rect body = { cx, cy - 4, 5, 9 };
+
+	SDL_RenderFillRect(ren, &body);
+	for (int dx = 0; dx < 7; dx++) {
+		int half_h = 4 + dx;
+
+		SDL_RenderDrawLine(ren, cx + 5 + dx, cy - half_h, cx + 5 + dx, cy + half_h);
+	}
+
+	if (muted) {
+		/* Red mute 'X' on right side */
+		int xx = cx + 15;
+
+		SDL_SetRenderDrawColor(ren, 235, 82, 82, 255);
+		for (int t = -1; t <= 0; t++) {
+			SDL_RenderDrawLine(ren, xx, cy - 5 + t, xx + 8, cy + 5 + t);
+			SDL_RenderDrawLine(ren, xx + 8, cy - 5 + t, xx, cy + 5 + t);
+		}
+	} else {
+		/* Sound wave bars (pulsing brighter & taller when active) */
+		int wx = cx + 15;
+		int h1 = active ? (5 + (int)(pulse * 3.0f)) : 4;
+		int h2 = active ? (9 + (int)(pulse * 4.0f)) : 8;
+
+		SDL_SetRenderDrawColor(ren, active ? 130 : 175, active ? 255 : 225,
+				       active ? 225 : 240, 255);
+		SDL_Rect w1 = { wx, cy - h1, 2, 2 * h1 + 1 };
+		SDL_Rect w2 = { wx + 4, cy - h2, 2, 2 * h2 + 1 };
+
+		SDL_RenderFillRect(ren, &w1);
+		SDL_RenderFillRect(ren, &w2);
+	}
+}
 
 static int hit_test_bezel_btn(int mx, int my)
 {
@@ -265,7 +379,7 @@ int main(int argc, char **argv)
 	printf("  E                 : Top-Right SW_1 (Settings Toggle / Picker OK / Cube Center)\n");
 	printf("  A (tap/hold)      : Bot-Left  SW_3 (Settings Down / Picker - / Cube Center)\n");
 	printf("  D                 : Bot-Right SW_4 (Cycle Screen / Picker OK)\n");
-	printf("  U=USB  C=BLE Conn  [ / ]=Battery%%  G=Charger  T=+1min  L=Light  M=Tune  Space=Spin  P=Snap\n\n");
+	printf("  U=USB  C=BLE Conn  [ / ]=Battery%%  G=Charger  T=+1min  W=BMI Evt  L=Light  M=Tune  S=Mute  Space=Spin  P=Snap\n\n");
 
 	uint32_t argb[LPM_WIDTH * LPM_HEIGHT];
 	bool btn_down[4] = { false };
@@ -298,8 +412,10 @@ int main(int argc, char **argv)
 				case SDLK_RIGHTBRACKET: sim_mocks_adjust_soc(5); break;
 				case SDLK_g: sim_mocks_cycle_chg_state(); break;
 				case SDLK_t: sim_mocks_advance_minute(); break;
+				case SDLK_w: sim_mocks_inject_bmi_event(); break;
 				case SDLK_l: feedback_mgr_trigger_backlight_5s(); dirty = true; break;
 				case SDLK_m: feedback_mgr_play_morning_mood(); break;
+				case SDLK_s: sim_audio_toggle_mute(); break;
 				case SDLK_SPACE: sim_mocks_toggle_cube_autospin(); break;
 				case SDLK_p:
 					if (sim_fb_save_bmp("snapshot.bmp", 3,
@@ -336,7 +452,9 @@ int main(int argc, char **argv)
 			} else if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_LEFT) {
 				int hit = hit_test_bezel_btn(ev.button.x, ev.button.y);
 
-				if (hit >= 0) {
+				if (hit_test_rect(&speaker_rect, ev.button.x, ev.button.y)) {
+					sim_audio_toggle_mute();
+				} else if (hit >= 0) {
 					mouse_btn_held = hit;
 					btn_down[hit] = true;
 					btn_long_sent[hit] = false;
@@ -425,6 +543,8 @@ int main(int argc, char **argv)
 			}
 			SDL_RenderFillRect(ren, &btn_rects[i]);
 		}
+
+		draw_speaker_icon(ren, sim_audio_is_muted(), sim_audio_is_active(), now_ms);
 
 		SDL_Rect dst_lcd = { BEZEL_PAD_X, BEZEL_PAD_Y, LCD_PX_W, LCD_PX_H };
 

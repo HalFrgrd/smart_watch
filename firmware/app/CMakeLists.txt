@@ -28,6 +28,7 @@ target_sources(app PRIVATE
 	src/watch_apps/watchface_app.c
 	src/watch_apps/cube_3d_app.c
 	src/watch_apps/settings_app.c
+	src/watch_apps/sensors_app.c
 )
 
 zephyr_linker_sources(SECTIONS watch_apps.ld)

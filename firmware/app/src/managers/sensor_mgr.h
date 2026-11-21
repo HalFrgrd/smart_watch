@@ -21,6 +21,46 @@ enum watch_sensor_lease {
 	WATCH_LEASE_MAG_30HZ  = BIT(2), /* BMM150 30 Hz Normal Continuous mode */
 };
 
+#define SENSOR_BMI_LOG_CAP      16U
+#define SENSOR_ENV_HIST_MAX_PTS 72U
+
+enum sensor_bmi_evt_kind {
+	SENSOR_BMI_EVT_BOOT = 0,
+	SENSOR_BMI_EVT_WRIST_WAKE,
+	SENSOR_BMI_EVT_GESTURE,
+	SENSOR_BMI_EVT_ACTIVITY,
+	SENSOR_BMI_EVT_STEPS,
+};
+
+struct sensor_bmi_log_entry {
+	uint8_t hour;
+	uint8_t min;
+	uint8_t sec;
+	uint8_t kind;   /* enum sensor_bmi_evt_kind */
+	uint8_t detail; /* enum imu_wrist_gesture or enum imu_activity */
+	uint32_t steps;
+};
+
+struct sensor_bmi_debug_state {
+	bool wearable_ready;
+	uint32_t steps;
+	enum imu_activity activity;
+	uint32_t event_total;
+	uint8_t log_count; /* 0..SENSOR_BMI_LOG_CAP, index 0 = newest */
+	struct sensor_bmi_log_entry log[SENSOR_BMI_LOG_CAP];
+};
+
+struct sensor_env_history {
+	uint16_t count; /* 0..SENSOR_ENV_HIST_MAX_PTS, oldest [0] .. newest [count-1] */
+	uint16_t span_min;
+	float temp_c[SENSOR_ENV_HIST_MAX_PTS];
+	float rh_pct[SENSOR_ENV_HIST_MAX_PTS];
+	float temp_min;
+	float temp_max;
+	float rh_min;
+	float rh_max;
+};
+
 int sensor_mgr_init(void);
 
 void sensor_mgr_acquire(uint32_t lease_mask);
@@ -29,5 +69,9 @@ void sensor_mgr_release(uint32_t lease_mask);
 void sensor_mgr_get_snapshot(struct watch_sensor_msg *out);
 bool sensor_mgr_get_cached_temp_c(float *out_temp_c);
 int sensor_mgr_read_9dof_fast(struct imu_9dof_sample *out);
+
+void sensor_mgr_poll_bmi_now(void);
+void sensor_mgr_get_bmi_debug(struct sensor_bmi_debug_state *out);
+void sensor_mgr_get_env_history(uint16_t span_min, struct sensor_env_history *out);
 
 #endif /* SMARTWATCH_MANAGERS_SENSOR_MGR_H_ */

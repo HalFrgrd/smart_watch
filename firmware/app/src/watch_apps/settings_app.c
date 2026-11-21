@@ -36,10 +36,9 @@ enum settings_item_id {
 	SET_ITEM_LIGHT    = 2,
 	SET_ITEM_HOUR     = 3,
 	SET_ITEM_MIN      = 4,
-	SET_ITEM_BATTERY  = 5,
-	SET_ITEM_POWEROFF = 6,
-	SET_ITEM_REBOOT   = 7,
-	SET_ITEM_COUNT    = 8,
+	SET_ITEM_POWEROFF = 5,
+	SET_ITEM_REBOOT   = 6,
+	SET_ITEM_COUNT    = 7,
 };
 
 enum settings_picker_mode {
@@ -132,11 +131,6 @@ static void activate_selected_item(void)
 		time_mgr_get_now(&st_time);
 		picker_val = st_time.min % 60U;
 		picker_mode = PICKER_MIN;
-		break;
-	case SET_ITEM_BATTERY:
-		feedback_mgr_click();
-		power_mgr_request_immediate_publish();
-		power_mgr_get_snapshot(&st_pwr);
 		break;
 	case SET_ITEM_POWEROFF:
 		feedback_mgr_click();
@@ -315,27 +309,15 @@ static void format_row_strings(enum settings_item_id id,
 		*badge_color_out = LPM_YELLOW;
 		break;
 
-	case SET_ITEM_BATTERY: {
-		int ima = CLAMP((int)roundf(st_pwr.ibat_ma), -999, 999);
-		int soh = CLAMP((int)roundf(st_pwr.soh_pct), 0, 100);
-
-		snprintf(label_out, label_cap, "SOH%d%%", soh);
-		snprintf(val_out, val_cap, "%+dMA", ima);
-		*badge_color_out = st_pwr.vbus_present ? LPM_CYAN : LPM_GREEN;
-		break;
-	}
-
 	case SET_ITEM_POWEROFF:
-		snprintf(label_out, label_cap, "PWR OFF");
-		snprintf(val_out, val_cap, "OFF");
-		*badge_color_out = LPM_RED;
+		snprintf(label_out, label_cap, "POWER OFF");
+		val_out[0] = '\0';
 		break;
 
 	case SET_ITEM_REBOOT:
 	default:
 		snprintf(label_out, label_cap, "REBOOT");
-		snprintf(val_out, val_cap, "NOW");
-		*badge_color_out = LPM_CYAN;
+		val_out[0] = '\0';
 		break;
 	}
 }
@@ -406,14 +388,16 @@ static void settings_on_render(enum watch_power_state pwr_state)
 			}
 		}
 
-		uint16_t vw = ui_text_width_compact2x(val);
-		uint16_t box_w = (uint16_t)(vw + 10U);
-		uint16_t box_x = (uint16_t)(171U - box_w);
+		if (val[0] != '\0') {
+			uint16_t vw = ui_text_width_compact2x(val);
+			uint16_t box_w = (uint16_t)(vw + 10U);
+			uint16_t box_x = (uint16_t)(171U - box_w);
 
-		gfx_fill_chamfer_box(box_x, (uint16_t)(ry + 3U), box_w, 21U,
-				     pill_color, sel ? LPM_WHITE : LPM_BLACK);
-		ui_draw_text_compact2x((uint16_t)(box_x + 5U), (uint16_t)(ry + 7U),
-				       val, LPM_BLACK, pill_color);
+			gfx_fill_chamfer_box(box_x, (uint16_t)(ry + 3U), box_w, 21U,
+					     pill_color, sel ? LPM_WHITE : LPM_BLACK);
+			ui_draw_text_compact2x((uint16_t)(box_x + 5U), (uint16_t)(ry + 7U),
+					       val, LPM_BLACK, pill_color);
+		}
 	}
 
 	/* Modal Popup Overlay (Power Off YES/NO or Hour/Min Picker) */

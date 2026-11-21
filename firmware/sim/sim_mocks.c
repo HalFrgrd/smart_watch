@@ -511,6 +511,155 @@ static struct watch_sensor_msg sim_sensor = {
 	.env_valid = true,
 };
 
+static struct sensor_bmi_debug_state sim_bmi_dbg;
+static bool sim_bmi_seeded;
+static uint8_t sim_bmi_inject_seq;
+
+static void sim_bmi_push(uint8_t hour, uint8_t min, uint8_t sec,
+			 enum sensor_bmi_evt_kind kind, uint8_t detail, uint32_t steps)
+{
+	if (sim_bmi_dbg.log_count > 0U) {
+		uint8_t move = (sim_bmi_dbg.log_count < SENSOR_BMI_LOG_CAP)
+				       ? sim_bmi_dbg.log_count
+				       : (SENSOR_BMI_LOG_CAP - 1U);
+		memmove(&sim_bmi_dbg.log[1], &sim_bmi_dbg.log[0],
+			(size_t)move * sizeof(sim_bmi_dbg.log[0]));
+	}
+	sim_bmi_dbg.log[0].hour = hour;
+	sim_bmi_dbg.log[0].min = min;
+	sim_bmi_dbg.log[0].sec = sec;
+	sim_bmi_dbg.log[0].kind = (uint8_t)kind;
+	sim_bmi_dbg.log[0].detail = detail;
+	sim_bmi_dbg.log[0].steps = steps;
+	if (sim_bmi_dbg.log_count < SENSOR_BMI_LOG_CAP) {
+		sim_bmi_dbg.log_count++;
+	}
+	sim_bmi_dbg.event_total++;
+}
+
+static void sim_bmi_seed_once(void)
+{
+	if (sim_bmi_seeded) {
+		return;
+	}
+	sim_bmi_seeded = true;
+	memset(&sim_bmi_dbg, 0, sizeof(sim_bmi_dbg));
+	sim_bmi_dbg.wearable_ready = true;
+	sim_bmi_dbg.steps = sim_sensor.steps;
+	sim_bmi_dbg.activity = IMU_ACT_WALK;
+
+	/* Seed chronological sample wearable events (oldest -> newest) */
+	sim_bmi_push(14, 10, 02, SENSOR_BMI_EVT_BOOT, 1U, 3360U);
+	sim_bmi_push(14, 15, 22, SENSOR_BMI_EVT_ACTIVITY, (uint8_t)IMU_ACT_WALK, 3380U);
+	sim_bmi_push(14, 16, 48, SENSOR_BMI_EVT_STEPS, 0U, 3400U);
+	sim_bmi_push(14, 18, 05, SENSOR_BMI_EVT_WRIST_WAKE, 0U, 3412U);
+	sim_bmi_push(14, 18, 19, SENSOR_BMI_EVT_GESTURE, (uint8_t)IMU_GEST_FLICK_IN, 3418U);
+	sim_bmi_push(14, 19, 04, SENSOR_BMI_EVT_GESTURE, (uint8_t)IMU_GEST_PIVOT_UP, 3421U);
+}
+
+void sensor_mgr_poll_bmi_now(void)
+{
+	sim_bmi_seed_once();
+}
+
+void sensor_mgr_get_bmi_debug(struct sensor_bmi_debug_state *out)
+{
+	if (out == NULL) {
+		return;
+	}
+	sim_bmi_seed_once();
+	*out = sim_bmi_dbg;
+}
+
+void sim_mocks_inject_bmi_event(void)
+{
+	sim_bmi_seed_once();
+	struct watch_time_msg tm;
+
+	time_mgr_get_now(&tm);
+
+	switch (sim_bmi_inject_seq % 5U) {
+	case 0:
+		sim_bmi_push(tm.hour, tm.min, tm.sec, SENSOR_BMI_EVT_WRIST_WAKE, 0U,
+			     sim_sensor.steps);
+		break;
+	case 1:
+		sim_bmi_push(tm.hour, tm.min, tm.sec, SENSOR_BMI_EVT_GESTURE,
+			     (uint8_t)IMU_GEST_FLICK_OUT, sim_sensor.steps);
+		break;
+	case 2:
+		sim_bmi_dbg.activity = IMU_ACT_RUN;
+		sim_bmi_push(tm.hour, tm.min, tm.sec, SENSOR_BMI_EVT_ACTIVITY,
+			     (uint8_t)IMU_ACT_RUN, sim_sensor.steps);
+		break;
+	case 3:
+		sim_sensor.steps += 20U;
+		sim_bmi_dbg.steps = sim_sensor.steps;
+		sim_bmi_push(tm.hour, tm.min, tm.sec, SENSOR_BMI_EVT_STEPS, 0U, sim_sensor.steps);
+		break;
+	default:
+		sim_bmi_dbg.activity = IMU_ACT_STILL;
+		sim_bmi_push(tm.hour, tm.min, tm.sec, SENSOR_BMI_EVT_ACTIVITY,
+			     (uint8_t)IMU_ACT_STILL, sim_sensor.steps);
+		break;
+	}
+	sim_bmi_inject_seq++;
+
+	union watch_zbus_msg_buf buf;
+
+	buf.sensor = sim_sensor;
+	sim_notify_event(WATCH_EVT_SENSOR, &buf);
+}
+
+void sensor_mgr_get_env_history(uint16_t span_min, struct sensor_env_history *out)
+{
+	if (out == NULL) {
+		return;
+	}
+	memset(out, 0, sizeof(*out));
+	out->span_min = (span_min == 0U) ? 15U : span_min;
+
+	uint16_t pts = (out->span_min < SENSOR_ENV_HIST_MAX_PTS)
+			       ? out->span_min
+			       : SENSOR_ENV_HIST_MAX_PTS;
+	if (pts < 12U) {
+		pts = 12U;
+	}
+
+	float t_min = 999.0f, t_max = -999.0f;
+	float h_min = 999.0f, h_max = -999.0f;
+
+	for (uint16_t i = 0U; i < pts; i++) {
+		/* Minutes ago from now (oldest = span_min, newest = 0) */
+		float age_min = (float)out->span_min * (1.0f - (float)i / (float)(pts - 1U));
+		float phase_day = (age_min / 1440.0f) * 6.2831853f;
+		float phase_hr  = (age_min / 60.0f) * 6.2831853f;
+
+		float tc = sim_sensor.temp_c - 2.6f * sinf(phase_day) + 0.35f * sinf(phase_hr * 1.5f);
+		float rh = sim_sensor.rh_pct + 8.5f * sinf(phase_day) - 1.8f * sinf(phase_hr * 1.2f);
+		out->temp_c[i] = tc;
+		out->rh_pct[i] = rh;
+		if (tc < t_min) {
+			t_min = tc;
+		}
+		if (tc > t_max) {
+			t_max = tc;
+		}
+		if (rh < h_min) {
+			h_min = rh;
+		}
+		if (rh > h_max) {
+			h_max = rh;
+		}
+	}
+
+	out->count = pts;
+	out->temp_min = t_min;
+	out->temp_max = t_max;
+	out->rh_min = h_min;
+	out->rh_max = h_max;
+}
+
 static bool cube_autospin = true;
 static bool cube_dragging;
 static float drag_gx, drag_gy, drag_gz;

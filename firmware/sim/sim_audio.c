@@ -9,6 +9,7 @@
 #include "sim_internal.h"
 #include "managers/morning_mood_melody.h"
 
+#include <zephyr/kernel.h>
 #include <SDL2/SDL.h>
 #include <math.h>
 #include <stdio.h>
@@ -20,6 +21,8 @@
 
 static SDL_AudioDeviceID audio_dev;
 
+static bool audio_muted = true; /* Muted by default; click bezel speaker icon to unmute */
+static int64_t visual_pulse_until_ms;
 static bool playing_melody;
 static size_t mel_note_idx;
 static uint32_t cur_freq_hz;
@@ -91,7 +94,7 @@ static void sim_audio_callback(void *userdata, Uint8 *stream, int len)
 			load_melody_note_locked(mel_note_idx);
 		}
 
-		out[i] = (int16_t)sample;
+		out[i] = audio_muted ? 0 : (int16_t)sample;
 	}
 }
 
@@ -129,6 +132,12 @@ void sim_audio_shutdown(void)
 
 void sim_audio_play_tone(uint16_t freq_hz, uint16_t dur_ms, float duty)
 {
+	int64_t hold_ms = (dur_ms < 140U) ? 140LL : (int64_t)dur_ms;
+	int64_t until = k_uptime_get() + hold_ms;
+
+	if (until > visual_pulse_until_ms) {
+		visual_pulse_until_ms = until;
+	}
 	if (audio_dev == 0) {
 		return;
 	}
@@ -146,6 +155,7 @@ void sim_audio_play_tone(uint16_t freq_hz, uint16_t dur_ms, float duty)
 
 void sim_audio_play_morning_mood(void)
 {
+	visual_pulse_until_ms = k_uptime_get() + 250LL;
 	if (audio_dev == 0) {
 		return;
 	}
@@ -158,6 +168,7 @@ void sim_audio_play_morning_mood(void)
 
 void sim_audio_stop(void)
 {
+	visual_pulse_until_ms = 0;
 	if (audio_dev == 0) {
 		return;
 	}
@@ -167,4 +178,35 @@ void sim_audio_stop(void)
 	cur_samples_rem = 0U;
 	cur_gap_samples = 0U;
 	SDL_UnlockAudioDevice(audio_dev);
+}
+
+void sim_audio_toggle_mute(void)
+{
+	if (audio_dev != 0) {
+		SDL_LockAudioDevice(audio_dev);
+		audio_muted = !audio_muted;
+		SDL_UnlockAudioDevice(audio_dev);
+	} else {
+		audio_muted = !audio_muted;
+	}
+	printf("[SIM] Audio %s\n", audio_muted ? "MUTED" : "UNMUTED");
+}
+
+bool sim_audio_is_muted(void)
+{
+	return audio_muted;
+}
+
+bool sim_audio_is_active(void)
+{
+	bool active = (k_uptime_get() < visual_pulse_until_ms);
+
+	if (audio_dev != 0) {
+		SDL_LockAudioDevice(audio_dev);
+		if (playing_melody || cur_samples_rem > 0U) {
+			active = true;
+		}
+		SDL_UnlockAudioDevice(audio_dev);
+	}
+	return active;
 }

@@ -12,6 +12,7 @@
  */
 
 #include "hal/imu_mag_ll.h"
+#include "hal/bmi270_wearable_fw.h"
 
 #include <string.h>
 #include <zephyr/kernel.h>
@@ -25,6 +26,20 @@
 #define BMM150_CHIP_ID_VAL      0x32U
 #define BMM150_XY_OVERFLOW_VAL  (-4096)
 #define BMM150_Z_OVERFLOW_VAL   (-16384)
+
+/* BMI270 Wearable Mode register addresses */
+#define BMI2_REG_INT_STATUS_0   0x1CU
+#define BMI2_REG_INTERNAL_STAT  0x21U
+#define BMI2_REG_FEAT_PAGE      0x2FU
+#define BMI2_REG_FEATURES       0x30U
+#define BMI2_REG_INT1_IO_CTRL   0x53U
+#define BMI2_REG_INT_LATCH      0x55U
+#define BMI2_REG_INT1_MAP_FEAT  0x56U
+#define BMI2_REG_INIT_CTRL      0x59U
+#define BMI2_REG_INIT_ADDR_0    0x5BU
+#define BMI2_REG_INIT_ADDR_1    0x5CU
+#define BMI2_REG_INIT_DATA      0x5EU
+#define BMI2_REG_CMD            0x7EU
 
 /* +/-4g -> 4 * 9.80665 / 32768 m/s^2/LSB; +/-2000 dps -> (2000/32768)*(pi/180) rad/s/LSB */
 #define ACC_LSB_TO_MS2          0.0011971008f
@@ -53,6 +68,7 @@ static K_MUTEX_DEFINE(imu_bus_mutex);
 
 static struct bmm150_trim_regs bmm_trim;
 static bool bmm_present;
+static bool wearable_ready;
 static bool mag_streaming;
 static uint8_t saved_if_conf;
 
@@ -149,6 +165,138 @@ static float bmm150_comp_z_ut(const struct bmm150_trim_regs *t, int16_t z, uint1
 	return (float)((temp1 - temp2) / denom) * (1.0f / 16.0f);
 }
 
+static int bmi2_i2c_write_ram(uint8_t reg, const uint8_t *data, size_t len)
+{
+	uint8_t buf[1 + 32];
+
+	if (len > 32U) {
+		return -EINVAL;
+	}
+	buf[0] = reg;
+	if (len > 0U && data != NULL) {
+		memcpy(&buf[1], data, len);
+	}
+	return i2c_write(i2c_bus, buf, 1U + len, BMI270_I2C_ADDR);
+}
+
+static int bmi270_load_wearable_firmware_locked(void)
+{
+	/* Soft-reset BMI270 so we cleanly replace Zephyr's maximum_fifo blob */
+	int ret = i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_CMD, 0xB6U);
+
+	if (ret != 0) {
+		return ret;
+	}
+	k_msleep(3);
+
+	/* Disable advanced power save before uploading config file */
+	ret = i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x7CU, 0x00U);
+	if (ret != 0) {
+		return ret;
+	}
+	k_busy_wait(500U);
+
+	/* Prepare config upload (INIT_CTRL = 0x00) */
+	ret = i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_INIT_CTRL, 0x00U);
+	if (ret != 0) {
+		return ret;
+	}
+	k_busy_wait(50U);
+
+	/*
+	 * Stream 8192-byte official Bosch Wearable config blob in 32-byte chunks.
+	 * Copy each chunk into a single contiguous RAM buffer `[reg, data...]`
+	 * because nRF54L15 TWIM EasyDMA requires SRAM source buffers and single-frame
+	 * register+payload writes (matching Zephyr's bmi270_i2c.c).
+	 */
+	for (size_t off = 0U; off < sizeof(bmi270_wearable_fw); off += 32U) {
+		uint16_t word_addr = (uint16_t)(off >> 1);
+		uint8_t addr_pair[2] = {
+			(uint8_t)(word_addr & 0x0FU),
+			(uint8_t)(word_addr >> 4),
+		};
+
+		ret = bmi2_i2c_write_ram(BMI2_REG_INIT_ADDR_0, addr_pair, sizeof(addr_pair));
+		if (ret != 0) {
+			return ret;
+		}
+		k_busy_wait(20U);
+		ret = bmi2_i2c_write_ram(BMI2_REG_INIT_DATA, &bmi270_wearable_fw[off], 32U);
+		if (ret != 0) {
+			return ret;
+		}
+		k_busy_wait(20U);
+	}
+
+	/* Commit config file (INIT_CTRL = 0x01) and wait for DSP init_ok (0x01) */
+	ret = i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_INIT_CTRL, 0x01U);
+	if (ret != 0) {
+		return ret;
+	}
+
+	uint8_t internal_stat = 0U;
+
+	for (int retry = 0; retry < 15; retry++) {
+		k_msleep(10);
+		ret = i2c_reg_read_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_INTERNAL_STAT,
+					&internal_stat);
+		if (ret == 0 && (internal_stat & 0x0FU) == 0x01U) {
+			break;
+		}
+	}
+	if ((internal_stat & 0x0FU) != 0x01U) {
+		return -EIO;
+	}
+
+	/* Enable Wearable DSP features on Page 6: Step Counter (WM=20), Step Activity, Wrist Gesture */
+	uint8_t feat[16];
+
+	ret = i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_FEAT_PAGE, 6U);
+	if (ret == 0) {
+		k_busy_wait(50U);
+		ret = i2c_burst_read(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_FEATURES, feat, sizeof(feat));
+	}
+	if (ret == 0) {
+		/* Page 6: Step Counter/Activity @ 0x02..0x03 (WM=1 => 20 steps, EN=0x30), Wrist Gest @ 0x06 (EN=0x20) */
+		feat[2] = 0x01U;
+		feat[3] = (uint8_t)((feat[3] & ~0x03U) | 0x30U);
+		feat[6] |= 0x20U;
+		ret = bmi2_i2c_write_ram(BMI2_REG_FEATURES, feat, sizeof(feat));
+		k_busy_wait(50U);
+	}
+
+	/* Enable Wearable DSP feature on Page 7: Wrist Wear Wakeup @ 0x00 (EN=0x10) */
+	if (ret == 0) {
+		ret = i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_FEAT_PAGE, 7U);
+	}
+	if (ret == 0) {
+		k_busy_wait(50U);
+		ret = i2c_burst_read(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_FEATURES, feat, sizeof(feat));
+	}
+	if (ret == 0) {
+		feat[0] |= 0x10U;
+		ret = bmi2_i2c_write_ram(BMI2_REG_FEATURES, feat, sizeof(feat));
+		k_busy_wait(50U);
+	}
+
+	/* Park FEAT_PAGE at Page 0 permanently so feature output reads work even in adv_power_save */
+	if (ret == 0) {
+		ret = i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_FEAT_PAGE, 0U);
+		k_busy_wait(50U);
+	}
+
+	/* Configure INT1 (P1.05): active-high push-pull, non-latched pulse, map all 4 wearable IRQs */
+	if (ret == 0) {
+		(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_INT1_IO_CTRL, 0x0AU);
+		(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_INT_LATCH, 0x00U);
+		(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_INT1_MAP_FEAT,
+					 IMU_WEAR_INT_STEP_CNT | IMU_WEAR_INT_STEP_ACT |
+					 IMU_WEAR_INT_WRIST_WAKE | IMU_WEAR_INT_WRIST_GEST);
+	}
+
+	return ret;
+}
+
 int imu_mag_ll_init(void)
 {
 	if (!device_is_ready(i2c_bus) || !device_is_ready(bmi_dev)) {
@@ -156,6 +304,9 @@ int imu_mag_ll_init(void)
 	}
 
 	(void)k_mutex_lock(&imu_bus_mutex, K_FOREVER);
+
+	/* Load official Bosch 8 KB Wearable config blob & enable Step/Activity/Wrist DSP */
+	wearable_ready = (bmi270_load_wearable_firmware_locked() == 0);
 
 	/* Ensure adv_power_save = 0 before accessing BMI270 Aux I2C registers */
 	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x7CU, 0x02U);
@@ -198,6 +349,11 @@ int imu_mag_ll_init(void)
 bool imu_mag_ll_has_bmm150(void)
 {
 	return bmm_present;
+}
+
+bool imu_mag_ll_wearable_ready(void)
+{
+	return wearable_ready;
 }
 
 int imu_mag_ll_enter_9dof_fast(bool enable_mag)
@@ -268,9 +424,13 @@ int imu_mag_ll_enter_idle_low_power(void)
 	}
 	mag_streaming = false;
 
-	/* Disable Aux + Gyro; keep Accel in low-power 25 Hz mode (~14 uA) */
+	/*
+	 * Disable Aux + Gyro; keep Accel in low-power 50 Hz mode (~30 uA)
+	 * so Bosch Wearable DSP (Step Counter, Activity, Wrist Wake/Gestures)
+	 * remains continuously active!
+	 */
 	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x6BU, saved_if_conf);
-	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x40U, 0x16U); /* acc_filter_perf=0, 25Hz */
+	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x40U, 0x17U); /* acc_filter_perf=0, 50Hz */
 	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x41U, 0x01U); /* +/-4g */
 	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x7DU, 0x04U); /* Accel ONLY */
 	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x7CU, 0x03U); /* adv_power_save = 1 */
@@ -376,5 +536,43 @@ int imu_mag_ll_read_accel_screen(float *ax_ms2, float *ay_ms2, float *az_ms2)
 	if (az_ms2 != NULL) {
 		*az_ms2 = -(float)raw_az * ACC_LSB_TO_MS2;
 	}
+	return 0;
+}
+
+int imu_mag_ll_read_wearable_status(struct imu_wearable_status *out)
+{
+	if (out == NULL || !device_is_ready(i2c_bus)) {
+		return -EINVAL;
+	}
+	if (!wearable_ready) {
+		memset(out, 0, sizeof(*out));
+		out->activity = IMU_ACT_UNKNOWN;
+		out->gesture = IMU_GEST_UNKNOWN;
+		return -ENOTSUP;
+	}
+
+	uint8_t int_stat = 0U;
+	uint8_t feat_out[8] = { 0 };
+
+	(void)k_mutex_lock(&imu_bus_mutex, K_FOREVER);
+	/* INT_STATUS_0 (0x1C) is clear-on-read; Page 0 stays parked at 0x30 */
+	int ret = i2c_reg_read_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_INT_STATUS_0, &int_stat);
+
+	if (ret == 0) {
+		ret = i2c_burst_read(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_FEATURES,
+				     feat_out, sizeof(feat_out));
+	}
+	(void)k_mutex_unlock(&imu_bus_mutex);
+
+	if (ret != 0) {
+		return ret;
+	}
+
+	out->int_status = int_stat;
+	out->steps = sys_get_le32(&feat_out[0]);
+	out->activity = (enum imu_activity)(feat_out[4] & 0x03U);
+	out->gesture = (feat_out[6] <= (uint8_t)IMU_GEST_FLICK_OUT)
+			       ? (enum imu_wrist_gesture)feat_out[6]
+			       : IMU_GEST_UNKNOWN;
 	return 0;
 }

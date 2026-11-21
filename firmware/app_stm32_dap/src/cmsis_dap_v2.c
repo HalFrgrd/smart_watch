@@ -813,7 +813,7 @@ static uint16_t handle_dap_transfer_block(const uint8_t *req, uint8_t *resp)
 {
 	if (!dap_state.connected || dap_state.debug_port != DAP_PORT_SWD) {
 		sys_put_le16(0U, &resp[0]);
-		resp[2] = 0U;
+		resp[2] = DAP_TRANSFER_ERROR;
 		return 3U;
 	}
 
@@ -911,6 +911,13 @@ static uint16_t cmsis_dap_execute(const uint8_t *req, size_t req_len, uint8_t *r
 		if (port == DAP_PORT_SWD) {
 			dap_state.debug_port = DAP_PORT_SWD;
 			dap_state.connected = true;
+			dap_state.turnaround = 1U;
+			dap_state.data_phase = false;
+			dap_state.idle_cycles = 0U;
+			dap_state.retry_count = 100U;
+			dap_state.match_retry = 0U;
+			dap_state.match_mask = 0U;
+			swd_set_clock_hz(1000000U);
 			smartwatch_swd_hw_on();
 			out[0] = DAP_PORT_SWD;
 		} else {
@@ -1142,8 +1149,19 @@ static int sw_dap_request_cb(struct usbd_class_data *c_data, struct net_buf *buf
 	struct sw_dap_usb_data *data = usbd_class_get_private(c_data);
 	struct udc_buf_info *bi = (struct udc_buf_info *)net_buf_user_data(buf);
 
-	if (!atomic_test_bit(&data->enabled, 0) || err != 0) {
+	if (!atomic_test_bit(&data->enabled, 0)) {
 		usbd_ep_buf_free(uds_ctx, buf);
+		return 0;
+	}
+
+	if (err != 0) {
+		/* Endpoint abort / clear-halt while USB remains configured: keep ep_out armed */
+		memset(bi, 0, sizeof(*bi));
+		bi->ep = data->desc->ep_out.bEndpointAddress;
+		net_buf_reset(buf);
+		if (usbd_ep_enqueue(c_data, buf) != 0) {
+			usbd_ep_buf_free(uds_ctx, buf);
+		}
 		return 0;
 	}
 

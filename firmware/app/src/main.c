@@ -817,7 +817,8 @@ static void print_help_menu(void)
 	printk("  cube / 3d  : Real-time 9-axis 3D Colored Cube (<=60 FPS, white bg, Acc+Mag)\n");
 	printk("  t / test   : Re-run full 9-stage verification suite (no reflash!)\n");
 	printk("  s / status : Read live PMIC, SHT41, BMI270, buttons & LED rail\n");
-	printk("  led        : 1.5s cool cutout test (LED2=RED, LED1=BLUE -> LDO2 OFF)\n");
+	printk("  led        : 2.4s R->G->Split test on BOTH LEDs (LED2=bot, LED1=top)\n");
+	printk("  led1 / led2: Test ONLY top LED1 or ONLY bottom LED2 (R->G->B -> OFF)\n");
 	printk("  btns       : Read SW_1..SW_4 states + nPM1300 SHPHLD pin status\n");
 	printk("  pmic       : Re-run Stage 3 (nPM1300 rails, VBUS, VBAT, IBAT)\n");
 	printk("  imu        : Re-run Stages 5 & 6 (BMI270 + BMM150 magnetometer)\n");
@@ -937,11 +938,35 @@ static void handle_rtt_command(char *line)
 	} else if (strcmp(line, "s") == 0 || strcmp(line, "status") == 0) {
 		cmd_status_snapshot();
 	} else if (strcmp(line, "led") == 0) {
-		printk("Lighting cutout LEDs for 1.5s @ <2 mW (LED2=RED, LED1=BLUE)...\n");
-		(void)ws2812_rev13_set_both(14, 0, 0, 0, 0, 14);
-		k_msleep(1500);
+		printk("Testing BOTH cutout LEDs (<2.5 mW): RED -> GREEN -> (Bot=BLUE, Top=YELLOW)...\n");
+		(void)ws2812_rev13_set_both(16, 0, 0, 16, 0, 0);
+		k_msleep(800);
+		(void)ws2812_rev13_set_both(0, 16, 0, 0, 16, 0);
+		k_msleep(800);
+		(void)ws2812_rev13_set_both(0, 0, 16, 14, 14, 0);
+		k_msleep(800);
 		(void)ws2812_rev13_power_off();
 		printk("Done — LDO2 disabled (3V0_PERIPH_SECONDARY = 0V, 0.00 mW).\n");
+	} else if (strcmp(line, "led1") == 0) {
+		printk("Testing TOP LED1 ONLY (LED2=OFF, forwarded via LED2 DO): R -> G -> B...\n");
+		(void)ws2812_rev13_set_both(0, 0, 0, 18, 0, 0);
+		k_msleep(800);
+		(void)ws2812_rev13_set_both(0, 0, 0, 0, 18, 0);
+		k_msleep(800);
+		(void)ws2812_rev13_set_both(0, 0, 0, 0, 0, 18);
+		k_msleep(800);
+		(void)ws2812_rev13_power_off();
+		printk("Done — LDO2 disabled (0.00 mW).\n");
+	} else if (strcmp(line, "led2") == 0) {
+		printk("Testing BOTTOM LED2 ONLY (LED1=OFF): R -> G -> B...\n");
+		(void)ws2812_rev13_set_both(18, 0, 0, 0, 0, 0);
+		k_msleep(800);
+		(void)ws2812_rev13_set_both(0, 18, 0, 0, 0, 0);
+		k_msleep(800);
+		(void)ws2812_rev13_set_both(0, 0, 18, 0, 0, 0);
+		k_msleep(800);
+		(void)ws2812_rev13_power_off();
+		printk("Done — LDO2 disabled (0.00 mW).\n");
 	} else if (strcmp(line, "btns") == 0 || strcmp(line, "btn") == 0) {
 		cmd_buttons_detail();
 	} else if (strcmp(line, "pmic") == 0) {
@@ -1016,6 +1041,7 @@ int main(void)
 	uint32_t loop_ticks = 0U;
 	char cmd_buf[64];
 	size_t cmd_len = 0U;
+	bool prev_was_cr = false;
 
 	while (1) {
 		/* 1. Poll SEGGER RTT Down Channel 0 for interactive terminal input */
@@ -1025,17 +1051,26 @@ int main(void)
 		for (unsigned int i = 0U; i < n; i++) {
 			char c = rx_ch[i];
 
-			if (c == '\r' || c == '\n') {
-				if (cmd_len > 0U || c == '\n') {
+			if (c == '\r') {
+				prev_was_cr = true;
+				cmd_buf[cmd_len] = '\0';
+				cmd_len = 0U;
+				handle_rtt_command(cmd_buf);
+			} else if (c == '\n') {
+				if (!prev_was_cr) {
 					cmd_buf[cmd_len] = '\0';
 					cmd_len = 0U;
 					handle_rtt_command(cmd_buf);
 				}
-			} else if ((c == '\b' || c == 0x7FU) && cmd_len > 0U) {
-				cmd_len--;
-			} else if (cmd_len < (sizeof(cmd_buf) - 1U) &&
-				   (unsigned char)c >= 0x20U) {
-				cmd_buf[cmd_len++] = c;
+				prev_was_cr = false;
+			} else {
+				prev_was_cr = false;
+				if ((c == '\b' || c == 0x7FU) && cmd_len > 0U) {
+					cmd_len--;
+				} else if (cmd_len < (sizeof(cmd_buf) - 1U) &&
+					   (unsigned char)c >= 0x20U) {
+					cmd_buf[cmd_len++] = c;
+				}
 			}
 		}
 

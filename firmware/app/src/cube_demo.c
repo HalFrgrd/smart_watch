@@ -11,10 +11,15 @@
  *   Read together via a single zero-sleep 20-byte I2C burst (0x04..0x17) per frame
  *   (~0.63 ms @ 400 kHz) plus 2-byte non-blocking Aux re-trigger {0x4D, 0x42}.
  *
- * - Coordinate Frame (copper-verified rev13 F.Cu placement + 90 deg CW LCD fold):
- *     X_scr = -Y_sens (Right on LCD)
- *     Y_scr = -X_sens (Up / 12 o'clock on LCD)
- *     Z_scr = -Z_sens (Out of LCD glass toward viewer)   [det = +1]
+ * - Coordinate Frame (datasheet- & copper-verified rev13 F.Cu + B.Cu 90 deg CW LCD):
+ *     Screen frame (looking at LCD with LED1 at 12 o'clock, LED2 at 6 o'clock):
+ *       +X_scr = Right (3 o'clock = KiCad West)
+ *       +Y_scr = Up    (12 o'clock = KiCad North)
+ *       +Z_scr = Out of LCD glass toward viewer (= Out of B.Cu / Into F.Cu)
+ *     BMI270 LGA-14 (U5 on F.Cu, Pin 1 at NE -> +X=East, +Y=North, +Z=Out_FCu):
+ *       acc_scr / gyr_scr = (-X_bmi, +Y_bmi, -Z_bmi)   [det = +1]
+ *     BMM150 WLCSP-12 flip-chip (U9 on F.Cu, A1 at NE -> +X=East, +Y=South, +Z=Out_BCu):
+ *       mag_scr           = (-X_bmm, -Y_bmm, +Z_bmm)   [det = +1]
  *
  * - Fusion & Rendering:
  *     9-axis Mahony quaternion AHRS + live min/max hard-iron auto-calibration
@@ -413,12 +418,12 @@ void cube_demo_run(const struct device *i2c_bus, cube_read_btns_fn_t read_btns_f
 			float gy_s = (float)raw_gy * GYR_LSB_TO_RADS;
 			float gz_s = (float)raw_gz * GYR_LSB_TO_RADS;
 
-			/* Copper-verified rev13 sensor -> 90 deg CW LCD screen frame (det = +1) */
-			ax_scr = -ay_s;
-			ay_scr = -ax_s;
+			/* BMI270 (Pin 1 NE on F.Cu) -> 90 deg CW watch screen frame (det = +1) */
+			ax_scr = -ax_s;
+			ay_scr =  ay_s;
 			az_scr = -az_s;
-			gx_scr = -gy_s;
-			gy_scr = -gx_s;
+			gx_scr = -gx_s;
+			gy_scr =  gy_s;
 			gz_scr = -gz_s;
 
 			if (bmm_ok) {
@@ -435,7 +440,8 @@ void cube_demo_run(const struct device *i2c_bus, cube_read_btns_fn_t read_btns_f
 				float my_s = bmm150_comp_xy_ut(&trim, ry, rhall, false);
 				float mz_s = bmm150_comp_z_ut(&trim, rz, rhall);
 
-				float m_scr[3] = { -my_s, -mx_s, -mz_s };
+				/* BMM150 WLCSP-12 (A1 NE on F.Cu) -> watch screen frame (det = +1) */
+				float m_scr[3] = { -mx_s, -my_s, mz_s };
 				float m_mag = sqrtf(m_scr[0] * m_scr[0] +
 						    m_scr[1] * m_scr[1] +
 						    m_scr[2] * m_scr[2]);

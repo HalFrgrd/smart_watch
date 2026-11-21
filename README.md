@@ -85,6 +85,9 @@ Plug in usb c. Check that the voltage between the buck and GND is 3V.
 probe-rs list
 The following debug probes were found:
 [0]: SmartWatch CMSIS-DAP -- 0d28:0204-0:39363830313551100001003A (CMSIS-DAP)
+
+probe-rs run --chip nRF54L15 build/zephyr/zephyr.elf
+
 ```
 
 

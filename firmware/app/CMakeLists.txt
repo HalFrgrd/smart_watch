@@ -4,6 +4,7 @@ project(smart_watch_bringup)
 
 target_sources(app PRIVATE
 	src/main.c
+	src/cube_demo.c
 	src/lpm013m126a.c
 	src/ws2812_nrf54.c
 )

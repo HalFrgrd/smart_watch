@@ -37,6 +37,7 @@
 #include <zephyr/sys/reboot.h>
 #include <zephyr/sys/util.h>
 
+#include "cube_demo.h"
 #include "lpm013m126a.h"
 #include "ws2812_nrf54.h"
 
@@ -813,6 +814,7 @@ static void run_full_bringup_suite(void)
 static void print_help_menu(void)
 {
 	printk("\nInteractive RTT Commands (type command + Enter in probe-rs):\n");
+	printk("  cube / 3d  : Real-time 9-axis 3D Colored Cube (<=60 FPS, white bg, Acc+Mag)\n");
 	printk("  t / test   : Re-run full 9-stage verification suite (no reflash!)\n");
 	printk("  s / status : Read live PMIC, SHT41, BMI270, buttons & LED rail\n");
 	printk("  led        : 1.5s cool cutout test (LED2=RED, LED1=BLUE -> LDO2 OFF)\n");
@@ -924,6 +926,12 @@ static void handle_rtt_command(char *line)
 
 	if (strcmp(line, "h") == 0 || strcmp(line, "help") == 0 || strcmp(line, "?") == 0) {
 		print_help_menu();
+	} else if (strcmp(line, "cube") == 0 || strcmp(line, "3d") == 0) {
+		if (!report.lcd_spi_ok) {
+			report.lcd_spi_ok = (lpm013m126a_init() == 0);
+		}
+		cube_demo_run(i2c_bus, read_buttons_mask);
+		render_lcd_dashboard(read_buttons_mask());
 	} else if (strcmp(line, "t") == 0 || strcmp(line, "test") == 0) {
 		run_full_bringup_suite();
 	} else if (strcmp(line, "s") == 0 || strcmp(line, "status") == 0) {
@@ -1031,10 +1039,12 @@ int main(void)
 			}
 		}
 
-		/* 2. Monitor button transitions (brief cool blink + immediate LDO2 OFF) */
+		/* 2. Monitor button transitions (SW_3/SW_4 enter 3D Cube Mode directly) */
 		uint8_t cur_btns = read_buttons_mask();
 
 		if (cur_btns != prev_btns) {
+			uint8_t rising = (uint8_t)(cur_btns & ~prev_btns);
+
 			for (int i = 0; i < 4; i++) {
 				bool now = (cur_btns & BIT(i)) != 0U;
 				bool was = (prev_btns & BIT(i)) != 0U;
@@ -1048,7 +1058,17 @@ int main(void)
 				}
 			}
 			prev_btns = cur_btns;
-			render_lcd_dashboard(cur_btns);
+			if ((rising & (BIT(2) | BIT(3))) != 0U) {
+				if (!report.lcd_spi_ok) {
+					report.lcd_spi_ok = (lpm013m126a_init() == 0);
+				}
+				cube_demo_run(i2c_bus, read_buttons_mask);
+				prev_btns = read_buttons_mask();
+				render_lcd_dashboard(prev_btns);
+				printk("sw13> ");
+			} else {
+				render_lcd_dashboard(cur_btns);
+			}
 		}
 
 		/* 3. JDI LPM013M126A serial VCOM inversion:

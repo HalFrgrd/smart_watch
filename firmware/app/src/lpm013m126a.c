@@ -5,23 +5,30 @@
  * JDI LPM013M126A 176x176 8-Color RGB Memory-In-Pixel (MIP) Display Driver
  *
  * Verified against JDI LPM013M126A Specification Ver.02:
- *   - FPC1 Pin 1 (SCLK)     = P2.06 (SPIM00)
+ *   - FPC1 Pin 1 (SCLK)     = P2.06 (SPIM00 @ 2.00 MHz max)
  *   - FPC1 Pin 2 (SI)       = P2.08 (SPIM00)
  *   - FPC1 Pin 3 (SCS)      = P2.10 (Active HIGH CS)
  *   - FPC1 Pin 4 (EXTCOMIN) = GND
  *   - FPC1 Pin 5 (DISP)     = P1.13
  *   - FPC1 Pin 8 (EXTMODE)  = GND -> Serial COM polarity inversion via M1 (0x40)
  *
- *   - Single-line 3-bit RGB frame (70 bytes total, MSB-first, SPI Mode 0):
- *       Byte 0:     0x80 | (vcom ? 0x40 : 0x00)  [M0=1, M1=vcom, M2..M5=0, AG9..8=0]
- *       Byte 1:     line (1..176, natural MSB-first AG7..AG0 per Section 8)
- *       Bytes 2..67: 176 * 3 bits = 528 bits = 66 packed R,G,B bytes
- *       Bytes 68..69: 0x00, 0x00 (16 dummy clocks required by Section 6.1)
+ *   - Section 6.2 Multiple-Lines Update Mode (3bit-data mode, single EasyDMA burst):
+ *       First dirty gate line y_0:
+ *         Byte 0      : 0x80 | (vcom ? 0x40 : 0x00) [M0=1, M1=vcom, M2..M5=0, AG9..8=0]
+ *         Byte 1      : y_0 + 1 (1..176, natural MSB-first AG7..AG0 per Section 8)
+ *         Bytes 2..67 : 176 * 3 bits = 528 bits = 66 packed R,G,B bytes
+ *       Each subsequent dirty gate line y_k:
+ *         Byte +0     : 0x00 (6 dummy transfer clocks + AG9=0, AG8=0)
+ *         Byte +1     : y_k + 1 (1..176)
+ *         Bytes +2..67: 66 packed R,G,B bytes
+ *       End of burst:
+ *         Bytes +0..1 : 0x00, 0x00 (16 dummy clocks transfer period before SCS -> L)
  */
 
 #include "lpm013m126a.h"
 
 #include <ctype.h>
+#include <stdlib.h>
 #include <string.h>
 #include <zephyr/kernel.h>
 #include <zephyr/device.h>
@@ -37,7 +44,7 @@ NRF_SPIM_FREQUENCY_STATIC_CHECK(NRF_SPIM00,
 
 /*
  * JDI Table 4.2 timing requirements (configured on lpm013m126a_spi in DTS):
- *   - fSCLK  = 1.00 MHz typ
+ *   - fSCLK  = 2.00 MHz max (128 MHz / 64)
  *   - tsSCS >= 6.0 us (8000 ns spi-cs-setup-delay-ns)
  *   - thSCS >= 2.0 us (4000 ns spi-cs-hold-delay-ns)
  *   - twSCSL >= 6.0 us (enforced via 8 us post-transfer guard)
@@ -48,8 +55,14 @@ static const struct spi_dt_spec lcd_spi = SPI_DT_SPEC_GET(
 
 static const struct gpio_dt_spec lcd_disp = GPIO_DT_SPEC_GET(USER_NODE, lcd_disp_gpios);
 
-/* Compact 4bpp-packed (2 pixels per byte) shadow framebuffer = 15,488 bytes */
+/* Compact 4bpp-packed (2 pixels per byte) shadow + previous framebuffers (15,488 B each) */
 static uint8_t fb[LPM_HEIGHT][LPM_WIDTH / 2U];
+static uint8_t prev_fb[LPM_HEIGHT][LPM_WIDTH / 2U];
+static bool prev_fb_valid;
+
+/* Single-DMA Section 6.2 multi-line transmit buffer (max 176 * 68 + 2 = 11,970 B) */
+static uint8_t dma_tx_buf[LPM_HEIGHT * 68U + 2U];
+
 static uint16_t rot_deg_cw = 90U; /* Default 90 deg CW for SmartWatch rev13 mounting */
 static bool vcom_high;
 static bool lcd_ready;
@@ -103,13 +116,6 @@ static inline void fb_set_px(uint16_t lx, uint16_t ly, uint8_t color)
 	}
 }
 
-static inline uint8_t fb_get_px(uint16_t x, uint16_t y)
-{
-	uint8_t b = fb[y][x >> 1];
-
-	return ((x & 1U) == 0U) ? ((b >> 4) & 0x07U) : (b & 0x07U);
-}
-
 void lpm_fb_clear(uint8_t color)
 {
 	uint8_t c = color & 0x07U;
@@ -123,6 +129,123 @@ void lpm_fb_fill_rect(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint8_t co
 	for (uint16_t row = y; row < (uint16_t)(y + h) && row < LPM_HEIGHT; row++) {
 		for (uint16_t col = x; col < (uint16_t)(x + w) && col < LPM_WIDTH; col++) {
 			fb_set_px(col, row, color);
+		}
+	}
+}
+
+void lpm_fb_draw_line_thick(int16_t x0, int16_t y0, int16_t x1, int16_t y1, uint8_t color)
+{
+	int dx = abs((int)x1 - (int)x0);
+	int sx = (x0 < x1) ? 1 : -1;
+	int dy = -abs((int)y1 - (int)y0);
+	int sy = (y0 < y1) ? 1 : -1;
+	int err = dx + dy;
+	int x = (int)x0;
+	int y = (int)y0;
+
+	for (;;) {
+		if (x >= 0 && x < (int)LPM_WIDTH && y >= 0 && y < (int)LPM_HEIGHT) {
+			fb_set_px((uint16_t)x, (uint16_t)y, color);
+		}
+		if ((x + 1) >= 0 && (x + 1) < (int)LPM_WIDTH && y >= 0 && y < (int)LPM_HEIGHT) {
+			fb_set_px((uint16_t)(x + 1), (uint16_t)y, color);
+		}
+		if (x >= 0 && x < (int)LPM_WIDTH && (y + 1) >= 0 && (y + 1) < (int)LPM_HEIGHT) {
+			fb_set_px((uint16_t)x, (uint16_t)(y + 1), color);
+		}
+		if (x == (int)x1 && y == (int)y1) {
+			break;
+		}
+		int e2 = 2 * err;
+
+		if (e2 >= dy) {
+			err += dy;
+			x += sx;
+		}
+		if (e2 <= dx) {
+			err += dx;
+			y += sy;
+		}
+	}
+}
+
+void lpm_fb_fill_quad(int16_t x0, int16_t y0, int16_t x1, int16_t y1,
+		      int16_t x2, int16_t y2, int16_t x3, int16_t y3, uint8_t color)
+{
+	const int16_t px[4] = { x0, x1, x2, x3 };
+	const int16_t py[4] = { y0, y1, y2, y3 };
+
+	int16_t ymin = y0;
+	int16_t ymax = y0;
+
+	for (int i = 1; i < 4; i++) {
+		if (py[i] < ymin) {
+			ymin = py[i];
+		}
+		if (py[i] > ymax) {
+			ymax = py[i];
+		}
+	}
+	if (ymax < 0 || ymin >= (int16_t)LPM_HEIGHT) {
+		return;
+	}
+	if (ymin < 0) {
+		ymin = 0;
+	}
+	if (ymax >= (int16_t)LPM_HEIGHT) {
+		ymax = (int16_t)(LPM_HEIGHT - 1U);
+	}
+
+	for (int16_t y = ymin; y <= ymax; y++) {
+		int32_t xmin = 32767;
+		int32_t xmax = -32768;
+
+		for (int i = 0; i < 4; i++) {
+			int j = (i + 1) & 3;
+			int32_t ya = py[i];
+			int32_t yb = py[j];
+			int32_t xa = px[i];
+			int32_t xb = px[j];
+
+			if (ya == yb) {
+				if ((int32_t)y == ya) {
+					int32_t lo = (xa < xb) ? xa : xb;
+					int32_t hi = (xa > xb) ? xa : xb;
+
+					if (lo < xmin) {
+						xmin = lo;
+					}
+					if (hi > xmax) {
+						xmax = hi;
+					}
+				}
+			} else {
+				int32_t ylo = (ya < yb) ? ya : yb;
+				int32_t yhi = (ya > yb) ? ya : yb;
+
+				if ((int32_t)y >= ylo && (int32_t)y <= yhi) {
+					int32_t x_fp = (xa << 8) +
+						(((int32_t)y - ya) * ((xb - xa) << 8)) / (yb - ya);
+					int32_t xi = (x_fp + 128) >> 8;
+
+					if (xi < xmin) {
+						xmin = xi;
+					}
+					if (xi > xmax) {
+						xmax = xi;
+					}
+				}
+			}
+		}
+
+		if (xmin < 0) {
+			xmin = 0;
+		}
+		if (xmax >= (int32_t)LPM_WIDTH) {
+			xmax = (int32_t)LPM_WIDTH - 1;
+		}
+		for (int32_t x = xmin; x <= xmax; x++) {
+			fb_set_px((uint16_t)x, (uint16_t)y, color);
 		}
 	}
 }
@@ -231,10 +354,98 @@ void lpm_fb_draw_text(uint16_t x, uint16_t y, const char *str, uint8_t fg, uint8
 	}
 }
 
+/*
+ * Bold 2x stroke (10x14 px glyph) with compact proportional spacing on ':', '.', ' '
+ * so full 3-axis telemetry lines ("A:+6.7 -4.7 +5.5" / "M: +24  -18  +41") fit cleanly
+ * across 176 px with maximum reflective MIP legibility.
+ */
+void lpm_fb_draw_text_compact2x(uint16_t x, uint16_t y, const char *str, uint8_t fg, uint8_t bg)
+{
+	uint16_t cx = x;
+
+	while (*str != '\0') {
+		unsigned char uc = (unsigned char)toupper((unsigned char)*str++);
+
+		if (uc < 32U || uc > 90U) {
+			uc = '?';
+		}
+
+		uint8_t start_col = 0U;
+		uint8_t num_cols = 5U;
+
+		if (uc == ':' || uc == '.') {
+			start_col = 1U;
+			num_cols = 2U; /* 4 px glyph + 2 px gap = 6 px */
+		} else if (uc == ' ') {
+			start_col = 0U;
+			num_cols = 2U; /* 6 px space */
+		}
+
+		uint16_t adv = (uint16_t)(num_cols * 2U + ((num_cols == 5U) ? 1U : 2U));
+
+		if (cx + adv > LPM_WIDTH) {
+			break;
+		}
+
+		const uint8_t *glyph = font5x7[uc - 32U];
+
+		for (uint8_t ci = 0U; ci < num_cols; ci++) {
+			uint8_t bits = glyph[start_col + ci];
+
+			for (uint8_t row = 0U; row < 7U; row++) {
+				uint8_t c = ((bits >> row) & 1U) ? fg : bg;
+				uint16_t px0 = (uint16_t)(cx + ci * 2U);
+				uint16_t py0 = (uint16_t)(y + row * 2U);
+
+				fb_set_px(px0, py0, c);
+				fb_set_px((uint16_t)(px0 + 1U), py0, c);
+				fb_set_px(px0, (uint16_t)(py0 + 1U), c);
+				fb_set_px((uint16_t)(px0 + 1U), (uint16_t)(py0 + 1U), c);
+			}
+		}
+
+		for (uint16_t gx = (uint16_t)(cx + num_cols * 2U); gx < (uint16_t)(cx + adv); gx++) {
+			for (uint16_t gy = y; gy < (uint16_t)(y + 14U); gy++) {
+				fb_set_px(gx, gy, bg);
+			}
+		}
+
+		cx = (uint16_t)(cx + adv);
+	}
+}
+
+/* Fast 8-pixel -> 24-bit (3-byte) MSB-first 3-bit RGB packer (22 iterations per 176-px line) */
+static inline void pack_line_rgb3(uint8_t *dst, const uint8_t *src_row)
+{
+	for (uint32_t i = 0U; i < 22U; i++) {
+		uint32_t b0 = src_row[0];
+		uint32_t b1 = src_row[1];
+		uint32_t b2 = src_row[2];
+		uint32_t b3 = src_row[3];
+
+		uint32_t w24 = (((b0 >> 4) & 7U) << 21) |
+			       ((b0 & 7U) << 18) |
+			       (((b1 >> 4) & 7U) << 15) |
+			       ((b1 & 7U) << 12) |
+			       (((b2 >> 4) & 7U) << 9) |
+			       ((b2 & 7U) << 6) |
+			       (((b3 >> 4) & 7U) << 3) |
+			       (b3 & 7U);
+
+		dst[0] = (uint8_t)(w24 >> 16);
+		dst[1] = (uint8_t)(w24 >> 8);
+		dst[2] = (uint8_t)w24;
+
+		src_row += 4;
+		dst += 3;
+	}
+}
+
 int lpm013m126a_clear(void)
 {
 	uint8_t tx[2];
 
+	prev_fb_valid = false;
 	vcom_high = !vcom_high;
 	tx[0] = (uint8_t)(0x20U | (vcom_high ? 0x40U : 0x00U)); /* M0=0, M1=vcom, M2=1 */
 	tx[1] = 0x00U;
@@ -266,50 +477,72 @@ int lpm013m126a_toggle_vcom(void)
 	return ret;
 }
 
-int lpm013m126a_flush_fb(void)
+int lpm013m126a_flush_dirty(bool flip_vcom, int *out_dirty_lines)
 {
 	if (!lcd_ready) {
 		return -ENODEV;
 	}
 
-	/* 2 header bytes + 66 packed 3-bit RGB bytes + 2 trailing dummy bytes = 70 bytes */
-	uint8_t line_pkt[70];
-
-	vcom_high = !vcom_high;
-	line_pkt[0] = (uint8_t)(0x80U | (vcom_high ? 0x40U : 0x00U));
-	line_pkt[68] = 0x00U;
-	line_pkt[69] = 0x00U;
-
-	const struct spi_buf buf = { .buf = line_pkt, .len = sizeof(line_pkt) };
-	const struct spi_buf_set set = { .buffers = &buf, .count = 1U };
-
-	for (uint16_t y = 0U; y < LPM_HEIGHT; y++) {
-		line_pkt[1] = (uint8_t)(y + 1U); /* Gate line V1..V176 */
-		memset(&line_pkt[2], 0, 66U);
-
-		uint32_t bit_idx = 0U;
-
-		for (uint16_t x = 0U; x < LPM_WIDTH; x++) {
-			uint8_t rgb = fb_get_px(x, y);
-
-			for (int b = 2; b >= 0; b--) {
-				if ((rgb >> b) & 1U) {
-					line_pkt[2U + (bit_idx >> 3)] |=
-						(uint8_t)(1U << (7U - (bit_idx & 7U)));
-				}
-				bit_idx++;
-			}
-		}
-
-		int ret = spi_write_dt(&lcd_spi, &set);
-
-		k_busy_wait(8U); /* JDI Table 4.2: twSCSL >= 6.0 us */
-		if (ret != 0) {
-			return ret;
-		}
+	if (flip_vcom) {
+		vcom_high = !vcom_high;
 	}
 
-	return 0;
+	size_t off = 0U;
+	int dirty_lines = 0;
+
+	for (uint16_t y = 0U; y < LPM_HEIGHT; y++) {
+		if (prev_fb_valid && memcmp(fb[y], prev_fb[y], LPM_WIDTH / 2U) == 0) {
+			continue;
+		}
+
+		if (dirty_lines == 0) {
+			dma_tx_buf[off + 0U] = (uint8_t)(0x80U | (vcom_high ? 0x40U : 0x00U));
+		} else {
+			dma_tx_buf[off + 0U] = 0x00U; /* 6 dummy transfer clocks + AG9=0, AG8=0 */
+		}
+		dma_tx_buf[off + 1U] = (uint8_t)(y + 1U); /* Gate line V1..V176 */
+		pack_line_rgb3(&dma_tx_buf[off + 2U], fb[y]);
+		memcpy(prev_fb[y], fb[y], LPM_WIDTH / 2U);
+
+		off += 68U;
+		dirty_lines++;
+	}
+
+	prev_fb_valid = true;
+	if (out_dirty_lines != NULL) {
+		*out_dirty_lines = dirty_lines;
+	}
+
+	if (dirty_lines == 0) {
+		if (flip_vcom) {
+			uint8_t tx[2] = { vcom_high ? 0x40U : 0x00U, 0x00U };
+			const struct spi_buf buf = { .buf = tx, .len = sizeof(tx) };
+			const struct spi_buf_set set = { .buffers = &buf, .count = 1U };
+			int ret = spi_write_dt(&lcd_spi, &set);
+
+			k_busy_wait(8U);
+			return ret;
+		}
+		return 0;
+	}
+
+	/* 16 trailing dummy clocks required by JDI Section 6.2 before SCS drops LOW */
+	dma_tx_buf[off + 0U] = 0x00U;
+	dma_tx_buf[off + 1U] = 0x00U;
+	off += 2U;
+
+	const struct spi_buf buf = { .buf = dma_tx_buf, .len = off };
+	const struct spi_buf_set set = { .buffers = &buf, .count = 1U };
+	int ret = spi_write_dt(&lcd_spi, &set);
+
+	k_busy_wait(8U); /* JDI Table 4.2: twSCSL >= 6.0 us */
+	return ret;
+}
+
+int lpm013m126a_flush_fb(void)
+{
+	prev_fb_valid = false;
+	return lpm013m126a_flush_dirty(true, NULL);
 }
 
 int lpm013m126a_init(void)
@@ -317,6 +550,8 @@ int lpm013m126a_init(void)
 	if (!spi_is_ready_dt(&lcd_spi) || !gpio_is_ready_dt(&lcd_disp)) {
 		return -ENODEV;
 	}
+
+	prev_fb_valid = false;
 
 	/* JDI Section 4.3 Power-On Sequence:
 	 *   T2: DISP=L -> All Clear (>= 1 ms)

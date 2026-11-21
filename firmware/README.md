@@ -109,6 +109,7 @@ probe-rs attach --chip nRF54L15 build/zephyr/zephyr.elf
 *(Or trigger a hardware reset from the host with `probe-rs reset --chip nRF54L15`.)*
 
 Inside the `probe-rs` terminal (`sw13>` prompt), type any command + **Enter**:
+* `cube` / `3d` — Enter real-time 9-axis (`BMI270` + `BMM150`) 3D Colored Cube mode on a Paper-White background (up to `60 FPS` via `2.00 MHz` Section 6.2 dirty-line DMA, live Accelerometer `m/s²` & Magnetometer `µT` readout below cube; `'c'` or `SW_1` centers yaw, `'q'` or `SW_3`/`SW_4` exits)
 * `t` / `test` — Re-run the full 9-stage hardware verification suite on demand
 * `s` / `status` — Instant snapshot of `VBAT`, `IBAT`, `VBUS`, `SHPHLD`, `SHT41`, `BMI270`, buttons, and `LDO2` LED rail
 * `led` — 1.5 s cutout-safe LED test (`LED2=RED`, `LED1=BLUE` at `< 2 mW`), then disables `LDO2` (`0.00 mW`)

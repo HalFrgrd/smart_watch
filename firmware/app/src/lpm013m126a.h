@@ -33,7 +33,13 @@ void lpm_set_rotation(uint16_t deg_cw);
 uint16_t lpm_get_rotation(void);
 void lpm_fb_clear(uint8_t color);
 void lpm_fb_fill_rect(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint8_t color);
+void lpm_fb_draw_line_thick(int16_t x0, int16_t y0, int16_t x1, int16_t y1, uint8_t color);
+void lpm_fb_fill_quad(int16_t x0, int16_t y0, int16_t x1, int16_t y1,
+		      int16_t x2, int16_t y2, int16_t x3, int16_t y3, uint8_t color);
 void lpm_fb_draw_text(uint16_t x, uint16_t y, const char *str, uint8_t fg, uint8_t bg, uint8_t scale);
+void lpm_fb_draw_text_compact2x(uint16_t x, uint16_t y, const char *str, uint8_t fg, uint8_t bg);
+
 int lpm013m126a_flush_fb(void);
+int lpm013m126a_flush_dirty(bool flip_vcom, int *out_dirty_lines);
 
 #endif /* SMARTWATCH_LPM013M126A_H_ */

@@ -27,9 +27,21 @@
 #include <zephyr/device.h>
 #include <zephyr/drivers/gpio.h>
 #include <zephyr/drivers/spi.h>
+#include <hal/nrf_spim.h>
 
 #define USER_NODE DT_PATH(zephyr_user)
 
+/* Compile-time proof that SPIM00 (128 MHz base, prescaler 4..126) accepts DTS freq */
+NRF_SPIM_FREQUENCY_STATIC_CHECK(NRF_SPIM00,
+				DT_PROP(DT_NODELABEL(lpm013m126a_spi), spi_max_frequency));
+
+/*
+ * JDI Table 4.2 timing requirements (configured on lpm013m126a_spi in DTS):
+ *   - fSCLK  = 1.00 MHz typ
+ *   - tsSCS >= 6.0 us (8000 ns spi-cs-setup-delay-ns)
+ *   - thSCS >= 2.0 us (4000 ns spi-cs-hold-delay-ns)
+ *   - twSCSL >= 6.0 us (enforced via 8 us post-transfer guard)
+ */
 static const struct spi_dt_spec lcd_spi = SPI_DT_SPEC_GET(
 	DT_NODELABEL(lpm013m126a_spi),
 	SPI_OP_MODE_MASTER | SPI_WORD_SET(8) | SPI_TRANSFER_MSB);
@@ -38,14 +50,49 @@ static const struct gpio_dt_spec lcd_disp = GPIO_DT_SPEC_GET(USER_NODE, lcd_disp
 
 /* Compact 4bpp-packed (2 pixels per byte) shadow framebuffer = 15,488 bytes */
 static uint8_t fb[LPM_HEIGHT][LPM_WIDTH / 2U];
+static uint16_t rot_deg_cw = 90U; /* Default 90 deg CW for SmartWatch rev13 mounting */
 static bool vcom_high;
 static bool lcd_ready;
 
-static inline void fb_set_px(uint16_t x, uint16_t y, uint8_t color)
+void lpm_set_rotation(uint16_t deg_cw)
 {
-	if (x >= LPM_WIDTH || y >= LPM_HEIGHT) {
+	if (deg_cw == 0U || deg_cw == 90U || deg_cw == 180U || deg_cw == 270U) {
+		rot_deg_cw = deg_cw;
+	}
+}
+
+uint16_t lpm_get_rotation(void)
+{
+	return rot_deg_cw;
+}
+
+static inline void fb_set_px(uint16_t lx, uint16_t ly, uint8_t color)
+{
+	if (lx >= LPM_WIDTH || ly >= LPM_HEIGHT) {
 		return;
 	}
+
+	uint16_t x, y;
+
+	switch (rot_deg_cw) {
+	case 90U:
+		x = (uint16_t)((LPM_WIDTH - 1U) - ly);
+		y = lx;
+		break;
+	case 180U:
+		x = (uint16_t)((LPM_WIDTH - 1U) - lx);
+		y = (uint16_t)((LPM_HEIGHT - 1U) - ly);
+		break;
+	case 270U:
+		x = ly;
+		y = (uint16_t)((LPM_HEIGHT - 1U) - lx);
+		break;
+	default:
+		x = lx;
+		y = ly;
+		break;
+	}
+
 	uint8_t c = color & 0x07U;
 	uint8_t *slot = &fb[y][x >> 1];
 
@@ -194,8 +241,10 @@ int lpm013m126a_clear(void)
 
 	const struct spi_buf buf = { .buf = tx, .len = sizeof(tx) };
 	const struct spi_buf_set set = { .buffers = &buf, .count = 1U };
+	int ret = spi_write_dt(&lcd_spi, &set);
 
-	return spi_write_dt(&lcd_spi, &set);
+	k_busy_wait(8U); /* JDI Table 4.2: twSCSL >= 6.0 us */
+	return ret;
 }
 
 int lpm013m126a_toggle_vcom(void)
@@ -211,8 +260,10 @@ int lpm013m126a_toggle_vcom(void)
 
 	const struct spi_buf buf = { .buf = tx, .len = sizeof(tx) };
 	const struct spi_buf_set set = { .buffers = &buf, .count = 1U };
+	int ret = spi_write_dt(&lcd_spi, &set);
 
-	return spi_write_dt(&lcd_spi, &set);
+	k_busy_wait(8U); /* JDI Table 4.2: twSCSL >= 6.0 us */
+	return ret;
 }
 
 int lpm013m126a_flush_fb(void)
@@ -252,6 +303,7 @@ int lpm013m126a_flush_fb(void)
 
 		int ret = spi_write_dt(&lcd_spi, &set);
 
+		k_busy_wait(8U); /* JDI Table 4.2: twSCSL >= 6.0 us */
 		if (ret != 0) {
 			return ret;
 		}
@@ -266,7 +318,11 @@ int lpm013m126a_init(void)
 		return -ENODEV;
 	}
 
-	/* JDI Section 4.3 Power-On Sequence: DISP=L -> All Clear (T2 >= 1ms) -> DISP=H */
+	/* JDI Section 4.3 Power-On Sequence:
+	 *   T2: DISP=L -> All Clear (>= 1 ms)
+	 *   T3: DISP=H latch release (>= 30 us)
+	 *   T4: Initial COM polarity frame (>= 30 us)
+	 */
 	int ret = gpio_pin_configure_dt(&lcd_disp, GPIO_OUTPUT_INACTIVE);
 
 	if (ret != 0) {
@@ -283,8 +339,10 @@ int lpm013m126a_init(void)
 	if (ret != 0) {
 		return ret;
 	}
-	k_busy_wait(200U);
+	k_busy_wait(100U); /* T3 >= 30 us */
 
 	lcd_ready = true;
+	(void)lpm013m126a_toggle_vcom();
+	k_busy_wait(100U); /* T4 >= 30 us */
 	return 0;
 }

@@ -29,6 +29,8 @@ int lpm013m126a_init(void);
 int lpm013m126a_clear(void);
 int lpm013m126a_toggle_vcom(void);
 
+void lpm_set_rotation(uint16_t deg_cw);
+uint16_t lpm_get_rotation(void);
 void lpm_fb_clear(uint8_t color);
 void lpm_fb_fill_rect(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint8_t color);
 void lpm_fb_draw_text(uint16_t x, uint16_t y, const char *str, uint8_t fg, uint8_t bg, uint8_t scale);

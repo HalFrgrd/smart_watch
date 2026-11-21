@@ -100,7 +100,20 @@ west build --no-sysbuild -b smart_watch/nrf54l15/cpuapp app -d build -p always -
 ```bash
 probe-rs run --chip nRF54L15 build/zephyr/zephyr.elf
 ```
-To re-attach to RTT logs at any time without reflashing:
+
+### Step 3: Re-Run Verification & Interactive RTT Console (No Reflashing!)
+Once flashed, reconnect at any time **without erasing or reprogramming Flash**:
 ```bash
 probe-rs attach --chip nRF54L15 build/zephyr/zephyr.elf
 ```
+*(Or trigger a hardware reset from the host with `probe-rs reset --chip nRF54L15`.)*
+
+Inside the `probe-rs` terminal (`sw13>` prompt), type any command + **Enter**:
+* `t` / `test` — Re-run the full 9-stage hardware verification suite on demand
+* `s` / `status` — Instant snapshot of `VBAT`, `IBAT`, `VBUS`, `SHPHLD`, `SHT41`, `BMI270`, buttons, and `LDO2` LED rail
+* `led` — 1.5 s cutout-safe LED test (`LED2=RED`, `LED1=BLUE` at `< 2 mW`), then disables `LDO2` (`0.00 mW`)
+* `btns` — Read `SW_1..SW_4` GPIOs + `nPM1300` `SHPHLD` pin status (`0x0B05`)
+* `pmic` / `imu` / `flash` / `stm32` / `lcd` / `beep` — Re-test individual subsystems
+* `live` — Toggle continuous 5-second `[LIVE]` sensor stream ON/OFF
+* `reboot` — Cold-reboot `nRF54L15`
+* `h` / `help` — Print command menu

@@ -276,6 +276,8 @@
 				regulator-max-microvolt = <3000000>;
 				regulator-allowed-modes = <NPM13XX_LDSW_MODE_LDSW>;
 				regulator-initial-mode = <NPM13XX_LDSW_MODE_LDSW>;
+				regulator-boot-off;
+				active-discharge;
 			};
 		};
 
@@ -348,10 +350,18 @@
 	pinctrl-names = "default", "sleep";
 	cs-gpios = <&gpio2 10 GPIO_ACTIVE_HIGH>;
 
+	/*
+	 * Note: SPIM00 on nRF54L15 runs from the 128 MHz MCU clock with an even
+	 * prescaler in [4..126], so minimum valid clock is 128 MHz / 126 = 1.016 MHz
+	 * (1.00 MHz -> prescaler 128 -> rejected with -EINVAL!).
+	 * 1,280,000 Hz = exact 128 MHz / 100 (1.28 MHz, well below JDI's 2.0 MHz max).
+	 */
 	lpm013m126a_spi: lpm013m126a@0 {
 		compatible = "vnd,spi-device";
 		reg = <0>;
-		spi-max-frequency = <2000000>;
+		spi-max-frequency = <1280000>;
+		spi-cs-setup-delay-ns = <8000>; /* JDI Table 4.2: tsSCS >= 6.0 us */
+		spi-cs-hold-delay-ns = <4000>;  /* JDI Table 4.2: thSCS >= 2.0 us */
 	};
 };
 

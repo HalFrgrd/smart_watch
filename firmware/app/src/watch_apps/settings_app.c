@@ -31,19 +31,22 @@
 #define SETTINGS_LIST_Y0      27U
 
 enum settings_item_id {
-	SET_ITEM_BLE     = 0,
-	SET_ITEM_SOUND   = 1,
-	SET_ITEM_LIGHT   = 2,
-	SET_ITEM_HOUR    = 3,
-	SET_ITEM_MIN     = 4,
-	SET_ITEM_BATTERY = 5,
-	SET_ITEM_COUNT   = 6,
+	SET_ITEM_BLE      = 0,
+	SET_ITEM_SOUND    = 1,
+	SET_ITEM_LIGHT    = 2,
+	SET_ITEM_HOUR     = 3,
+	SET_ITEM_MIN      = 4,
+	SET_ITEM_BATTERY  = 5,
+	SET_ITEM_POWEROFF = 6,
+	SET_ITEM_REBOOT   = 7,
+	SET_ITEM_COUNT    = 8,
 };
 
 enum settings_picker_mode {
-	PICKER_NONE = 0,
-	PICKER_HOUR = 1,
-	PICKER_MIN  = 2,
+	PICKER_NONE     = 0,
+	PICKER_HOUR     = 1,
+	PICKER_MIN      = 2,
+	PICKER_POWEROFF = 3,
 };
 
 static uint8_t cursor_idx;
@@ -131,10 +134,20 @@ static void activate_selected_item(void)
 		picker_mode = PICKER_MIN;
 		break;
 	case SET_ITEM_BATTERY:
-	default:
 		feedback_mgr_click();
 		power_mgr_request_immediate_publish();
 		power_mgr_get_snapshot(&st_pwr);
+		break;
+	case SET_ITEM_POWEROFF:
+		feedback_mgr_click();
+		picker_val = 0U; /* Default to NO for safety */
+		picker_mode = PICKER_POWEROFF;
+		break;
+	case SET_ITEM_REBOOT:
+		feedback_mgr_click();
+		power_mgr_reboot();
+		break;
+	default:
 		break;
 	}
 }
@@ -169,7 +182,35 @@ static void commit_picker_and_close(void)
 
 static bool settings_on_input(const struct watch_input_msg *input)
 {
-	/* Modal Hour/Min Picker Popup captures all 4 buttons while open */
+	/* Modal Picker / Power-Off Confirmation Popup captures all 4 buttons while open */
+	if (picker_mode == PICKER_POWEROFF) {
+		if (input->type == WATCH_INPUT_SHORT_PRESS) {
+			if (input->button == WATCH_BTN_SW2_TOP_LEFT ||
+			    input->button == WATCH_BTN_SW3_BOTTOM_LEFT) {
+				feedback_mgr_click();
+				picker_val = (picker_val == 0U) ? 1U : 0U; /* Toggle NO <-> YES */
+				return true;
+			}
+			if (input->button == WATCH_BTN_SW1_TOP_RIGHT) {
+				bool do_off = (picker_val != 0U);
+
+				picker_mode = PICKER_NONE;
+				if (do_off) {
+					power_mgr_enter_ship_mode();
+				} else {
+					feedback_mgr_click();
+				}
+				return true;
+			}
+			if (input->button == WATCH_BTN_SW4_BOTTOM_RIGHT) {
+				feedback_mgr_click();
+				picker_mode = PICKER_NONE;
+				return true;
+			}
+		}
+		return true;
+	}
+
 	if (picker_mode != PICKER_NONE) {
 		if (input->button == WATCH_BTN_SW2_TOP_LEFT) {
 			if (input->type != WATCH_INPUT_REPEAT) {
@@ -274,8 +315,7 @@ static void format_row_strings(enum settings_item_id id,
 		*badge_color_out = LPM_YELLOW;
 		break;
 
-	case SET_ITEM_BATTERY:
-	default: {
+	case SET_ITEM_BATTERY: {
 		int ima = CLAMP((int)roundf(st_pwr.ibat_ma), -999, 999);
 		int soh = CLAMP((int)roundf(st_pwr.soh_pct), 0, 100);
 
@@ -284,6 +324,19 @@ static void format_row_strings(enum settings_item_id id,
 		*badge_color_out = st_pwr.vbus_present ? LPM_CYAN : LPM_GREEN;
 		break;
 	}
+
+	case SET_ITEM_POWEROFF:
+		snprintf(label_out, label_cap, "PWR OFF");
+		snprintf(val_out, val_cap, "OFF");
+		*badge_color_out = LPM_RED;
+		break;
+
+	case SET_ITEM_REBOOT:
+	default:
+		snprintf(label_out, label_cap, "REBOOT");
+		snprintf(val_out, val_cap, "NOW");
+		*badge_color_out = LPM_CYAN;
+		break;
 	}
 }
 
@@ -365,8 +418,55 @@ static void settings_on_render(enum watch_power_state pwr_state)
 
 	gfx_fill_rect(sb_x, thumb_y, 4U, thumb_h, LPM_BLACK);
 
-	/* Modal Hour / Minute Picker Popup Overlay */
-	if (picker_mode != PICKER_NONE) {
+	/* Modal Popup Overlay (Power Off YES/NO or Hour/Min Picker) */
+	if (picker_mode == PICKER_POWEROFF) {
+		const uint16_t px = 14U;
+		const uint16_t py = 36U;
+		const uint16_t pw = 148U;
+		const uint16_t ph = 122U;
+
+		gfx_fill_rect((uint16_t)(px + 3U), (uint16_t)(py + 3U), pw, ph, LPM_BLACK);
+		gfx_fill_rect(px, py, pw, ph, LPM_WHITE);
+		gfx_draw_rect(px, py, pw, ph, 2U, LPM_BLACK);
+
+		/* Red/Black title header */
+		gfx_fill_rect((uint16_t)(px + 2U), (uint16_t)(py + 2U),
+			      (uint16_t)(pw - 4U), 24U, LPM_BLACK);
+		const char *title = "POWER OFF?";
+		uint16_t tw = ui_text_width_compact2x(title);
+
+		ui_draw_text_compact2x((uint16_t)(px + (pw - tw) / 2U), (uint16_t)(py + 7U),
+				       title, LPM_WHITE, LPM_BLACK);
+
+		/* Two large YES / NO option buttons (Left buttons toggle selection) */
+		bool sel_yes = (picker_val != 0U);
+		uint16_t btn_y = (uint16_t)(py + 46U);
+
+		/* YES box */
+		uint8_t yes_bg = sel_yes ? LPM_RED : LPM_WHITE;
+		uint8_t yes_fg = sel_yes ? LPM_WHITE : LPM_BLACK;
+
+		gfx_fill_chamfer_box((uint16_t)(px + 12U), btn_y, 56U, 34U, yes_bg, LPM_BLACK);
+		if (sel_yes) {
+			gfx_draw_rect((uint16_t)(px + 12U), btn_y, 56U, 34U, 2U, LPM_BLACK);
+		}
+		ui_draw_text_compact2x((uint16_t)(px + 24U), (uint16_t)(btn_y + 10U),
+				       "YES", yes_fg, yes_bg);
+
+		/* NO box */
+		uint8_t no_bg = !sel_yes ? LPM_GREEN : LPM_WHITE;
+		uint8_t no_fg = LPM_BLACK;
+
+		gfx_fill_chamfer_box((uint16_t)(px + 80U), btn_y, 56U, 34U, no_bg, LPM_BLACK);
+		if (!sel_yes) {
+			gfx_draw_rect((uint16_t)(px + 80U), btn_y, 56U, 34U, 2U, LPM_BLACK);
+		}
+		ui_draw_text_compact2x((uint16_t)(px + 97U), (uint16_t)(btn_y + 10U),
+				       "NO", no_fg, no_bg);
+
+		ui_draw_text_centered((uint16_t)(py + ph - 16U),
+				      "TR:OK    BR:EXIT", LPM_BLACK, LPM_WHITE, 1U);
+	} else if (picker_mode != PICKER_NONE) {
 		const uint16_t px = 14U;
 		const uint16_t py = 32U;
 		const uint16_t pw = 148U;

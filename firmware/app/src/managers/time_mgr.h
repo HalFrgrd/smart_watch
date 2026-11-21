@@ -18,6 +18,7 @@ void time_mgr_step_hour(int delta);
 void time_mgr_step_minute(int delta);
 int time_mgr_set_datetime(uint16_t year, uint8_t month, uint8_t mday,
 			  uint8_t hour, uint8_t min, uint8_t sec);
+void time_mgr_save_now(void);
 
 const char *time_mgr_wday_short(uint8_t wday);
 const char *time_mgr_month_short(uint8_t month);

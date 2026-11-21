@@ -230,6 +230,15 @@ int time_mgr_set_datetime(uint16_t year, uint8_t month, uint8_t mday,
 	return 0;
 }
 
+void time_mgr_save_now(void)
+{
+	(void)k_mutex_lock(&time_mutex, K_FOREVER);
+	int64_t ep_s = current_epoch_ms_locked() / 1000LL;
+
+	(void)k_mutex_unlock(&time_mutex);
+	save_epoch_setting(ep_s);
+}
+
 const char *time_mgr_wday_short(uint8_t wday)
 {
 	static const char *const names[7] = {

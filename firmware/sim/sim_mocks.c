@@ -256,6 +256,16 @@ void power_mgr_get_snapshot(struct watch_power_msg *out)
 	}
 }
 
+void power_mgr_enter_ship_mode(void)
+{
+	printf("[SIM] >>> POWER OFF: Entered nPM1300 Ship Mode (~370 nA) <<<\n");
+}
+
+void power_mgr_reboot(void)
+{
+	printf("[SIM] >>> REBOOT: Cold-rebooting nRF54L15 <<<\n");
+}
+
 void sim_mocks_toggle_usb(void)
 {
 	sim_pwr.vbus_present = !sim_pwr.vbus_present;

@@ -185,6 +185,17 @@ static int run_headless_snap(const char *out_dir)
 			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
 				printf("[SIM] Saved %s\n", path);
 			}
+			/* Close Hour popup, scroll 3x down to PWR OFF, open YES/NO popup */
+			dispatch_button(WATCH_BTN_SW4_BOTTOM_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			for (int k = 0; k < 3; k++) {
+				dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
+			}
+			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			cur_app->on_render(current_pwr_state());
+			snprintf(path, sizeof(path), "%s/02_settings_pwroff.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+				printf("[SIM] Saved %s\n", path);
+			}
 		}
 	}
 	return 0;

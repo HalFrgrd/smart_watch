@@ -17,17 +17,22 @@
 
 #include "managers/power_mgr.h"
 #include "managers/ble_mgr.h"
+#include "managers/feedback_mgr.h"
 #include "managers/sensor_mgr.h"
+#include "managers/time_mgr.h"
+#include "hal/lpm013m126a.h"
 
 #include <math.h>
 #include <string.h>
 #include <zephyr/kernel.h>
 #include <zephyr/device.h>
 #include <zephyr/drivers/mfd/npm13xx.h>
+#include <zephyr/drivers/regulator.h>
 #include <zephyr/drivers/sensor.h>
 #include <zephyr/drivers/sensor/npm13xx_charger.h>
 #include <zephyr/settings/settings.h>
 #include <zephyr/sys/printk.h>
+#include <zephyr/sys/reboot.h>
 #include <zephyr/sys/util.h>
 
 #include <nrf_fuel_gauge.h>
@@ -51,8 +56,9 @@
 #define NPM13XX_CHG_CC_MASK       BIT(3)
 #define NPM13XX_CHG_CV_MASK       BIT(4)
 
-static const struct device *const npm_mfd = DEVICE_DT_GET(DT_NODELABEL(npm1300));
-static const struct device *const npm_chg = DEVICE_DT_GET(DT_NODELABEL(npm1300_charger));
+static const struct device *const npm_mfd  = DEVICE_DT_GET(DT_NODELABEL(npm1300));
+static const struct device *const npm_chg  = DEVICE_DT_GET(DT_NODELABEL(npm1300_charger));
+static const struct device *const npm_regs = DEVICE_DT_GET(DT_NODELABEL(npm1300_regulators));
 
 static const struct battery_model lipo_model = {
 #include "battery_model.inc"
@@ -423,4 +429,55 @@ void power_mgr_get_snapshot(struct watch_power_msg *out)
 	(void)k_mutex_lock(&pwr_mutex, K_FOREVER);
 	*out = latest_pwr;
 	(void)k_mutex_unlock(&pwr_mutex);
+}
+
+static void persist_state_before_shutdown(void)
+{
+	time_mgr_save_now();
+	if (IS_ENABLED(CONFIG_SETTINGS) && fg_ready &&
+	    nrf_fuel_gauge_state_size <= sizeof(fg_state_buf)) {
+		(void)k_mutex_lock(&pwr_mutex, K_FOREVER);
+		if (nrf_fuel_gauge_state_get(fg_state_buf, sizeof(fg_state_buf)) == 0) {
+			(void)settings_save_one(FG_SETTINGS_KEY, fg_state_buf,
+						nrf_fuel_gauge_state_size);
+		}
+		(void)k_mutex_unlock(&pwr_mutex);
+	}
+}
+
+void power_mgr_enter_ship_mode(void)
+{
+	printk("[PWR] Entering nPM1300 Ship Mode (Power Off)...\n");
+	feedback_mgr_stop_melody();
+	feedback_mgr_backlight_off();
+	persist_state_before_shutdown();
+
+	/* Clear reflective MIP panel so it goes blank instead of holding a frozen screen */
+	(void)lpm013m126a_clear();
+	k_msleep(20);
+
+	if (device_is_ready(npm_regs)) {
+		(void)regulator_parent_ship_mode(npm_regs);
+		k_msleep(100);
+		/*
+		 * Note: nPM1300 hardware blocks Ship Mode while 5V VBUS is attached.
+		 * If USB is still plugged in, retry every 250 ms so unplugging USB
+		 * immediately completes power-off into ~370 nA Ship Mode.
+		 */
+		printk("[PWR] USB VBUS present — unplug USB-C to finish Ship Mode power-off.\n");
+		while (1) {
+			(void)regulator_parent_ship_mode(npm_regs);
+			k_msleep(250);
+		}
+	}
+}
+
+void power_mgr_reboot(void)
+{
+	printk("[PWR] Saving state & cold-rebooting nRF54L15...\n");
+	feedback_mgr_stop_melody();
+	feedback_mgr_backlight_off();
+	persist_state_before_shutdown();
+	k_msleep(30);
+	sys_reboot(SYS_REBOOT_COLD);
 }

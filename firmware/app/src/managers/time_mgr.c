@@ -252,8 +252,9 @@ void time_mgr_step_minute(int delta)
 				    cur.hour, (uint8_t)m, 0U);
 }
 
-int time_mgr_set_datetime(uint16_t year, uint8_t month, uint8_t mday,
-			  uint8_t hour, uint8_t min, uint8_t sec)
+int time_mgr_set_datetime_src(uint16_t year, uint8_t month, uint8_t mday,
+			      uint8_t hour, uint8_t min, uint8_t sec,
+			      enum watch_time_source src)
 {
 	if (year < 2020U || year > 2099U || month < 1U || month > 12U ||
 	    hour > 23U || min > 59U || sec > 59U) {
@@ -267,7 +268,13 @@ int time_mgr_set_datetime(uint16_t year, uint8_t month, uint8_t mday,
 
 	int64_t ep_s = calendar_to_epoch_sec(year, month, mday, hour, min, sec);
 
-	return time_mgr_set_unix_sec((uint32_t)ep_s, WATCH_TIME_SRC_MANUAL);
+	return time_mgr_set_unix_sec((uint32_t)ep_s, src);
+}
+
+int time_mgr_set_datetime(uint16_t year, uint8_t month, uint8_t mday,
+			  uint8_t hour, uint8_t min, uint8_t sec)
+{
+	return time_mgr_set_datetime_src(year, month, mday, hour, min, sec, WATCH_TIME_SRC_MANUAL);
 }
 
 void time_mgr_save_now(void)

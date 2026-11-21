@@ -2,13 +2,14 @@
  * Copyright (c) 2026 SmartWatch Project
  * SPDX-License-Identifier: Apache-2.0
  *
- * 16 MB External NOR Flash Circular Sensor Logger (U6 Winbond W25Q512JVEIQ)
+ * 16 MB External NOR Flash Variable-Length Circular Sensor Logger (U6 W25Q512JVEIQ)
  *
- * - Unified 32-byte page-aligned records (8/page, 128/sector, 524,288 records ~1.0 yr)
- * - 16-record (512 B = 2 exact NOR pages) SRAM buffer; auto-flushes every 16 min
- *   and immediately on POWER OFF, REBOOT, or BLE Sync start
- * - O(log N) boot scan across 4,096 sectors (< 2 ms) + O(1) read by seq_id
- * - Auto-DPD (~1 uA idle) handled transparently by Zephyr PM Device Runtime on ext-flash0
+ * - Variable-length TLV frames: [0xA5, schema_ver, payload_len, flags, payload..., crc16]
+ * - Every payload begins with (uint16_t boot_id, uint32_t seq_id) so O(log N) boot scan
+ *   works uniformly across all current and future schemas of any size (up to 240 B)
+ * - Records never cross a 4 KB erase sector boundary (clean wrap-around without slicing)
+ * - 512 B SRAM write-coalescing buffer; auto-flushes when full and on POWER OFF / REBOOT
+ * - Single-frame self-describing `schema_ver = 250` records emitted once per boot
  */
 
 #include "managers/flash_log.h"
@@ -21,15 +22,18 @@
 #include <zephyr/device.h>
 #include <zephyr/drivers/flash.h>
 #include <zephyr/settings/settings.h>
+#include <zephyr/sys/byteorder.h>
 #include <zephyr/sys/printk.h>
 #include <zephyr/sys/util.h>
 
-BUILD_ASSERT(sizeof(struct flash_log_rec) == FLASH_LOG_REC_SIZE,
-	     "flash_log_rec must be exactly 32 bytes");
-
 #define BOOT_ID_SETTINGS_KEY "sw/boot_id"
-#define RAM_BUF_CAP          16U /* 512 B = 2 exact 256-byte NOR pages */
-#define NOR_PAGE_RECS        8U  /* 256 B / 32 B */
+#define RAM_BUF_BYTES        512U
+
+/* Common prefix inside every schema payload (for uniform O(log N) sector boot scan) */
+struct __attribute__((packed)) payload_prefix {
+	uint16_t boot_id;
+	uint32_t seq_id;
+};
 
 static const struct device *const ext_flash = DEVICE_DT_GET(DT_ALIAS(ext_flash0));
 
@@ -37,14 +41,17 @@ static K_MUTEX_DEFINE(flog_mutex);
 static bool flog_ready;
 static uint16_t cur_boot_id = 1U;
 
-/* Circular buffer state in flash */
-static uint32_t flash_head_slot; /* Next 32-byte slot index to write [0..CAPACITY-1] */
-static uint32_t flash_next_seq;  /* Next seq_id to be written to flash */
-static uint32_t flash_tail_seq;  /* Oldest valid seq_id still retained */
+/* Circular buffer head in flash (byte position within 16 MB partition) */
+static uint32_t head_sector; /* 0 .. FLASH_LOG_NUM_SECTORS - 1 */
+static uint16_t head_offset; /* 0 .. FLASH_LOG_SECTOR_SIZE */
+static uint32_t next_seq;    /* Next monotonic seq_id to assign */
 
-/* 16-record (512 B) SRAM write-coalescing buffer */
-static struct flash_log_rec ram_buf[RAM_BUF_CAP];
-static uint16_t ram_count;
+/* 512-byte SRAM write-coalescing buffer */
+static uint8_t ram_buf[RAM_BUF_BYTES];
+static uint16_t ram_used;
+
+/* Scratch sector buffer used only during boot scan / 24H reload */
+static uint8_t sect_scratch[FLASH_LOG_SECTOR_SIZE];
 
 static uint16_t crc16_ccitt(const uint8_t *data, size_t len)
 {
@@ -63,116 +70,99 @@ static uint16_t crc16_ccitt(const uint8_t *data, size_t len)
 	return crc;
 }
 
-static bool rec_is_valid(const struct flash_log_rec *rec)
+static bool parse_frame_from_buf(const uint8_t *buf, size_t avail,
+				 struct flash_log_hdr *hdr_out,
+				 uint32_t *seq_out, size_t *frame_len_out)
 {
-	if (rec->schema_ver != FLASH_LOG_SCHEMA_SENSOR_1MIN &&
-	    rec->schema_ver != FLASH_LOG_SCHEMA_TIME_ANCHOR &&
-	    rec->schema_ver != FLASH_LOG_SCHEMA_DESC) {
+	if (avail < (FLASH_LOG_HDR_SIZE + sizeof(struct payload_prefix) + FLASH_LOG_CRC_SIZE)) {
 		return false;
 	}
-	uint16_t calc = crc16_ccitt((const uint8_t *)rec,
-				    offsetof(struct flash_log_rec, crc16));
+	struct flash_log_hdr hdr;
 
-	return (calc == rec->crc16);
-}
-
-static int read_slot_locked(uint32_t slot, struct flash_log_rec *out)
-{
-	if (slot >= FLASH_LOG_CAPACITY_RECS) {
-		return -EINVAL;
-	}
-	off_t addr = (off_t)(FLASH_PART_LOG_OFFSET + slot * FLASH_LOG_REC_SIZE);
-
-	return flash_read(ext_flash, addr, out, sizeof(*out));
-}
-
-static bool read_sector_first_locked(uint32_t sect, struct flash_log_rec *out)
-{
-	if (read_slot_locked(sect * FLASH_LOG_RECS_PER_SECT, out) != 0) {
+	memcpy(&hdr, buf, sizeof(hdr));
+	if (hdr.magic != FLASH_LOG_MAGIC ||
+	    hdr.payload_len < sizeof(struct payload_prefix) ||
+	    hdr.payload_len > FLASH_LOG_MAX_PAYLOAD) {
 		return false;
 	}
-	return rec_is_valid(out);
+
+	size_t total = FLASH_LOG_HDR_SIZE + (size_t)hdr.payload_len + FLASH_LOG_CRC_SIZE;
+
+	if (total > avail) {
+		return false;
+	}
+
+	uint16_t crc_rx = sys_get_le16(&buf[FLASH_LOG_HDR_SIZE + hdr.payload_len]);
+	uint16_t crc_calc = crc16_ccitt(buf, FLASH_LOG_HDR_SIZE + (size_t)hdr.payload_len);
+
+	if (crc_rx != crc_calc) {
+		return false;
+	}
+
+	if (hdr_out != NULL) {
+		*hdr_out = hdr;
+	}
+	if (seq_out != NULL) {
+		*seq_out = sys_get_le32(&buf[FLASH_LOG_HDR_SIZE + 2U]);
+	}
+	if (frame_len_out != NULL) {
+		*frame_len_out = total;
+	}
+	return true;
 }
 
-static uint32_t find_last_valid_in_sector_locked(uint32_t sect, struct flash_log_rec *last_out)
+static bool read_sector_first_seq_locked(uint32_t sect, uint32_t *seq_out)
 {
-	uint32_t lo = 0U;
-	uint32_t hi = FLASH_LOG_RECS_PER_SECT - 1U;
-	uint32_t best = 0U;
-	struct flash_log_rec tmp;
+	uint8_t tmp[FLASH_LOG_HDR_SIZE + FLASH_LOG_MAX_PAYLOAD + FLASH_LOG_CRC_SIZE];
+	off_t addr = (off_t)(FLASH_PART_LOG_OFFSET + sect * FLASH_LOG_SECTOR_SIZE);
 
-	(void)read_slot_locked(sect * FLASH_LOG_RECS_PER_SECT, last_out);
-
-	while (lo <= hi) {
-		uint32_t mid = lo + (hi - lo) / 2U;
-
-		if (read_slot_locked(sect * FLASH_LOG_RECS_PER_SECT + mid, &tmp) == 0 &&
-		    rec_is_valid(&tmp) && tmp.seq_id >= last_out->seq_id) {
-			best = mid;
-			*last_out = tmp;
-			lo = mid + 1U;
-		} else {
-			if (mid == 0U) {
-				break;
-			}
-			hi = mid - 1U;
-		}
+	/* Read first 4-byte header first so we only pull exact payload_len + crc */
+	if (flash_read(ext_flash, addr, tmp, FLASH_LOG_HDR_SIZE) != 0) {
+		return false;
 	}
-	return best;
+	if (tmp[0] != FLASH_LOG_MAGIC ||
+	    tmp[2] < sizeof(struct payload_prefix) ||
+	    tmp[2] > FLASH_LOG_MAX_PAYLOAD) {
+		return false;
+	}
+	size_t rem = (size_t)tmp[2] + FLASH_LOG_CRC_SIZE;
+
+	if (flash_read(ext_flash, addr + (off_t)FLASH_LOG_HDR_SIZE,
+		       &tmp[FLASH_LOG_HDR_SIZE], rem) != 0) {
+		return false;
+	}
+	return parse_frame_from_buf(tmp, FLASH_LOG_HDR_SIZE + rem, NULL, seq_out, NULL);
 }
 
 static void scan_ring_buffer_locked(void)
 {
-	struct flash_log_rec s0, slast, head_rec, tail_rec;
+	uint32_t s0_seq = 0U;
+	uint32_t slast_seq = 0U;
 
-	flash_head_slot = 0U;
-	flash_next_seq = 0U;
-	flash_tail_seq = 0U;
+	head_sector = 0U;
+	head_offset = 0U;
+	next_seq = 0U;
 
-	if (!read_sector_first_locked(0U, &s0)) {
-		/* Empty / virgin 16 MB log partition */
-		return;
+	if (!read_sector_first_seq_locked(0U, &s0_seq)) {
+		return; /* Virgin / empty 16 MB partition */
 	}
 
-	uint32_t head_sect = 0U;
-	bool wrapped = false;
+	uint32_t newest_sect = 0U;
 
-	if (read_sector_first_locked(FLASH_LOG_NUM_SECTORS - 1U, &slast)) {
-		if (slast.seq_id > s0.seq_id) {
-			/* Reached final sector without wrapping into sector 0 yet */
-			head_sect = FLASH_LOG_NUM_SECTORS - 1U;
-		} else {
-			/* Wrapped: binary-search monotonic seq_id cliff from sector 0 */
-			wrapped = true;
-			uint32_t lo = 0U;
-			uint32_t hi = FLASH_LOG_NUM_SECTORS - 1U;
-
-			while (lo <= hi) {
-				uint32_t mid = lo + (hi - lo) / 2U;
-				struct flash_log_rec sm;
-
-				if (read_sector_first_locked(mid, &sm) && sm.seq_id >= s0.seq_id) {
-					head_sect = mid;
-					lo = mid + 1U;
-				} else {
-					if (mid == 0U) {
-						break;
-					}
-					hi = mid - 1U;
-				}
-			}
-		}
+	if (read_sector_first_seq_locked(FLASH_LOG_NUM_SECTORS - 1U, &slast_seq) &&
+	    slast_seq > s0_seq) {
+		newest_sect = FLASH_LOG_NUM_SECTORS - 1U;
 	} else {
-		/* Not wrapped: binary-search highest valid sector in [0 .. NUM_SECTORS-1] */
+		/* Works for both non-wrapped and wrapped ring buffers! */
 		uint32_t lo = 0U;
 		uint32_t hi = FLASH_LOG_NUM_SECTORS - 1U;
 
 		while (lo <= hi) {
 			uint32_t mid = lo + (hi - lo) / 2U;
-			struct flash_log_rec sm;
+			uint32_t sm_seq = 0U;
 
-			if (read_sector_first_locked(mid, &sm) && sm.seq_id >= s0.seq_id) {
-				head_sect = mid;
+			if (read_sector_first_seq_locked(mid, &sm_seq) && sm_seq >= s0_seq) {
+				newest_sect = mid;
 				lo = mid + 1U;
 			} else {
 				if (mid == 0U) {
@@ -183,72 +173,88 @@ static void scan_ring_buffer_locked(void)
 		}
 	}
 
-	uint32_t last_in_sect = find_last_valid_in_sector_locked(head_sect, &head_rec);
+	/* Walk frames inside `newest_sect` (one 4 KB read) to find exact byte tail */
+	off_t sect_addr = (off_t)(FLASH_PART_LOG_OFFSET + newest_sect * FLASH_LOG_SECTOR_SIZE);
 
-	flash_head_slot = (head_sect * FLASH_LOG_RECS_PER_SECT + last_in_sect + 1U) %
-			  FLASH_LOG_CAPACITY_RECS;
-	flash_next_seq = head_rec.seq_id + 1U;
-
-	if (wrapped) {
-		uint32_t tail_sect = (head_sect + 1U) % FLASH_LOG_NUM_SECTORS;
-
-		if (read_sector_first_locked(tail_sect, &tail_rec)) {
-			flash_tail_seq = tail_rec.seq_id;
-		} else {
-			uint32_t next_tail = (head_sect + 2U) % FLASH_LOG_NUM_SECTORS;
-
-			flash_tail_seq = read_sector_first_locked(next_tail, &tail_rec)
-						 ? tail_rec.seq_id
-						 : s0.seq_id;
-		}
-	} else {
-		flash_tail_seq = s0.seq_id;
+	if (flash_read(ext_flash, sect_addr, sect_scratch, sizeof(sect_scratch)) != 0) {
+		return;
 	}
+
+	size_t off = 0U;
+	uint32_t last_seq = s0_seq;
+
+	while (off < FLASH_LOG_SECTOR_SIZE) {
+		uint32_t f_seq = 0U;
+		size_t f_len = 0U;
+
+		if (!parse_frame_from_buf(&sect_scratch[off], FLASH_LOG_SECTOR_SIZE - off,
+					  NULL, &f_seq, &f_len)) {
+			break;
+		}
+		last_seq = f_seq;
+		off += f_len;
+	}
+
+	head_sector = newest_sect;
+	head_offset = (uint16_t)off;
+	next_seq = last_seq + 1U;
 }
 
 static int flush_ram_buffer_locked(void)
 {
-	if (!flog_ready || ram_count == 0U) {
+	if (!flog_ready || ram_used == 0U) {
 		return 0;
 	}
 
-	uint16_t idx = 0U;
+	uint16_t pos = 0U;
 
-	while (idx < ram_count) {
-		/* Erase 4 KB sector cleanly whenever entering a new sector boundary */
-		if ((flash_head_slot % FLASH_LOG_RECS_PER_SECT) == 0U) {
-			uint32_t sect = flash_head_slot / FLASH_LOG_RECS_PER_SECT;
+	while (pos < ram_used) {
+		size_t f_len = 0U;
+
+		if (!parse_frame_from_buf(&ram_buf[pos], (size_t)(ram_used - pos),
+					  NULL, NULL, &f_len)) {
+			break;
+		}
+
+		/* If frame won't fit in current 4 KB sector, advance cleanly to next sector */
+		if ((size_t)head_offset + f_len > FLASH_LOG_SECTOR_SIZE) {
+			head_sector = (head_sector + 1U) % FLASH_LOG_NUM_SECTORS;
+			head_offset = 0U;
+		}
+
+		/* Erase 4 KB sector whenever starting at offset 0 */
+		if (head_offset == 0U) {
 			off_t sect_addr = (off_t)(FLASH_PART_LOG_OFFSET +
-						  sect * FLASH_LOG_SECTOR_SIZE);
-			struct flash_log_rec old_first;
-			bool overwriting = read_sector_first_locked(sect, &old_first);
-
+						  head_sector * FLASH_LOG_SECTOR_SIZE);
 			int er = flash_erase(ext_flash, sect_addr, FLASH_LOG_SECTOR_SIZE);
 
 			if (er != 0) {
-				printk("[FLOG][ERR] erase sector %u failed (%d)\n", sect, er);
+				printk("[FLOG][ERR] erase sector %u failed (%d)\n",
+				       head_sector, er);
 				return er;
-			}
-			if (overwriting) {
-				uint32_t next_sect = (sect + 1U) % FLASH_LOG_NUM_SECTORS;
-				struct flash_log_rec next_first;
-
-				if (read_sector_first_locked(next_sect, &next_first)) {
-					flash_tail_seq = next_first.seq_id;
-				}
 			}
 		}
 
-		/* Write up to the end of the current 256-byte NOR page (max 8 records) */
-		uint32_t in_page = flash_head_slot % NOR_PAGE_RECS;
-		uint32_t page_room = NOR_PAGE_RECS - in_page;
-		uint32_t rem = (uint32_t)(ram_count - idx);
-		uint32_t take = (rem < page_room) ? rem : page_room;
+		/* Coalesce consecutive buffered frames that fit in the current sector */
+		size_t batch_len = f_len;
+
+		while ((pos + batch_len) < ram_used) {
+			size_t next_len = 0U;
+
+			if (!parse_frame_from_buf(&ram_buf[pos + batch_len],
+						  (size_t)(ram_used - pos - batch_len),
+						  NULL, NULL, &next_len)) {
+				break;
+			}
+			if ((size_t)head_offset + batch_len + next_len > FLASH_LOG_SECTOR_SIZE) {
+				break;
+			}
+			batch_len += next_len;
+		}
 
 		off_t wr_addr = (off_t)(FLASH_PART_LOG_OFFSET +
-					flash_head_slot * FLASH_LOG_REC_SIZE);
-		int wr = flash_write(ext_flash, wr_addr, &ram_buf[idx],
-				     take * FLASH_LOG_REC_SIZE);
+					head_sector * FLASH_LOG_SECTOR_SIZE + head_offset);
+		int wr = flash_write(ext_flash, wr_addr, &ram_buf[pos], batch_len);
 
 		if (wr != 0) {
 			printk("[FLOG][ERR] write @ 0x%06x failed (%d)\n",
@@ -256,50 +262,66 @@ static int flush_ram_buffer_locked(void)
 			return wr;
 		}
 
-		flash_head_slot = (flash_head_slot + take) % FLASH_LOG_CAPACITY_RECS;
-		flash_next_seq += take;
-		idx = (uint16_t)(idx + take);
+		head_offset = (uint16_t)(head_offset + batch_len);
+		pos = (uint16_t)(pos + batch_len);
 	}
 
-	ram_count = 0U;
+	ram_used = 0U;
 	return 0;
 }
 
-static int push_record_locked(struct flash_log_rec *rec)
+static int append_frame_locked(uint8_t schema_ver, uint8_t flags,
+			       const void *payload, uint8_t payload_len)
 {
-	rec->boot_id = cur_boot_id;
-	rec->seq_id = flash_next_seq + (uint32_t)ram_count;
-	rec->uptime_s = (uint32_t)(k_uptime_get() / 1000LL);
-	rec->crc16 = crc16_ccitt((const uint8_t *)rec,
-				 offsetof(struct flash_log_rec, crc16));
+	size_t total = FLASH_LOG_HDR_SIZE + (size_t)payload_len + FLASH_LOG_CRC_SIZE;
 
-	ram_buf[ram_count++] = *rec;
-	if (ram_count >= RAM_BUF_CAP) {
-		return flush_ram_buffer_locked();
+	if (payload_len > FLASH_LOG_MAX_PAYLOAD || total > RAM_BUF_BYTES) {
+		return -EINVAL;
 	}
+
+	if ((size_t)ram_used + total > RAM_BUF_BYTES) {
+		int err = flush_ram_buffer_locked();
+
+		if (err != 0) {
+			return err;
+		}
+	}
+
+	uint8_t *dst = &ram_buf[ram_used];
+	struct flash_log_hdr hdr = {
+		.magic = FLASH_LOG_MAGIC,
+		.schema_ver = schema_ver,
+		.payload_len = payload_len,
+		.flags = flags,
+	};
+
+	memcpy(dst, &hdr, sizeof(hdr));
+	memcpy(&dst[FLASH_LOG_HDR_SIZE], payload, payload_len);
+	uint16_t crc = crc16_ccitt(dst, FLASH_LOG_HDR_SIZE + (size_t)payload_len);
+
+	sys_put_le16(crc, &dst[FLASH_LOG_HDR_SIZE + payload_len]);
+	ram_used = (uint16_t)(ram_used + total);
+	next_seq++;
 	return 0;
 }
 
-static void emit_schema_desc_locked(uint8_t target_schema, const char *desc_str)
+static void emit_schema_desc_locked(uint8_t target_schema, const char *desc_text)
 {
-	size_t len = strlen(desc_str);
-	uint8_t chunk = 0U;
+	size_t text_len = strlen(desc_text);
+	/* Payload: [boot_id(2), seq_id(4), target_schema(1), ASCII text...] */
+	size_t max_text = FLASH_LOG_MAX_PAYLOAD - 7U;
 
-	for (size_t off = 0U; off < len; off += 12U) {
-		struct flash_log_rec rec;
-		size_t take = ((len - off) > 12U) ? 12U : (len - off);
-		bool is_last = ((off + take) >= len);
-
-		memset(&rec, 0, sizeof(rec));
-		rec.schema_ver = FLASH_LOG_SCHEMA_DESC;
-		rec.flags = 0U;
-		rec.unix_ts = 0U;
-		rec.payload.desc.target_schema = target_schema;
-		rec.payload.desc.chunk_idx = chunk | (is_last ? FLASH_LOG_DESC_LAST_CHUNK : 0U);
-		memcpy(rec.payload.desc.text, &desc_str[off], take);
-		(void)push_record_locked(&rec);
-		chunk++;
+	if (text_len > max_text) {
+		text_len = max_text;
 	}
+
+	uint8_t pay[FLASH_LOG_MAX_PAYLOAD];
+
+	sys_put_le16(cur_boot_id, &pay[0]);
+	sys_put_le32(next_seq, &pay[2]);
+	pay[6] = target_schema;
+	memcpy(&pay[7], desc_text, text_len);
+	(void)append_frame_locked(FLASH_LOG_SCHEMA_DESC, 0U, pay, (uint8_t)(7U + text_len));
 }
 
 int flash_log_init(void)
@@ -330,24 +352,26 @@ int flash_log_init(void)
 	flog_ready = true;
 
 	/*
-	 * Emit rich self-describing schema records (schema_ver=250) once per boot
-	 * (~1 page per schema) so any raw flash dump is 100% self-documenting
-	 * even without source code or after circular wrap-around.
+	 * Emit single-frame, human-readable self-describing schema records (schema_ver=250)
+	 * once per boot (~110 B each — no chunking, uses only the exact bytes needed).
 	 */
 	emit_schema_desc_locked(0U,
-		"hdr=<BBHIII> ver,flags(t0:1,env2,usb3),boot,seq,up_s,unix; [16:30]=pay; [30:32]=crc16_ccitt");
+		"FRAME: [0xA5,ver,len,flags(t_src0:1,env2,usb3)] + payload[len] + crc16_ccitt_le");
 	emit_schema_desc_locked(FLASH_LOG_SCHEMA_SENSOR_1MIN,
-		"v1 SENSOR <hHHBBHB3x> temp_c*100,rh_pct*100,steps_delta,act(0S/1W/2R),soc_pct,vbat_mv,dur_s");
+		"v1 SENSOR (23B LE): u16 boot,u32 seq,u32 up_s,u32 unix_s(0=unset),i16 temp_c*100,"
+		"u16 rh_pct*100,u16 steps_delta,u8 act(0=STILL,1=WALK,2=RUN),u8 soc_pct,u16 vbat_mv,u8 dur_s");
 	emit_schema_desc_locked(FLASH_LOG_SCHEMA_TIME_ANCHOR,
-		"v2 TIME_ANCHOR <I10x> prev_unix_s (new=hdr.unix, src=flags&3:0=UNSET/1=MAN/2=BLE)");
+		"v2 TIME_ANCHOR (18B LE): u16 boot,u32 seq,u32 up_s,u32 new_unix_s,u32 prev_unix_s "
+		"(time_src=flags&3: 0=UNSET,1=MANUAL,2=BLE)");
 
-	uint32_t t_seq = flash_tail_seq;
-	uint32_t h_seq = flash_next_seq + (uint32_t)ram_count;
+	uint32_t h_sect = head_sector;
+	uint16_t h_off = head_offset;
+	uint32_t n_seq = next_seq;
 
 	(void)k_mutex_unlock(&flog_mutex);
 
-	printk("[FLOG] W25Q512JV ready | boot_id=%u | seq=[%u..%u) (%u recs)\n",
-	       (unsigned int)cur_boot_id, t_seq, h_seq, h_seq - t_seq);
+	printk("[FLOG] W25Q512JV ready | boot_id=%u | head=S%u+%u | next_seq=%u\n",
+	       (unsigned int)cur_boot_id, h_sect, (unsigned int)h_off, n_seq);
 	return 0;
 }
 
@@ -362,27 +386,27 @@ int flash_log_append_sensor_1min(float temp_c, float rh_pct, bool env_valid,
 
 	enum watch_time_source tsrc = time_mgr_get_source();
 	uint32_t unix_ts = time_mgr_get_unix_sec();
-
-	struct flash_log_rec rec;
-
-	memset(&rec, 0, sizeof(rec));
-	rec.schema_ver = FLASH_LOG_SCHEMA_SENSOR_1MIN;
-	rec.flags = ((uint8_t)tsrc & FLASH_LOG_FLAG_TIME_SRC_MASK) |
-		    (env_valid ? FLASH_LOG_FLAG_ENV_VALID : 0U) |
-		    (vbus_present ? FLASH_LOG_FLAG_VBUS_PRESENT : 0U);
-	rec.unix_ts = unix_ts;
-	rec.payload.sensor.temp_c_x100 = (int16_t)CLAMP((int32_t)lroundf(temp_c * 100.0f),
-							-4000, 12500);
-	rec.payload.sensor.rh_pct_x100 = (uint16_t)CLAMP((int32_t)lroundf(rh_pct * 100.0f),
-							 0, 10000);
-	rec.payload.sensor.steps_delta = steps_delta;
-	rec.payload.sensor.activity = activity;
-	rec.payload.sensor.soc_pct = (soc_pct > 100U) ? 100U : soc_pct;
-	rec.payload.sensor.vbat_mv = vbat_mv;
-	rec.payload.sensor.duration_s = duration_s;
+	uint8_t flags = ((uint8_t)tsrc & FLASH_LOG_FLAG_TIME_SRC_MASK) |
+			(env_valid ? FLASH_LOG_FLAG_ENV_VALID : 0U) |
+			(vbus_present ? FLASH_LOG_FLAG_VBUS_PRESENT : 0U);
 
 	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
-	int ret = push_record_locked(&rec);
+
+	struct flash_log_sensor_v1 p = {
+		.boot_id = cur_boot_id,
+		.seq_id = next_seq,
+		.uptime_s = (uint32_t)(k_uptime_get() / 1000LL),
+		.unix_ts = unix_ts,
+		.temp_c_x100 = (int16_t)CLAMP((int32_t)lroundf(temp_c * 100.0f), -4000, 12500),
+		.rh_pct_x100 = (uint16_t)CLAMP((int32_t)lroundf(rh_pct * 100.0f), 0, 10000),
+		.steps_delta = steps_delta,
+		.activity = activity,
+		.soc_pct = (soc_pct > 100U) ? 100U : soc_pct,
+		.vbat_mv = vbat_mv,
+		.duration_s = duration_s,
+	};
+
+	int ret = append_frame_locked(FLASH_LOG_SCHEMA_SENSOR_1MIN, flags, &p, sizeof(p));
 
 	(void)k_mutex_unlock(&flog_mutex);
 	return ret;
@@ -394,16 +418,19 @@ int flash_log_append_time_anchor(uint32_t new_unix_ts, uint32_t prev_unix_ts, ui
 		return -ENODEV;
 	}
 
-	struct flash_log_rec rec;
-
-	memset(&rec, 0, sizeof(rec));
-	rec.schema_ver = FLASH_LOG_SCHEMA_TIME_ANCHOR;
-	rec.flags = (time_src & FLASH_LOG_FLAG_TIME_SRC_MASK);
-	rec.unix_ts = new_unix_ts;
-	rec.payload.anchor.prev_unix_ts = prev_unix_ts;
+	uint8_t flags = (time_src & FLASH_LOG_FLAG_TIME_SRC_MASK);
 
 	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
-	int ret = push_record_locked(&rec);
+
+	struct flash_log_anchor_v2 p = {
+		.boot_id = cur_boot_id,
+		.seq_id = next_seq,
+		.uptime_s = (uint32_t)(k_uptime_get() / 1000LL),
+		.unix_ts = new_unix_ts,
+		.prev_unix_ts = prev_unix_ts,
+	};
+
+	int ret = append_frame_locked(FLASH_LOG_SCHEMA_TIME_ANCHOR, flags, &p, sizeof(p));
 
 	(void)k_mutex_unlock(&flog_mutex);
 	return ret;
@@ -426,52 +453,11 @@ void flash_log_get_info(struct flash_log_info *out)
 	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
 	out->ready = flog_ready;
 	out->boot_id = cur_boot_id;
-	out->tail_seq = flash_tail_seq;
-	out->head_seq = flash_next_seq + (uint32_t)ram_count;
-	out->buffered_count = ram_count;
+	out->head_sector = head_sector;
+	out->head_offset = head_offset;
+	out->next_seq = next_seq;
+	out->buffered_bytes = ram_used;
 	(void)k_mutex_unlock(&flog_mutex);
-}
-
-int flash_log_read_by_seq(uint32_t seq_id, struct flash_log_rec *out)
-{
-	if (out == NULL || !flog_ready) {
-		return -EINVAL;
-	}
-
-	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
-	uint32_t total_head = flash_next_seq + (uint32_t)ram_count;
-
-	if (seq_id < flash_tail_seq || seq_id >= total_head) {
-		(void)k_mutex_unlock(&flog_mutex);
-		return -ENOENT;
-	}
-
-	if (seq_id >= flash_next_seq) {
-		*out = ram_buf[seq_id - flash_next_seq];
-		(void)k_mutex_unlock(&flog_mutex);
-		return 0;
-	}
-
-	uint32_t dist = flash_next_seq - seq_id;
-
-	if (dist > FLASH_LOG_CAPACITY_RECS) {
-		(void)k_mutex_unlock(&flog_mutex);
-		return -ENOENT;
-	}
-
-	uint32_t slot = (flash_head_slot + FLASH_LOG_CAPACITY_RECS - dist) %
-			FLASH_LOG_CAPACITY_RECS;
-	int ret = read_slot_locked(slot, out);
-
-	(void)k_mutex_unlock(&flog_mutex);
-
-	if (ret != 0) {
-		return ret;
-	}
-	if (!rec_is_valid(out) || out->seq_id != seq_id) {
-		return -EIO;
-	}
-	return 0;
 }
 
 size_t flash_log_load_recent_env(int16_t *temp_x10_out, uint8_t *rh_out, size_t max_samples)
@@ -482,50 +468,55 @@ size_t flash_log_load_recent_env(int16_t *temp_x10_out, uint8_t *rh_out, size_t 
 
 	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
 
-	uint32_t avail = flash_next_seq - flash_tail_seq;
-
-	if (avail == 0U) {
-		(void)k_mutex_unlock(&flog_mutex);
-		return 0U;
-	}
-
-	/* Walk backward in 16-record (512 B) chunks to avoid 1,440 individual flash reads */
+	/* Walk backward sector-by-sector from head_sector (up to 16 sectors ~= 2,200 recs) */
 	size_t found = 0U;
-	uint32_t back = 0U;
-	uint32_t max_scan = (avail < (uint32_t)(max_samples + 128U))
-				    ? avail
-				    : (uint32_t)(max_samples + 128U);
-	struct flash_log_rec chunk[16];
+	uint32_t max_sectors = 16U;
 
-	while (back < max_scan && found < max_samples) {
-		uint32_t take = ((max_scan - back) < 16U) ? (max_scan - back) : 16U;
-		uint32_t end_slot = (flash_head_slot + FLASH_LOG_CAPACITY_RECS - back) %
-				    FLASH_LOG_CAPACITY_RECS;
+	for (uint32_t step = 0U; step < max_sectors && found < max_samples; step++) {
+		uint32_t sect = (head_sector + FLASH_LOG_NUM_SECTORS - step) %
+				FLASH_LOG_NUM_SECTORS;
+		off_t addr = (off_t)(FLASH_PART_LOG_OFFSET + sect * FLASH_LOG_SECTOR_SIZE);
 
-		if (end_slot == 0U) {
-			end_slot = FLASH_LOG_CAPACITY_RECS;
-		}
-		if (take > end_slot) {
-			take = end_slot;
-		}
-		uint32_t start_slot = end_slot - take;
-		off_t addr = (off_t)(FLASH_PART_LOG_OFFSET + start_slot * FLASH_LOG_REC_SIZE);
-
-		if (flash_read(ext_flash, addr, chunk, take * FLASH_LOG_REC_SIZE) != 0) {
+		if (flash_read(ext_flash, addr, sect_scratch, sizeof(sect_scratch)) != 0) {
 			break;
 		}
 
-		for (int i = (int)take - 1; i >= 0 && found < max_samples; i--) {
-			if (rec_is_valid(&chunk[i]) &&
-			    chunk[i].schema_ver == FLASH_LOG_SCHEMA_SENSOR_1MIN &&
-			    (chunk[i].flags & FLASH_LOG_FLAG_ENV_VALID) != 0U) {
-				temp_x10_out[found] = (int16_t)(chunk[i].payload.sensor.temp_c_x100 / 10);
-				rh_out[found] = (uint8_t)CLAMP(
-					(int)(chunk[i].payload.sensor.rh_pct_x100 / 100U), 0, 100);
-				found++;
+		/* Collect all valid v1 env records in this sector (forward), then append newest-first */
+		int16_t s_t[160];
+		uint8_t s_h[160];
+		size_t s_cnt = 0U;
+		size_t off = 0U;
+
+		while (off < FLASH_LOG_SECTOR_SIZE && s_cnt < ARRAY_SIZE(s_t)) {
+			struct flash_log_hdr hdr;
+			size_t f_len = 0U;
+
+			if (!parse_frame_from_buf(&sect_scratch[off], FLASH_LOG_SECTOR_SIZE - off,
+						  &hdr, NULL, &f_len)) {
+				break;
 			}
+			if (hdr.schema_ver == FLASH_LOG_SCHEMA_SENSOR_1MIN &&
+			    hdr.payload_len >= sizeof(struct flash_log_sensor_v1) &&
+			    (hdr.flags & FLASH_LOG_FLAG_ENV_VALID) != 0U) {
+				struct flash_log_sensor_v1 sv1;
+
+				memcpy(&sv1, &sect_scratch[off + FLASH_LOG_HDR_SIZE], sizeof(sv1));
+				s_t[s_cnt] = (int16_t)(sv1.temp_c_x100 / 10);
+				s_h[s_cnt] = (uint8_t)CLAMP((int)(sv1.rh_pct_x100 / 100U), 0, 100);
+				s_cnt++;
+			}
+			off += f_len;
 		}
-		back += take;
+
+		if (off == 0U && step > 0U) {
+			break; /* Hit erased sector before wrap */
+		}
+
+		for (int i = (int)s_cnt - 1; i >= 0 && found < max_samples; i--) {
+			temp_x10_out[found] = s_t[i];
+			rh_out[found] = s_h[i];
+			found++;
+		}
 	}
 
 	(void)k_mutex_unlock(&flog_mutex);

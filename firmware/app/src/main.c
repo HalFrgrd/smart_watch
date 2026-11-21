@@ -91,9 +91,10 @@ static void print_rtt_status(void)
 	       (double)sen.temp_c, (double)sen.rh_pct,
 	       imu_mag_ll_has_bmm150() ? "OK" : "N/A",
 	       input_mgr_get_stuck_mask());
-	printk("  FlashLog  : %s | boot_id=%u | seq=[%u..%u) | ram_buf=%u\n\n",
+	printk("  FlashLog  : %s | boot_id=%u | head=S%u+%u | next_seq=%u | ram=%uB\n\n",
 	       fl.ready ? "OK" : "ERR", (unsigned int)fl.boot_id,
-	       fl.tail_seq, fl.head_seq, (unsigned int)fl.buffered_count);
+	       fl.head_sector, (unsigned int)fl.head_offset,
+	       fl.next_seq, (unsigned int)fl.buffered_bytes);
 }
 
 static void handle_rtt_cmd(char *line)

@@ -87,14 +87,15 @@ static void draw_left_scrollbar(void)
 static void draw_header(const char *title, const char *badge, uint8_t badge_bg, uint8_t badge_fg)
 {
 	gfx_fill_rect(0U, 0U, LPM_WIDTH, 18U, LPM_BLACK);
-	ui_draw_text(6U, 5U, title, LPM_WHITE, LPM_BLACK, 1U);
+	/* Inset +6 px (~0.78 mm) from left edge to clear ~0.6 mm top-left case corner */
+	ui_draw_text(12U, 6U, title, LPM_WHITE, LPM_BLACK, 1U);
 
 	if (badge != NULL && badge[0] != '\0') {
 		uint16_t bw = (uint16_t)(ui_text_width(badge, 1U) + 8U);
 		uint16_t bx = (uint16_t)(LPM_WIDTH - bw - 4U);
 
 		gfx_fill_rect(bx, 3U, bw, 12U, badge_bg);
-		ui_draw_text((uint16_t)(bx + 4U), 5U, badge, badge_fg, badge_bg, 1U);
+		ui_draw_text((uint16_t)(bx + 4U), 6U, badge, badge_fg, badge_bg, 1U);
 	}
 }
 

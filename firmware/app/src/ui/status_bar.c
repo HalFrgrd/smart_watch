@@ -47,10 +47,11 @@ void ui_draw_status_bar(const struct watch_ble_msg *ble,
 		}
 	}
 
-	gfx_fill_chamfer_box(4U, 3U, 50U, 15U, ble_fill, LPM_BLACK);
-	ui_draw_text(8U, 7U, ble_label, LPM_BLACK, ble_fill, 1U);
+	/* Inset +6 px (~0.78 mm) from left edge to clear ~0.6 mm top-left case corner */
+	gfx_fill_chamfer_box(10U, 3U, 50U, 15U, ble_fill, LPM_BLACK);
+	ui_draw_text(14U, 7U, ble_label, LPM_BLACK, ble_fill, 1U);
 
-	/* 2. Center: USB Trident Icon Pill when VBUS is present */
+	/* 2. Center: USB Trident Icon when VBUS is present */
 	int soc_int = 50;
 	int mv = 385;
 	bool charging = false;
@@ -64,7 +65,7 @@ void ui_draw_status_bar(const struct watch_ble_msg *ble,
 			    pwr->chg_state == WATCH_CHG_CV);
 
 		if (pwr->vbus_present) {
-			gfx_draw_usb_icon(59U, 6U, LPM_BLACK);
+			gfx_draw_usb_icon(64U, 6U, LPM_BLACK);
 		}
 	}
 

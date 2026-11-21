@@ -7,6 +7,7 @@
 
 #include "managers/time_mgr.h"
 #include "managers/flash_log.h"
+#include "managers/sensor_mgr.h"
 
 #include <zephyr/kernel.h>
 #include <zephyr/settings/settings.h>
@@ -138,6 +139,8 @@ static void minute_tick_work_fn(struct k_work *work)
 	schedule_next_minute_locked();
 	(void)k_mutex_unlock(&time_mutex);
 
+	/* Keep cumulative daily step counter aligned on midnight calendar rollover */
+	sensor_mgr_notify_date_changed();
 	publish_now(true);
 }
 
@@ -219,6 +222,7 @@ int time_mgr_set_unix_sec(uint32_t unix_ts, enum watch_time_source src)
 
 	save_epoch_setting((int64_t)unix_ts);
 	(void)flash_log_append_time_anchor(unix_ts, prev_ts, (uint8_t)src);
+	sensor_mgr_notify_date_changed();
 	publish_now(true);
 	return 0;
 }

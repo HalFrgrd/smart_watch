@@ -25,9 +25,16 @@
 #include <zephyr/device.h>
 #include <zephyr/drivers/gpio.h>
 #include <zephyr/drivers/sensor.h>
+#include <zephyr/settings/settings.h>
 
 #define ENV_POLL_PERIOD_MS  60000U
 #define ENV_HIST_CAPACITY   1440U /* 24 hours @ 1 sample/min (4.3 KB RAM) */
+#define STEPS_SETTINGS_KEY  "sw/steps_day"
+
+struct persisted_daily_steps {
+	uint32_t yyyymmdd;
+	uint32_t steps;
+};
 
 static const struct device *const sht41_dev = DEVICE_DT_GET(DT_NODELABEL(sht41));
 static const struct gpio_dt_spec bmi_int_gpio =
@@ -62,8 +69,99 @@ static int16_t hist_temp_x10[ENV_HIST_CAPACITY];
 static uint8_t hist_rh[ENV_HIST_CAPACITY];
 static uint16_t hist_head;
 static uint16_t hist_count;
+
+/* Cumulative Daily Step Counter (persisted across reboots/flashes in ZMS `sw/steps_day`) */
+static bool sensor_mgr_ready;
+static uint32_t daily_steps_date;
+static uint32_t daily_steps_total;
+static uint32_t last_hw_steps;
+static uint32_t hw_steps_accum;
 static uint32_t last_logged_steps;
+static uint32_t last_saved_daily_date;
+static uint32_t last_saved_daily_steps;
+static int64_t last_steps_save_ms;
 static int64_t last_log_uptime_ms;
+
+static uint32_t today_yyyymmdd(void)
+{
+	struct watch_time_msg now;
+
+	time_mgr_get_now(&now);
+	return (uint32_t)now.year * 10000U + (uint32_t)now.month * 100U + (uint32_t)now.mday;
+}
+
+static void save_daily_steps_if_needed(bool force)
+{
+	if (!IS_ENABLED(CONFIG_SETTINGS) || !sensor_mgr_ready) {
+		return;
+	}
+
+	int64_t now_ms = k_uptime_get();
+	struct persisted_daily_steps rec;
+	bool should_save = false;
+
+	(void)k_mutex_lock(&sensor_mutex, K_FOREVER);
+	bool date_diff = (daily_steps_date != last_saved_daily_date);
+	bool steps_diff = (daily_steps_total != last_saved_daily_steps);
+
+	if (force && (date_diff || steps_diff || last_saved_daily_date == 0U)) {
+		should_save = true;
+	} else if (date_diff) {
+		should_save = true;
+	} else if (steps_diff &&
+		   (daily_steps_total >= (last_saved_daily_steps + 100U) ||
+		    (now_ms - last_steps_save_ms) >= 900000LL)) {
+		should_save = true;
+	}
+
+	rec.yyyymmdd = daily_steps_date;
+	rec.steps = daily_steps_total;
+	if (should_save) {
+		last_saved_daily_date = daily_steps_date;
+		last_saved_daily_steps = daily_steps_total;
+		last_steps_save_ms = now_ms;
+	}
+	(void)k_mutex_unlock(&sensor_mutex);
+
+	if (should_save) {
+		(void)settings_save_one(STEPS_SETTINGS_KEY, &rec, sizeof(rec));
+	}
+}
+
+/* Reconciles daily step total when calendar day rolls over or clock syncs to a new date */
+static bool apply_step_delta_locked(uint32_t today, uint32_t delta_steps, bool *date_changed_out)
+{
+	bool changed = false;
+
+	if (today != daily_steps_date) {
+		struct persisted_daily_steps saved = { 0 };
+		bool restored_today = false;
+
+		if (IS_ENABLED(CONFIG_SETTINGS) &&
+		    settings_load_one(STEPS_SETTINGS_KEY, &saved, sizeof(saved)) ==
+			    (ssize_t)sizeof(saved) &&
+		    saved.yyyymmdd == today) {
+			restored_today = true;
+		}
+
+		daily_steps_date = today;
+		daily_steps_total = restored_today ? (saved.steps + delta_steps) : delta_steps;
+		changed = true;
+		if (date_changed_out != NULL) {
+			*date_changed_out = true;
+		}
+	} else if (delta_steps > 0U) {
+		daily_steps_total += delta_steps;
+		changed = true;
+	}
+
+	if (latest_sensor.steps != daily_steps_total) {
+		latest_sensor.steps = daily_steps_total;
+		changed = true;
+	}
+	bmi_dbg.steps = daily_steps_total;
+	return changed;
+}
 
 static void env_poll_work_fn(struct k_work *work);
 static K_WORK_DELAYABLE_DEFINE(env_poll_work, env_poll_work_fn);
@@ -107,35 +205,45 @@ static void process_bmi_wearable_update(bool publish_if_changed)
 	}
 
 	bool changed = false;
+	bool date_changed = false;
+	uint32_t today = today_yyyymmdd();
 	struct watch_sensor_msg copy;
 
 	(void)k_mutex_lock(&sensor_mutex, K_FOREVER);
 
+	uint32_t delta_steps = (st.steps >= last_hw_steps) ? (st.steps - last_hw_steps) : st.steps;
+
+	last_hw_steps = st.steps;
+	hw_steps_accum += delta_steps;
+	if (apply_step_delta_locked(today, delta_steps, &date_changed)) {
+		changed = true;
+	}
+
 	if ((st.int_status & IMU_WEAR_INT_WRIST_WAKE) != 0U) {
-		bmi_log_push_locked(SENSOR_BMI_EVT_WRIST_WAKE, 0U, st.steps);
+		bmi_log_push_locked(SENSOR_BMI_EVT_WRIST_WAKE, 0U, daily_steps_total);
 		changed = true;
 	}
 	if ((st.int_status & IMU_WEAR_INT_WRIST_GEST) != 0U) {
-		bmi_log_push_locked(SENSOR_BMI_EVT_GESTURE, (uint8_t)st.gesture, st.steps);
+		bmi_log_push_locked(SENSOR_BMI_EVT_GESTURE, (uint8_t)st.gesture, daily_steps_total);
 		changed = true;
 	}
 	if ((st.int_status & IMU_WEAR_INT_STEP_ACT) != 0U || st.activity != bmi_dbg.activity) {
 		bmi_dbg.activity = st.activity;
-		bmi_log_push_locked(SENSOR_BMI_EVT_ACTIVITY, (uint8_t)st.activity, st.steps);
+		bmi_log_push_locked(SENSOR_BMI_EVT_ACTIVITY, (uint8_t)st.activity,
+				    daily_steps_total);
 		changed = true;
 	}
 	if ((st.int_status & IMU_WEAR_INT_STEP_CNT) != 0U) {
-		bmi_log_push_locked(SENSOR_BMI_EVT_STEPS, 0U, st.steps);
-		changed = true;
-	}
-	if (st.steps != latest_sensor.steps) {
-		latest_sensor.steps = st.steps;
-		bmi_dbg.steps = st.steps;
+		bmi_log_push_locked(SENSOR_BMI_EVT_STEPS, 0U, daily_steps_total);
 		changed = true;
 	}
 	copy = latest_sensor;
 
 	(void)k_mutex_unlock(&sensor_mutex);
+
+	if (date_changed || delta_steps > 0U) {
+		save_daily_steps_if_needed(date_changed);
+	}
 
 	if (changed && publish_if_changed) {
 		(void)zbus_chan_pub(&chan_sensor, &copy, K_MSEC(20));
@@ -241,11 +349,11 @@ static void append_sensor_flash_record(bool require_nonzero_elapsed)
 	(void)k_mutex_lock(&sensor_mutex, K_FOREVER);
 	s_snap = latest_sensor;
 	act = bmi_dbg.activity;
-	uint32_t d_steps = (s_snap.steps >= last_logged_steps)
-				   ? (s_snap.steps - last_logged_steps)
-				   : s_snap.steps;
+	uint32_t d_steps = (hw_steps_accum >= last_logged_steps)
+				   ? (hw_steps_accum - last_logged_steps)
+				   : hw_steps_accum;
 	steps_delta = (d_steps > UINT16_MAX) ? UINT16_MAX : (uint16_t)d_steps;
-	last_logged_steps = s_snap.steps;
+	last_logged_steps = hw_steps_accum;
 	last_log_uptime_ms = now_ms;
 	(void)k_mutex_unlock(&sensor_mutex);
 
@@ -272,11 +380,46 @@ void sensor_mgr_log_partial_before_shutdown(void)
 	fetch_sht41_once(false);
 	process_bmi_wearable_update(false);
 	append_sensor_flash_record(true);
+	save_daily_steps_if_needed(true);
+}
+
+void sensor_mgr_notify_date_changed(void)
+{
+	if (!sensor_mgr_ready) {
+		return;
+	}
+
+	uint32_t today = today_yyyymmdd();
+	bool date_changed = false;
+	bool changed = false;
+	struct watch_sensor_msg copy;
+
+	(void)k_mutex_lock(&sensor_mutex, K_FOREVER);
+	changed = apply_step_delta_locked(today, 0U, &date_changed);
+	copy = latest_sensor;
+	(void)k_mutex_unlock(&sensor_mutex);
+
+	if (date_changed) {
+		save_daily_steps_if_needed(true);
+	}
+	if (changed) {
+		(void)zbus_chan_pub(&chan_sensor, &copy, K_MSEC(20));
+	}
 }
 
 int sensor_mgr_init(void)
 {
 	int ret = imu_mag_ll_init();
+	uint32_t today = today_yyyymmdd();
+	struct persisted_daily_steps saved = { 0 };
+	bool restored_steps = false;
+
+	if (IS_ENABLED(CONFIG_SETTINGS) &&
+	    settings_load_one(STEPS_SETTINGS_KEY, &saved, sizeof(saved)) ==
+		    (ssize_t)sizeof(saved) &&
+	    saved.yyyymmdd == today) {
+		restored_steps = true;
+	}
 
 	(void)k_mutex_lock(&sensor_mutex, K_FOREVER);
 	/* Reload up to last 24H of Temp/RH history from 16 MB external flash */
@@ -284,15 +427,26 @@ int sensor_mgr_init(void)
 
 	hist_head = (uint16_t)(restored % ENV_HIST_CAPACITY);
 	hist_count = (uint16_t)restored;
-	last_logged_steps = 0U;
-	last_log_uptime_ms = k_uptime_get();
 
+	daily_steps_date = today;
+	daily_steps_total = restored_steps ? saved.steps : 0U;
+	last_hw_steps = 0U;
+	hw_steps_accum = 0U;
+	last_logged_steps = 0U;
+	last_saved_daily_date = restored_steps ? saved.yyyymmdd : 0U;
+	last_saved_daily_steps = daily_steps_total;
+	last_steps_save_ms = k_uptime_get();
+	last_log_uptime_ms = last_steps_save_ms;
+
+	latest_sensor.steps = daily_steps_total;
+	bmi_dbg.steps = daily_steps_total;
 	bmi_dbg.wearable_ready = imu_mag_ll_wearable_ready();
 	if (bmi_dbg.wearable_ready) {
-		bmi_log_push_locked(SENSOR_BMI_EVT_BOOT, 1U, 0U);
+		bmi_log_push_locked(SENSOR_BMI_EVT_BOOT, 1U, daily_steps_total);
 	} else {
-		bmi_log_push_locked(SENSOR_BMI_EVT_BOOT, 0U, 0U);
+		bmi_log_push_locked(SENSOR_BMI_EVT_BOOT, 0U, daily_steps_total);
 	}
+	sensor_mgr_ready = true;
 	(void)k_mutex_unlock(&sensor_mutex);
 
 	/* Arm hardware INT1 (P1.05) rising-edge interrupt for BMI270 Wearable DSP */

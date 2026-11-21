@@ -219,10 +219,10 @@ int main(void)
 	(void)lpm013m126a_init();
 	lpm_set_rotation(90U);
 
-	/* 2. Initialize Decoupled System Managers */
+	/* 2. Initialize Decoupled System Managers (time_mgr before sensor_mgr for daily steps date) */
 	(void)flash_log_init();
-	(void)sensor_mgr_init();
 	(void)time_mgr_init();
+	(void)sensor_mgr_init();
 	(void)feedback_mgr_init();
 	(void)ble_mgr_init();
 	(void)power_mgr_init();

@@ -71,6 +71,8 @@
               pkgs.probe-rs-tools
               pkgs.dfu-util
               pkgs.usbutils
+              pkgs.pkg-config
+              pkgs.SDL2
             ];
 
             env = {

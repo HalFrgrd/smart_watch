@@ -107,11 +107,8 @@ static void format_acc_axis(char *dst, size_t cap, float v)
 		tenths = 0;
 	}
 	if (tenths >= 100) {
-		int whole = (tenths + 5) / 10;
+		int whole = CLAMP((tenths + 5) / 10, 0, 99);
 
-		if (whole > 99) {
-			whole = 99;
-		}
 		snprintf(dst, cap, "%c%2d ", sign, whole);
 	} else {
 		snprintf(dst, cap, "%c%u.%u", sign,

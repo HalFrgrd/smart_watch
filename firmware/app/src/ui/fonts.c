@@ -101,15 +101,17 @@ static void draw_digit_30x52(int16_t x, int16_t y, uint8_t digit, uint8_t fg)
 	}
 	/* G: Middle horizontal hexagon (two halves meeting at center) */
 	if ((mask & (1U << 6)) != 0U) {
-		lpm_fb_fill_quad((int16_t)(x + 3), ym,
-				 (int16_t)(x + 6), (int16_t)(ym - 3),
-				 (int16_t)(x + w - 7), (int16_t)(ym - 3),
-				 (int16_t)(x + w - 4), ym,
+		int16_t my = (int16_t)(y + ym);
+
+		lpm_fb_fill_quad((int16_t)(x + 3), my,
+				 (int16_t)(x + 6), (int16_t)(my - 3),
+				 (int16_t)(x + w - 7), (int16_t)(my - 3),
+				 (int16_t)(x + w - 4), my,
 				 fg);
-		lpm_fb_fill_quad((int16_t)(x + 3), ym,
-				 (int16_t)(x + w - 4), ym,
-				 (int16_t)(x + w - 7), (int16_t)(ym + 3),
-				 (int16_t)(x + 6), (int16_t)(ym + 3),
+		lpm_fb_fill_quad((int16_t)(x + 3), my,
+				 (int16_t)(x + w - 4), my,
+				 (int16_t)(x + w - 7), (int16_t)(my + 3),
+				 (int16_t)(x + 6), (int16_t)(my + 3),
 				 fg);
 	}
 	/* F: Top-left vertical */

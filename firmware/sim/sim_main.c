@@ -1,0 +1,404 @@
+/*
+ * Copyright (c) 2026 SmartWatch Project
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * SmartWatch rev13 Desktop UI Simulator (SDL2 + Headless BMP Screenshot Mode)
+ *
+ * Compiles the exact watch UI (`app/src/ui/` + `app/src/watch_apps/`) natively
+ * on Linux with ~0.5 s rebuilds.
+ *
+ * Interactive Controls:
+ *   Watch Buttons (keyboard OR click the 4 corner bezel buttons):
+ *     Q (tap / hold 0.6s) : Top-Left     SW_2 (Settings Up / Hold = 5s Backlight)
+ *     E                   : Top-Right    SW_1 (Settings Toggle/Cycle / Cube Center)
+ *     A                   : Bottom-Left  SW_3 (Settings Down / Cube Center)
+ *     D                   : Bottom-Right SW_4 (Cycle Screen: Clock -> Cube -> Settings)
+ *   Mock Hardware Shortcuts:
+ *     U                   : Toggle USB Dock (VBUS / CHG)
+ *     C                   : Toggle BLE Phone Connected (ADV <-> CON)
+ *     [ / ]               : Decrease / Increase Battery SoC by 5%
+ *     G                   : Cycle Charger State (IDLE / TRICKLE / CC / CV / FULL)
+ *     T                   : Advance Clock +1 Minute
+ *     L                   : Trigger 5s Backlight immediately
+ *     Space               : Toggle 3D Cube auto-spin (or mouse-drag on screen!)
+ *     P                   : Save screenshot of current screen to `sim/snapshot.bmp`
+ *     Esc                 : Quit
+ */
+
+#include "sim_internal.h"
+#include "hal/lpm013m126a.h"
+#include "managers/feedback_mgr.h"
+#include "managers/power_mgr.h"
+
+#include <zephyr/kernel.h>
+#include <SDL2/SDL.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+
+#define LCD_SCALE   3
+#define LCD_PX_W    ((int)LPM_WIDTH * LCD_SCALE)  /* 528 */
+#define LCD_PX_H    ((int)LPM_HEIGHT * LCD_SCALE) /* 528 */
+#define BEZEL_PAD_X 58
+#define BEZEL_PAD_Y 44
+#define WIN_W       (LCD_PX_W + 2 * BEZEL_PAD_X)  /* 644 */
+#define WIN_H       (LCD_PX_H + 2 * BEZEL_PAD_Y)  /* 616 */
+
+static size_t cur_app_idx;
+static const struct watch_app_api *cur_app;
+static bool dirty = true;
+
+static void switch_app(size_t idx)
+{
+	size_t n = sim_get_app_count();
+
+	if (n == 0U) {
+		return;
+	}
+	idx %= n;
+	const struct watch_app_api *next = sim_get_app_at(idx);
+
+	if (next == NULL) {
+		return;
+	}
+	if (cur_app != NULL && cur_app->on_exit != NULL) {
+		cur_app->on_exit();
+	}
+	cur_app_idx = idx;
+	cur_app = next;
+	if (cur_app->on_enter != NULL) {
+		cur_app->on_enter();
+	}
+	dirty = true;
+}
+
+void sim_notify_event(enum watch_event_kind kind, const union watch_zbus_msg_buf *data)
+{
+	if (cur_app != NULL && cur_app->on_event != NULL) {
+		struct watch_app_event evt = { .kind = kind, .data = data };
+
+		if (cur_app->on_event(&evt)) {
+			dirty = true;
+		}
+	}
+}
+
+static void dispatch_button(enum watch_button_id btn, enum watch_input_type type)
+{
+	/* Mirror exact global rules from app_mgr.c */
+	if (btn == WATCH_BTN_SW2_TOP_LEFT && type == WATCH_INPUT_LONG_PRESS) {
+		feedback_mgr_click();
+		feedback_mgr_trigger_backlight_5s();
+		dirty = true;
+		return;
+	}
+	if (btn == WATCH_BTN_SW4_BOTTOM_RIGHT && type == WATCH_INPUT_SHORT_PRESS) {
+		feedback_mgr_click();
+		switch_app(cur_app_idx + 1U);
+		return;
+	}
+
+	struct watch_input_msg msg = {
+		.button = btn,
+		.type = type,
+		.stuck_mask = 0U,
+	};
+
+	if (cur_app != NULL && cur_app->on_input != NULL) {
+		if (cur_app->on_input(&msg)) {
+			dirty = true;
+		}
+	}
+}
+
+static enum watch_power_state current_pwr_state(void)
+{
+	struct watch_power_msg pwr;
+
+	power_mgr_get_snapshot(&pwr);
+	return pwr.vbus_present ? WATCH_POWER_USB_DOCKED : WATCH_POWER_ACTIVE;
+}
+
+/* Headless screenshot mode: renders all registered screens to `<dir>/<name>.bmp` */
+static int run_headless_snap(const char *out_dir)
+{
+	(void)mkdir(out_dir, 0755);
+	sim_mocks_init();
+	(void)lpm013m126a_init();
+
+	size_t n = sim_get_app_count();
+
+	for (size_t i = 0U; i < n; i++) {
+		switch_app(i);
+		/* Run a couple frames so 3D Cube seeds gravity and rotates nicely */
+		int frames = (cur_app->active_tick_ms > 0U) ? 8 : 1;
+
+		for (int f = 0; f < frames; f++) {
+			if (cur_app->on_render != NULL) {
+				cur_app->on_render(current_pwr_state());
+			}
+		}
+
+		char safe_name[64];
+		size_t j = 0U;
+
+		for (const char *p = cur_app->name; *p != '\0' && j < sizeof(safe_name) - 1U; p++) {
+			char c = *p;
+
+			if (c >= 'A' && c <= 'Z') {
+				c = (char)(c - 'A' + 'a');
+			}
+			safe_name[j++] = (c == ' ') ? '_' : c;
+		}
+		safe_name[j] = '\0';
+
+		char path[256];
+
+		snprintf(path, sizeof(path), "%s/%02u_%s.bmp",
+			 out_dir, (unsigned int)i, safe_name);
+		if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+			printf("[SIM] Saved %s\n", path);
+		} else {
+			fprintf(stderr, "[SIM][ERR] Failed to write %s\n", path);
+			return 1;
+		}
+	}
+	return 0;
+}
+
+/* Corner bezel button rectangles for clickable mouse interaction */
+static const SDL_Rect btn_rects[4] = {
+	[WATCH_BTN_SW1_TOP_RIGHT]    = { WIN_W - BEZEL_PAD_X + 8, BEZEL_PAD_Y + 40,  42, 68 },
+	[WATCH_BTN_SW2_TOP_LEFT]     = { 8,                       BEZEL_PAD_Y + 40,  42, 68 },
+	[WATCH_BTN_SW3_BOTTOM_LEFT]  = { 8,                       WIN_H - BEZEL_PAD_Y - 108, 42, 68 },
+	[WATCH_BTN_SW4_BOTTOM_RIGHT] = { WIN_W - BEZEL_PAD_X + 8, WIN_H - BEZEL_PAD_Y - 108, 42, 68 },
+};
+
+static int hit_test_bezel_btn(int mx, int my)
+{
+	for (int i = 0; i < 4; i++) {
+		const SDL_Rect *r = &btn_rects[i];
+
+		if (mx >= r->x && mx < (r->x + r->w) && my >= r->y && my < (r->y + r->h)) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+int main(int argc, char **argv)
+{
+	if (argc >= 2 && (strcmp(argv[1], "--snap") == 0 || strcmp(argv[1], "-s") == 0)) {
+		const char *dir = (argc >= 3) ? argv[2] : "out";
+
+		return run_headless_snap(dir);
+	}
+
+	sim_mocks_init();
+	(void)lpm013m126a_init();
+	switch_app(0U);
+
+	if (SDL_Init(SDL_INIT_VIDEO) != 0) {
+		fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
+		return 1;
+	}
+
+	SDL_Window *win = SDL_CreateWindow(
+		"SmartWatch rev13 Simulator (Q=TL/Hold:5sBL  E=TR  A=BL  D=Next  U=USB  C=BLE)",
+		SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+		WIN_W, WIN_H, SDL_WINDOW_SHOWN);
+
+	if (win == NULL) {
+		fprintf(stderr, "SDL_CreateWindow failed: %s\n", SDL_GetError());
+		SDL_Quit();
+		return 1;
+	}
+
+	SDL_Renderer *ren = SDL_CreateRenderer(
+		win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+	if (ren == NULL) {
+		ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
+	}
+
+	SDL_Texture *tex = SDL_CreateTexture(
+		ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING,
+		(int)LPM_WIDTH, (int)LPM_HEIGHT);
+
+	printf("\n=== SmartWatch rev13 Desktop UI Simulator ===\n");
+	printf("  Q (tap/hold 0.6s) : Top-Left  SW_2 (Settings Up / 5s Backlight)\n");
+	printf("  E                 : Top-Right SW_1 (Settings Toggle / Cube Yaw Center)\n");
+	printf("  A                 : Bot-Left  SW_3 (Settings Down / Cube Yaw Center)\n");
+	printf("  D                 : Bot-Right SW_4 (Cycle Screen: Clock -> Cube -> Settings)\n");
+	printf("  U=USB  C=BLE Conn  [ / ]=Battery%%  G=Charger  T=+1min  L=Light  Space=Spin  P=Snap\n\n");
+
+	uint32_t argb[LPM_WIDTH * LPM_HEIGHT];
+	bool btn_down[4] = { false };
+	bool btn_long_sent[4] = { false };
+	int64_t btn_down_ms[4] = { 0 };
+	int mouse_btn_held = -1;
+	bool lcd_dragging = false;
+	bool prev_bl_state = false;
+	bool running = true;
+
+	while (running) {
+		SDL_Event ev;
+
+		while (SDL_PollEvent(&ev)) {
+			if (ev.type == SDL_QUIT) {
+				running = false;
+			} else if (ev.type == SDL_KEYDOWN && !ev.key.repeat) {
+				int b = -1;
+
+				switch (ev.key.keysym.sym) {
+				case SDLK_ESCAPE: running = false; break;
+				case SDLK_e: b = WATCH_BTN_SW1_TOP_RIGHT; break;
+				case SDLK_q: b = WATCH_BTN_SW2_TOP_LEFT; break;
+				case SDLK_a: b = WATCH_BTN_SW3_BOTTOM_LEFT; break;
+				case SDLK_d: b = WATCH_BTN_SW4_BOTTOM_RIGHT; break;
+				case SDLK_u: sim_mocks_toggle_usb(); break;
+				case SDLK_c: sim_mocks_toggle_ble_connected(); break;
+				case SDLK_LEFTBRACKET: sim_mocks_adjust_soc(-5); break;
+				case SDLK_RIGHTBRACKET: sim_mocks_adjust_soc(5); break;
+				case SDLK_g: sim_mocks_cycle_chg_state(); break;
+				case SDLK_t: sim_mocks_advance_minute(); break;
+				case SDLK_l: feedback_mgr_trigger_backlight_5s(); dirty = true; break;
+				case SDLK_SPACE: sim_mocks_toggle_cube_autospin(); break;
+				case SDLK_p:
+					if (sim_fb_save_bmp("snapshot.bmp", 3,
+							    feedback_mgr_is_backlight_on(),
+							    (int)feedback_mgr_get_light_level()) == 0) {
+						printf("[SIM] Saved snapshot.bmp\n");
+					}
+					break;
+				default: break;
+				}
+				if (b >= 0 && !btn_down[b]) {
+					btn_down[b] = true;
+					btn_long_sent[b] = false;
+					btn_down_ms[b] = k_uptime_get();
+				}
+			} else if (ev.type == SDL_KEYUP) {
+				int b = -1;
+
+				switch (ev.key.keysym.sym) {
+				case SDLK_e: b = WATCH_BTN_SW1_TOP_RIGHT; break;
+				case SDLK_q: b = WATCH_BTN_SW2_TOP_LEFT; break;
+				case SDLK_a: b = WATCH_BTN_SW3_BOTTOM_LEFT; break;
+				case SDLK_d: b = WATCH_BTN_SW4_BOTTOM_RIGHT; break;
+				default: break;
+				}
+				if (b >= 0 && btn_down[b]) {
+					btn_down[b] = false;
+					if (!btn_long_sent[b]) {
+						dispatch_button((enum watch_button_id)b,
+								WATCH_INPUT_SHORT_PRESS);
+					}
+					btn_long_sent[b] = false;
+				}
+			} else if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_LEFT) {
+				int hit = hit_test_bezel_btn(ev.button.x, ev.button.y);
+
+				if (hit >= 0) {
+					mouse_btn_held = hit;
+					btn_down[hit] = true;
+					btn_long_sent[hit] = false;
+					btn_down_ms[hit] = k_uptime_get();
+				} else {
+					lcd_dragging = true;
+					sim_mocks_set_cube_drag_gyro(0.0f, 0.0f, 0.0f, true);
+				}
+			} else if (ev.type == SDL_MOUSEBUTTONUP && ev.button.button == SDL_BUTTON_LEFT) {
+				if (mouse_btn_held >= 0) {
+					int b = mouse_btn_held;
+
+					mouse_btn_held = -1;
+					btn_down[b] = false;
+					if (!btn_long_sent[b]) {
+						dispatch_button((enum watch_button_id)b,
+								WATCH_INPUT_SHORT_PRESS);
+					}
+					btn_long_sent[b] = false;
+				}
+				if (lcd_dragging) {
+					lcd_dragging = false;
+					sim_mocks_set_cube_drag_gyro(0.0f, 0.0f, 0.0f, false);
+				}
+			} else if (ev.type == SDL_MOUSEMOTION && lcd_dragging) {
+				sim_mocks_set_cube_drag_gyro(
+					(float)ev.motion.yrel * 0.18f,
+					(float)ev.motion.xrel * 0.18f,
+					0.0f, true);
+			}
+		}
+
+		/* Check 600 ms long-hold threshold (matches input_mgr.c!) */
+		int64_t now_ms = k_uptime_get();
+
+		for (int i = 0; i < 4; i++) {
+			if (btn_down[i] && !btn_long_sent[i] && (now_ms - btn_down_ms[i]) >= 600LL) {
+				btn_long_sent[i] = true;
+				dispatch_button((enum watch_button_id)i, WATCH_INPUT_LONG_PRESS);
+			}
+		}
+
+		sim_mocks_tick();
+
+		bool bl_on = feedback_mgr_is_backlight_on();
+
+		if (bl_on != prev_bl_state) {
+			prev_bl_state = bl_on;
+			dirty = true;
+		}
+
+		bool continuous = (cur_app != NULL && cur_app->active_tick_ms > 0U);
+
+		if ((continuous || dirty) && cur_app != NULL && cur_app->on_render != NULL) {
+			cur_app->on_render(current_pwr_state());
+			sim_fb_to_argb8888(argb, bl_on, (int)feedback_mgr_get_light_level());
+			SDL_UpdateTexture(tex, NULL, argb, (int)LPM_WIDTH * 4);
+			dirty = false;
+		}
+
+		/* Draw dark watch case bezel + backlight glow + 4 physical side buttons */
+		SDL_SetRenderDrawColor(ren, 26, 30, 36, 255);
+		SDL_RenderClear(ren);
+
+		/* Outer screen bezel frame (glows cool white when 5s cutout backlight is ON!) */
+		SDL_Rect glow_rect = {
+			BEZEL_PAD_X - 8, BEZEL_PAD_Y - 8,
+			LCD_PX_W + 16, LCD_PX_H + 16
+		};
+
+		if (bl_on) {
+			SDL_SetRenderDrawColor(ren, 175, 225, 255, 255);
+		} else {
+			SDL_SetRenderDrawColor(ren, 52, 58, 68, 255);
+		}
+		SDL_RenderFillRect(ren, &glow_rect);
+
+		/* 4 physical side pusher buttons (highlight when pressed) */
+		for (int i = 0; i < 4; i++) {
+			if (btn_down[i]) {
+				SDL_SetRenderDrawColor(ren, 90, 200, 255, 255);
+			} else {
+				SDL_SetRenderDrawColor(ren, 74, 82, 96, 255);
+			}
+			SDL_RenderFillRect(ren, &btn_rects[i]);
+		}
+
+		/* Crisp 3x nearest-neighbor scaled 176x176 MIP LCD */
+		SDL_Rect dst_lcd = { BEZEL_PAD_X, BEZEL_PAD_Y, LCD_PX_W, LCD_PX_H };
+
+		SDL_RenderCopy(ren, tex, NULL, &dst_lcd);
+		SDL_RenderPresent(ren);
+
+		SDL_Delay(16);
+	}
+
+	SDL_DestroyTexture(tex);
+	SDL_DestroyRenderer(ren);
+	SDL_DestroyWindow(win);
+	SDL_Quit();
+	return 0;
+}

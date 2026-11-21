@@ -49,3 +49,9 @@ firmware/nrfxlib/
 firmware/tools/
 firmware/test/
 firmware/build/
+
+# Desktop UI simulator build & snapshot outputs
+firmware/sim/watch_sim
+firmware/sim/out/
+firmware/sim/*.bmp
+firmware/sim/*.o

@@ -258,12 +258,14 @@ void power_mgr_get_snapshot(struct watch_power_msg *out)
 
 void power_mgr_enter_ship_mode(void)
 {
+	sim_audio_stop();
 	printf("[SIM] >>> POWER OFF: Entered nPM1300 Ship Mode (~370 nA) <<<\n");
 }
 
 void power_mgr_reboot(void)
 {
 	printf("[SIM] >>> REBOOT: Cold-rebooting nRF54L15 <<<\n");
+	feedback_mgr_play_morning_mood();
 }
 
 void sim_mocks_toggle_usb(void)
@@ -465,16 +467,24 @@ bool feedback_mgr_get_sound_enabled(void)
 void feedback_mgr_toggle_sound(void)
 {
 	sim_sound_en = !sim_sound_en;
+	if (!sim_sound_en) {
+		sim_audio_stop();
+	} else {
+		feedback_mgr_click();
+	}
 }
 
 void feedback_mgr_click(void)
 {
+	if (sim_sound_en) {
+		sim_audio_play_tone(4000U, 10U, 0.15f);
+	}
 }
 
 void feedback_mgr_chirp(void)
 {
 	if (sim_sound_en) {
-		printf("[SIM] *BEEP*\n");
+		sim_audio_play_tone(4000U, 32U, 0.35f);
 	}
 }
 
@@ -482,11 +492,13 @@ void feedback_mgr_play_morning_mood(void)
 {
 	if (sim_sound_en) {
 		printf("[SIM] Playing Grieg 'Morning Mood' (~10s)...\n");
+		sim_audio_play_morning_mood();
 	}
 }
 
 void feedback_mgr_stop_melody(void)
 {
+	sim_audio_stop();
 }
 
 /* =========================================================================

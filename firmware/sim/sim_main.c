@@ -236,6 +236,8 @@ int main(int argc, char **argv)
 		fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
 		return 1;
 	}
+	sim_audio_init();
+	feedback_mgr_play_morning_mood();
 
 	SDL_Window *win = SDL_CreateWindow(
 		"SmartWatch rev13 Simulator (Q=TL/Hold:5sBL  E=TR  A=BL  D=Next  U=USB  C=BLE)",
@@ -263,7 +265,7 @@ int main(int argc, char **argv)
 	printf("  E                 : Top-Right SW_1 (Settings Toggle / Picker OK / Cube Center)\n");
 	printf("  A (tap/hold)      : Bot-Left  SW_3 (Settings Down / Picker - / Cube Center)\n");
 	printf("  D                 : Bot-Right SW_4 (Cycle Screen / Picker OK)\n");
-	printf("  U=USB  C=BLE Conn  [ / ]=Battery%%  G=Charger  T=+1min  L=Light  Space=Spin  P=Snap\n\n");
+	printf("  U=USB  C=BLE Conn  [ / ]=Battery%%  G=Charger  T=+1min  L=Light  M=Tune  Space=Spin  P=Snap\n\n");
 
 	uint32_t argb[LPM_WIDTH * LPM_HEIGHT];
 	bool btn_down[4] = { false };
@@ -297,6 +299,7 @@ int main(int argc, char **argv)
 				case SDLK_g: sim_mocks_cycle_chg_state(); break;
 				case SDLK_t: sim_mocks_advance_minute(); break;
 				case SDLK_l: feedback_mgr_trigger_backlight_5s(); dirty = true; break;
+				case SDLK_m: feedback_mgr_play_morning_mood(); break;
 				case SDLK_SPACE: sim_mocks_toggle_cube_autospin(); break;
 				case SDLK_p:
 					if (sim_fb_save_bmp("snapshot.bmp", 3,
@@ -431,6 +434,7 @@ int main(int argc, char **argv)
 		SDL_Delay(16);
 	}
 
+	sim_audio_shutdown();
 	SDL_DestroyTexture(tex);
 	SDL_DestroyRenderer(ren);
 	SDL_DestroyWindow(win);

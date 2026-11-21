@@ -35,6 +35,13 @@ void sim_mocks_advance_minute(void);
 void sim_mocks_set_cube_drag_gyro(float gx_rads, float gy_rads, float gz_rads, bool dragging);
 void sim_mocks_toggle_cube_autospin(void);
 
+/* SDL2 buzzer synthesizer (`sim_audio.c`) */
+void sim_audio_init(void);
+void sim_audio_shutdown(void);
+void sim_audio_play_tone(uint16_t freq_hz, uint16_t dur_ms, float duty);
+void sim_audio_play_morning_mood(void);
+void sim_audio_stop(void);
+
 /* Callback fired whenever a mock manager publishes an updated zbus event */
 void sim_notify_event(enum watch_event_kind kind, const union watch_zbus_msg_buf *data);
 

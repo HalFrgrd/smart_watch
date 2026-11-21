@@ -13,6 +13,7 @@
  */
 
 #include "managers/feedback_mgr.h"
+#include "managers/morning_mood_melody.h"
 #include "hal/lpm013m126a.h"
 #include "hal/ws2812_nrf54.h"
 
@@ -44,58 +45,6 @@ static K_WORK_DELAYABLE_DEFINE(backlight_off_work, backlight_off_work_fn);
 static K_WORK_DELAYABLE_DEFINE(vcom_keepalive_work, vcom_keepalive_work_fn);
 static K_WORK_DELAYABLE_DEFINE(buzzer_off_work, buzzer_off_work_fn);
 static K_WORK_DELAYABLE_DEFINE(melody_step_work, melody_step_work_fn);
-
-/*
- * Edvard Grieg — "Morning Mood" (Peer Gynt, Op. 46 No. 1), opening 8 bars in E Major (6/8)
- * Pitched in octaves 6–7 (1319–2637 Hz) for crisp acoustic output on CMT-4023S-SMT-TR.
- * 48 eighth-note beats @ 210 ms/beat = ~10.1 seconds total.
- */
-struct melody_note {
-	uint16_t freq_hz; /* 0 = rest */
-	uint16_t dur_ms;
-};
-
-#define NOTE_E6   1319U
-#define NOTE_FS6  1480U
-#define NOTE_GS6  1661U
-#define NOTE_A6   1760U
-#define NOTE_B6   1976U
-#define NOTE_CS7  2217U
-#define NOTE_DS7  2489U
-#define NOTE_E7   2637U
-
-#define BEAT_8TH  210U
-#define BEAT_16TH 105U
-#define BEAT_DQ   630U /* Dotted quarter (3 eighths) */
-#define NOTE_GAP_MS 22U
-
-static const struct melody_note morning_mood_notes[] = {
-	/* Bar 1: B - G# - F# - E - F# - G# */
-	{ NOTE_B6,  BEAT_8TH }, { NOTE_GS6, BEAT_8TH }, { NOTE_FS6, BEAT_8TH },
-	{ NOTE_E6,  BEAT_8TH }, { NOTE_FS6, BEAT_8TH }, { NOTE_GS6, BEAT_8TH },
-	/* Bar 2: B - G# - F# - E - (F#-G#-F#-G#) */
-	{ NOTE_B6,  BEAT_8TH }, { NOTE_GS6, BEAT_8TH }, { NOTE_FS6, BEAT_8TH },
-	{ NOTE_E6,  BEAT_8TH }, { NOTE_FS6, BEAT_16TH }, { NOTE_GS6, BEAT_16TH },
-	{ NOTE_FS6, BEAT_16TH }, { NOTE_GS6, BEAT_16TH },
-	/* Bar 3: B - G# - B - C# - G# - C# */
-	{ NOTE_B6,  BEAT_8TH }, { NOTE_GS6, BEAT_8TH }, { NOTE_B6,  BEAT_8TH },
-	{ NOTE_CS7, BEAT_8TH }, { NOTE_GS6, BEAT_8TH }, { NOTE_CS7, BEAT_8TH },
-	/* Bar 4: B - G# - F# - E (dotted quarter) */
-	{ NOTE_B6,  BEAT_8TH }, { NOTE_GS6, BEAT_8TH }, { NOTE_FS6, BEAT_8TH },
-	{ NOTE_E6,  BEAT_DQ  },
-	/* Bar 5: D# - B - A - G# - A - B */
-	{ NOTE_DS7, BEAT_8TH }, { NOTE_B6,  BEAT_8TH }, { NOTE_A6,  BEAT_8TH },
-	{ NOTE_GS6, BEAT_8TH }, { NOTE_A6,  BEAT_8TH }, { NOTE_B6,  BEAT_8TH },
-	/* Bar 6: D# - B - A - G# - A - B */
-	{ NOTE_DS7, BEAT_8TH }, { NOTE_B6,  BEAT_8TH }, { NOTE_A6,  BEAT_8TH },
-	{ NOTE_GS6, BEAT_8TH }, { NOTE_A6,  BEAT_8TH }, { NOTE_B6,  BEAT_8TH },
-	/* Bar 7: D# - B - D# - E - B - E */
-	{ NOTE_DS7, BEAT_8TH }, { NOTE_B6,  BEAT_8TH }, { NOTE_DS7, BEAT_8TH },
-	{ NOTE_E7,  BEAT_8TH }, { NOTE_B6,  BEAT_8TH }, { NOTE_E7,  BEAT_8TH },
-	/* Bar 8: D# - B - A - G# (dotted quarter resolve) */
-	{ NOTE_DS7, BEAT_8TH }, { NOTE_B6,  BEAT_8TH }, { NOTE_A6,  BEAT_8TH },
-	{ NOTE_GS6, BEAT_DQ  },
-};
 
 static size_t melody_idx;
 static bool melody_in_gap;

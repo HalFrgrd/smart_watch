@@ -15,6 +15,7 @@ LDFLAGS := $(SDL_LIBS) -lm
 SRCS := \
 	sim_main.c \
 	sim_fb.c \
+	sim_audio.c \
 	sim_mocks.c \
 	$(wildcard $(APP_SRC)/ui/*.c) \
 	$(wildcard $(APP_SRC)/watch_apps/*.c)

@@ -25,6 +25,13 @@ void smartwatch_swd_hw_off(void);
 /* Callback implemented in main.c to schedule clean reboot into ST ROM USB DFU */
 void smartwatch_request_rom_dfu_reboot(void);
 
+/*
+ * Callback implemented in main.c: warns U1 (nRF54L15) via PB7 + SPI_BRIDGE_STATUS_PREP_FLASH
+ * before DAP_Connect returns, waiting up to `timeout_ms` for U1's SPI_A `ACK` so U1 can save
+ * current wall-clock time, fuel-gauge state, and LittleFS RAM log buffer before halt/reset.
+ */
+void smartwatch_dap_pre_flash_checkpoint(uint32_t timeout_ms);
+
 /* Returns true if CMSIS-DAP is currently connected in an active debug session */
 bool smartwatch_dap_is_connected(void);
 

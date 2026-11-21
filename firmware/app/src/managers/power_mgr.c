@@ -448,6 +448,11 @@ static void persist_state_before_shutdown(void)
 	}
 }
 
+void power_mgr_checkpoint_state(void)
+{
+	persist_state_before_shutdown();
+}
+
 void power_mgr_enter_ship_mode(void)
 {
 	printk("[PWR] Entering nPM1300 Ship Mode (Power Off)...\n");

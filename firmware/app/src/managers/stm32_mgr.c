@@ -17,6 +17,7 @@
 #include <zephyr/device.h>
 #include <zephyr/drivers/gpio.h>
 #include <zephyr/drivers/spi.h>
+#include <zephyr/sys/printk.h>
 
 #define USER_NODE DT_PATH(zephyr_user)
 
@@ -29,6 +30,33 @@ static const struct spi_dt_spec stm32_spi = SPI_DT_SPEC_GET(
 	SPI_OP_MODE_MASTER | SPI_WORD_SET(8) | SPI_TRANSFER_MSB);
 
 static struct gpio_callback stm32_int_cb;
+static int64_t last_checkpoint_ms = -5000LL;
+
+static void stm32_irq_work_fn(struct k_work *work)
+{
+	ARG_UNUSED(work);
+
+	uint8_t status = 0U;
+
+	if (stm32_mgr_poll_status(&status) != 0) {
+		return;
+	}
+
+	if ((status & SPI_BRIDGE_STATUS_PREP_FLASH) != 0U) {
+		int64_t now = k_uptime_get();
+
+		if ((now - last_checkpoint_ms) >= 1000LL) {
+			last_checkpoint_ms = now;
+			power_mgr_checkpoint_state();
+			(void)stm32_mgr_send_ack();
+			printk("[STM32] Pre-flash checkpoint saved (time + FG + /lfs) -> ACK sent.\n");
+		} else {
+			(void)stm32_mgr_send_ack();
+		}
+	}
+}
+
+static K_WORK_DEFINE(stm32_irq_work, stm32_irq_work_fn);
 
 static void stm32_int_isr(const struct device *port, struct gpio_callback *cb, uint32_t pins)
 {
@@ -37,6 +65,7 @@ static void stm32_int_isr(const struct device *port, struct gpio_callback *cb, u
 	ARG_UNUSED(pins);
 
 	power_mgr_notify_usb_irq();
+	(void)k_work_submit(&stm32_irq_work);
 }
 
 int stm32_mgr_init(void)
@@ -88,4 +117,26 @@ int stm32_mgr_poll_status(uint8_t *out_status_byte)
 		*out_status_byte = rx[3];
 	}
 	return 0;
+}
+
+int stm32_mgr_send_ack(void)
+{
+	if (!spi_is_ready_dt(&stm32_spi)) {
+		return -ENODEV;
+	}
+
+	uint8_t tx[SPI_BRIDGE_FRAME_LEN] = {
+		SPI_BRIDGE_CMD_MAGIC0,
+		SPI_BRIDGE_CMD_ACK_1,
+		SPI_BRIDGE_CMD_ACK_2,
+		SPI_BRIDGE_CMD_ACK_3,
+	};
+	uint8_t rx[SPI_BRIDGE_FRAME_LEN] = { 0 };
+
+	const struct spi_buf tx_buf = { .buf = tx, .len = sizeof(tx) };
+	const struct spi_buf rx_buf = { .buf = rx, .len = sizeof(rx) };
+	const struct spi_buf_set tx_set = { .buffers = &tx_buf, .count = 1U };
+	const struct spi_buf_set rx_set = { .buffers = &rx_buf, .count = 1U };
+
+	return spi_transceive_dt(&stm32_spi, &tx_set, &rx_set);
 }

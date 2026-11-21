@@ -31,8 +31,9 @@
 #define SPI_BRIDGE_STATUS_SW1_HELD    BIT(1) /* SW_1 (PA3) held LOW */
 #define SPI_BRIDGE_STATUS_USB_CFG     BIT(2) /* Host PC USB enumerated/configured */
 #define SPI_BRIDGE_STATUS_DAP_CONN    BIT(3) /* Active SWD CMSIS-DAP debug session */
-#define SPI_BRIDGE_STATUS_SEQ_SHIFT   4U
-#define SPI_BRIDGE_STATUS_SEQ_MASK    0xF0U
+#define SPI_BRIDGE_STATUS_PREP_FLASH  BIT(4) /* Incoming DAP_Connect: checkpoint state & send ACK */
+#define SPI_BRIDGE_STATUS_SEQ_SHIFT   5U
+#define SPI_BRIDGE_STATUS_SEQ_MASK    0xE0U
 
 /* U1 -> U2 4-byte master commands */
 #define SPI_BRIDGE_CMD_MAGIC0         0xA5U
@@ -46,6 +47,11 @@
 #define SPI_BRIDGE_CMD_INT_1          ((uint8_t)'I')
 #define SPI_BRIDGE_CMD_INT_2          ((uint8_t)'N')
 #define SPI_BRIDGE_CMD_INT_3          ((uint8_t)'T')
+
+/* [0xA5, 'A', 'C', 'K']: Acknowledge pre-flash checkpoint saved (releases DAP_Connect wait) */
+#define SPI_BRIDGE_CMD_ACK_1          ((uint8_t)'A')
+#define SPI_BRIDGE_CMD_ACK_2          ((uint8_t)'C')
+#define SPI_BRIDGE_CMD_ACK_3          ((uint8_t)'K')
 
 static inline bool spi_bridge_rx_is_valid(const uint8_t rx[SPI_BRIDGE_FRAME_LEN])
 {

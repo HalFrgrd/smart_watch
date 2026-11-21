@@ -909,6 +909,10 @@ static uint16_t cmsis_dap_execute(const uint8_t *req, size_t req_len, uint8_t *r
 		uint8_t port = (payload[0] == DAP_PORT_AUTODETECT) ? DAP_PORT_SWD : payload[0];
 
 		if (port == DAP_PORT_SWD) {
+			if (!dap_state.connected) {
+				/* Bounded pre-flash checkpoint wait (max 300 ms if U1 is blank/hung) */
+				smartwatch_dap_pre_flash_checkpoint(300U);
+			}
 			dap_state.debug_port = DAP_PORT_SWD;
 			dap_state.connected = true;
 			dap_state.turnaround = 1U;

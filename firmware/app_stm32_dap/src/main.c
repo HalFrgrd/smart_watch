@@ -292,6 +292,32 @@ static const struct gpio_dt_spec sw1_gpio = GPIO_DT_SPEC_GET(DT_NODELABEL(button
 
 static uint8_t spi_tx_seq;
 
+/* Bounded-timeout pre-flash checkpoint synchronization (usbd_thread <-> main loop) */
+static K_SEM_DEFINE(prep_done_sem, 0, 1);
+static atomic_t prep_flash_req; /* 0 = idle, 1 = requested, 2 = active waiting for ACK */
+static bool prep_flash_active;
+static int64_t last_prep_ms = -10000LL;
+
+void smartwatch_dap_pre_flash_checkpoint(uint32_t timeout_ms)
+{
+	int64_t now = k_uptime_get();
+
+	/* Cooldown ignores back-to-back DAP_Connect bursts during probe discovery (< 2 s) */
+	if ((now - last_prep_ms) < 2000LL) {
+		return;
+	}
+	last_prep_ms = now;
+
+	k_sem_reset(&prep_done_sem);
+	atomic_set(&prep_flash_req, 1);
+
+	/* Hold DAP_Connect response until U1 sends SPI_A ACK (~25-50 ms) or timeout expires */
+	(void)k_sem_take(&prep_done_sem, K_MSEC(timeout_ms));
+
+	/* Guarantee PREP_FLASH clears even if U1 was blank/crashed and timed out */
+	atomic_set(&prep_flash_req, 0);
+}
+
 static uint8_t build_spi_status_byte(void)
 {
 	uint8_t status = (uint8_t)((spi_tx_seq << SPI_BRIDGE_STATUS_SEQ_SHIFT) &
@@ -308,6 +334,9 @@ static uint8_t build_spi_status_byte(void)
 	}
 	if (smartwatch_dap_is_connected()) {
 		status |= SPI_BRIDGE_STATUS_DAP_CONN;
+	}
+	if (prep_flash_active) {
+		status |= SPI_BRIDGE_STATUS_PREP_FLASH;
 	}
 	return status;
 }
@@ -409,6 +438,17 @@ static void spi1_slave_poll_service(void)
 	}
 	while (LL_SPI_GetRxFIFOLevel(SPI1) != LL_SPI_RX_FIFO_EMPTY) {
 		(void)LL_SPI_ReceiveData8(SPI1);
+	}
+
+	/* Check if U1 ACKed pre-flash checkpoint BEFORE re-arming TXFIFO so PREP_FLASH clears */
+	if (n >= SPI_BRIDGE_FRAME_LEN &&
+	    rx[0] == SPI_BRIDGE_CMD_MAGIC0 &&
+	    rx[1] == SPI_BRIDGE_CMD_ACK_1 &&
+	    rx[2] == SPI_BRIDGE_CMD_ACK_2 &&
+	    rx[3] == SPI_BRIDGE_CMD_ACK_3) {
+		prep_flash_active = false;
+		atomic_set(&prep_flash_req, 0);
+		k_sem_give(&prep_done_sem);
 	}
 
 	spi_tx_seq++;
@@ -555,6 +595,30 @@ int main(void)
 			}
 		}
 
+		/* Service pre-flash checkpoint request from usbd_thread (owns SPI1 + PB7 safely) */
+		if (atomic_cas(&prep_flash_req, 1, 2)) {
+			prep_flash_active = true;
+			/* Avoid resetting SPI1 if U1 happens to have NSS (PA15) LOW right now */
+			for (uint32_t wait_us = 0U; wait_us < 1000U; wait_us += 50U) {
+				if ((GPIOA->IDR & LL_GPIO_PIN_15) != 0U) {
+					break;
+				}
+				k_busy_wait(50U);
+			}
+			spi1_slave_arm_fifo();
+			/* Short 250 us rising-edge pulse on PB7 -> U1 P1.15 (keeps RXFIFO fast) */
+			gpio_pin_set_dt(&nrf_int_gpio, 1);
+			k_busy_wait(250U);
+			gpio_pin_set_dt(&nrf_int_gpio, 0);
+		} else if (prep_flash_active && atomic_get(&prep_flash_req) == 0) {
+			/* Bounded timeout expired in usbd_thread -> clear PREP_FLASH cleanly */
+			prep_flash_active = false;
+			if ((GPIOA->IDR & LL_GPIO_PIN_15) != 0U &&
+			    LL_SPI_GetRxFIFOLevel(SPI1) == LL_SPI_RX_FIFO_EMPTY) {
+				spi1_slave_arm_fifo();
+			}
+		}
+
 		spi1_slave_poll_service();
 
 		/* Periodically refresh idle SPI TXFIFO status byte when CS is inactive */
@@ -566,7 +630,7 @@ int main(void)
 			}
 		}
 
-		k_msleep(2);
+		k_msleep(prep_flash_active ? 1 : 2);
 	}
 
 	return 0;

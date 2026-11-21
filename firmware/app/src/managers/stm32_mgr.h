@@ -13,5 +13,6 @@
 
 int stm32_mgr_init(void);
 int stm32_mgr_poll_status(uint8_t *out_status_byte);
+int stm32_mgr_send_ack(void);
 
 #endif /* SMARTWATCH_MANAGERS_STM32_MGR_H_ */

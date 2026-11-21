@@ -51,8 +51,9 @@ struct sensor_bmi_debug_state {
 };
 
 struct sensor_env_history {
-	uint16_t count; /* 0..SENSOR_ENV_HIST_MAX_PTS, oldest [0] .. newest [count-1] */
-	uint16_t span_min;
+	uint16_t count;       /* 0..SENSOR_ENV_HIST_MAX_PTS, oldest [0] .. newest [count-1] */
+	uint16_t span_min;    /* Requested X-axis window in minutes (15, 60, 360, 1440) */
+	uint16_t covered_min; /* Actual minutes spanned by [0..count-1] (0..span_min) */
 	float temp_c[SENSOR_ENV_HIST_MAX_PTS];
 	float rh_pct[SENSOR_ENV_HIST_MAX_PTS];
 	float temp_min;

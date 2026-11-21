@@ -26,8 +26,13 @@
 struct flash_log_info {
 	bool     ready;
 	uint16_t boot_id;
+	uint16_t file_count;
+	uint16_t max_files;
 	uint32_t active_file_idx;
 	uint32_t active_file_bytes;
+	uint32_t total_log_bytes;
+	uint32_t fs_used_kb;
+	uint32_t fs_total_kb;
 	uint32_t next_seq;
 	uint16_t buffered_bytes;
 };
@@ -44,6 +49,7 @@ int flash_log_append_time_anchor(uint32_t new_unix_ts, uint32_t prev_unix_ts, ui
 int flash_log_flush(void);
 
 void flash_log_get_info(struct flash_log_info *out);
+void flash_log_refresh_stats(void);
 
 /* Reloads up to `max_samples` most recent valid Temp/RH points (oldest..newest) from `/lfs` */
 size_t flash_log_load_recent_env(int16_t *temp_x10_out, uint8_t *rh_out, size_t max_samples);

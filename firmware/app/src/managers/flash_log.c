@@ -7,6 +7,7 @@
  */
 
 #include "managers/flash_log.h"
+#include "build_info.h"
 #include "hal/imu_mag_ll.h"
 #include "managers/time_mgr.h"
 
@@ -22,10 +23,6 @@
 #include <zephyr/sys/printk.h>
 #include <zephyr/sys/util.h>
 
-#ifndef SW_GIT_HASH
-#define SW_GIT_HASH "nogit0"
-#endif
-
 #define BOOT_ID_SETTINGS_KEY "sw/boot_id"
 #define LFS_MOUNT_POINT      "/lfs"
 #define LOG_FILE_MAX_BYTES   (256U * 1024U) /* ~28 hours of 1-min NDJSON per file */
@@ -36,23 +33,29 @@ FS_LITTLEFS_DECLARE_DEFAULT_CONFIG(sensor_lfs_cfg);
 static struct fs_mount_t sensor_lfs_mnt = {
 	.type = FS_LITTLEFS,
 	.fs_data = &sensor_lfs_cfg,
-	.storage_dev = (void *)FIXED_PARTITION_ID(sensor_lfs_partition),
+	.storage_dev = (void *)PARTITION_ID(sensor_lfs_partition),
 	.mnt_point = LFS_MOUNT_POINT,
 };
 
 static K_MUTEX_DEFINE(flog_mutex);
 static bool flog_ready;
 static uint16_t cur_boot_id = 1U;
+static uint16_t cached_file_count;
 static uint32_t active_file_idx;
 static uint32_t active_file_bytes;
+static uint32_t cached_total_log_bytes;
+static uint32_t cached_fs_used_kb;
+static uint32_t cached_fs_total_kb;
 static uint32_t next_seq;
 
 /* 2 KB SRAM line buffer */
 static char ram_buf[RAM_BUF_BYTES];
 static uint16_t ram_used;
 
-/* Shared static directory entry (too big for small stacks) */
+/* Shared static directory entry & I/O scratch buffers (protected by `flog_mutex`) */
 static struct fs_dirent dir_entry_buf;
+static char io_scratch[1537];
+static char line_scratch[256];
 
 static const char *time_src_str(uint8_t src)
 {
@@ -107,19 +110,18 @@ static uint32_t recover_next_seq_from_file_locked(const char *path, uint32_t fil
 	off_t start = (file_size > 1024U) ? (off_t)(file_size - 1024U) : 0;
 
 	(void)fs_seek(&f, start, FS_SEEK_SET);
-	char tail[1025];
-	ssize_t n = fs_read(&f, tail, 1024U);
+	ssize_t n = fs_read(&f, io_scratch, 1024U);
 
 	(void)fs_close(&f);
 	if (n <= 0) {
 		return 0U;
 	}
-	tail[n] = '\0';
+	io_scratch[n] = '\0';
 
 	/* Scan for highest `"seq":<N>` in tail chunk */
 	uint32_t max_seq = 0U;
 	bool found = false;
-	const char *p = tail;
+	const char *p = io_scratch;
 
 	while ((p = strstr(p, "\"seq\":")) != NULL) {
 		p += 6;
@@ -133,14 +135,34 @@ static uint32_t recover_next_seq_from_file_locked(const char *path, uint32_t fil
 	return found ? (max_seq + 1U) : 0U;
 }
 
-static void discover_active_file_locked(void)
+static void refresh_fs_statvfs_locked(void)
+{
+	struct fs_statvfs sbuf;
+
+	if (fs_statvfs(LFS_MOUNT_POINT, &sbuf) == 0) {
+		uint64_t bsz = (uint64_t)sbuf.f_frsize;
+		uint64_t tot = (uint64_t)sbuf.f_blocks * bsz;
+		uint64_t used = (sbuf.f_blocks >= sbuf.f_bfree)
+					? ((uint64_t)(sbuf.f_blocks - sbuf.f_bfree) * bsz)
+					: 0ULL;
+
+		cached_fs_total_kb = (uint32_t)(tot / 1024ULL);
+		cached_fs_used_kb  = (uint32_t)(used / 1024ULL);
+	}
+}
+
+static void scan_dir_stats_locked(bool recover_seq)
 {
 	struct fs_dir_t dir;
 
 	fs_dir_t_init(&dir);
-	active_file_idx = 0U;
-	active_file_bytes = 0U;
-	next_seq = 0U;
+	cached_file_count = 0U;
+	cached_total_log_bytes = 0U;
+	if (recover_seq) {
+		active_file_idx = 0U;
+		active_file_bytes = 0U;
+		next_seq = 0U;
+	}
 
 	if (fs_opendir(&dir, LFS_MOUNT_POINT) != 0) {
 		return;
@@ -155,6 +177,8 @@ static void discover_active_file_locked(void)
 
 		if (dir_entry_buf.type == FS_DIR_ENTRY_FILE &&
 		    parse_log_filename(dir_entry_buf.name, &idx)) {
+			cached_file_count++;
+			cached_total_log_bytes += (uint32_t)dir_entry_buf.size;
 			if (!found_any || idx >= max_idx) {
 				found_any = true;
 				max_idx = idx;
@@ -164,7 +188,7 @@ static void discover_active_file_locked(void)
 	}
 	(void)fs_closedir(&dir);
 
-	if (found_any) {
+	if (recover_seq && found_any) {
 		active_file_idx = max_idx;
 		active_file_bytes = max_sz;
 		char path[40];
@@ -174,16 +198,25 @@ static void discover_active_file_locked(void)
 	}
 }
 
+static void discover_active_file_locked(void)
+{
+	scan_dir_stats_locked(true);
+	refresh_fs_statvfs_locked();
+}
+
 static int flush_ram_buffer_locked(void)
 {
 	if (!flog_ready || ram_used == 0U) {
 		return 0;
 	}
 
+	bool rotated_or_new = (active_file_bytes == 0U);
+
 	/* Rotate to next file if active file would exceed 256 KB */
 	if (active_file_bytes > 0U && (active_file_bytes + ram_used) > LOG_FILE_MAX_BYTES) {
 		active_file_idx++;
 		active_file_bytes = 0U;
+		rotated_or_new = true;
 
 		/* Enforce circular 15 MB cap by pruning files older than LOG_MAX_FILES */
 		if (active_file_idx >= LOG_MAX_FILES) {
@@ -217,7 +250,13 @@ static int flush_ram_buffer_locked(void)
 	}
 
 	active_file_bytes += ram_used;
+	cached_total_log_bytes += ram_used;
 	ram_used = 0U;
+
+	if (rotated_or_new) {
+		scan_dir_stats_locked(false);
+	}
+	refresh_fs_statvfs_locked();
 	return 0;
 }
 
@@ -271,8 +310,9 @@ int flash_log_init(void)
 	int n = snprintf(line, sizeof(line),
 			 "{\"type\":\"meta\",\"hw\":\"HalFgrd,rev13smartwatch,nrf54l15,"
 			 "bmi270imu,sht41env,bmm150mag,npm1300pmic,w25q512jv\","
-			 "\"fw\":\"%s\",\"boot\":%u,\"seq\":%u}\n",
-			 SW_GIT_HASH, (unsigned int)cur_boot_id, next_seq);
+			 "\"fw\":\"%s\",\"built\":\"%s\",\"boot\":%u,\"seq\":%u}\n",
+			 build_info_git_hash(), build_info_build_time(),
+			 (unsigned int)cur_boot_id, next_seq);
 
 	if (n > 0 && (size_t)n < sizeof(line)) {
 		next_seq++;
@@ -282,11 +322,15 @@ int flash_log_init(void)
 	uint32_t f_idx = active_file_idx;
 	uint32_t f_sz = active_file_bytes;
 	uint32_t n_seq = next_seq;
+	uint16_t f_cnt = cached_file_count;
+	uint32_t u_kb = cached_fs_used_kb;
+	uint32_t t_kb = cached_fs_total_kb;
 
 	(void)k_mutex_unlock(&flog_mutex);
 
-	printk("[FLOG] LittleFS %s ready | fw[%s] boot=%u | log_%05u.jsonl (%u B) | seq=%u\n",
-	       LFS_MOUNT_POINT, SW_GIT_HASH, (unsigned int)cur_boot_id,
+	printk("[FLOG] LittleFS %s ready | fw[%s %s] boot=%u | files=%u (%u/%u KB) | log_%05u.jsonl (%u B) | seq=%u\n",
+	       LFS_MOUNT_POINT, build_info_git_hash(), build_info_build_time(),
+	       (unsigned int)cur_boot_id, (unsigned int)f_cnt, u_kb, t_kb,
 	       (unsigned int)f_idx, f_sz, n_seq);
 	return 0;
 }
@@ -397,10 +441,26 @@ void flash_log_get_info(struct flash_log_info *out)
 	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
 	out->ready = flog_ready;
 	out->boot_id = cur_boot_id;
+	out->file_count = cached_file_count;
+	out->max_files = LOG_MAX_FILES;
 	out->active_file_idx = active_file_idx;
 	out->active_file_bytes = active_file_bytes;
+	out->total_log_bytes = cached_total_log_bytes;
+	out->fs_used_kb = cached_fs_used_kb;
+	out->fs_total_kb = cached_fs_total_kb;
 	out->next_seq = next_seq;
 	out->buffered_bytes = ram_used;
+	(void)k_mutex_unlock(&flog_mutex);
+}
+
+void flash_log_refresh_stats(void)
+{
+	if (!flog_ready) {
+		return;
+	}
+	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
+	scan_dir_stats_locked(false);
+	refresh_fs_statvfs_locked();
 	(void)k_mutex_unlock(&flog_mutex);
 }
 
@@ -415,23 +475,21 @@ static void parse_jsonl_file_env(const char *path,
 		return;
 	}
 
-	char chunk[512];
-	char line[256];
 	size_t line_len = 0U;
 
 	for (;;) {
-		ssize_t n = fs_read(&f, chunk, sizeof(chunk));
+		ssize_t n = fs_read(&f, io_scratch, 512U);
 
 		if (n <= 0) {
 			break;
 		}
 		for (ssize_t i = 0; i < n; i++) {
-			char c = chunk[i];
+			char c = io_scratch[i];
 
 			if (c == '\n') {
-				line[line_len] = '\0';
-				const char *pt = strstr(line, "\"temp_c\":");
-				const char *ph = strstr(line, "\"rh_pct\":");
+				line_scratch[line_len] = '\0';
+				const char *pt = strstr(line_scratch, "\"temp_c\":");
+				const char *ph = strstr(line_scratch, "\"rh_pct\":");
 
 				if (pt != NULL && ph != NULL) {
 					float tc = strtof(pt + 9, NULL);
@@ -447,8 +505,8 @@ static void parse_jsonl_file_env(const char *path,
 					}
 				}
 				line_len = 0U;
-			} else if (line_len < (sizeof(line) - 1U)) {
-				line[line_len++] = c;
+			} else if (line_len < (sizeof(line_scratch) - 1U)) {
+				line_scratch[line_len++] = c;
 			}
 		}
 	}
@@ -569,20 +627,19 @@ void flash_log_rtt_tail(uint8_t max_lines)
 		off_t start = (active_file_bytes > 1536U) ? (off_t)(active_file_bytes - 1536U) : 0;
 
 		(void)fs_seek(&f, start, FS_SEEK_SET);
-		char buf[1537];
-		ssize_t n = fs_read(&f, buf, 1536U);
+		ssize_t n = fs_read(&f, io_scratch, 1536U);
 
 		(void)fs_close(&f);
 		if (n > 0) {
-			buf[n] = '\0';
-			const char *p = buf;
+			io_scratch[n] = '\0';
+			const char *p = io_scratch;
 			int nl_cnt = 0;
 
 			for (ssize_t i = n - 1; i >= 0; i--) {
-				if (buf[i] == '\n') {
+				if (io_scratch[i] == '\n') {
 					nl_cnt++;
 					if (nl_cnt > (int)max_lines) {
-						p = &buf[i + 1];
+						p = &io_scratch[i + 1];
 						break;
 					}
 				}

@@ -21,6 +21,7 @@
 #include <zephyr/sys/util.h>
 
 #include "app_mgr/app_mgr.h"
+#include "build_info.h"
 #include "events/watch_events.h"
 #include "hal/imu_mag_ll.h"
 #include "hal/lpm013m126a.h"
@@ -87,13 +88,21 @@ static void print_rtt_status(void)
 	       tm.hour, tm.min, tm.sec);
 	struct flash_log_info fl;
 
+	char fl_str[24];
+
+	build_info_flash_time_str(fl_str, sizeof(fl_str));
 	flash_log_get_info(&fl);
+	printk("  Firmware  : %s | built %s | flashed %s | up %llds\n",
+	       build_info_git_hash(), build_info_build_time(), fl_str,
+	       (long long)(k_uptime_get() / 1000LL));
 	printk("  Sensors   : %.2f C, %.1f %%RH | BMM150=%s | StuckBtns=0x%02X\n",
 	       (double)sen.temp_c, (double)sen.rh_pct,
 	       imu_mag_ll_has_bmm150() ? "OK" : "N/A",
 	       input_mgr_get_stuck_mask());
-	printk("  FlashLog  : %s | boot=%u | log_%05u.jsonl (%u B) | seq=%u | ram=%uB\n\n",
+	printk("  FlashLog  : %s | boot=#%u | files=%u/%u | %u/%u KB | log_%05u.jsonl (%u B) | seq=%u | ram=%uB\n\n",
 	       fl.ready ? "LFS OK" : "ERR", (unsigned int)fl.boot_id,
+	       (unsigned int)fl.file_count, (unsigned int)fl.max_files,
+	       fl.fs_used_kb, fl.fs_total_kb,
 	       (unsigned int)fl.active_file_idx, fl.active_file_bytes,
 	       fl.next_seq, (unsigned int)fl.buffered_bytes);
 }
@@ -212,21 +221,29 @@ int main(void)
 
 	/* 2. Initialize Decoupled System Managers */
 	(void)flash_log_init();
+	printk("[BOOT] sensor_mgr...\n");
 	(void)sensor_mgr_init();
+	printk("[BOOT] time_mgr...\n");
 	(void)time_mgr_init();
+	printk("[BOOT] feedback_mgr...\n");
 	(void)feedback_mgr_init();
+	printk("[BOOT] ble_mgr...\n");
 	(void)ble_mgr_init();
+	printk("[BOOT] power_mgr...\n");
 	(void)power_mgr_init();
+	printk("[BOOT] stm32+input...\n");
 	(void)stm32_mgr_init();
 	(void)input_mgr_init();
 
 	/* 3. Launch Unified SMF + Iterable Watch App UI Thread */
+	printk("[BOOT] app_mgr...\n");
 	(void)app_mgr_start();
 
 	/* 4. Play non-blocking ~10s Grieg 'Morning Mood' power-on melody (if SOUND=ON) */
 	feedback_mgr_play_morning_mood();
 
 	print_rtt_status();
+	flash_log_rtt_tail(12U);
 	printk("sw13> ");
 
 	/*

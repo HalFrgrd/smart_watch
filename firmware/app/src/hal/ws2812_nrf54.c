@@ -110,10 +110,15 @@ static void ws2812_shift_raw_pixels(uint8_t r0, uint8_t g0, uint8_t b0,
 	/* Chain order on rev13 PCB: P2.07 -> LED2 (index 0, bottom) -> LED1 (index 1, top) */
 	const uint8_t frame[6] = { g0, r0, b0, g1, r1, b1 };
 
-	/* Power up nRF54L15 debug domain for DWT->CYCCNT (NEVER set NRF_TAD->ENABLE!) */
-	uint32_t prev_dbgpwr = NRF_TAD->DBGPWRUPREQ;
+	/* Only touch TAD->DBGPWRUPREQ if debugger is not attached (NEVER set NRF_TAD->ENABLE!) */
+	bool touched_tad = false;
+	uint32_t prev_dbgpwr = 0U;
 
-	NRF_TAD->DBGPWRUPREQ = TAD_DBGPWRUPREQ_ACTIVE_Msk;
+	if ((CoreDebug->DHCSR & CoreDebug_DHCSR_C_DEBUGEN_Msk) == 0U) {
+		prev_dbgpwr = NRF_TAD->DBGPWRUPREQ;
+		NRF_TAD->DBGPWRUPREQ = TAD_DBGPWRUPREQ_ACTIVE_Msk;
+		touched_tad = true;
+	}
 	CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
 	__DSB();
 	__ISB();
@@ -146,7 +151,9 @@ static void ws2812_shift_raw_pixels(uint8_t r0, uint8_t g0, uint8_t b0,
 
 	pin_clr_fast();
 	k_busy_wait(300U);
-	NRF_TAD->DBGPWRUPREQ = prev_dbgpwr;
+	if (touched_tad) {
+		NRF_TAD->DBGPWRUPREQ = prev_dbgpwr;
+	}
 }
 
 int ws2812_rev13_init(void)

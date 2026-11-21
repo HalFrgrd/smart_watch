@@ -120,3 +120,33 @@ void gfx_draw_usb_icon(uint16_t x, uint16_t y, uint8_t color)
 		}
 	}
 }
+
+void gfx_draw_scrollbar(uint16_t x, uint16_t y, uint16_t h,
+			uint16_t item_idx, uint16_t item_count)
+{
+	if (item_count == 0U || h < 4U) {
+		return;
+	}
+	if (item_idx >= item_count) {
+		item_idx = (uint16_t)(item_count - 1U);
+	}
+
+	const uint16_t w = 4U;
+
+	gfx_draw_rect(x, y, w, h, 1U, LPM_BLACK);
+
+	uint16_t thumb_h = (uint16_t)(h / item_count);
+
+	if (thumb_h < 8U) {
+		thumb_h = 8U;
+	}
+	uint16_t max_travel = (h > thumb_h) ? (uint16_t)(h - thumb_h) : 0U;
+	uint16_t thumb_y = (item_count > 1U)
+		? (uint16_t)(y + ((uint32_t)item_idx * max_travel) / (uint32_t)(item_count - 1U))
+		: y;
+
+	if (item_idx == (uint16_t)(item_count - 1U)) {
+		thumb_h = (uint16_t)((y + h) - thumb_y);
+	}
+	gfx_fill_rect(x, thumb_y, w, thumb_h, LPM_BLACK);
+}

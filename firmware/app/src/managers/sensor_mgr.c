@@ -407,8 +407,15 @@ void sensor_mgr_get_env_history(uint16_t span_min, struct sensor_env_history *ou
 		return;
 	}
 
-	uint16_t take = (avail < out->span_min) ? avail : out->span_min;
+	uint16_t max_take = (uint16_t)(out->span_min + 1U);
+
+	if (max_take > ENV_HIST_CAPACITY) {
+		max_take = ENV_HIST_CAPACITY;
+	}
+	uint16_t take = (avail < max_take) ? avail : max_take;
 	uint16_t pts  = (take <= SENSOR_ENV_HIST_MAX_PTS) ? take : SENSOR_ENV_HIST_MAX_PTS;
+
+	out->covered_min = (take > 1U) ? (uint16_t)(take - 1U) : 0U;
 
 	/* Oldest index in ring buffer among the last `take` samples */
 	uint16_t start = (uint16_t)((hist_head + ENV_HIST_CAPACITY - take) % ENV_HIST_CAPACITY);

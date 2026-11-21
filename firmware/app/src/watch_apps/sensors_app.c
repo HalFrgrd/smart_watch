@@ -15,13 +15,16 @@
  */
 
 #include "app_mgr/watch_app.h"
+#include "build_info.h"
 #include "hal/lpm013m126a.h"
 #include "managers/feedback_mgr.h"
+#include "managers/flash_log.h"
 #include "managers/power_mgr.h"
 #include "managers/sensor_mgr.h"
 #include "ui/fonts.h"
 #include "ui/gfx.h"
 
+#include <zephyr/kernel.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -30,6 +33,7 @@ enum sensor_debug_mode {
 	SDBG_MODE_BMI_LOG = 0,
 	SDBG_MODE_ENV_GRAPHS,
 	SDBG_MODE_POWER,
+	SDBG_MODE_SYSTEM,
 	SDBG_MODE_COUNT
 };
 
@@ -77,20 +81,7 @@ static const char *gesture_str(enum imu_wrist_gesture g)
 
 static void draw_left_scrollbar(void)
 {
-	const uint16_t track_x = 2U;
-	const uint16_t track_w = 4U;
-	const uint16_t track_y = 22U;
-	const uint16_t track_h = 148U;
-
-	gfx_draw_rect(track_x, track_y, track_w, track_h, 1U, LPM_BLACK);
-
-	uint16_t thumb_h = (uint16_t)(track_h / (uint16_t)SDBG_MODE_COUNT);
-	uint16_t thumb_y = (uint16_t)(track_y + (uint16_t)cur_mode * thumb_h);
-
-	if (cur_mode == (uint8_t)(SDBG_MODE_COUNT - 1U)) {
-		thumb_h = (uint16_t)((track_y + track_h) - thumb_y);
-	}
-	gfx_fill_rect(track_x, thumb_y, track_w, thumb_h, LPM_BLACK);
+	gfx_draw_scrollbar(2U, 22U, 148U, cur_mode, (uint16_t)SDBG_MODE_COUNT);
 }
 
 static void draw_header(const char *title, const char *badge, uint8_t badge_bg, uint8_t badge_fg)
@@ -224,6 +215,7 @@ static void render_bmi_log(void)
 
 static void draw_series_chart(uint16_t x, uint16_t y, uint16_t w, uint16_t h,
 			      const float *vals, uint16_t count,
+			      uint16_t covered_min,
 			      float v_min, float v_max, float min_span,
 			      uint8_t line_col,
 			      const struct env_span_cfg *span)
@@ -255,12 +247,16 @@ static void draw_series_chart(uint16_t x, uint16_t y, uint16_t w, uint16_t h,
 			hi += pad;
 		}
 
-		int plot_x0 = (int)x + 3;
-		int plot_w  = (int)w - 6;
-		int plot_y0 = (int)y + 3;
-		int plot_h  = (int)h - 6;
+		int plot_x0    = (int)x + 3;
+		int plot_w     = (int)w - 6;
+		int plot_x_end = plot_x0 + plot_w;
+		int plot_y0    = (int)y + 3;
+		int plot_h     = (int)h - 6;
 
-		int prev_px = plot_x0;
+		uint16_t eff_span = (span->span_min > 0U) ? span->span_min : 15U;
+		uint16_t cov = (covered_min > eff_span) ? eff_span : covered_min;
+
+		int prev_px = plot_x_end;
 		int prev_py = plot_y0 + plot_h / 2;
 
 		for (uint16_t i = 0U; i < count; i++) {
@@ -273,9 +269,19 @@ static void draw_series_chart(uint16_t x, uint16_t y, uint16_t w, uint16_t h,
 				norm = 1.0f;
 			}
 
-			int px = (count <= 1U)
-					 ? (plot_x0 + plot_w)
-					 : (plot_x0 + ((int)i * plot_w) / (int)(count - 1U));
+			int px;
+
+			if (count <= 1U || cov == 0U) {
+				px = plot_x_end;
+			} else {
+				float age_min = (float)cov * (float)(count - 1U - i) /
+						(float)(count - 1U);
+				px = plot_x_end -
+				     (int)lroundf((age_min / (float)eff_span) * (float)plot_w);
+				if (px < plot_x0) {
+					px = plot_x0;
+				}
+			}
 			int py = plot_y0 + plot_h - (int)lroundf(norm * (float)plot_h);
 
 			if (i > 0U) {
@@ -338,7 +344,7 @@ static void render_env_graphs(void)
 	}
 
 	draw_series_chart(10U, 32U, 162U, 50U,
-			  hist.temp_c, hist.count,
+			  hist.temp_c, hist.count, hist.covered_min,
 			  hist.temp_min, hist.temp_max, 2.0f,
 			  LPM_RED, span);
 
@@ -363,7 +369,7 @@ static void render_env_graphs(void)
 	}
 
 	draw_series_chart(10U, 107U, 162U, 50U,
-			  hist.rh_pct, hist.count,
+			  hist.rh_pct, hist.count, hist.covered_min,
 			  hist.rh_min, hist.rh_max, 10.0f,
 			  LPM_BLUE, span);
 }
@@ -483,6 +489,179 @@ static void render_power_debug(void)
 	ui_draw_text(12U, 152U, "PMIC: NPM1300 FG", LPM_BLACK, LPM_WHITE, 1U);
 }
 
+static void format_bytes_short(uint32_t bytes, char *out, size_t cap)
+{
+	if (bytes >= (1024U * 1024U)) {
+		uint32_t mb10 = (uint32_t)(((uint64_t)bytes * 10ULL) / (1024ULL * 1024ULL));
+
+		snprintf(out, cap, "%u.%uM", (unsigned int)(mb10 / 10U),
+			 (unsigned int)(mb10 % 10U));
+	} else if (bytes >= 1024U) {
+		uint32_t kb10 = (uint32_t)(((uint64_t)bytes * 10ULL) / 1024ULL);
+
+		if (kb10 >= 1000U) {
+			snprintf(out, cap, "%uK", (unsigned int)(kb10 / 10U));
+		} else {
+			snprintf(out, cap, "%u.%uK", (unsigned int)(kb10 / 10U),
+				 (unsigned int)(kb10 % 10U));
+		}
+	} else {
+		snprintf(out, cap, "%uB", (unsigned int)bytes);
+	}
+}
+
+static void format_kb_short(uint32_t kb, char *out, size_t cap)
+{
+	if (kb >= 1024U) {
+		uint32_t mb10 = (kb * 10U) / 1024U;
+
+		if ((mb10 % 10U) == 0U && kb >= (4U * 1024U)) {
+			snprintf(out, cap, "%uM", (unsigned int)(mb10 / 10U));
+		} else {
+			snprintf(out, cap, "%u.%uM", (unsigned int)(mb10 / 10U),
+				 (unsigned int)(mb10 % 10U));
+		}
+	} else {
+		snprintf(out, cap, "%uK", (unsigned int)kb);
+	}
+}
+
+static void render_system_info(void)
+{
+	struct flash_log_info fl;
+
+	flash_log_get_info(&fl);
+
+	draw_header("SYSTEM INFO",
+		    fl.ready ? "LFS OK" : "NO LFS",
+		    fl.ready ? LPM_GREEN : LPM_RED,
+		    fl.ready ? LPM_BLACK : LPM_WHITE);
+	draw_left_scrollbar();
+
+	/* Top Storage Summary Card: LittleFS Partition Usage */
+	gfx_draw_rect(9U, 22U, 164U, 34U, 1U, LPM_BLACK);
+	ui_draw_text(13U, 25U, "FLASH /LFS", LPM_BLACK, LPM_WHITE, 1U);
+
+	char used_str[12];
+	char tot_str[12];
+	char usage_hdr[32];
+	char pct_str[12];
+	uint32_t pct10 = 0U;
+
+	if (fl.ready && fl.fs_total_kb > 0U) {
+		format_kb_short(fl.fs_used_kb, used_str, sizeof(used_str));
+		format_kb_short(fl.fs_total_kb, tot_str, sizeof(tot_str));
+		snprintf(usage_hdr, sizeof(usage_hdr), "%s / %s", used_str, tot_str);
+		pct10 = (uint32_t)(((uint64_t)fl.fs_used_kb * 1000ULL) /
+				   (uint64_t)fl.fs_total_kb);
+		if (pct10 > 1000U) {
+			pct10 = 1000U;
+		}
+		if (pct10 < 100U) {
+			snprintf(pct_str, sizeof(pct_str), "%u.%u%%",
+				 (unsigned int)(pct10 / 10U), (unsigned int)(pct10 % 10U));
+		} else {
+			snprintf(pct_str, sizeof(pct_str), "%u%%", (unsigned int)(pct10 / 10U));
+		}
+	} else {
+		snprintf(usage_hdr, sizeof(usage_hdr), "OFFLINE");
+		snprintf(pct_str, sizeof(pct_str), "--%%");
+	}
+
+	uint16_t uw = ui_text_width(usage_hdr, 1U);
+
+	ui_draw_text((uint16_t)(169U - uw), 25U, usage_hdr,
+		     fl.ready ? LPM_BLUE : LPM_RED, LPM_WHITE, 1U);
+
+	const uint16_t bar_x = 13U;
+	const uint16_t bar_y = 39U;
+	const uint16_t bar_w = 114U;
+	const uint16_t bar_h = 10U;
+
+	gfx_draw_rect(bar_x, bar_y, bar_w, bar_h, 1U, LPM_BLACK);
+	if (fl.ready && fl.fs_total_kb > 0U && fl.fs_used_kb > 0U) {
+		uint16_t inner_w = (uint16_t)(bar_w - 4U);
+		uint16_t fill_w = (uint16_t)(((uint64_t)inner_w * (uint64_t)fl.fs_used_kb) /
+					     (uint64_t)fl.fs_total_kb);
+
+		if (fill_w < 2U) {
+			fill_w = 2U;
+		}
+		if (fill_w > inner_w) {
+			fill_w = inner_w;
+		}
+		uint8_t fill_col = (pct10 >= 900U) ? LPM_RED
+						   : ((pct10 >= 700U) ? LPM_YELLOW : LPM_GREEN);
+
+		gfx_fill_rect((uint16_t)(bar_x + 2U), (uint16_t)(bar_y + 2U),
+			      fill_w, (uint16_t)(bar_h - 4U), fill_col);
+	}
+
+	uint16_t pw = ui_text_width(pct_str, 1U);
+
+	ui_draw_text((uint16_t)(169U - pw), 40U, pct_str, LPM_BLACK, LPM_WHITE, 1U);
+
+	/* Row 1: Boot instance */
+	char boot_buf[16];
+
+	snprintf(boot_buf, sizeof(boot_buf), "#%u", (unsigned int)fl.boot_id);
+	draw_kv_row(62U, "BOOT", boot_buf, LPM_BLACK);
+
+	/* Row 2: Uptime */
+	int64_t up_ms = k_uptime_get();
+	uint32_t up_s = (up_ms > 0LL) ? (uint32_t)(up_ms / 1000LL) : 0U;
+	uint32_t days = up_s / 86400U;
+	uint32_t hrs  = (up_s % 86400U) / 3600U;
+	uint32_t mins = (up_s % 3600U) / 60U;
+	uint32_t secs = up_s % 60U;
+	char up_buf[20];
+
+	if (days > 0U) {
+		snprintf(up_buf, sizeof(up_buf), "%uD %02uH %02uM",
+			 (unsigned int)days, (unsigned int)hrs, (unsigned int)mins);
+	} else if (hrs > 0U) {
+		snprintf(up_buf, sizeof(up_buf), "%uH %02uM %02uS",
+			 (unsigned int)hrs, (unsigned int)mins, (unsigned int)secs);
+	} else {
+		snprintf(up_buf, sizeof(up_buf), "%uM %02uS",
+			 (unsigned int)mins, (unsigned int)secs);
+	}
+	draw_kv_row(78U, "UPTIME", up_buf, LPM_BLACK);
+
+	/* Row 3: Firmware git hash */
+	draw_kv_row(94U, "FW HASH", build_info_git_hash(), LPM_BLUE);
+
+	/* Row 4: Firmware build time */
+	draw_kv_row(110U, "BUILT", build_info_build_time(), LPM_BLACK);
+
+	/* Row 5: Firmware flash time (stamped via tools/flash.sh) */
+	char flashed_buf[24];
+	bool has_flash = build_info_has_flash_time();
+
+	build_info_flash_time_str(flashed_buf, sizeof(flashed_buf));
+	draw_kv_row(126U, "FLASHED", flashed_buf, has_flash ? LPM_BLUE : LPM_BLACK);
+
+	/* Row 6: Log files count + total log bytes */
+	char sz_buf[12];
+	char files_buf[32];
+
+	if (fl.ready) {
+		format_bytes_short(fl.total_log_bytes + fl.buffered_bytes, sz_buf, sizeof(sz_buf));
+		snprintf(files_buf, sizeof(files_buf), "%u/%u (%s)",
+			 (unsigned int)fl.file_count, (unsigned int)fl.max_files, sz_buf);
+	} else {
+		snprintf(files_buf, sizeof(files_buf), "---");
+	}
+	draw_kv_row(142U, "FILES", files_buf, LPM_BLACK);
+
+	/* Bottom line: RAM write buffer + active sequence number */
+	char foot_buf[32];
+
+	snprintf(foot_buf, sizeof(foot_buf), "BUF:%uB  SEQ:%u",
+		 (unsigned int)fl.buffered_bytes, (unsigned int)fl.next_seq);
+	ui_draw_text(12U, 159U, foot_buf, LPM_BLACK, LPM_WHITE, 1U);
+}
+
 static void sensors_on_enter(void)
 {
 	sensor_mgr_poll_bmi_now();
@@ -499,8 +678,10 @@ static void sensors_on_render(enum watch_power_state pwr_state)
 		render_bmi_log();
 	} else if (cur_mode == (uint8_t)SDBG_MODE_ENV_GRAPHS) {
 		render_env_graphs();
-	} else {
+	} else if (cur_mode == (uint8_t)SDBG_MODE_POWER) {
 		render_power_debug();
+	} else {
+		render_system_info();
 	}
 
 	(void)lpm013m126a_flush_dirty(false, NULL);
@@ -538,6 +719,11 @@ static bool sensors_on_input(const struct watch_input_msg *in)
 				feedback_mgr_click();
 				return true;
 			}
+			if (cur_mode == (uint8_t)SDBG_MODE_SYSTEM) {
+				flash_log_refresh_stats();
+				feedback_mgr_click();
+				return true;
+			}
 			/* In BMI mode: force an immediate status refresh */
 			sensor_mgr_poll_bmi_now();
 			feedback_mgr_click();
@@ -552,6 +738,9 @@ static bool sensors_on_event(const struct watch_app_event *evt)
 {
 	if (evt == NULL) {
 		return false;
+	}
+	if (evt->kind == WATCH_EVT_TIME && cur_mode == (uint8_t)SDBG_MODE_SYSTEM) {
+		return true;
 	}
 	return (evt->kind == WATCH_EVT_SENSOR || evt->kind == WATCH_EVT_POWER);
 }

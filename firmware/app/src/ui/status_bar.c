@@ -64,15 +64,7 @@ void ui_draw_status_bar(const struct watch_ble_msg *ble,
 			    pwr->chg_state == WATCH_CHG_CV);
 
 		if (pwr->vbus_present) {
-			uint8_t usb_fill = LPM_CYAN;
-
-			if (pwr->chg_state == WATCH_CHG_COMPLETE) {
-				usb_fill = LPM_GREEN;
-			} else if (charging) {
-				usb_fill = LPM_YELLOW;
-			}
-			gfx_fill_chamfer_box(57U, 3U, 21U, 15U, usb_fill, LPM_BLACK);
-			gfx_draw_usb_icon(60U, 6U, LPM_BLACK);
+			gfx_draw_usb_icon(59U, 6U, LPM_BLACK);
 		}
 	}
 

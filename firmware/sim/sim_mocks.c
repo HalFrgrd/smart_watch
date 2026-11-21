@@ -9,8 +9,10 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "sim_internal.h"
+#include "build_info.h"
 #include "managers/ble_mgr.h"
 #include "managers/feedback_mgr.h"
+#include "managers/flash_log.h"
 #include "managers/power_mgr.h"
 #include "managers/sensor_mgr.h"
 #include "managers/time_mgr.h"
@@ -619,8 +621,14 @@ void sensor_mgr_get_env_history(uint16_t span_min, struct sensor_env_history *ou
 	memset(out, 0, sizeof(*out));
 	out->span_min = (span_min == 0U) ? 15U : span_min;
 
-	uint16_t pts = (out->span_min < SENSOR_ENV_HIST_MAX_PTS)
-			       ? out->span_min
+	/* Simulate 8 hours of recorded history so 15M/1H/6H fill 100% and 24H shows partial right-anchored trace */
+	const uint16_t sim_avail_min = 480U;
+	uint16_t cov = (sim_avail_min < out->span_min) ? sim_avail_min : out->span_min;
+
+	out->covered_min = cov;
+
+	uint16_t pts = ((cov + 1U) < SENSOR_ENV_HIST_MAX_PTS)
+			       ? (uint16_t)(cov + 1U)
 			       : SENSOR_ENV_HIST_MAX_PTS;
 	if (pts < 12U) {
 		pts = 12U;
@@ -630,8 +638,8 @@ void sensor_mgr_get_env_history(uint16_t span_min, struct sensor_env_history *ou
 	float h_min = 999.0f, h_max = -999.0f;
 
 	for (uint16_t i = 0U; i < pts; i++) {
-		/* Minutes ago from now (oldest = span_min, newest = 0) */
-		float age_min = (float)out->span_min * (1.0f - (float)i / (float)(pts - 1U));
+		/* Minutes ago from now (oldest = cov, newest = 0) */
+		float age_min = (float)cov * (1.0f - (float)i / (float)(pts - 1U));
 		float phase_day = (age_min / 1440.0f) * 6.2831853f;
 		float phase_hr  = (age_min / 60.0f) * 6.2831853f;
 
@@ -767,4 +775,65 @@ void sim_mocks_tick(void)
 	if ((int)tm.min != last_published_min) {
 		emit_time(true);
 	}
+}
+
+/* =========================================================================
+ * 7. Mock Build Info & LittleFS Flash Log Storage Stats
+ * ========================================================================= */
+#ifndef SW_GIT_HASH
+#define SW_GIT_HASH "sim000"
+#endif
+
+#ifndef SW_BUILD_TIME
+#define SW_BUILD_TIME "2026-11-21 22:35"
+#endif
+
+const char *build_info_git_hash(void)
+{
+	return SW_GIT_HASH;
+}
+
+const char *build_info_build_time(void)
+{
+	return SW_BUILD_TIME;
+}
+
+bool build_info_has_flash_time(void)
+{
+	return true;
+}
+
+uint32_t build_info_flash_unix_s(void)
+{
+	return (uint32_t)time(NULL);
+}
+
+void build_info_flash_time_str(char *out, size_t cap)
+{
+	if (out == NULL || cap == 0U) {
+		return;
+	}
+	snprintf(out, cap, "%s", SW_BUILD_TIME);
+}
+
+void flash_log_get_info(struct flash_log_info *out)
+{
+	if (out == NULL) {
+		return;
+	}
+	out->ready = true;
+	out->boot_id = 4U;
+	out->file_count = 14U;
+	out->max_files = 60U;
+	out->active_file_idx = 13U;
+	out->active_file_bytes = 94208U;
+	out->total_log_bytes = 3512320U; /* ~3.3 MB across 14 files */
+	out->fs_used_kb = 3584U;         /* 3.5 MB / 16 MB = 21% */
+	out->fs_total_kb = 16384U;
+	out->next_seq = 1842U;
+	out->buffered_bytes = 640U;
+}
+
+void flash_log_refresh_stats(void)
+{
 }

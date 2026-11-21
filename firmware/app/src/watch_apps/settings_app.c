@@ -333,24 +333,8 @@ static void settings_on_render(enum watch_power_state pwr_state)
 	/* Top status bar (`y = 0..23`) */
 	ui_draw_status_bar(&st_ble, &st_pwr);
 
-	/* Left-edge vertical scrollbar (`x = 2..5`, `y = 28..171`, beside left scroll buttons) */
-	const uint16_t sb_x = 2U;
-	const uint16_t sb_y = 28U;
-	const uint16_t sb_h = 144U;
-
-	for (uint16_t ty = sb_y; ty < (uint16_t)(sb_y + sb_h); ty = (uint16_t)(ty + 2U)) {
-		lpm_fb_set_pixel((uint16_t)(sb_x + 1U), ty, LPM_BLACK);
-		lpm_fb_set_pixel((uint16_t)(sb_x + 2U), ty, LPM_BLACK);
-	}
-
-	uint16_t thumb_h = (uint16_t)(sb_h / (uint16_t)SET_ITEM_COUNT);
-	uint16_t max_travel = (uint16_t)(sb_h - thumb_h);
-	uint16_t thumb_y = (SET_ITEM_COUNT > 1U)
-		? (uint16_t)(sb_y + ((uint32_t)cursor_idx * max_travel) /
-				    (uint32_t)(SET_ITEM_COUNT - 1U))
-		: sb_y;
-
-	gfx_fill_rect(sb_x, thumb_y, 4U, thumb_h, LPM_BLACK);
+	/* Left-edge vertical scrollbar (unified style shared with Sensor Debug screens) */
+	gfx_draw_scrollbar(2U, 28U, 144U, cursor_idx, (uint16_t)SET_ITEM_COUNT);
 
 	/* 5 spacious 2x visible rows (`x = 9..173`, `y = 27..171`, 29 px pitch) */
 	for (uint8_t slot = 0U; slot < SETTINGS_VISIBLE_ROWS; slot++) {
@@ -405,7 +389,7 @@ static void settings_on_render(enum watch_power_state pwr_state)
 		const uint16_t px = 18U;
 		const uint16_t py = 32U;
 		const uint16_t pw = 140U;
-		const uint16_t ph = 130U;
+		const uint16_t ph = 110U;
 
 		gfx_fill_rect((uint16_t)(px + 3U), (uint16_t)(py + 3U), pw, ph, LPM_BLACK);
 		gfx_fill_rect(px, py, pw, ph, LPM_WHITE);
@@ -454,8 +438,6 @@ static void settings_on_render(enum watch_power_state pwr_state)
 		ui_draw_text_compact2x((uint16_t)(opt_x + (opt_w - no_tw) / 2U),
 				       (uint16_t)(no_y + 6U), "NO", no_fg, no_bg);
 
-		ui_draw_text_centered((uint16_t)(py + ph - 16U),
-				      "TR:OK   BR:EXIT", LPM_BLACK, LPM_WHITE, 1U);
 	} else if (picker_mode != PICKER_NONE) {
 		const uint16_t px = 14U;
 		const uint16_t py = 32U;

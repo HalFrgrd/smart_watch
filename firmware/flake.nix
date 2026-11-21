@@ -69,6 +69,8 @@
               pkgs.gcc-arm-embedded
               pkgs.git
               pkgs.probe-rs-tools
+              pkgs.dfu-util
+              pkgs.usbutils
             ];
 
             env = {

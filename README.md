@@ -66,11 +66,25 @@ The bottom should be flushso that it sits perfectly flat on the main board.
 Then I test it with a usb c breakout tester. Test for shorts and test for connection.
 
 #### Soldering usb shim to the main board
+Important: I would increase the spacing of the pads for the next revision to make them easier to solder and less likely to bridge.
+
 Use the soldering jig 3d printed part.
-There is a 0.1mm gap at the back of the soldering jig usb c rest for double sided sticky tape.
-with this 0.1mm sticky tape, it shoud line up with the backplate perfectly.
-Verify this is the case.
-Then solder one padand verify again.
+Solder the front two joints while everything is in place in the watch and lining up nicely.
+Remove it from the jig and watch case and solder the rest.
+Test for shorts.
+
+#### Initial bring up
+Test the main board for shorts.
+Plug in usb c. Check that the voltage between the buck and GND is 3V.
+
+- `lsusb` should show and STM device in DFU mode. (No programmer needed since STM32 comes with a USB DFU bootloader from the factory!)
+- `sudo dfu-util -d 0483:df11 -a 0 -s 0x08000000:leave -D build_stm32_dap/zephyr/zephyr.bin`
+- ```bash
+probe-rs list
+The following debug probes were found:
+[0]: SmartWatch CMSIS-DAP -- 0d28:0204-0:39363830313551100001003A (CMSIS-DAP)
+```
+
 
 
 ## notes

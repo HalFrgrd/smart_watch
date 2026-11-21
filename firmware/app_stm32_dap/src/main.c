@@ -1,73 +1,419 @@
 /*
  * Copyright (c) 2026 SmartWatch Project
  * SPDX-License-Identifier: Apache-2.0
+ *
+ * SmartWatch rev13 Interface & Debug MCU Firmware (U2: STM32L432KBU6)
+ *
+ * Responsibilities:
+ *   1. On-board ARM CMSIS-DAP v2.1.0 hardware debugger for U1 (nRF54L15) over USB 2.0 FS
+ *      (VID 0x0d28, PID 0x0204, WinUSB MS OS 2.0 + unique STM32 UID serial number).
+ *   2. Enables STM32L4 hardware Clock Recovery System (CRS) to lock crystal-less HSI48
+ *      to the host PC's 1 kHz USB SOF frames within +/-0.05%.
+ *   3. Zero-jumper re-entry into ST's Factory ROM USB DFU Bootloader (0x1FFF0000 / 0483:df11):
+ *      - Automatically via USB vendor command 0x80 "DFU!" (scripts/stm32_enter_dfu.py), OR
+ *      - By holding SW_1 (PA3) LOW for >= 500 ms while plugging in USB.
+ *   4. Hardware SPI1 Slave responder on SPI_A (PA15/PB3/PB4/PB5) + PB7 (STM32_INT)
+ *      so U1's bring-up firmware can verify all 5 inter-MCU traces end-to-end.
  */
 
-#include <sample_usbd.h>
-
 #include <zephyr/kernel.h>
+#include <zephyr/init.h>
 #include <zephyr/device.h>
+#include <zephyr/drivers/gpio.h>
 #include <zephyr/sys/byteorder.h>
 #include <zephyr/usb/usbd.h>
 #include <zephyr/usb/bos.h>
-#include <zephyr/usb/msos_desc.h>
-#include <zephyr/dap/dap_link.h>
 
-#include <zephyr/logging/log.h>
-#include <zephyr/drivers/gpio.h>
-LOG_MODULE_REGISTER(dap_sample, LOG_LEVEL_INF);
+#include <cmsis_core.h>
+#include <stm32_ll_bus.h>
+#include <stm32_ll_crs.h>
+#include <stm32_ll_gpio.h>
+#include <stm32_ll_spi.h>
+#include <stm32_ll_system.h>
 
-#include "webusb.h"
+#include "cmsis_dap_v2.h"
 #include "msosv2.h"
+#include "webusb.h"
 
-/* Compile-time verification of rev13 STM32L432KBU6 pin assignments in Devicetree */
-BUILD_ASSERT(DT_GPIO_PIN(DT_NODELABEL(dp0), clk_gpios) == 1, "NRF_SWDCLK must be on PA1");
-BUILD_ASSERT(DT_GPIO_PIN(DT_NODELABEL(dp0), dio_gpios) == 2, "NRF_SWDIO must be on PA2");
-BUILD_ASSERT(DT_GPIO_PIN(DT_NODELABEL(dp0), reset_gpios) == 6, "NRF_nRESET must be on PB6");
-BUILD_ASSERT(DT_GPIO_PIN(DT_NODELABEL(button1), gpios) == 3, "SW_1 must be on PA3");
-BUILD_ASSERT(DT_GPIO_PIN(DT_PATH(zephyr_user), vbus_detect_gpios) == 0, "VBUS_3VSAFE must be on PA0");
-BUILD_ASSERT(DT_GPIO_PIN(DT_PATH(zephyr_user), nrf_int_gpios) == 7, "STM32_INT must be on PB7");
+/* =========================================================================
+ * Compile-time Pin Verification against rev13 Schematic
+ * ========================================================================= */
+#define USER_NODE DT_PATH(zephyr_user)
 
-DAP_LINK_CONTEXT_DEFINE(sample_dap_ctx, DEVICE_DT_GET_ONE(zephyr_swdp_gpio));
+BUILD_ASSERT(DT_GPIO_PIN(DT_NODELABEL(button1), gpios) == 3, "SW_1 must be PA3");
+BUILD_ASSERT(DT_GPIO_PIN(USER_NODE, vbus_detect_gpios) == 0, "VBUS_3VSAFE must be PA0");
+BUILD_ASSERT(DT_GPIO_PIN(USER_NODE, nrf_int_gpios) == 7, "STM32_INT must be PB7");
+BUILD_ASSERT(DT_GPIO_PIN(USER_NODE, spi_nss_gpios) == 15, "SPI_A_CS_STM32 must be PA15");
 
+/* =========================================================================
+ * 1. Early Reset Hook: Clean Jump to ST Factory ROM USB DFU (0x1FFF0000)
+ * ========================================================================= */
+#define DFU_MAGIC_WORD_0 0xB007DF01UL
+#define DFU_MAGIC_WORD_1 0x53573133UL /* "SW13" */
+#define STM32L4_SYSMEM_BASE 0x1FFF0000UL
+
+__noinit static volatile uint32_t dfu_magic_flag[2];
+
+static void __NO_RETURN jump_to_stm32_rom_dfu(void)
+{
+	__disable_irq();
+
+	SysTick->CTRL = 0U;
+	SysTick->LOAD = 0U;
+	SysTick->VAL  = 0U;
+
+	for (uint32_t i = 0U; i < ARRAY_SIZE(NVIC->ICER); i++) {
+		NVIC->ICER[i] = 0xFFFFFFFFUL;
+		NVIC->ICPR[i] = 0xFFFFFFFFUL;
+	}
+
+	LL_APB2_GRP1_EnableClock(LL_APB2_GRP1_PERIPH_SYSCFG);
+	LL_SYSCFG_SetRemapMemory(LL_SYSCFG_REMAP_SYSTEMFLASH);
+	__DSB();
+	__ISB();
+
+	uint32_t rom_msp = *(const volatile uint32_t *)(STM32L4_SYSMEM_BASE + 0x00UL);
+	uint32_t rom_rst = *(const volatile uint32_t *)(STM32L4_SYSMEM_BASE + 0x04UL);
+
+	__set_MSP(rom_msp);
+	((void (*)(void))rom_rst)();
+	CODE_UNREACHABLE;
+}
+
+static int early_rom_dfu_check(void)
+{
+	/* Case A: Software-requested DFU reboot via USB vendor command 0x80 "DFU!" */
+	if (dfu_magic_flag[0] == DFU_MAGIC_WORD_0 &&
+	    dfu_magic_flag[1] == DFU_MAGIC_WORD_1) {
+		dfu_magic_flag[0] = 0U;
+		dfu_magic_flag[1] = 0U;
+		jump_to_stm32_rom_dfu();
+	}
+
+	/*
+	 * Case B: Hardware escape hatch — SW_1 (PA3) held LOW continuously for ~500 ms
+	 * during cold plug-in (runs at reset 4 MHz MSI before PLL/USB init).
+	 */
+	LL_AHB2_GRP1_EnableClock(LL_AHB2_GRP1_PERIPH_GPIOA);
+	LL_GPIO_SetPinPull(GPIOA, LL_GPIO_PIN_3, LL_GPIO_PULL_UP);
+	LL_GPIO_SetPinMode(GPIOA, LL_GPIO_PIN_3, LL_GPIO_MODE_INPUT);
+
+	/* Allow internal pull-up (~40 kOhm) to charge pad capacitance first */
+	for (volatile uint32_t settle = 0U; settle < 4000U; settle++) {
+		__NOP();
+	}
+
+	if ((GPIOA->IDR & LL_GPIO_PIN_3) == 0U) {
+		bool held_low = true;
+
+		/* ~500 ms hold check at 4 MHz MSI */
+		for (volatile uint32_t i = 0U; i < 400000U; i++) {
+			if ((GPIOA->IDR & LL_GPIO_PIN_3) != 0U) {
+				held_low = false;
+				break;
+			}
+		}
+		if (held_low) {
+			jump_to_stm32_rom_dfu();
+		}
+	}
+
+	return 0;
+}
+
+SYS_INIT(early_rom_dfu_check, PRE_KERNEL_1, 0);
+
+static void dfu_reboot_work_handler(struct k_work *work)
+{
+	ARG_UNUSED(work);
+	dfu_magic_flag[0] = DFU_MAGIC_WORD_0;
+	dfu_magic_flag[1] = DFU_MAGIC_WORD_1;
+	__DSB();
+	NVIC_SystemReset();
+}
+
+static K_WORK_DELAYABLE_DEFINE(dfu_reboot_work, dfu_reboot_work_handler);
+
+void smartwatch_request_rom_dfu_reboot(void)
+{
+	/* Delay 25 ms so the CMSIS-DAP USB IN response packet completes cleanly first */
+	(void)k_work_schedule(&dfu_reboot_work, K_MSEC(25));
+}
+
+/* =========================================================================
+ * 2. USB 2.0 Full-Speed Device Definition (CMSIS-DAP v2: 0d28:0204)
+ * ========================================================================= */
+#define SMARTWATCH_DAP_VID 0x0d28U
+#define SMARTWATCH_DAP_PID 0x0204U
+
+USBD_DEVICE_DEFINE(sw_usbd,
+		   DEVICE_DT_GET(DT_NODELABEL(zephyr_udc0)),
+		   SMARTWATCH_DAP_VID, SMARTWATCH_DAP_PID);
+
+USBD_DESC_LANG_DEFINE(sw_lang);
+USBD_DESC_MANUFACTURER_DEFINE(sw_mfr, "SmartWatch");
+USBD_DESC_PRODUCT_DEFINE(sw_product, "SmartWatch CMSIS-DAP");
+USBD_DESC_SERIAL_NUMBER_DEFINE(sw_sn);
+USBD_DESC_CONFIG_DEFINE(sw_fs_cfg_desc, "CMSIS-DAP v2 FS");
+
+/* 100 mA max bus power (50 * 2 mA) */
+USBD_CONFIGURATION_DEFINE(sw_fs_config, 0, 50, &sw_fs_cfg_desc);
+
+static const struct usb_bos_capability_lpm sw_bos_cap_lpm = {
+	.bLength = sizeof(struct usb_bos_capability_lpm),
+	.bDescriptorType = USB_DESC_DEVICE_CAPABILITY,
+	.bDevCapabilityType = USB_BOS_CAPABILITY_EXTENSION,
+	.bmAttributes = 0UL,
+};
+
+USBD_DESC_BOS_DEFINE(sw_bos_usbext, sizeof(sw_bos_cap_lpm), &sw_bos_cap_lpm);
+
+static volatile bool usb_is_configured;
+
+static void sw_usbd_msg_cb(struct usbd_context *const ctx, const struct usbd_msg *const msg)
+{
+	ARG_UNUSED(ctx);
+	if (msg->type == USBD_MSG_CONFIGURATION) {
+		usb_is_configured = (msg->status > 0);
+	} else if (msg->type == USBD_MSG_RESET || msg->type == USBD_MSG_SUSPEND) {
+		usb_is_configured = false;
+	}
+}
+
+static void enable_stm32_usb_crs(void)
+{
+	/*
+	 * CRITICAL ON REV13: U2 (STM32L432KBU6) has no external HSE/LSE crystal.
+	 * Enable the hardware Clock Recovery System (CRS) to automatically trim
+	 * HSI48 (48 MHz) against the USB host's 1 kHz Start-Of-Frame (SOF) pulses.
+	 */
+	LL_APB1_GRP1_EnableClock(LL_APB1_GRP1_PERIPH_CRS);
+	LL_CRS_SetSyncDivider(LL_CRS_SYNC_DIV_1);
+	LL_CRS_SetSyncPolarity(LL_CRS_SYNC_POLARITY_RISING);
+	LL_CRS_SetSyncSignalSource(LL_CRS_SYNC_SOURCE_USB);
+	LL_CRS_EnableAutoTrimming();
+	LL_CRS_EnableFreqErrorCounter();
+}
+
+static int setup_and_enable_usb(void)
+{
+	int err;
+
+	enable_stm32_usb_crs();
+
+	err = usbd_add_descriptor(&sw_usbd, &sw_lang);
+	if (err) {
+		return err;
+	}
+	err = usbd_add_descriptor(&sw_usbd, &sw_mfr);
+	if (err) {
+		return err;
+	}
+	err = usbd_add_descriptor(&sw_usbd, &sw_product);
+	if (err) {
+		return err;
+	}
+	err = usbd_add_descriptor(&sw_usbd, &sw_sn);
+	if (err) {
+		return err;
+	}
+
+	err = usbd_add_configuration(&sw_usbd, USBD_SPEED_FS, &sw_fs_config);
+	if (err) {
+		return err;
+	}
+
+	err = usbd_register_all_classes(&sw_usbd, USBD_SPEED_FS, 1, NULL);
+	if (err) {
+		return err;
+	}
+
+	/* Vendor-specific interface descriptor carries class codes (0,0,0 at device level) */
+	usbd_device_set_code_triple(&sw_usbd, USBD_SPEED_FS, 0, 0, 0);
+
+	/* bcdUSB = 2.01 enables host querying of BOS (MS OS 2.0 WinUSB + WebUSB) */
+	(void)usbd_device_set_bcd_usb(&sw_usbd, USBD_SPEED_FS, 0x0201);
+	err = usbd_add_descriptor(&sw_usbd, &sw_bos_usbext);
+	if (err) {
+		return err;
+	}
+	err = usbd_add_descriptor(&sw_usbd, &bos_vreq_msosv2);
+	if (err) {
+		return err;
+	}
+	err = usbd_add_descriptor(&sw_usbd, &bos_vreq_webusb);
+	if (err) {
+		return err;
+	}
+
+	(void)usbd_msg_register_cb(&sw_usbd, sw_usbd_msg_cb);
+
+	err = usbd_init(&sw_usbd);
+	if (err) {
+		return err;
+	}
+
+	return usbd_enable(&sw_usbd);
+}
+
+/* =========================================================================
+ * 3. Inter-MCU SPI_A Slave Responder (PA15/PB3/PB4/PB5) + PB7 (STM32_INT)
+ * =========================================================================
+ * Pre-loads SPI1 hardware TXFIFO with [0x5A, 'S', 'T', status_byte]:
+ *   status_byte bit 0 = VBUS_3VSAFE (PA0)
+ *   status_byte bit 1 = SW_1 pressed (!PA3)
+ *   status_byte bit 2 = USB configured
+ *   status_byte bits 7..4 = rolling 4-bit transaction counter
+ *
+ * When U1 sends [0xA5, 'I', 'N', 'T'], U2 pulses PB7 (STM32_INT -> U1 P1.15)
+ * HIGH for 12 ms so U1's bring-up suite can verify the interrupt trace too.
+ */
+static const struct gpio_dt_spec vbus_gpio = GPIO_DT_SPEC_GET(USER_NODE, vbus_detect_gpios);
+static const struct gpio_dt_spec nrf_int_gpio = GPIO_DT_SPEC_GET(USER_NODE, nrf_int_gpios);
+static const struct gpio_dt_spec sw1_gpio = GPIO_DT_SPEC_GET(DT_NODELABEL(button1), gpios);
+
+static uint8_t spi_tx_seq;
+
+static uint8_t build_spi_status_byte(void)
+{
+	uint8_t status = (uint8_t)((spi_tx_seq & 0x0FU) << 4);
+
+	if (gpio_pin_get_dt(&vbus_gpio) > 0) {
+		status |= BIT(0);
+	}
+	if (gpio_pin_get_dt(&sw1_gpio) > 0) {
+		status |= BIT(1);
+	}
+	if (usb_is_configured) {
+		status |= BIT(2);
+	}
+	return status;
+}
+
+static void spi1_slave_arm_fifo(void)
+{
+	/* Pulse APB2 SPI1 reset to guarantee 100% clean bit/byte alignment on every CS frame */
+	LL_APB2_GRP1_ForceReset(LL_APB2_GRP1_PERIPH_SPI1);
+	LL_APB2_GRP1_ReleaseReset(LL_APB2_GRP1_PERIPH_SPI1);
+
+	LL_SPI_SetTransferDirection(SPI1, LL_SPI_FULL_DUPLEX);
+	LL_SPI_SetMode(SPI1, LL_SPI_MODE_SLAVE);
+	LL_SPI_SetDataWidth(SPI1, LL_SPI_DATAWIDTH_8BIT);
+	LL_SPI_SetClockPolarity(SPI1, LL_SPI_POLARITY_LOW);
+	LL_SPI_SetClockPhase(SPI1, LL_SPI_PHASE_1EDGE);
+	LL_SPI_SetNSSMode(SPI1, LL_SPI_NSS_HARD_INPUT);
+	LL_SPI_SetTransferBitOrder(SPI1, LL_SPI_MSB_FIRST);
+	LL_SPI_SetRxFIFOThreshold(SPI1, LL_SPI_RX_FIFO_TH_QUARTER);
+
+	/* Pre-load 4-byte TXFIFO so byte 0 clocks out immediately on the first SCK edge */
+	uint8_t status = build_spi_status_byte();
+
+	LL_SPI_TransmitData8(SPI1, 0x5AU);
+	LL_SPI_TransmitData8(SPI1, (uint8_t)'S');
+	LL_SPI_TransmitData8(SPI1, (uint8_t)'T');
+	LL_SPI_TransmitData8(SPI1, status);
+
+	LL_SPI_Enable(SPI1);
+}
+
+static void spi1_slave_hw_init(void)
+{
+	LL_AHB2_GRP1_EnableClock(LL_AHB2_GRP1_PERIPH_GPIOA);
+	LL_AHB2_GRP1_EnableClock(LL_AHB2_GRP1_PERIPH_GPIOB);
+	LL_APB2_GRP1_EnableClock(LL_APB2_GRP1_PERIPH_SPI1);
+
+	/* PA15: SPI1_NSS (AF5, Pull-Up so CS stays de-asserted while U1 is in reset/flashing) */
+	LL_GPIO_SetPinPull(GPIOA, LL_GPIO_PIN_15, LL_GPIO_PULL_UP);
+	LL_GPIO_SetPinSpeed(GPIOA, LL_GPIO_PIN_15, LL_GPIO_SPEED_FREQ_VERY_HIGH);
+	LL_GPIO_SetAFPin_8_15(GPIOA, LL_GPIO_PIN_15, LL_GPIO_AF_5);
+	LL_GPIO_SetPinMode(GPIOA, LL_GPIO_PIN_15, LL_GPIO_MODE_ALTERNATE);
+
+	/* PB3: SPI1_SCK (AF5, Pull-Down for Mode 0 idle low) */
+	LL_GPIO_SetPinPull(GPIOB, LL_GPIO_PIN_3, LL_GPIO_PULL_DOWN);
+	LL_GPIO_SetPinSpeed(GPIOB, LL_GPIO_PIN_3, LL_GPIO_SPEED_FREQ_VERY_HIGH);
+	LL_GPIO_SetAFPin_0_7(GPIOB, LL_GPIO_PIN_3, LL_GPIO_AF_5);
+	LL_GPIO_SetPinMode(GPIOB, LL_GPIO_PIN_3, LL_GPIO_MODE_ALTERNATE);
+
+	/* PB4: SPI1_MISO (AF5, Push-Pull; hardware tri-states MISO automatically when NSS=1) */
+	LL_GPIO_SetPinOutputType(GPIOB, LL_GPIO_PIN_4, LL_GPIO_OUTPUT_PUSHPULL);
+	LL_GPIO_SetPinPull(GPIOB, LL_GPIO_PIN_4, LL_GPIO_PULL_NO);
+	LL_GPIO_SetPinSpeed(GPIOB, LL_GPIO_PIN_4, LL_GPIO_SPEED_FREQ_VERY_HIGH);
+	LL_GPIO_SetAFPin_0_7(GPIOB, LL_GPIO_PIN_4, LL_GPIO_AF_5);
+	LL_GPIO_SetPinMode(GPIOB, LL_GPIO_PIN_4, LL_GPIO_MODE_ALTERNATE);
+
+	/* PB5: SPI1_MOSI (AF5, Pull-Down) */
+	LL_GPIO_SetPinPull(GPIOB, LL_GPIO_PIN_5, LL_GPIO_PULL_DOWN);
+	LL_GPIO_SetPinSpeed(GPIOB, LL_GPIO_PIN_5, LL_GPIO_SPEED_FREQ_VERY_HIGH);
+	LL_GPIO_SetAFPin_0_7(GPIOB, LL_GPIO_PIN_5, LL_GPIO_AF_5);
+	LL_GPIO_SetPinMode(GPIOB, LL_GPIO_PIN_5, LL_GPIO_MODE_ALTERNATE);
+
+	spi1_slave_arm_fifo();
+}
+
+static void spi1_slave_poll_service(void)
+{
+	/* Only service RXFIFO once NSS (PA15) has returned HIGH (frame complete) */
+	if ((GPIOA->IDR & LL_GPIO_PIN_15) == 0U) {
+		return;
+	}
+	if (LL_SPI_GetRxFIFOLevel(SPI1) == LL_SPI_RX_FIFO_EMPTY) {
+		return;
+	}
+
+	uint8_t rx[4] = {0};
+	size_t n = 0U;
+
+	while (LL_SPI_GetRxFIFOLevel(SPI1) != LL_SPI_RX_FIFO_EMPTY && n < sizeof(rx)) {
+		rx[n++] = LL_SPI_ReceiveData8(SPI1);
+	}
+	while (LL_SPI_GetRxFIFOLevel(SPI1) != LL_SPI_RX_FIFO_EMPTY) {
+		(void)LL_SPI_ReceiveData8(SPI1);
+	}
+
+	spi_tx_seq++;
+	spi1_slave_arm_fifo();
+
+	/* Check if U1 requested a PB7 -> P1.15 interrupt line verification pulse */
+	if (n >= 4U && rx[0] == 0xA5U && rx[1] == 'I' && rx[2] == 'N' && rx[3] == 'T') {
+		gpio_pin_set_dt(&nrf_int_gpio, 1);
+		k_msleep(12);
+		gpio_pin_set_dt(&nrf_int_gpio, 0);
+	}
+}
+
+/* =========================================================================
+ * Main Entry
+ * ========================================================================= */
 int main(void)
 {
-	struct usbd_context *sample_usbd;
-	int ret;
+	(void)gpio_pin_configure_dt(&vbus_gpio, GPIO_INPUT);
+	(void)gpio_pin_configure_dt(&sw1_gpio, GPIO_INPUT);
+	(void)gpio_pin_configure_dt(&nrf_int_gpio, GPIO_OUTPUT_INACTIVE);
 
-	ret = dap_link_init(&sample_dap_ctx);
-	if (ret) {
+	smartwatch_swd_hw_init();
+	spi1_slave_hw_init();
+
+	int ret = setup_and_enable_usb();
+
+	if (ret != 0) {
 		return ret;
 	}
 
-	ret = dap_link_backend_usb_init(&sample_dap_ctx);
-	if (ret) {
-		return ret;
-	}
+	uint32_t status_refresh_ticks = 0U;
 
-	sample_usbd = sample_usbd_setup_device(NULL);
-	if (sample_usbd == NULL) {
-		return -ENODEV;
-	}
+	while (1) {
+		spi1_slave_poll_service();
 
-	ret = usbd_add_descriptor(sample_usbd, &bos_vreq_msosv2);
-	if (ret) {
-		return ret;
-	}
+		/* Periodically refresh idle SPI TXFIFO status byte when CS is inactive */
+		if (++status_refresh_ticks >= 250U) {
+			status_refresh_ticks = 0U;
+			if ((GPIOA->IDR & LL_GPIO_PIN_15) != 0U &&
+			    LL_SPI_GetRxFIFOLevel(SPI1) == LL_SPI_RX_FIFO_EMPTY) {
+				spi1_slave_arm_fifo();
+			}
+		}
 
-	ret = usbd_add_descriptor(sample_usbd, &bos_vreq_webusb);
-	if (ret) {
-		return ret;
-	}
-
-	ret = usbd_init(sample_usbd);
-	if (ret) {
-		return ret;
-	}
-
-	ret = usbd_enable(sample_usbd);
-	if (ret) {
-		return ret;
+		k_msleep(2);
 	}
 
 	return 0;

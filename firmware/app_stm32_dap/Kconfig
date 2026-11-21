@@ -1,3 +1,2 @@
-# SmartWatch STM32 CMSIS-DAP
-source "samples/subsys/usb/common/Kconfig.sample_usbd"
+# SmartWatch STM32L432KBU6 CMSIS-DAP v2 + Inter-MCU Bridge
 source "Kconfig.zephyr"

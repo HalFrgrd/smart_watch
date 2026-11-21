@@ -1,14 +1,37 @@
 /*
  * Copyright (c) 2026 SmartWatch Project
  * SPDX-License-Identifier: Apache-2.0
+ *
+ * Hardware overlay for U2 (STM32L432KBU6, UFQFPN-32) on SmartWatch rev13:
+ * - Powered by continuous 3V0 rail (nPM1300 BUCK2).
+ * - Crystal-less: PC14/PC15 are unconnected; runs from HSI16->PLL (80 MHz)
+ *   and HSI48 (48 MHz USB FS) trimmed by hardware CRS from USB SOF.
+ * - PA0  (Pin 6):  VBUS_3VSAFE (R5=100k / R4=150k divider from nPM1300 VBUSOUT)
+ * - PA1  (Pin 7):  NRF_SWDCLK  (via R15=470 Ohm to U1 Pad 28 & J4 Pad 2)
+ * - PA2  (Pin 8):  NRF_SWDIO   (via R16=470 Ohm to U1 Pad 2  & J4 Pad 3)
+ * - PA3  (Pin 9):  SW_1        (shared pushbutton SW11 with U1 P0.04)
+ * - PA11 (Pin 21): USB_D-
+ * - PA12 (Pin 22): USB_D+
+ * - PA13 (Pin 23): STM32_SWDIO  (J5 Pad 3)
+ * - PA14 (Pin 24): STM32_SWDCLK (J5 Pad 2)
+ * - PA15 (Pin 25): SPI_A_CS_STM32 (SPI1_NSS  <- U1 P1.10 Pad 18)
+ * - PB3  (Pin 26): SPI_A_CLK      (SPI1_SCK  <- U1 P1.12 Pad 17)
+ * - PB4  (Pin 27): SPI_A_MISO     (SPI1_MISO -> U1 P1.11 Pad 15)
+ * - PB5  (Pin 28): SPI_A_MOSI     (SPI1_MOSI <- U1 P1.14 Pad 32)
+ * - PB6  (Pin 29): NRF_nRESET     (Open-Drain -> U1 nRESET Pad 37)
+ * - PB7  (Pin 30): STM32_INT      (Interrupt  -> U1 P1.15 Pad 31)
+ * - PH3  (Pin 31): BOOT0          (R6=10k pull-down to GND)
  */
 
 /delete-node/ &green_led;
 
 / {
+	model = "SmartWatch rev13 Interface MCU (STM32L432KBU6)";
+
 	chosen {
 		/delete-property/ zephyr,console;
 		/delete-property/ zephyr,shell-uart;
+		/delete-property/ zephyr,canbus;
 	};
 
 	aliases {
@@ -16,22 +39,6 @@
 		sw0 = &button1;
 	};
 
-	/*
-	 * On-board CMSIS-DAP SWD programmer to nRF54L15 (U1):
-	 * - PA1 (Pin 7):  NRF_SWDCLK (via R15 = 470 Ohm)
-	 * - PA2 (Pin 8):  NRF_SWDIO  (via R16 = 470 Ohm)
-	 * - PB6 (Pin 29): NRF_nRESET
-	 */
-	dp0: dp0 {
-		compatible = "zephyr,swdp-gpio";
-		status = "okay";
-		clk-gpios = <&gpioa 1 GPIO_ACTIVE_HIGH>;
-		dio-gpios = <&gpioa 2 (GPIO_PULL_UP | GPIO_ACTIVE_HIGH)>;
-		reset-gpios = <&gpiob 6 GPIO_ACTIVE_LOW>;
-		port-write-cycles = <1>;
-	};
-
-	/* Shared SW_1 pushbutton (SW11, connected to STM32 PA3 Pin 9 and nRF54L15 P0.04) */
 	buttons {
 		compatible = "gpio-keys";
 		button1: button_1 {
@@ -40,43 +47,47 @@
 		};
 	};
 
-	/*
-	 * Board-specific control/sense GPIOs:
-	 * - vbus-detect-gpios: PA0 (WKUP1, Pin 6) VBUS_3VSAFE (R5=100k / R4=150k divider from VBUS_PRESCENCE)
-	 * - nrf-int-gpios:     PB7 (Pin 30) STM32_INT wakeup line to nRF54L15 P1.15
-	 */
 	zephyr,user {
+		swd-clk-gpios = <&gpioa 1 GPIO_ACTIVE_HIGH>;
+		swd-dio-gpios = <&gpioa 2 (GPIO_PULL_UP | GPIO_ACTIVE_HIGH)>;
+		swd-nreset-gpios = <&gpiob 6 (GPIO_OPEN_DRAIN | GPIO_ACTIVE_LOW)>;
 		vbus-detect-gpios = <&gpioa 0 GPIO_ACTIVE_HIGH>;
 		nrf-int-gpios = <&gpiob 7 GPIO_ACTIVE_HIGH>;
+		spi-nss-gpios = <&gpioa 15 GPIO_ACTIVE_LOW>;
 	};
 };
 
+/* Enable internal 48 MHz RC oscillator for USB FS (trimmed via CRS in main.c) */
 &clk_hsi48 {
 	status = "okay";
 };
 
-/* USB 2.0 FS on PA11 (USB_D-, Pin 21) and PA12 (USB_D+, Pin 22) */
+/* Explicitly ensure external LSE/HSE remain disabled (PC14/PC15 floating on rev13) */
+&clk_lse {
+	status = "disabled";
+};
+
+&clk_hse {
+	status = "disabled";
+};
+
+/* USB 2.0 Full-Speed on PA11 (D-) and PA12 (D+) */
 zephyr_udc0: &usb {
 	pinctrl-0 = <&usb_dm_pa11 &usb_dp_pa12>;
 	pinctrl-names = "default";
 	status = "okay";
 };
 
-/*
- * Inter-MCU SPI_A Slave link (max 8 MHz):
- * - PA15 (Pin 25): SPI_A_CS_STM32 (SPI1_NSS)  <-> nRF54L15 P1.10
- * - PB3  (Pin 26): SPI_A_CLK      (SPI1_SCK)  <-> nRF54L15 P1.12
- * - PB4  (Pin 27): SPI_A_MISO     (SPI1_MISO) <-> nRF54L15 P1.11
- * - PB5  (Pin 28): SPI_A_MOSI     (SPI1_MOSI) <-> nRF54L15 P1.14
- */
+/* Disable Nucleo-L432KC default peripherals so their pins remain untouched */
 &spi1 {
-	pinctrl-0 = <&spi1_nss_pa15 &spi1_sck_pb3
-		     &spi1_miso_pb4 &spi1_mosi_pb5>;
-	pinctrl-names = "default";
-	status = "okay";
+	status = "disabled";
 };
 
 &timers2 {
+	status = "disabled";
+};
+
+&usart1 {
 	status = "disabled";
 };
 
@@ -92,7 +103,11 @@ zephyr_udc0: &usb {
 	status = "disabled";
 };
 
-/* U2 is STM32L432KBU6 (128 KB Flash, 64 KB SRAM) */
+&rtc {
+	status = "disabled";
+};
+
+/* U2 is STM32L432KBU6: 128 KB Flash (not 256 KB KC), 64 KB SRAM */
 /delete-node/ &storage_partition;
 
 &flash0 {
@@ -109,5 +124,3 @@ zephyr_udc0: &usb {
 		};
 	};
 };
-
-

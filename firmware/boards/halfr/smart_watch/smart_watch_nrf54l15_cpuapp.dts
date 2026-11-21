@@ -1,13 +1,18 @@
 /*
  * Copyright (c) 2026 SmartWatch Project
  * SPDX-License-Identifier: Apache-2.0
+ *
+ * Copper-verified Devicetree for SmartWatch rev13 Main MCU (U1: HJSIP HJ-N54_SIP-L15 / nRF54L15):
+ * - Clocks: Both 32 MHz HFXO and 32.768 kHz LFXO are integrated inside HJ-N54_SIP-L15
+ *   (Pad 12 XL2 & Pad 34 XL1 left unconnected externally per HJSIP manual; internal load caps).
+ * - RF: Pad 23 (RF) -> R7 (0 Ohm) -> Pad 24 (BOARD_ANT) internal antenna.
+ * - SWD: Pad 2 (SWDIO), Pad 28 (SWDCLK), Pad 37 (nRESET) -> U2 STM32L432 CMSIS-DAP & J4.
  */
 
 /dts-v1/;
 #include <nordic/nrf54l15_cpuapp.dtsi>
 #include <zephyr/dt-bindings/regulator/nrf5x.h>
 #include <zephyr/dt-bindings/regulator/npm13xx.h>
-#include <zephyr/dt-bindings/led/led.h>
 #include <zephyr/dt-bindings/pwm/pwm.h>
 #include "smart_watch-pinctrl.dtsi"
 
@@ -18,9 +23,9 @@
 	chosen {
 		zephyr,sram = &cpuapp_sram;
 		zephyr,flash = &cpuapp_rram;
+		zephyr,flash-controller = &rram_controller;
 		zephyr,console = &rtt_console;
-		zephyr,display = &ls0xx;
-		zephyr,led-strip = &rgb_leds;
+		zephyr,shell-uart = &rtt_console;
 		nordic,pm-ext-flash = &w25q512jv;
 	};
 
@@ -43,9 +48,10 @@
 		};
 		button2: button_2 {
 			/*
-			 * CRITICAL: P1.07 is also wired via Schottky diode D2 (1N5819WS) to
-			 * nPM1300 SHPHLD (Pin 15). Must ALWAYS be configured with internal
-			 * pull-up (GPIO_PULL_UP), never pull-down or driven low!
+			 * CRITICAL SAFETY INVARIANT:
+			 * P1.07 is wired via Schottky diode D2 (1N5819WS, cathode -> P1.07,
+			 * anode -> nPM1300 SHPHLD Pin 15). MUST ALWAYS keep GPIO_PULL_UP,
+			 * NEVER pull-down or drive low!
 			 */
 			gpios = <&gpio1 7 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
 			label = "SW_2";
@@ -70,27 +76,15 @@
 	};
 
 	/*
-	 * RGB LEDs LED1, LED2 (XL-2121RGBC-WS2812B, powered by switched 3V0_PERIPH_SECONDARY
-	 * rail from nPM1300 LSOUT2/LDO2):
-	 * LED_DATA_IN: P2.07 (U1 Pad 21) -> LED2 -> LED1
-	 */
-	rgb_leds: ws2812 {
-		compatible = "worldsemi,ws2812-gpio";
-		chain-length = <2>;
-		color-mapping = <LED_COLOR_ID_GREEN
-				 LED_COLOR_ID_RED
-				 LED_COLOR_ID_BLUE>;
-		gpios = <&gpio2 7 GPIO_ACTIVE_HIGH>;
-	};
-
-	/*
 	 * Board-specific control/interrupt GPIOs:
-	 * - stm32-int-gpios: P1.15 (U1 Pad 31) <-> STM32 PB7 (Pin 30) Inter-MCU wakeup interrupt
-	 * - led-data-gpios:  P2.07 (U1 Pad 21) -> LED2 -> LED1 WS2812B data line
+	 * - stm32-int-gpios: P1.15 (U1 Pad 31) <- STM32 PB7 (Pin 30) Inter-MCU wakeup/IRQ
+	 * - led-data-gpios:  P2.07 (U1 Pad 21) -> R8 (100R) -> LED2 -> LED1 (WS2812B)
+	 * - lcd-disp-gpios:  P1.13 (U1 Pad 14) -> FPC1 Pin 5 (JDI LPM013M126A DISP)
 	 */
 	zephyr,user {
 		stm32-int-gpios = <&gpio1 15 GPIO_ACTIVE_HIGH>;
 		led-data-gpios = <&gpio2 7 GPIO_ACTIVE_HIGH>;
+		lcd-disp-gpios = <&gpio1 13 GPIO_ACTIVE_HIGH>;
 	};
 
 	/* Reserved 16 KB SRAM region for FLPR Software-Defined QSPI (sQSPI) peripheral */
@@ -106,9 +100,12 @@
 			#size-cells = <1>;
 
 			/*
-			 * U6 Winbond W25Q512JVEIQ (512 Mbit / 64 MB QSPI NOR Flash on 3V0 rail)
+			 * U6 Winbond W25Q512JVEIQ (512 Mbit / 64 MB NOR Flash on 3V0 rail)
 			 * Connected to P2.00-P2.05 (IO3=P2.00, CLK=P2.01, IO0=P2.02, IO2=P2.03,
-			 * IO1=P2.04, CS=P2.05)
+			 * IO1=P2.04, CS=P2.05).
+			 * Configured in standard JEDEC 4-byte 1-1-1 MSPI mode (8 MHz, CE=1)
+			 * so /WP (P2.03) and /HOLD-or-/RESET (P2.00) stay pulled high via
+			 * sqspi_default bias-pull-up without needing chip-specific SFDP tables.
 			 */
 			sqspi: sqspi@3b40 {
 				compatible = "nordic,nrf-sqspi";
@@ -122,17 +119,15 @@
 					compatible = "jedec,mspi-nor";
 					status = "okay";
 					reg = <0>;
-					jedec-id = [ef 40 20];
 					size = <DT_SIZE_M(512)>;
-					quad-enable-requirements = "S2B1v1";
 					use-4byte-addressing;
 					has-dpd;
 					t-enter-dpd = <3000>;
 					t-exit-dpd = <30000>;
-					mspi-max-frequency = <DT_FREQ_M(16)>;
-					mspi-io-mode = "MSPI_IO_MODE_QUAD_1_4_4";
+					mspi-max-frequency = <DT_FREQ_M(8)>;
+					mspi-io-mode = "MSPI_IO_MODE_SINGLE";
 					mspi-data-rate = "MSPI_DATA_RATE_SINGLE";
-					mspi-hardware-ce-num = <0>;
+					mspi-hardware-ce-num = <1>;
 					mspi-cpp-mode = "MSPI_CPP_MODE_0";
 					mspi-endian = "MSPI_BIG_ENDIAN";
 					mspi-ce-polarity = "MSPI_CE_ACTIVE_LOW";
@@ -147,11 +142,11 @@
 		sw2 = &button3;
 		sw3 = &button4;
 		pwm-led0 = &buzzer_pwm;
-		led-strip = &rgb_leds;
 		ambient-temp0 = &sht41;
 		imu0 = &bmi270;
 		pmic0 = &npm1300;
 		ext-flash0 = &w25q512jv;
+		watchdog0 = &wdt31;
 	};
 };
 
@@ -159,6 +154,23 @@
 	status = "okay";
 	reg = <0x20000000 DT_SIZE_K(240)>;
 	ranges = <0x0 0x20000000 DT_SIZE_K(240)>;
+};
+
+&clock {
+	status = "okay";
+};
+
+/* HJ-N54_SIP-L15 integrates both 32.768 kHz LFXO and 32 MHz HFXO using nRF54L internal caps */
+&lfxo {
+	load-capacitors = "internal";
+	load-capacitance-femtofarad = <16000>;
+	status = "okay";
+};
+
+&hfxo {
+	load-capacitors = "internal";
+	load-capacitance-femtofarad = <15000>;
+	status = "okay";
 };
 
 &cpuflpr_vpr {
@@ -181,6 +193,18 @@
 &grtc {
 	owned-channels = <0 1 2 3 4 5 6 7 8 9 10 11>;
 	child-owned-channels = <3 4 7 8 9 10 11>;
+	status = "okay";
+};
+
+&radio {
+	status = "okay";
+};
+
+&temp {
+	status = "okay";
+};
+
+&wdt31 {
 	status = "okay";
 };
 
@@ -270,8 +294,8 @@
 
 	/*
 	 * U5 Bosch BMI270 6-axis IMU (I2C addr 0x68, INT1 on P1.05 Pad 11).
-	 * Note: U9 Bosch BMM150 magnetometer (WLCSP-12, PS=3V0 for I2C mode) is connected
-	 * to the BMI270 auxiliary I2C master bus (ASDx/ASCx on 3V0 rail via 4.7k R13/R14).
+	 * U9 Bosch BMM150 magnetometer (WLCSP-12, PS=3V0, CSB=3V0, SDO=GND -> addr 0x12)
+	 * is connected to BMI270's auxiliary I2C master bus (ASDx/ASCx on 3V0 via 4.7k R13/R14).
 	 */
 	bmi270: bmi270@68 {
 		compatible = "bosch,bmi270";
@@ -288,12 +312,12 @@
 };
 
 /*
- * Inter-MCU SPI_A Master on Port 1 (nRF54L15 SPIM21 = Master, STM32L432 SPI1 = Slave, max 8 MHz):
+ * Inter-MCU SPI_A Master on Port 1 (nRF54L15 SPIM21 = Master, STM32L432 SPI1 = Slave):
  * - CS:   P1.10 (Pad 18) <-> STM32 PA15
  * - MISO: P1.11 (Pad 15) <-> STM32 PB4
  * - CLK:  P1.12 (Pad 17) <-> STM32 PB3
  * - MOSI: P1.14 (Pad 32) <-> STM32 PB5
- * - INT:  P1.15 (Pad 31) <-> STM32 PB7
+ * - INT:  P1.15 (Pad 31) <-  STM32 PB7
  */
 &spi21 {
 	status = "okay";
@@ -301,15 +325,21 @@
 	pinctrl-1 = <&spi21_sleep>;
 	pinctrl-names = "default", "sleep";
 	cs-gpios = <&gpio1 10 GPIO_ACTIVE_LOW>;
+
+	stm32_bridge: stm32-bridge@0 {
+		compatible = "vnd,spi-device";
+		reg = <0>;
+		spi-max-frequency = <2000000>;
+	};
 };
 
 /*
- * Display SPI_B Master on Port 2 (Sharp Memory LCD LS013B7DH03 / LS013B7DH05 on FPC1, 3V0 rail):
+ * Display SPI_B Master on Port 2 (JDI LPM013M126A 176x176 8-color RGB MIP on FPC1, 3V0 rail):
  * - CLK:  P2.06 (Pad 29)
  * - MOSI: P2.08 (Pad 16)
  * - CS:   P2.10 (Pad 3, active HIGH)
- * - DISP: P1.13 (Pad 14)
- * - EXTCOMIN & EXTMODE: tied to GND (software SPI COM inversion via M1 bit)
+ * - DISP: P1.13 (Pad 14, via zephyr,user lcd-disp-gpios)
+ * - EXTCOMIN (Pin 4) & EXTMODE (Pin 8): tied to GND -> serial VCOM via M1 bit (0x40)
  */
 &spi00 {
 	status = "okay";
@@ -318,14 +348,10 @@
 	pinctrl-names = "default", "sleep";
 	cs-gpios = <&gpio2 10 GPIO_ACTIVE_HIGH>;
 
-	ls0xx: ls0xx@0 {
-		compatible = "sharp,ls0xx";
+	lpm013m126a_spi: lpm013m126a@0 {
+		compatible = "vnd,spi-device";
 		reg = <0>;
 		spi-max-frequency = <2000000>;
-		width = <144>;
-		height = <168>;
-		disp-en-gpios = <&gpio1 13 GPIO_ACTIVE_HIGH>;
-		serial-vcom-inversion;
 	};
 };
 
@@ -336,4 +362,3 @@
 	pinctrl-1 = <&pwm20_sleep>;
 	pinctrl-names = "default", "sleep";
 };
-

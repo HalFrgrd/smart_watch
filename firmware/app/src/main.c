@@ -46,7 +46,7 @@ static void print_rtt_help(void)
 	printk("  ble [adv|on|off]      : Cycle or set BLE mode\n");
 	printk("  bl                    : Trigger 5-second white cutout backlight\n");
 	printk("  beep / tune           : Play buzzer chirp or 'Morning Mood' startup tune\n");
-	printk("  time YYYY-MM-DD HH:MM : Set wall-clock calendar & save to RRAM\n");
+	printk("  dangerous_time_set YYYY-MM-DD HH:MM : Override clock & save to RRAM (may skew logs)\n");
 	printk("  btn <1..4> [long]     : Inject virtual button press (1=TR,2=TL,3=BL,4=BR)\n");
 	printk("  ls / tail             : List /lfs .jsonl files or print latest JSON log lines\n");
 	printk("  reboot                : Cold-reboot nRF54L15\n");
@@ -168,18 +168,18 @@ static void handle_rtt_cmd(char *line)
 	} else if (strcmp(line, "tune") == 0) {
 		feedback_mgr_play_morning_mood();
 		printk("[SND] Playing Grieg 'Morning Mood' (~10s)...\n");
-	} else if (strncmp(line, "time ", 5) == 0) {
+	} else if (strncmp(line, "dangerous_time_set ", 19) == 0) {
 		unsigned int y = 0U, m = 0U, d = 0U, hh = 0U, mm = 0U, ss = 0U;
-		int matched = sscanf(line + 5, "%u-%u-%u %u:%u:%u", &y, &m, &d, &hh, &mm, &ss);
+		int matched = sscanf(line + 19, "%u-%u-%u %u:%u:%u", &y, &m, &d, &hh, &mm, &ss);
 
 		if (matched >= 5 &&
 		    time_mgr_set_datetime((uint16_t)y, (uint8_t)m, (uint8_t)d,
 					  (uint8_t)hh, (uint8_t)mm,
 					  (matched >= 6) ? (uint8_t)ss : 0U) == 0) {
-			printk("[TIME] Updated to %04u-%02u-%02u %02u:%02u:%02u\n",
+			printk("[TIME] Manually overridden -> %04u-%02u-%02u %02u:%02u:%02u\n",
 			       y, m, d, hh, mm, (matched >= 6) ? ss : 0U);
 		} else {
-			printk("[TIME] Usage: time YYYY-MM-DD HH:MM[:SS]\n");
+			printk("[TIME] Usage: dangerous_time_set YYYY-MM-DD HH:MM[:SS]\n");
 		}
 	} else if (strncmp(line, "btn ", 4) == 0) {
 		int b = atoi(line + 4);

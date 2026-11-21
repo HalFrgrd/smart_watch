@@ -260,8 +260,11 @@ static int flush_ram_buffer_locked(void)
 	return 0;
 }
 
-static int append_line_locked(const char *line, size_t len)
+static int append_line_locked(const char *line, size_t len, bool *did_flush_out)
 {
+	if (did_flush_out != NULL) {
+		*did_flush_out = false;
+	}
 	if (len == 0U || len >= RAM_BUF_BYTES) {
 		return -EINVAL;
 	}
@@ -270,6 +273,9 @@ static int append_line_locked(const char *line, size_t len)
 
 		if (rc != 0) {
 			return rc;
+		}
+		if (did_flush_out != NULL) {
+			*did_flush_out = true;
 		}
 	}
 	memcpy(&ram_buf[ram_used], line, len);
@@ -316,7 +322,7 @@ int flash_log_init(void)
 
 	if (n > 0 && (size_t)n < sizeof(line)) {
 		next_seq++;
-		(void)append_line_locked(line, (size_t)n);
+		(void)append_line_locked(line, (size_t)n, NULL);
 	}
 
 	uint32_t f_idx = active_file_idx;
@@ -387,13 +393,19 @@ int flash_log_append_sensor_1min(float temp_c, float rh_pct, bool env_valid,
 	}
 
 	int rc = -ENOMEM;
+	bool did_flush = false;
 
 	if (n > 0 && (size_t)n < sizeof(line)) {
 		next_seq++;
-		rc = append_line_locked(line, (size_t)n);
+		rc = append_line_locked(line, (size_t)n, &did_flush);
 	}
 
 	(void)k_mutex_unlock(&flog_mutex);
+
+	/* Piggyback ZMS wall-clock checkpoint on every ~13 min LittleFS flush (outside mutex) */
+	if (did_flush) {
+		time_mgr_save_now();
+	}
 	return rc;
 }
 
@@ -417,7 +429,7 @@ int flash_log_append_time_anchor(uint32_t new_unix_ts, uint32_t prev_unix_ts, ui
 
 	if (n > 0 && (size_t)n < sizeof(line)) {
 		next_seq++;
-		rc = append_line_locked(line, (size_t)n);
+		rc = append_line_locked(line, (size_t)n, NULL);
 	}
 
 	(void)k_mutex_unlock(&flog_mutex);

@@ -16,7 +16,6 @@
 #include "managers/ble_mgr.h"
 #include "managers/feedback_mgr.h"
 #include "managers/power_mgr.h"
-#include "managers/time_mgr.h"
 #include "ui/fonts.h"
 #include "ui/gfx.h"
 #include "ui/status_bar.h"
@@ -34,18 +33,14 @@ enum settings_item_id {
 	SET_ITEM_BLE      = 0,
 	SET_ITEM_SOUND    = 1,
 	SET_ITEM_LIGHT    = 2,
-	SET_ITEM_HOUR     = 3,
-	SET_ITEM_MIN      = 4,
-	SET_ITEM_POWEROFF = 5,
-	SET_ITEM_REBOOT   = 6,
-	SET_ITEM_COUNT    = 7,
+	SET_ITEM_POWEROFF = 3,
+	SET_ITEM_REBOOT   = 4,
+	SET_ITEM_COUNT    = 5,
 };
 
 enum settings_picker_mode {
 	PICKER_NONE     = 0,
-	PICKER_HOUR     = 1,
-	PICKER_MIN      = 2,
-	PICKER_POWEROFF = 3,
+	PICKER_POWEROFF = 1,
 };
 
 static uint8_t cursor_idx;
@@ -54,7 +49,6 @@ static enum settings_picker_mode picker_mode;
 static uint8_t picker_val;
 static struct watch_ble_msg st_ble;
 static struct watch_power_msg st_pwr;
-static struct watch_time_msg st_time;
 
 static void sync_scroll_window(void)
 {
@@ -72,7 +66,6 @@ static void settings_refresh_snapshots(void)
 {
 	ble_mgr_get_snapshot(&st_ble);
 	power_mgr_get_snapshot(&st_pwr);
-	time_mgr_get_now(&st_time);
 }
 
 static void settings_on_enter(void)
@@ -97,9 +90,6 @@ static bool settings_on_event(const struct watch_app_event *evt)
 	case WATCH_EVT_POWER:
 		st_pwr = evt->data->power;
 		return true;
-	case WATCH_EVT_TIME:
-		st_time = evt->data->time;
-		return true;
 	default:
 		return false;
 	}
@@ -120,18 +110,6 @@ static void activate_selected_item(void)
 		feedback_mgr_click();
 		feedback_mgr_cycle_light_level();
 		break;
-	case SET_ITEM_HOUR:
-		feedback_mgr_click();
-		time_mgr_get_now(&st_time);
-		picker_val = st_time.hour % 24U;
-		picker_mode = PICKER_HOUR;
-		break;
-	case SET_ITEM_MIN:
-		feedback_mgr_click();
-		time_mgr_get_now(&st_time);
-		picker_val = st_time.min % 60U;
-		picker_mode = PICKER_MIN;
-		break;
 	case SET_ITEM_POWEROFF:
 		feedback_mgr_click();
 		picker_val = 0U; /* Default to NO for safety */
@@ -146,37 +124,9 @@ static void activate_selected_item(void)
 	}
 }
 
-static void step_picker_value(int delta)
-{
-	int mod = (picker_mode == PICKER_HOUR) ? 24 : 60;
-	int next = ((int)picker_val + delta) % mod;
-
-	if (next < 0) {
-		next += mod;
-	}
-	picker_val = (uint8_t)next;
-}
-
-static void commit_picker_and_close(void)
-{
-	struct watch_time_msg cur;
-
-	time_mgr_get_now(&cur);
-	if (picker_mode == PICKER_HOUR) {
-		(void)time_mgr_set_datetime(cur.year, cur.month, cur.mday,
-					    picker_val, cur.min, cur.sec);
-	} else if (picker_mode == PICKER_MIN) {
-		(void)time_mgr_set_datetime(cur.year, cur.month, cur.mday,
-					    cur.hour, picker_val, 0U);
-	}
-	time_mgr_get_now(&st_time);
-	picker_mode = PICKER_NONE;
-	feedback_mgr_chirp();
-}
-
 static bool settings_on_input(const struct watch_input_msg *input)
 {
-	/* Modal Picker / Power-Off Confirmation Popup captures all 4 buttons while open */
+	/* Power-Off Confirmation Popup captures all 4 buttons while open */
 	if (picker_mode == PICKER_POWEROFF) {
 		if (input->type == WATCH_INPUT_SHORT_PRESS) {
 			if (input->button == WATCH_BTN_SW2_TOP_LEFT ||
@@ -201,30 +151,6 @@ static bool settings_on_input(const struct watch_input_msg *input)
 				picker_mode = PICKER_NONE;
 				return true;
 			}
-		}
-		return true;
-	}
-
-	if (picker_mode != PICKER_NONE) {
-		if (input->button == WATCH_BTN_SW2_TOP_LEFT) {
-			if (input->type != WATCH_INPUT_REPEAT) {
-				feedback_mgr_click();
-			}
-			step_picker_value(1);
-			return true;
-		}
-		if (input->button == WATCH_BTN_SW3_BOTTOM_LEFT) {
-			if (input->type != WATCH_INPUT_REPEAT) {
-				feedback_mgr_click();
-			}
-			step_picker_value(-1);
-			return true;
-		}
-		if ((input->button == WATCH_BTN_SW1_TOP_RIGHT ||
-		     input->button == WATCH_BTN_SW4_BOTTOM_RIGHT) &&
-		    input->type == WATCH_INPUT_SHORT_PRESS) {
-			commit_picker_and_close();
-			return true;
 		}
 		return true;
 	}
@@ -296,18 +222,6 @@ static void format_row_strings(enum settings_item_id id,
 		*badge_color_out = LPM_CYAN;
 		break;
 	}
-
-	case SET_ITEM_HOUR:
-		snprintf(label_out, label_cap, "HOUR");
-		snprintf(val_out, val_cap, "%02u", (unsigned int)(st_time.hour % 24U));
-		*badge_color_out = LPM_YELLOW;
-		break;
-
-	case SET_ITEM_MIN:
-		snprintf(label_out, label_cap, "MIN");
-		snprintf(val_out, val_cap, ":%02u", (unsigned int)(st_time.min % 60U));
-		*badge_color_out = LPM_YELLOW;
-		break;
 
 	case SET_ITEM_POWEROFF:
 		snprintf(label_out, label_cap, "POWER OFF");
@@ -437,51 +351,6 @@ static void settings_on_render(enum watch_power_state pwr_state)
 		}
 		ui_draw_text_compact2x((uint16_t)(opt_x + (opt_w - no_tw) / 2U),
 				       (uint16_t)(no_y + 6U), "NO", no_fg, no_bg);
-
-	} else if (picker_mode != PICKER_NONE) {
-		const uint16_t px = 14U;
-		const uint16_t py = 32U;
-		const uint16_t pw = 148U;
-		const uint16_t ph = 130U;
-
-		/* Crisp drop shadow + Paper-White card + 2px black border */
-		gfx_fill_rect((uint16_t)(px + 3U), (uint16_t)(py + 3U), pw, ph, LPM_BLACK);
-		gfx_fill_rect(px, py, pw, ph, LPM_WHITE);
-		gfx_draw_rect(px, py, pw, ph, 2U, LPM_BLACK);
-
-		/* Black title band */
-		gfx_fill_rect((uint16_t)(px + 2U), (uint16_t)(py + 2U),
-			      (uint16_t)(pw - 4U), 24U, LPM_BLACK);
-		const char *title = (picker_mode == PICKER_HOUR) ? "SET HOUR" : "SET MIN";
-		uint16_t tw = ui_text_width_compact2x(title);
-		uint16_t tx = (uint16_t)(px + (pw - tw) / 2U);
-
-		ui_draw_text_compact2x(tx, (uint16_t)(py + 7U), title, LPM_WHITE, LPM_BLACK);
-
-		/* Left-edge +/- indicators aligned to SW_2 (Top-Left) and SW_3 (Bottom-Left) */
-		gfx_fill_chamfer_box((uint16_t)(px + 8U), (uint16_t)(py + 36U),
-				     22U, 20U, LPM_YELLOW, LPM_BLACK);
-		ui_draw_text_compact2x((uint16_t)(px + 14U), (uint16_t)(py + 39U),
-				       "+", LPM_BLACK, LPM_YELLOW);
-
-		gfx_fill_chamfer_box((uint16_t)(px + 8U), (uint16_t)(py + 76U),
-				     22U, 20U, LPM_YELLOW, LPM_BLACK);
-		ui_draw_text_compact2x((uint16_t)(px + 14U), (uint16_t)(py + 79U),
-				       "-", LPM_BLACK, LPM_YELLOW);
-
-		/* Large chunky Pebble 2-digit value (`70x44 px`) */
-		ui_draw_pebble_two_digits((uint16_t)(px + 42U), (uint16_t)(py + 44U),
-					  picker_val, LPM_BLACK);
-
-		/* Right-side OK badge */
-		gfx_fill_chamfer_box((uint16_t)(px + 118U), (uint16_t)(py + 56U),
-				     22U, 20U, LPM_GREEN, LPM_BLACK);
-		ui_draw_text((uint16_t)(px + 123U), (uint16_t)(py + 62U),
-			     "OK", LPM_BLACK, LPM_GREEN, 1U);
-
-		/* Subtle control hint at bottom of card */
-		ui_draw_text_centered((uint16_t)(py + ph - 14U),
-				      "HOLD L:FAST  R:OK", LPM_BLACK, LPM_WHITE, 1U);
 	}
 }
 

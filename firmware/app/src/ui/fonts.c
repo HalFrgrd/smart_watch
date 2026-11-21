@@ -26,6 +26,25 @@ uint16_t ui_text_width(const char *str, uint8_t scale)
 	return (uint16_t)(n * 6U * scale - scale);
 }
 
+uint16_t ui_text_width_compact2x(const char *str)
+{
+	if (str == NULL) {
+		return 0U;
+	}
+	uint16_t w = 0U;
+
+	while (*str != '\0') {
+		char ch = *str++;
+
+		if (ch == ':' || ch == '.' || ch == ' ') {
+			w = (uint16_t)(w + 6U);
+		} else {
+			w = (uint16_t)(w + 11U);
+		}
+	}
+	return (w > 0U) ? (uint16_t)(w - 1U) : 0U;
+}
+
 void ui_draw_text(uint16_t x, uint16_t y, const char *str,
 		  uint8_t fg, uint8_t bg, uint8_t scale)
 {
@@ -221,4 +240,10 @@ void ui_draw_clock_hhmm(uint16_t y, uint8_t hour, uint8_t min, uint8_t fg)
 
 	draw_pebble_digit_32x44((uint16_t)(x0 + 87U), y, (uint8_t)((min / 10U) % 10U), fg);
 	draw_pebble_digit_32x44((uint16_t)(x0 + 124U), y, (uint8_t)(min % 10U), fg);
+}
+
+void ui_draw_pebble_two_digits(uint16_t x, uint16_t y, uint8_t val, uint8_t fg)
+{
+	draw_pebble_digit_32x44(x, y, (uint8_t)((val / 10U) % 10U), fg);
+	draw_pebble_digit_32x44((uint16_t)(x + 38U), y, (uint8_t)(val % 10U), fg);
 }

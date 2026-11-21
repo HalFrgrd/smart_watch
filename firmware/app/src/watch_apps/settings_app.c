@@ -2,7 +2,7 @@
  * Copyright (c) 2026 SmartWatch Project
  * SPDX-License-Identifier: Apache-2.0
  *
- * Screen 2: Interactive Settings Screen (Event-Driven Paper-White MIP Menu)
+ * Screen 2: Interactive Settings Screen (Large 2x Paper-White MIP Menu)
  *
  * Physical Controls (viewing watch face on B.Cu):
  *   - Top-Left    (SW_2) short press : Scroll Up   (wrap-around)
@@ -25,6 +25,11 @@
 #include <stdio.h>
 #include <zephyr/sys/util.h>
 
+#define SETTINGS_VISIBLE_ROWS 5U
+#define SETTINGS_ROW_PITCH    29U
+#define SETTINGS_ROW_HEIGHT   27U
+#define SETTINGS_LIST_Y0      27U
+
 enum settings_item_id {
 	SET_ITEM_BLE     = 0,
 	SET_ITEM_SOUND   = 1,
@@ -35,10 +40,31 @@ enum settings_item_id {
 	SET_ITEM_COUNT   = 6,
 };
 
+enum settings_picker_mode {
+	PICKER_NONE = 0,
+	PICKER_HOUR = 1,
+	PICKER_MIN  = 2,
+};
+
 static uint8_t cursor_idx;
+static uint8_t scroll_top;
+static enum settings_picker_mode picker_mode;
+static uint8_t picker_val;
 static struct watch_ble_msg st_ble;
 static struct watch_power_msg st_pwr;
 static struct watch_time_msg st_time;
+
+static void sync_scroll_window(void)
+{
+	if (cursor_idx < scroll_top) {
+		scroll_top = cursor_idx;
+	} else if (cursor_idx >= (uint8_t)(scroll_top + SETTINGS_VISIBLE_ROWS)) {
+		scroll_top = (uint8_t)(cursor_idx - SETTINGS_VISIBLE_ROWS + 1U);
+	}
+	if (scroll_top + SETTINGS_VISIBLE_ROWS > (uint8_t)SET_ITEM_COUNT) {
+		scroll_top = (uint8_t)(SET_ITEM_COUNT - SETTINGS_VISIBLE_ROWS);
+	}
+}
 
 static void settings_refresh_snapshots(void)
 {
@@ -49,8 +75,15 @@ static void settings_refresh_snapshots(void)
 
 static void settings_on_enter(void)
 {
+	picker_mode = PICKER_NONE;
 	settings_refresh_snapshots();
+	sync_scroll_window();
 	power_mgr_request_immediate_publish();
+}
+
+static void settings_on_exit(void)
+{
+	picker_mode = PICKER_NONE;
 }
 
 static bool settings_on_event(const struct watch_app_event *evt)
@@ -87,13 +120,15 @@ static void activate_selected_item(void)
 		break;
 	case SET_ITEM_HOUR:
 		feedback_mgr_click();
-		time_mgr_step_hour(1);
 		time_mgr_get_now(&st_time);
+		picker_val = st_time.hour % 24U;
+		picker_mode = PICKER_HOUR;
 		break;
 	case SET_ITEM_MIN:
 		feedback_mgr_click();
-		time_mgr_step_minute(1);
 		time_mgr_get_now(&st_time);
+		picker_val = st_time.min % 60U;
+		picker_mode = PICKER_MIN;
 		break;
 	case SET_ITEM_BATTERY:
 	default:
@@ -104,30 +139,82 @@ static void activate_selected_item(void)
 	}
 }
 
+static void step_picker_value(int delta)
+{
+	int mod = (picker_mode == PICKER_HOUR) ? 24 : 60;
+	int next = ((int)picker_val + delta) % mod;
+
+	if (next < 0) {
+		next += mod;
+	}
+	picker_val = (uint8_t)next;
+}
+
+static void commit_picker_and_close(void)
+{
+	struct watch_time_msg cur;
+
+	time_mgr_get_now(&cur);
+	if (picker_mode == PICKER_HOUR) {
+		(void)time_mgr_set_datetime(cur.year, cur.month, cur.mday,
+					    picker_val, cur.min, cur.sec);
+	} else if (picker_mode == PICKER_MIN) {
+		(void)time_mgr_set_datetime(cur.year, cur.month, cur.mday,
+					    cur.hour, picker_val, 0U);
+	}
+	time_mgr_get_now(&st_time);
+	picker_mode = PICKER_NONE;
+	feedback_mgr_chirp();
+}
+
 static bool settings_on_input(const struct watch_input_msg *input)
 {
+	/* Modal Hour/Min Picker Popup captures all 4 buttons while open */
+	if (picker_mode != PICKER_NONE) {
+		if (input->button == WATCH_BTN_SW2_TOP_LEFT) {
+			if (input->type != WATCH_INPUT_REPEAT) {
+				feedback_mgr_click();
+			}
+			step_picker_value(1);
+			return true;
+		}
+		if (input->button == WATCH_BTN_SW3_BOTTOM_LEFT) {
+			if (input->type != WATCH_INPUT_REPEAT) {
+				feedback_mgr_click();
+			}
+			step_picker_value(-1);
+			return true;
+		}
+		if ((input->button == WATCH_BTN_SW1_TOP_RIGHT ||
+		     input->button == WATCH_BTN_SW4_BOTTOM_RIGHT) &&
+		    input->type == WATCH_INPUT_SHORT_PRESS) {
+			commit_picker_and_close();
+			return true;
+		}
+		return true;
+	}
+
 	if (input->type != WATCH_INPUT_SHORT_PRESS) {
 		return false;
 	}
 
 	if (input->button == WATCH_BTN_SW2_TOP_LEFT) {
-		/* Scroll UP (with wrap-around) */
 		feedback_mgr_click();
 		cursor_idx = (cursor_idx == 0U)
 			? (uint8_t)(SET_ITEM_COUNT - 1U)
 			: (uint8_t)(cursor_idx - 1U);
+		sync_scroll_window();
 		return true;
 	}
 
 	if (input->button == WATCH_BTN_SW3_BOTTOM_LEFT) {
-		/* Scroll DOWN (with wrap-around) */
 		feedback_mgr_click();
 		cursor_idx = (uint8_t)((cursor_idx + 1U) % (uint8_t)SET_ITEM_COUNT);
+		sync_scroll_window();
 		return true;
 	}
 
 	if (input->button == WATCH_BTN_SW1_TOP_RIGHT) {
-		/* Toggle or cycle selected setting value */
 		activate_selected_item();
 		return true;
 	}
@@ -144,16 +231,16 @@ static void format_row_strings(enum settings_item_id id,
 
 	switch (id) {
 	case SET_ITEM_BLE:
-		snprintf(label_out, label_cap, "BLUETOOTH");
-		snprintf(val_out, val_cap, "%s/%s",
-			 ble_mgr_mode_str(st_ble.mode),
-			 ble_mgr_state_short_str(st_ble.state));
+		snprintf(label_out, label_cap, "BLE");
+		snprintf(val_out, val_cap, "%s", ble_mgr_state_short_str(st_ble.state));
 		if (st_ble.state == WATCH_BLE_STATE_CONNECTED) {
 			*badge_color_out = LPM_GREEN;
 		} else if (st_ble.state == WATCH_BLE_STATE_ADVERTISING) {
 			*badge_color_out = LPM_YELLOW;
 		} else if (st_ble.state == WATCH_BLE_STATE_ON) {
 			*badge_color_out = LPM_CYAN;
+		} else {
+			*badge_color_out = LPM_RED;
 		}
 		break;
 
@@ -169,33 +256,31 @@ static void format_row_strings(enum settings_item_id id,
 	case SET_ITEM_LIGHT: {
 		enum watch_light_level lvl = feedback_mgr_get_light_level();
 
-		snprintf(label_out, label_cap, "LIGHT 5S");
+		snprintf(label_out, label_cap, "LIGHT");
 		snprintf(val_out, val_cap, "%s", feedback_mgr_light_level_str(lvl));
 		*badge_color_out = LPM_CYAN;
 		break;
 	}
 
 	case SET_ITEM_HOUR:
-		snprintf(label_out, label_cap, "SET HOUR");
-		snprintf(val_out, val_cap, "%02u H", (unsigned int)(st_time.hour % 24U));
+		snprintf(label_out, label_cap, "HOUR");
+		snprintf(val_out, val_cap, "%02u", (unsigned int)(st_time.hour % 24U));
 		*badge_color_out = LPM_YELLOW;
 		break;
 
 	case SET_ITEM_MIN:
-		snprintf(label_out, label_cap, "SET MIN");
-		snprintf(val_out, val_cap, ":%02u M", (unsigned int)(st_time.min % 60U));
+		snprintf(label_out, label_cap, "MIN");
+		snprintf(val_out, val_cap, ":%02u", (unsigned int)(st_time.min % 60U));
 		*badge_color_out = LPM_YELLOW;
 		break;
 
 	case SET_ITEM_BATTERY:
 	default: {
-		int mv = CLAMP((int)roundf(st_pwr.vbat_v * 100.0f), 0, 999);
 		int ima = CLAMP((int)roundf(st_pwr.ibat_ma), -999, 999);
 		int soh = CLAMP((int)roundf(st_pwr.soh_pct), 0, 100);
 
-		snprintf(label_out, label_cap, "SOH %3d%%", soh);
-		snprintf(val_out, val_cap, "%d.%02dV%+dMA",
-			 mv / 100, mv % 100, ima);
+		snprintf(label_out, label_cap, "SOH%d%%", soh);
+		snprintf(val_out, val_cap, "%+dMA", ima);
 		*badge_color_out = st_pwr.vbus_present ? LPM_CYAN : LPM_GREEN;
 		break;
 	}
@@ -206,49 +291,126 @@ static void settings_on_render(enum watch_power_state pwr_state)
 {
 	ARG_UNUSED(pwr_state);
 	power_mgr_get_snapshot(&st_pwr);
+	sync_scroll_window();
 
 	gfx_clear(LPM_WHITE);
 
 	/* Top status bar (`y = 0..23`) */
 	ui_draw_status_bar(&st_ble, &st_pwr);
 
-	/* 6 crisp menu rows (`y = 26..157`, 22 px pitch) */
-	for (uint8_t i = 0U; i < (uint8_t)SET_ITEM_COUNT; i++) {
-		uint16_t ry = (uint16_t)(26U + i * 22U);
-		bool sel = (i == cursor_idx);
+	/* 5 spacious 2x visible rows (`y = 27..171`, 29 px pitch) + right vertical scrollbar */
+	for (uint8_t slot = 0U; slot < SETTINGS_VISIBLE_ROWS; slot++) {
+		uint8_t item_idx = (uint8_t)(scroll_top + slot);
+
+		if (item_idx >= (uint8_t)SET_ITEM_COUNT) {
+			break;
+		}
+
+		uint16_t ry = (uint16_t)(SETTINGS_LIST_Y0 + slot * SETTINGS_ROW_PITCH);
+		bool sel = (item_idx == cursor_idx);
 
 		char label[16];
 		char val[16];
 		uint8_t pill_color = LPM_WHITE;
 
-		format_row_strings((enum settings_item_id)i,
+		format_row_strings((enum settings_item_id)item_idx,
 				   label, sizeof(label),
 				   val, sizeof(val),
 				   &pill_color);
 
 		if (sel) {
-			/* High-contrast black selection bar with white text + colored value pill */
-			gfx_fill_chamfer_box(3U, ry, 170U, 20U, LPM_BLACK, LPM_BLACK);
-			ui_draw_text(8U, (uint16_t)(ry + 6U), ">", LPM_YELLOW, LPM_BLACK, 1U);
-			ui_draw_text(17U, (uint16_t)(ry + 6U), label, LPM_WHITE, LPM_BLACK, 1U);
+			gfx_fill_chamfer_box(2U, ry, 165U, SETTINGS_ROW_HEIGHT,
+					     LPM_BLACK, LPM_BLACK);
+			/* High-contrast yellow selection indicator bar on left */
+			gfx_fill_rect(6U, (uint16_t)(ry + 6U), 3U, 15U, LPM_YELLOW);
+			ui_draw_text_compact2x(13U, (uint16_t)(ry + 7U),
+					       label, LPM_WHITE, LPM_BLACK);
 		} else {
-			ui_draw_text(17U, (uint16_t)(ry + 6U), label, LPM_BLACK, LPM_WHITE, 1U);
-			gfx_draw_hline(8U, (uint16_t)(ry + 20U), 160U, LPM_BLACK);
+			ui_draw_text_compact2x(13U, (uint16_t)(ry + 7U),
+					       label, LPM_BLACK, LPM_WHITE);
+			if (slot + 1U < SETTINGS_VISIBLE_ROWS) {
+				gfx_draw_hline(6U, (uint16_t)(ry + SETTINGS_ROW_HEIGHT + 1U),
+					       159U, LPM_BLACK);
+			}
 		}
 
-		uint16_t vw = ui_text_width(val, 1U);
+		uint16_t vw = ui_text_width_compact2x(val);
 		uint16_t box_w = (uint16_t)(vw + 10U);
-		uint16_t box_x = (uint16_t)(169U - box_w);
+		uint16_t box_x = (uint16_t)(164U - box_w);
 
-		gfx_fill_chamfer_box(box_x, (uint16_t)(ry + 2U), box_w, 16U,
+		gfx_fill_chamfer_box(box_x, (uint16_t)(ry + 3U), box_w, 21U,
 				     pill_color, sel ? LPM_WHITE : LPM_BLACK);
-		ui_draw_text((uint16_t)(box_x + 5U), (uint16_t)(ry + 6U),
-			     val, LPM_BLACK, pill_color, 1U);
+		ui_draw_text_compact2x((uint16_t)(box_x + 5U), (uint16_t)(ry + 7U),
+				       val, LPM_BLACK, pill_color);
 	}
 
-	/* Self-documenting footer (`y = 161..175`) */
-	gfx_fill_rect(0U, 161U, LPM_WIDTH, 15U, LPM_BLACK);
-	ui_draw_text_centered(165U, "L:SCRL  TR:SET  BR:NXT", LPM_WHITE, LPM_BLACK, 1U);
+	/* Right-edge vertical scrollbar (`x = 170..173`, `y = 28..171`) */
+	const uint16_t sb_x = 170U;
+	const uint16_t sb_y = 28U;
+	const uint16_t sb_h = 144U;
+
+	/* Subtle dotted 1px track centerline */
+	for (uint16_t ty = sb_y; ty < (uint16_t)(sb_y + sb_h); ty = (uint16_t)(ty + 2U)) {
+		lpm_fb_set_pixel((uint16_t)(sb_x + 1U), ty, LPM_BLACK);
+		lpm_fb_set_pixel((uint16_t)(sb_x + 2U), ty, LPM_BLACK);
+	}
+
+	/* Solid 4px-wide thumb tracking current selection across all items */
+	uint16_t thumb_h = (uint16_t)(sb_h / (uint16_t)SET_ITEM_COUNT);
+	uint16_t max_travel = (uint16_t)(sb_h - thumb_h);
+	uint16_t thumb_y = (SET_ITEM_COUNT > 1U)
+		? (uint16_t)(sb_y + ((uint32_t)cursor_idx * max_travel) /
+				    (uint32_t)(SET_ITEM_COUNT - 1U))
+		: sb_y;
+
+	gfx_fill_rect(sb_x, thumb_y, 4U, thumb_h, LPM_BLACK);
+
+	/* Modal Hour / Minute Picker Popup Overlay */
+	if (picker_mode != PICKER_NONE) {
+		const uint16_t px = 14U;
+		const uint16_t py = 32U;
+		const uint16_t pw = 148U;
+		const uint16_t ph = 130U;
+
+		/* Crisp drop shadow + Paper-White card + 2px black border */
+		gfx_fill_rect((uint16_t)(px + 3U), (uint16_t)(py + 3U), pw, ph, LPM_BLACK);
+		gfx_fill_rect(px, py, pw, ph, LPM_WHITE);
+		gfx_draw_rect(px, py, pw, ph, 2U, LPM_BLACK);
+
+		/* Black title band */
+		gfx_fill_rect((uint16_t)(px + 2U), (uint16_t)(py + 2U),
+			      (uint16_t)(pw - 4U), 24U, LPM_BLACK);
+		const char *title = (picker_mode == PICKER_HOUR) ? "SET HOUR" : "SET MIN";
+		uint16_t tw = ui_text_width_compact2x(title);
+		uint16_t tx = (uint16_t)(px + (pw - tw) / 2U);
+
+		ui_draw_text_compact2x(tx, (uint16_t)(py + 7U), title, LPM_WHITE, LPM_BLACK);
+
+		/* Left-edge +/- indicators aligned to SW_2 (Top-Left) and SW_3 (Bottom-Left) */
+		gfx_fill_chamfer_box((uint16_t)(px + 8U), (uint16_t)(py + 36U),
+				     22U, 20U, LPM_YELLOW, LPM_BLACK);
+		ui_draw_text_compact2x((uint16_t)(px + 14U), (uint16_t)(py + 39U),
+				       "+", LPM_BLACK, LPM_YELLOW);
+
+		gfx_fill_chamfer_box((uint16_t)(px + 8U), (uint16_t)(py + 76U),
+				     22U, 20U, LPM_YELLOW, LPM_BLACK);
+		ui_draw_text_compact2x((uint16_t)(px + 14U), (uint16_t)(py + 79U),
+				       "-", LPM_BLACK, LPM_YELLOW);
+
+		/* Large chunky Pebble 2-digit value (`70x44 px`) */
+		ui_draw_pebble_two_digits((uint16_t)(px + 42U), (uint16_t)(py + 44U),
+					  picker_val, LPM_BLACK);
+
+		/* Right-side OK badge */
+		gfx_fill_chamfer_box((uint16_t)(px + 118U), (uint16_t)(py + 56U),
+				     22U, 20U, LPM_GREEN, LPM_BLACK);
+		ui_draw_text((uint16_t)(px + 123U), (uint16_t)(py + 62U),
+			     "OK", LPM_BLACK, LPM_GREEN, 1U);
+
+		/* Subtle control hint at bottom of card */
+		ui_draw_text_centered((uint16_t)(py + ph - 14U),
+				      "HOLD L:FAST  R:OK", LPM_BLACK, LPM_WHITE, 1U);
+	}
 }
 
 WATCH_APP_DEFINE(app_02_settings,
@@ -257,7 +419,7 @@ WATCH_APP_DEFINE(app_02_settings,
 	.inactivity_timeout_ms = 30000U,
 	.sensor_leases = WATCH_LEASE_NONE,
 	.on_enter = settings_on_enter,
-	.on_exit = NULL,
+	.on_exit = settings_on_exit,
 	.on_event = settings_on_event,
 	.on_input = settings_on_input,
 	.on_render = settings_on_render,

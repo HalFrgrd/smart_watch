@@ -9,10 +9,10 @@
  *
  * Interactive Controls:
  *   Watch Buttons (keyboard OR click the 4 corner bezel buttons):
- *     Q (tap / hold 0.6s) : Top-Left     SW_2 (Settings Up / Hold = 5s Backlight)
- *     E                   : Top-Right    SW_1 (Settings Toggle/Cycle / Cube Center)
- *     A                   : Bottom-Left  SW_3 (Settings Down / Cube Center)
- *     D                   : Bottom-Right SW_4 (Cycle Screen: Clock -> Cube -> Settings)
+ *     Q (tap / hold 0.6s) : Top-Left     SW_2 (Settings Up / Hold = 5s Backlight / Picker +)
+ *     E                   : Top-Right    SW_1 (Settings Toggle / Picker OK / Cube Center)
+ *     A                   : Bottom-Left  SW_3 (Settings Down / Picker - / Cube Center)
+ *     D                   : Bottom-Right SW_4 (Cycle Screen / Picker OK)
  *   Mock Hardware Shortcuts:
  *     U                   : Toggle USB Dock (VBUS / CHG)
  *     C                   : Toggle BLE Phone Connected (ADV <-> CON)
@@ -86,7 +86,21 @@ void sim_notify_event(enum watch_event_kind kind, const union watch_zbus_msg_buf
 
 static void dispatch_button(enum watch_button_id btn, enum watch_input_type type)
 {
-	/* Mirror exact global rules from app_mgr.c */
+	struct watch_input_msg msg = {
+		.button = btn,
+		.type = type,
+		.stuck_mask = 0U,
+	};
+
+	/* Give active screen/popup first refusal on input (mirrors app_mgr.c) */
+	if (cur_app != NULL && cur_app->on_input != NULL) {
+		if (cur_app->on_input(&msg)) {
+			dirty = true;
+			return;
+		}
+	}
+
+	/* Global fallbacks when unhandled by active screen */
 	if (btn == WATCH_BTN_SW2_TOP_LEFT && type == WATCH_INPUT_LONG_PRESS) {
 		feedback_mgr_click();
 		feedback_mgr_trigger_backlight_5s();
@@ -97,18 +111,6 @@ static void dispatch_button(enum watch_button_id btn, enum watch_input_type type
 		feedback_mgr_click();
 		switch_app(cur_app_idx + 1U);
 		return;
-	}
-
-	struct watch_input_msg msg = {
-		.button = btn,
-		.type = type,
-		.stuck_mask = 0U,
-	};
-
-	if (cur_app != NULL && cur_app->on_input != NULL) {
-		if (cur_app->on_input(&msg)) {
-			dirty = true;
-		}
 	}
 }
 
@@ -131,7 +133,6 @@ static int run_headless_snap(const char *out_dir)
 
 	for (size_t i = 0U; i < n; i++) {
 		switch_app(i);
-		/* Run a couple frames so 3D Cube seeds gravity and rotates nicely */
 		int frames = (cur_app->active_tick_ms > 0U) ? 8 : 1;
 
 		for (int f = 0; f < frames; f++) {
@@ -163,11 +164,32 @@ static int run_headless_snap(const char *out_dir)
 			fprintf(stderr, "[SIM][ERR] Failed to write %s\n", path);
 			return 1;
 		}
+
+		if (i == 0U && cur_app->on_render != NULL) {
+			sim_mocks_toggle_usb();
+			cur_app->on_render(current_pwr_state());
+			snprintf(path, sizeof(path), "%s/00_clock_usb.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+				printf("[SIM] Saved %s\n", path);
+			}
+			sim_mocks_toggle_usb();
+		}
+
+		if (i == 2U && cur_app->on_input != NULL && cur_app->on_render != NULL) {
+			for (int k = 0; k < 3; k++) {
+				dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
+			}
+			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			cur_app->on_render(current_pwr_state());
+			snprintf(path, sizeof(path), "%s/02_settings_popup.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+				printf("[SIM] Saved %s\n", path);
+			}
+		}
 	}
 	return 0;
 }
 
-/* Corner bezel button rectangles for clickable mouse interaction */
 static const SDL_Rect btn_rects[4] = {
 	[WATCH_BTN_SW1_TOP_RIGHT]    = { WIN_W - BEZEL_PAD_X + 8, BEZEL_PAD_Y + 40,  42, 68 },
 	[WATCH_BTN_SW2_TOP_LEFT]     = { 8,                       BEZEL_PAD_Y + 40,  42, 68 },
@@ -226,16 +248,17 @@ int main(int argc, char **argv)
 		(int)LPM_WIDTH, (int)LPM_HEIGHT);
 
 	printf("\n=== SmartWatch rev13 Desktop UI Simulator ===\n");
-	printf("  Q (tap/hold 0.6s) : Top-Left  SW_2 (Settings Up / 5s Backlight)\n");
-	printf("  E                 : Top-Right SW_1 (Settings Toggle / Cube Yaw Center)\n");
-	printf("  A                 : Bot-Left  SW_3 (Settings Down / Cube Yaw Center)\n");
-	printf("  D                 : Bot-Right SW_4 (Cycle Screen: Clock -> Cube -> Settings)\n");
+	printf("  Q (tap/hold)      : Top-Left  SW_2 (Settings Up / Hold=5s BL / Picker +)\n");
+	printf("  E                 : Top-Right SW_1 (Settings Toggle / Picker OK / Cube Center)\n");
+	printf("  A (tap/hold)      : Bot-Left  SW_3 (Settings Down / Picker - / Cube Center)\n");
+	printf("  D                 : Bot-Right SW_4 (Cycle Screen / Picker OK)\n");
 	printf("  U=USB  C=BLE Conn  [ / ]=Battery%%  G=Charger  T=+1min  L=Light  Space=Spin  P=Snap\n\n");
 
 	uint32_t argb[LPM_WIDTH * LPM_HEIGHT];
 	bool btn_down[4] = { false };
 	bool btn_long_sent[4] = { false };
 	int64_t btn_down_ms[4] = { 0 };
+	int64_t btn_next_repeat_ms[4] = { 0 };
 	int mouse_btn_held = -1;
 	bool lcd_dragging = false;
 	bool prev_bl_state = false;
@@ -332,13 +355,18 @@ int main(int argc, char **argv)
 			}
 		}
 
-		/* Check 600 ms long-hold threshold (matches input_mgr.c!) */
+		/* Check 600 ms long-hold + 110 ms auto-repeat (matches input_mgr.c!) */
 		int64_t now_ms = k_uptime_get();
 
 		for (int i = 0; i < 4; i++) {
 			if (btn_down[i] && !btn_long_sent[i] && (now_ms - btn_down_ms[i]) >= 600LL) {
 				btn_long_sent[i] = true;
+				btn_next_repeat_ms[i] = now_ms + 110LL;
 				dispatch_button((enum watch_button_id)i, WATCH_INPUT_LONG_PRESS);
+			} else if (btn_down[i] && btn_long_sent[i] &&
+				   now_ms >= btn_next_repeat_ms[i]) {
+				btn_next_repeat_ms[i] = now_ms + 110LL;
+				dispatch_button((enum watch_button_id)i, WATCH_INPUT_REPEAT);
 			}
 		}
 
@@ -360,11 +388,9 @@ int main(int argc, char **argv)
 			dirty = false;
 		}
 
-		/* Draw dark watch case bezel + backlight glow + 4 physical side buttons */
 		SDL_SetRenderDrawColor(ren, 26, 30, 36, 255);
 		SDL_RenderClear(ren);
 
-		/* Outer screen bezel frame (glows cool white when 5s cutout backlight is ON!) */
 		SDL_Rect glow_rect = {
 			BEZEL_PAD_X - 8, BEZEL_PAD_Y - 8,
 			LCD_PX_W + 16, LCD_PX_H + 16
@@ -377,7 +403,6 @@ int main(int argc, char **argv)
 		}
 		SDL_RenderFillRect(ren, &glow_rect);
 
-		/* 4 physical side pusher buttons (highlight when pressed) */
 		for (int i = 0; i < 4; i++) {
 			if (btn_down[i]) {
 				SDL_SetRenderDrawColor(ren, 90, 200, 255, 255);
@@ -387,7 +412,6 @@ int main(int argc, char **argv)
 			SDL_RenderFillRect(ren, &btn_rects[i]);
 		}
 
-		/* Crisp 3x nearest-neighbor scaled 176x176 MIP LCD */
 		SDL_Rect dst_lcd = { BEZEL_PAD_X, BEZEL_PAD_Y, LCD_PX_W, LCD_PX_H };
 
 		SDL_RenderCopy(ren, tex, NULL, &dst_lcd);

@@ -361,9 +361,13 @@ int time_mgr_set_datetime(uint16_t year, uint8_t month, uint8_t mday,
 	(void)year;
 	(void)month;
 	(void)mday;
-	(void)hour;
-	(void)min;
-	(void)sec;
+	struct watch_time_msg cur;
+
+	time_mgr_get_now(&cur);
+	int64_t cur_day_s = (int64_t)cur.hour * 3600LL + (int64_t)cur.min * 60LL + (int64_t)cur.sec;
+	int64_t new_day_s = (int64_t)hour * 3600LL + (int64_t)min * 60LL + (int64_t)sec;
+
+	time_offset_sec += (new_day_s - cur_day_s);
 	emit_time(true);
 	return 0;
 }

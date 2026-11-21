@@ -55,9 +55,12 @@ static bool wf_on_event(const struct watch_app_event *evt)
 	case WATCH_EVT_POWER: {
 		int old_soc = (int)roundf(wf_pwr.soc_pct);
 		int new_soc = (int)roundf(evt->data->power.soc_pct);
+		int old_mv  = (int)roundf(wf_pwr.vbat_v * 100.0f);
+		int new_mv  = (int)roundf(evt->data->power.vbat_v * 100.0f);
 		bool changed = (wf_pwr.vbus_present != evt->data->power.vbus_present) ||
 			       (wf_pwr.chg_state != evt->data->power.chg_state) ||
-			       (old_soc != new_soc);
+			       (old_soc != new_soc) ||
+			       (old_mv != new_mv);
 
 		wf_pwr = evt->data->power;
 		return changed;
@@ -117,22 +120,7 @@ static void wf_on_render(enum watch_power_state pwr_state)
 	} else {
 		snprintf(env_buf, sizeof(env_buf), " --.-C  --%%RH");
 	}
-	ui_draw_text_compact2x(20U, 129U, env_buf, LPM_BLACK, LPM_WHITE);
-
-	/* Footer row: VBAT / IBAT telemetry + bottom-right screen cycle hint */
-	char pwr_buf[24];
-	int mv = CLAMP((int)roundf(wf_pwr.vbat_v * 100.0f), 0, 999);
-	int ima = CLAMP((int)roundf(wf_pwr.ibat_ma), -999, 999);
-
-	if (wf_pwr.vbus_present) {
-		snprintf(pwr_buf, sizeof(pwr_buf), "%d.%02dV %+dMA",
-			 mv / 100, mv % 100, ima);
-	} else {
-		snprintf(pwr_buf, sizeof(pwr_buf), "BAT %d.%02dV",
-			 mv / 100, mv % 100);
-	}
-	ui_draw_text(8U, 158U, pwr_buf, LPM_BLACK, LPM_WHITE, 1U);
-
+	ui_draw_text_compact2x(20U, 138U, env_buf, LPM_BLACK, LPM_WHITE);
 }
 
 WATCH_APP_DEFINE(app_00_watchface,

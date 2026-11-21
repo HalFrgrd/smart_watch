@@ -50,37 +50,39 @@ void ui_draw_status_bar(const struct watch_ble_msg *ble,
 	gfx_fill_chamfer_box(4U, 3U, 50U, 15U, ble_fill, LPM_BLACK);
 	ui_draw_text(8U, 7U, ble_label, LPM_BLACK, ble_fill, 1U);
 
-	/* 2. Center: USB / Charger Pill when VBUS is present */
+	/* 2. Center: USB Trident Icon Pill when VBUS is present */
 	int soc_int = 50;
+	int mv = 385;
 	bool charging = false;
 
 	if (pwr != NULL) {
 		soc_int = CLAMP((int)roundf(pwr->soc_pct), 0, 100);
+		mv = CLAMP((int)roundf(pwr->vbat_v * 100.0f), 0, 999);
 		charging = pwr->vbus_present &&
 			   (pwr->chg_state == WATCH_CHG_TRICKLE ||
 			    pwr->chg_state == WATCH_CHG_CC ||
 			    pwr->chg_state == WATCH_CHG_CV);
 
 		if (pwr->vbus_present) {
-			const char *usb_txt = "USB";
 			uint8_t usb_fill = LPM_CYAN;
 
 			if (pwr->chg_state == WATCH_CHG_COMPLETE) {
-				usb_txt = "FUL";
 				usb_fill = LPM_GREEN;
 			} else if (charging) {
-				usb_txt = "CHG";
 				usb_fill = LPM_YELLOW;
 			}
-			gfx_fill_chamfer_box(58U, 3U, 27U, 15U, usb_fill, LPM_BLACK);
-			ui_draw_text(63U, 7U, usb_txt, LPM_BLACK, usb_fill, 1U);
+			gfx_fill_chamfer_box(57U, 3U, 21U, 15U, usb_fill, LPM_BLACK);
+			gfx_draw_usb_icon(60U, 6U, LPM_BLACK);
 		}
 	}
 
-	/* 3. Right: Battery SoC % + 22x11 Battery Icon */
-	char soc_buf[8];
+	/* 3. Right: Battery Voltage + SoC % + 22x11 Battery Icon */
+	char bat_buf[16];
 
-	snprintf(soc_buf, sizeof(soc_buf), "%3d%%", soc_int);
-	ui_draw_text(122U, 7U, soc_buf, LPM_BLACK, LPM_WHITE, 1U);
+	snprintf(bat_buf, sizeof(bat_buf), "%d.%02dV %d%%", mv / 100, mv % 100, soc_int);
+	uint16_t bat_w = ui_text_width(bat_buf, 1U);
+	uint16_t bat_x = (bat_w < 147U) ? (uint16_t)(147U - bat_w) : 80U;
+
+	ui_draw_text(bat_x, 7U, bat_buf, LPM_BLACK, LPM_WHITE, 1U);
 	gfx_draw_battery_icon(150U, 5U, soc_int, charging);
 }

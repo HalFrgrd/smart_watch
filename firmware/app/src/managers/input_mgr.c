@@ -28,6 +28,7 @@ BUILD_ASSERT(DT_GPIO_PIN(DT_NODELABEL(button4), gpios) == 1, "SW_4 must be P0.01
 
 #define DEBOUNCE_DELAY_MS    25U
 #define LONG_HOLD_TIME_MS    600U
+#define REPEAT_PERIOD_MS     110U
 #define STUCK_POLL_PERIOD_MS 250U
 
 static const struct gpio_dt_spec btns[WATCH_BTN_COUNT] = {
@@ -41,6 +42,7 @@ static struct gpio_callback btn_cb[WATCH_BTN_COUNT];
 static bool debounced_pressed[WATCH_BTN_COUNT];
 static bool long_fired[WATCH_BTN_COUNT];
 static int64_t press_start_ms[WATCH_BTN_COUNT];
+static int64_t next_repeat_ms[WATCH_BTN_COUNT];
 static uint8_t stuck_high_streak[WATCH_BTN_COUNT];
 static volatile uint8_t stuck_mask;
 
@@ -77,18 +79,16 @@ static void reevaluate_long_hold_timer(int64_t now_ms)
 	uint32_t min_rem_ms = UINT32_MAX;
 
 	for (int i = 0; i < WATCH_BTN_COUNT; i++) {
-		if ((stuck_mask & BIT(i)) != 0U) {
+		if ((stuck_mask & BIT(i)) != 0U || !debounced_pressed[i]) {
 			continue;
 		}
-		if (debounced_pressed[i] && !long_fired[i]) {
-			int64_t elapsed = now_ms - press_start_ms[i];
-			uint32_t rem = (elapsed >= (int64_t)LONG_HOLD_TIME_MS)
-				? 1U
-				: (uint32_t)((int64_t)LONG_HOLD_TIME_MS - elapsed);
+		int64_t target_ms = long_fired[i]
+			? next_repeat_ms[i]
+			: (press_start_ms[i] + (int64_t)LONG_HOLD_TIME_MS);
+		uint32_t rem = (now_ms >= target_ms) ? 1U : (uint32_t)(target_ms - now_ms);
 
-			if (rem < min_rem_ms) {
-				min_rem_ms = rem;
-			}
+		if (rem < min_rem_ms) {
+			min_rem_ms = rem;
 		}
 	}
 
@@ -153,7 +153,12 @@ static void long_hold_work_fn(struct k_work *work)
 		if (debounced_pressed[i] && !long_fired[i] &&
 		    (now_ms - press_start_ms[i]) >= (int64_t)LONG_HOLD_TIME_MS) {
 			long_fired[i] = true;
+			next_repeat_ms[i] = now_ms + (int64_t)REPEAT_PERIOD_MS;
 			publish_btn_event((enum watch_button_id)i, WATCH_INPUT_LONG_PRESS);
+		} else if (debounced_pressed[i] && long_fired[i] &&
+			   now_ms >= next_repeat_ms[i]) {
+			next_repeat_ms[i] = now_ms + (int64_t)REPEAT_PERIOD_MS;
+			publish_btn_event((enum watch_button_id)i, WATCH_INPUT_REPEAT);
 		}
 	}
 

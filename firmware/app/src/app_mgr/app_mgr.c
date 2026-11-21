@@ -205,6 +205,14 @@ static void handle_zbus_message(const struct zbus_channel *chan,
 			smf_set_state(SMF_CTX(&smf_obj), &pwr_states[WATCH_POWER_ACTIVE]);
 		}
 
+		/* Give active screen/popup first refusal on input (e.g. modal pickers) */
+		if (active_app != NULL && active_app->on_input != NULL) {
+			if (active_app->on_input(&msg->input)) {
+				needs_redraw = true;
+				return;
+			}
+		}
+
 		/* Global Rule 1: Top-Left (SW_2) long-hold -> 5s cutout LED backlight */
 		if (msg->input.button == WATCH_BTN_SW2_TOP_LEFT &&
 		    msg->input.type == WATCH_INPUT_LONG_PRESS) {
@@ -219,12 +227,6 @@ static void handle_zbus_message(const struct zbus_channel *chan,
 			feedback_mgr_click();
 			switch_to_app((active_idx + 1U) % total_apps);
 			return;
-		}
-
-		if (active_app != NULL && active_app->on_input != NULL) {
-			if (active_app->on_input(&msg->input)) {
-				needs_redraw = true;
-			}
 		}
 		return;
 	}

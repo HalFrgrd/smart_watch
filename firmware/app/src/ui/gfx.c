@@ -94,3 +94,29 @@ void gfx_draw_battery_icon(uint16_t x, uint16_t y, int soc_pct, bool charging)
 		lpm_fb_fill_rect((uint16_t)(x + 2U), (uint16_t)(y + 2U), fill_w, 7U, bar_color);
 	}
 }
+
+/* Crisp 15x9 px horizontal USB trident icon */
+void gfx_draw_usb_icon(uint16_t x, uint16_t y, uint8_t color)
+{
+	static const uint16_t rows[9] = {
+		0x01C0U, /* ......###...... (top branch dot)      */
+		0x0240U, /* .....#..#......                       */
+		0x0404U, /* ....#.......#.. (branch + arrow)      */
+		0x6006U, /* .##..........## (left circle + arrow) */
+		0x7FFFU, /* .############## (main shaft + tip)    */
+		0x6006U, /* .##..........## (left circle + arrow) */
+		0x0104U, /* .......#....#.. (branch + arrow)      */
+		0x0080U, /* ........#......                       */
+		0x0070U, /* .........###... (bottom branch box)   */
+	};
+
+	for (uint16_t r = 0U; r < 9U; r++) {
+		uint16_t bits = rows[r];
+
+		for (uint16_t c = 0U; c < 15U; c++) {
+			if ((bits & (0x4000U >> c)) != 0U) {
+				lpm_fb_set_pixel((uint16_t)(x + c), (uint16_t)(y + r), color);
+			}
+		}
+	}
+}

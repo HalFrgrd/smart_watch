@@ -54,6 +54,8 @@ static bool quat_seeded;
 static bool request_yaw_zero;
 static uint32_t prev_imu_cyc;
 static int64_t last_text_ms;
+static int64_t fps_win_start_ms;
+static uint32_t fps_win_frames;
 
 static float mag_min[3] = {  1e6f,  1e6f,  1e6f };
 static float mag_max[3] = { -1e6f, -1e6f, -1e6f };
@@ -62,6 +64,7 @@ static bool mag_cal_ready;
 
 static char text_acc[32] = "A:+0.0 +0.0 +9.8";
 static char text_mag[32] = "M:  +0   +0   +0";
+static char text_fps[16] = "-- FPS";
 
 static void seed_quat_from_gravity(float ax, float ay, float az)
 {
@@ -151,6 +154,9 @@ static void cube_on_enter(void)
 	int_ez = 0.0f;
 	prev_imu_cyc = k_cycle_get_32();
 	last_text_ms = 0;
+	fps_win_start_ms = k_uptime_get();
+	fps_win_frames = 0U;
+	snprintf(text_fps, sizeof(text_fps), "-- FPS");
 }
 
 static bool cube_on_input(const struct watch_input_msg *input)
@@ -416,6 +422,22 @@ static void cube_on_render(enum watch_power_state pwr_state)
 	gfx_fill_rect(6U, 123U, 164U, 1U, LPM_BLACK);
 
 	int64_t now_ms = k_uptime_get();
+
+	fps_win_frames++;
+	int64_t fps_elapsed_ms = now_ms - fps_win_start_ms;
+
+	if (fps_elapsed_ms >= 500) {
+		int fps_val = CLAMP((int)(((fps_win_frames * 1000U) + (uint32_t)(fps_elapsed_ms / 2)) /
+					  (uint32_t)fps_elapsed_ms),
+				    0, 99);
+
+		snprintf(text_fps, sizeof(text_fps), "%2d FPS", fps_val);
+		fps_win_start_ms = now_ms;
+		fps_win_frames = 0U;
+	}
+
+	/* Top-right FPS readout */
+	ui_draw_text(136U, 4U, text_fps, LPM_BLACK, LPM_WHITE, 1U);
 
 	if ((now_ms - last_text_ms) >= 100) {
 		char ax_b[8], ay_b[8], az_b[8];

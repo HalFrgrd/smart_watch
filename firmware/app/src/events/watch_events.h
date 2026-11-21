@@ -41,6 +41,7 @@ enum watch_button_id {
 enum watch_input_type {
 	WATCH_INPUT_SHORT_PRESS = 0,
 	WATCH_INPUT_LONG_PRESS  = 1,
+	WATCH_INPUT_REPEAT      = 2,
 };
 
 struct watch_input_msg {

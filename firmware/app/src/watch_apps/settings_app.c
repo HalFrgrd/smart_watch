@@ -351,7 +351,26 @@ static void settings_on_render(enum watch_power_state pwr_state)
 	/* Top status bar (`y = 0..23`) */
 	ui_draw_status_bar(&st_ble, &st_pwr);
 
-	/* 5 spacious 2x visible rows (`y = 27..171`, 29 px pitch) + right vertical scrollbar */
+	/* Left-edge vertical scrollbar (`x = 2..5`, `y = 28..171`, beside left scroll buttons) */
+	const uint16_t sb_x = 2U;
+	const uint16_t sb_y = 28U;
+	const uint16_t sb_h = 144U;
+
+	for (uint16_t ty = sb_y; ty < (uint16_t)(sb_y + sb_h); ty = (uint16_t)(ty + 2U)) {
+		lpm_fb_set_pixel((uint16_t)(sb_x + 1U), ty, LPM_BLACK);
+		lpm_fb_set_pixel((uint16_t)(sb_x + 2U), ty, LPM_BLACK);
+	}
+
+	uint16_t thumb_h = (uint16_t)(sb_h / (uint16_t)SET_ITEM_COUNT);
+	uint16_t max_travel = (uint16_t)(sb_h - thumb_h);
+	uint16_t thumb_y = (SET_ITEM_COUNT > 1U)
+		? (uint16_t)(sb_y + ((uint32_t)cursor_idx * max_travel) /
+				    (uint32_t)(SET_ITEM_COUNT - 1U))
+		: sb_y;
+
+	gfx_fill_rect(sb_x, thumb_y, 4U, thumb_h, LPM_BLACK);
+
+	/* 5 spacious 2x visible rows (`x = 9..173`, `y = 27..171`, 29 px pitch) */
 	for (uint8_t slot = 0U; slot < SETTINGS_VISIBLE_ROWS; slot++) {
 		uint8_t item_idx = (uint8_t)(scroll_top + slot);
 
@@ -372,24 +391,24 @@ static void settings_on_render(enum watch_power_state pwr_state)
 				   &pill_color);
 
 		if (sel) {
-			gfx_fill_chamfer_box(2U, ry, 165U, SETTINGS_ROW_HEIGHT,
+			gfx_fill_chamfer_box(9U, ry, 165U, SETTINGS_ROW_HEIGHT,
 					     LPM_BLACK, LPM_BLACK);
-			/* High-contrast yellow selection indicator bar on left */
-			gfx_fill_rect(6U, (uint16_t)(ry + 6U), 3U, 15U, LPM_YELLOW);
-			ui_draw_text_compact2x(13U, (uint16_t)(ry + 7U),
+			/* High-contrast yellow vertical selection indicator bar on left */
+			gfx_fill_rect(13U, (uint16_t)(ry + 6U), 3U, 15U, LPM_YELLOW);
+			ui_draw_text_compact2x(20U, (uint16_t)(ry + 7U),
 					       label, LPM_WHITE, LPM_BLACK);
 		} else {
-			ui_draw_text_compact2x(13U, (uint16_t)(ry + 7U),
+			ui_draw_text_compact2x(20U, (uint16_t)(ry + 7U),
 					       label, LPM_BLACK, LPM_WHITE);
 			if (slot + 1U < SETTINGS_VISIBLE_ROWS) {
-				gfx_draw_hline(6U, (uint16_t)(ry + SETTINGS_ROW_HEIGHT + 1U),
+				gfx_draw_hline(12U, (uint16_t)(ry + SETTINGS_ROW_HEIGHT + 1U),
 					       159U, LPM_BLACK);
 			}
 		}
 
 		uint16_t vw = ui_text_width_compact2x(val);
 		uint16_t box_w = (uint16_t)(vw + 10U);
-		uint16_t box_x = (uint16_t)(164U - box_w);
+		uint16_t box_x = (uint16_t)(171U - box_w);
 
 		gfx_fill_chamfer_box(box_x, (uint16_t)(ry + 3U), box_w, 21U,
 				     pill_color, sel ? LPM_WHITE : LPM_BLACK);
@@ -397,39 +416,18 @@ static void settings_on_render(enum watch_power_state pwr_state)
 				       val, LPM_BLACK, pill_color);
 	}
 
-	/* Right-edge vertical scrollbar (`x = 170..173`, `y = 28..171`) */
-	const uint16_t sb_x = 170U;
-	const uint16_t sb_y = 28U;
-	const uint16_t sb_h = 144U;
-
-	/* Subtle dotted 1px track centerline */
-	for (uint16_t ty = sb_y; ty < (uint16_t)(sb_y + sb_h); ty = (uint16_t)(ty + 2U)) {
-		lpm_fb_set_pixel((uint16_t)(sb_x + 1U), ty, LPM_BLACK);
-		lpm_fb_set_pixel((uint16_t)(sb_x + 2U), ty, LPM_BLACK);
-	}
-
-	/* Solid 4px-wide thumb tracking current selection across all items */
-	uint16_t thumb_h = (uint16_t)(sb_h / (uint16_t)SET_ITEM_COUNT);
-	uint16_t max_travel = (uint16_t)(sb_h - thumb_h);
-	uint16_t thumb_y = (SET_ITEM_COUNT > 1U)
-		? (uint16_t)(sb_y + ((uint32_t)cursor_idx * max_travel) /
-				    (uint32_t)(SET_ITEM_COUNT - 1U))
-		: sb_y;
-
-	gfx_fill_rect(sb_x, thumb_y, 4U, thumb_h, LPM_BLACK);
-
 	/* Modal Popup Overlay (Power Off YES/NO or Hour/Min Picker) */
 	if (picker_mode == PICKER_POWEROFF) {
-		const uint16_t px = 14U;
-		const uint16_t py = 36U;
-		const uint16_t pw = 148U;
-		const uint16_t ph = 122U;
+		const uint16_t px = 18U;
+		const uint16_t py = 32U;
+		const uint16_t pw = 140U;
+		const uint16_t ph = 130U;
 
 		gfx_fill_rect((uint16_t)(px + 3U), (uint16_t)(py + 3U), pw, ph, LPM_BLACK);
 		gfx_fill_rect(px, py, pw, ph, LPM_WHITE);
 		gfx_draw_rect(px, py, pw, ph, 2U, LPM_BLACK);
 
-		/* Red/Black title header */
+		/* Black title header */
 		gfx_fill_rect((uint16_t)(px + 2U), (uint16_t)(py + 2U),
 			      (uint16_t)(pw - 4U), 24U, LPM_BLACK);
 		const char *title = "POWER OFF?";
@@ -438,34 +436,42 @@ static void settings_on_render(enum watch_power_state pwr_state)
 		ui_draw_text_compact2x((uint16_t)(px + (pw - tw) / 2U), (uint16_t)(py + 7U),
 				       title, LPM_WHITE, LPM_BLACK);
 
-		/* Two large YES / NO option buttons (Left buttons toggle selection) */
+		/* Vertically stacked monochrome YES / NO options with vertical selection bar */
 		bool sel_yes = (picker_val != 0U);
-		uint16_t btn_y = (uint16_t)(py + 46U);
+		const uint16_t opt_x = (uint16_t)(px + 14U);
+		const uint16_t opt_w = (uint16_t)(pw - 28U);
+		const uint16_t opt_h = 26U;
 
-		/* YES box */
-		uint8_t yes_bg = sel_yes ? LPM_RED : LPM_WHITE;
+		/* YES (top option) */
+		uint16_t yes_y = (uint16_t)(py + 34U);
+		uint8_t yes_bg = sel_yes ? LPM_BLACK : LPM_WHITE;
 		uint8_t yes_fg = sel_yes ? LPM_WHITE : LPM_BLACK;
+		uint16_t yes_tw = ui_text_width_compact2x("YES");
 
-		gfx_fill_chamfer_box((uint16_t)(px + 12U), btn_y, 56U, 34U, yes_bg, LPM_BLACK);
+		gfx_fill_chamfer_box(opt_x, yes_y, opt_w, opt_h, yes_bg, LPM_BLACK);
 		if (sel_yes) {
-			gfx_draw_rect((uint16_t)(px + 12U), btn_y, 56U, 34U, 2U, LPM_BLACK);
+			gfx_fill_rect((uint16_t)(opt_x + 5U), (uint16_t)(yes_y + 6U),
+				      3U, 14U, LPM_WHITE);
 		}
-		ui_draw_text_compact2x((uint16_t)(px + 24U), (uint16_t)(btn_y + 10U),
-				       "YES", yes_fg, yes_bg);
+		ui_draw_text_compact2x((uint16_t)(opt_x + (opt_w - yes_tw) / 2U),
+				       (uint16_t)(yes_y + 6U), "YES", yes_fg, yes_bg);
 
-		/* NO box */
-		uint8_t no_bg = !sel_yes ? LPM_GREEN : LPM_WHITE;
-		uint8_t no_fg = LPM_BLACK;
+		/* NO (bottom option) */
+		uint16_t no_y = (uint16_t)(py + 66U);
+		uint8_t no_bg = !sel_yes ? LPM_BLACK : LPM_WHITE;
+		uint8_t no_fg = !sel_yes ? LPM_WHITE : LPM_BLACK;
+		uint16_t no_tw = ui_text_width_compact2x("NO");
 
-		gfx_fill_chamfer_box((uint16_t)(px + 80U), btn_y, 56U, 34U, no_bg, LPM_BLACK);
+		gfx_fill_chamfer_box(opt_x, no_y, opt_w, opt_h, no_bg, LPM_BLACK);
 		if (!sel_yes) {
-			gfx_draw_rect((uint16_t)(px + 80U), btn_y, 56U, 34U, 2U, LPM_BLACK);
+			gfx_fill_rect((uint16_t)(opt_x + 5U), (uint16_t)(no_y + 6U),
+				      3U, 14U, LPM_WHITE);
 		}
-		ui_draw_text_compact2x((uint16_t)(px + 97U), (uint16_t)(btn_y + 10U),
-				       "NO", no_fg, no_bg);
+		ui_draw_text_compact2x((uint16_t)(opt_x + (opt_w - no_tw) / 2U),
+				       (uint16_t)(no_y + 6U), "NO", no_fg, no_bg);
 
 		ui_draw_text_centered((uint16_t)(py + ph - 16U),
-				      "TR:OK    BR:EXIT", LPM_BLACK, LPM_WHITE, 1U);
+				      "TR:OK   BR:EXIT", LPM_BLACK, LPM_WHITE, 1U);
 	} else if (picker_mode != PICKER_NONE) {
 		const uint16_t px = 14U;
 		const uint16_t py = 32U;

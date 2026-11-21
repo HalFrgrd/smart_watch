@@ -2,6 +2,21 @@ cmake_minimum_required(VERSION 3.20.0)
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(smart_watch_os)
 
+execute_process(
+	COMMAND git rev-parse --short=6 HEAD
+	WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+	OUTPUT_VARIABLE SW_GIT_HASH
+	OUTPUT_STRIP_TRAILING_WHITESPACE
+	ERROR_QUIET
+)
+if(NOT SW_GIT_HASH)
+	set(SW_GIT_HASH "nogit0")
+endif()
+
+target_compile_definitions(app PRIVATE
+	SW_GIT_HASH="${SW_GIT_HASH}"
+)
+
 target_include_directories(app PRIVATE
 	src
 	../lib/spi_bridge_proto/include

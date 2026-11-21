@@ -131,6 +131,27 @@
 					mspi-cpp-mode = "MSPI_CPP_MODE_0";
 					mspi-endian = "MSPI_BIG_ENDIAN";
 					mspi-ce-polarity = "MSPI_CE_ACTIVE_LOW";
+
+					partitions {
+						compatible = "fixed-partitions";
+						#address-cells = <1>;
+						#size-cells = <1>;
+
+						sensor_lfs_partition: partition@0 {
+							label = "sensor_lfs";
+							reg = <0x00000000 DT_SIZE_M(16)>;
+						};
+
+						usb_msc_partition: partition@1000000 {
+							label = "usb_msc";
+							reg = <0x01000000 DT_SIZE_M(32)>;
+						};
+
+						free_ext_partition: partition@3000000 {
+							label = "free_ext";
+							reg = <0x03000000 DT_SIZE_M(16)>;
+						};
+					};
 				};
 			};
 		};

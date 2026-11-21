@@ -46,6 +46,7 @@ static void print_rtt_help(void)
 	printk("  beep / tune           : Play buzzer chirp or 'Morning Mood' startup tune\n");
 	printk("  time YYYY-MM-DD HH:MM : Set wall-clock calendar & save to RRAM\n");
 	printk("  btn <1..4> [long]     : Inject virtual button press (1=TR,2=TL,3=BL,4=BR)\n");
+	printk("  ls / tail             : List /lfs .jsonl files or print latest JSON log lines\n");
 	printk("  reboot                : Cold-reboot nRF54L15\n");
 	printk("  help                  : Show this command list\n\n");
 }
@@ -91,9 +92,9 @@ static void print_rtt_status(void)
 	       (double)sen.temp_c, (double)sen.rh_pct,
 	       imu_mag_ll_has_bmm150() ? "OK" : "N/A",
 	       input_mgr_get_stuck_mask());
-	printk("  FlashLog  : %s | boot_id=%u | head=S%u+%u | next_seq=%u | ram=%uB\n\n",
-	       fl.ready ? "OK" : "ERR", (unsigned int)fl.boot_id,
-	       fl.head_sector, (unsigned int)fl.head_offset,
+	printk("  FlashLog  : %s | boot=%u | log_%05u.jsonl (%u B) | seq=%u | ram=%uB\n\n",
+	       fl.ready ? "LFS OK" : "ERR", (unsigned int)fl.boot_id,
+	       (unsigned int)fl.active_file_idx, fl.active_file_bytes,
 	       fl.next_seq, (unsigned int)fl.buffered_bytes);
 }
 
@@ -182,6 +183,10 @@ static void handle_rtt_cmd(char *line)
 			printk("[BTN] Injected SW_%d %s press.\n", b,
 			       is_long ? "LONG" : "SHORT");
 		}
+	} else if (strcmp(line, "ls") == 0) {
+		flash_log_rtt_list_files();
+	} else if (strcmp(line, "tail") == 0) {
+		flash_log_rtt_tail(8U);
 	} else if (strcmp(line, "reboot") == 0) {
 		printk("Rebooting nRF54L15...\n");
 		k_msleep(50);

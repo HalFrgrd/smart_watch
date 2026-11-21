@@ -318,6 +318,7 @@ void sim_mocks_cycle_chg_state(void)
  * 5. Mock Time Manager (Seeded from Host Local Clock + Adjustable)
  * ========================================================================= */
 static int64_t time_offset_sec;
+static int16_t sim_tz_min;
 static int last_published_min = -1;
 
 int time_mgr_init(void)
@@ -330,10 +331,10 @@ void time_mgr_get_now(struct watch_time_msg *out)
 	if (out == NULL) {
 		return;
 	}
-	time_t t = time(NULL) + (time_t)time_offset_sec;
+	time_t t = time(NULL) + (time_t)time_offset_sec + (time_t)sim_tz_min * 60;
 	struct tm lt;
 
-	localtime_r(&t, &lt);
+	gmtime_r(&t, &lt);
 	out->year = (uint16_t)(lt.tm_year + 1900);
 	out->month = (uint8_t)(lt.tm_mon + 1);
 	out->mday = (uint8_t)lt.tm_mday;
@@ -354,19 +355,39 @@ static void emit_time(bool boundary)
 	sim_notify_event(WATCH_EVT_TIME, &buf);
 }
 
-void time_mgr_step_hour(int delta)
+int16_t time_mgr_get_tz_offset_min(void)
 {
-	time_offset_sec += (int64_t)delta * 3600LL;
-	emit_time(true);
+	return sim_tz_min;
 }
 
-void time_mgr_step_minute(int delta)
+void time_mgr_get_local_time_info(int8_t *tz_15m_out, uint8_t *dst_15m_out)
 {
-	struct watch_time_msg cur;
+	if (tz_15m_out != NULL) {
+		*tz_15m_out = (int8_t)(sim_tz_min / 15);
+	}
+	if (dst_15m_out != NULL) {
+		*dst_15m_out = 0U;
+	}
+}
 
-	time_mgr_get_now(&cur);
-	time_offset_sec += (int64_t)delta * 60LL - (int64_t)cur.sec;
+int time_mgr_set_local_time_info(int8_t tz_15m, uint8_t dst_15m)
+{
+	sim_tz_min = (int16_t)(((int16_t)tz_15m + (int16_t)dst_15m) * 15);
 	emit_time(true);
+	return 0;
+}
+
+int time_mgr_set_tz_offset_min(int16_t offset_min)
+{
+	if (offset_min < -720) {
+		offset_min = -720;
+	}
+	if (offset_min > 840) {
+		offset_min = 840;
+	}
+	sim_tz_min = offset_min;
+	emit_time(true);
+	return 0;
 }
 
 int time_mgr_set_datetime(uint16_t year, uint8_t month, uint8_t mday,
@@ -408,7 +429,11 @@ const char *time_mgr_month_short(uint8_t month)
 
 void sim_mocks_advance_minute(void)
 {
-	time_mgr_step_minute(1);
+	struct watch_time_msg cur;
+
+	time_mgr_get_now(&cur);
+	time_offset_sec += 60LL - (int64_t)cur.sec;
+	emit_time(true);
 }
 
 /* =========================================================================

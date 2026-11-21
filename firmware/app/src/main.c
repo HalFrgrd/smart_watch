@@ -84,9 +84,14 @@ static void print_rtt_status(void)
 	       app_mgr_get_active_name(),
 	       feedback_mgr_get_sound_enabled() ? "ON" : "OFF",
 	       feedback_mgr_light_level_str(feedback_mgr_get_light_level()));
-	printk("  Calendar  : %04u-%02u-%02u (%s) %02u:%02u:%02u\n",
+	int16_t tz_m = time_mgr_get_tz_offset_min();
+	int tz_abs = (tz_m < 0) ? -tz_m : tz_m;
+
+	printk("  Calendar  : %04u-%02u-%02u (%s) %02u:%02u:%02u (UTC%c%d:%02d | utc=%u)\n",
 	       tm.year, tm.month, tm.mday, time_mgr_wday_short(tm.wday),
-	       tm.hour, tm.min, tm.sec);
+	       tm.hour, tm.min, tm.sec,
+	       (tz_m < 0) ? '-' : '+', tz_abs / 60, tz_abs % 60,
+	       (unsigned int)time_mgr_get_unix_sec());
 	struct flash_log_info fl;
 
 	flash_log_get_info(&fl);
@@ -219,9 +224,9 @@ int main(void)
 	(void)lpm013m126a_init();
 	lpm_set_rotation(90U);
 
-	/* 2. Initialize Decoupled System Managers (time_mgr before sensor_mgr for daily steps date) */
-	(void)flash_log_init();
+	/* 2. Initialize Decoupled System Managers (time_mgr first so flash_log & sensor_mgr know TZ/date) */
 	(void)time_mgr_init();
+	(void)flash_log_init();
 	(void)sensor_mgr_init();
 	(void)feedback_mgr_init();
 	(void)ble_mgr_init();

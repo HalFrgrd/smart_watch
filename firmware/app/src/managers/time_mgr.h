@@ -23,14 +23,18 @@ void time_mgr_get_now(struct watch_time_msg *out);
 enum watch_time_source time_mgr_get_source(void);
 uint32_t time_mgr_get_unix_sec(void);
 int time_mgr_set_unix_sec(uint32_t unix_ts, enum watch_time_source src);
-void time_mgr_step_hour(int delta);
-void time_mgr_step_minute(int delta);
 int time_mgr_set_datetime(uint16_t year, uint8_t month, uint8_t mday,
 			  uint8_t hour, uint8_t min, uint8_t sec);
 int time_mgr_set_datetime_src(uint16_t year, uint8_t month, uint8_t mday,
 			      uint8_t hour, uint8_t min, uint8_t sec,
 			      enum watch_time_source src);
 void time_mgr_save_now(void);
+
+/* Display/local-midnight timezone offset (internal clock & logs remain strictly UTC) */
+int16_t time_mgr_get_tz_offset_min(void);
+void time_mgr_get_local_time_info(int8_t *tz_15m_out, uint8_t *dst_15m_out);
+int time_mgr_set_local_time_info(int8_t tz_15m, uint8_t dst_15m);
+int time_mgr_set_tz_offset_min(int16_t offset_min);
 
 const char *time_mgr_wday_short(uint8_t wday);
 const char *time_mgr_month_short(uint8_t month);

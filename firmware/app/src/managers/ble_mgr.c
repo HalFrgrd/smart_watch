@@ -74,8 +74,27 @@ static int apply_cts_payload(const uint8_t *data, uint16_t len)
 	int err = time_mgr_set_datetime_src(year, month, mday, hour, min, sec, WATCH_TIME_SRC_BLE);
 
 	if (err == 0) {
-		printk("[BLE][CTS] Synced time -> %04u-%02u-%02u %02u:%02u:%02u\n",
-		       year, month, mday, hour, min, sec);
+		int16_t tz_m = time_mgr_get_tz_offset_min();
+
+		printk("[BLE][CTS] Synced local -> %04u-%02u-%02u %02u:%02u:%02u (tz=%+d min, utc=%u)\n",
+		       year, month, mday, hour, min, sec, (int)tz_m,
+		       (unsigned int)time_mgr_get_unix_sec());
+	}
+	return err;
+}
+
+static int apply_lti_payload(const uint8_t *data, uint16_t len)
+{
+	if (data == NULL || len < 2U) {
+		return -EINVAL;
+	}
+	int8_t tz_15m = (int8_t)data[0];
+	uint8_t dst_15m = data[1];
+	int err = time_mgr_set_local_time_info(tz_15m, dst_15m);
+
+	if (err == 0) {
+		printk("[BLE][CTS] Local Time Info (0x2A0F) -> tz=%+d min (raw tz=%d dst=%u)\n",
+		       (int)time_mgr_get_tz_offset_min(), (int)tz_15m, (unsigned int)dst_15m);
 	}
 	return err;
 }
@@ -117,15 +136,51 @@ static ssize_t cts_write_cb(struct bt_conn *conn, const struct bt_gatt_attr *att
 	return len;
 }
 
+static ssize_t lti_read_cb(struct bt_conn *conn, const struct bt_gatt_attr *attr,
+			   void *buf, uint16_t len, uint16_t offset)
+{
+	int8_t tz_15m = 0;
+	uint8_t dst_15m = 0U;
+
+	time_mgr_get_local_time_info(&tz_15m, &dst_15m);
+	uint8_t lti[2] = { (uint8_t)tz_15m, dst_15m };
+
+	return bt_gatt_attr_read(conn, attr, buf, len, offset, lti, sizeof(lti));
+}
+
+static ssize_t lti_write_cb(struct bt_conn *conn, const struct bt_gatt_attr *attr,
+			    const void *buf, uint16_t len, uint16_t offset, uint8_t flags)
+{
+	ARG_UNUSED(conn);
+	ARG_UNUSED(attr);
+	ARG_UNUSED(flags);
+
+	if (offset != 0U || len != 2U) {
+		return BT_GATT_ERR(BT_ATT_ERR_INVALID_ATTRIBUTE_LEN);
+	}
+	if (apply_lti_payload((const uint8_t *)buf, len) != 0) {
+		return BT_GATT_ERR(BT_ATT_ERR_VALUE_NOT_ALLOWED);
+	}
+	return len;
+}
+
 BT_GATT_SERVICE_DEFINE(watch_cts_svc,
 	BT_GATT_PRIMARY_SERVICE(BT_UUID_CTS),
 	BT_GATT_CHARACTERISTIC(BT_UUID_CTS_CURRENT_TIME,
 			       BT_GATT_CHRC_READ | BT_GATT_CHRC_WRITE,
 			       BT_GATT_PERM_READ | BT_GATT_PERM_WRITE,
 			       cts_read_cb, cts_write_cb, NULL),
+	BT_GATT_CHARACTERISTIC(BT_UUID_DECLARE_16(BT_UUID_GATT_LTI_VAL),
+			       BT_GATT_CHRC_READ | BT_GATT_CHRC_WRITE,
+			       BT_GATT_PERM_READ | BT_GATT_PERM_WRITE,
+			       lti_read_cb, lti_write_cb, NULL),
 );
 
-/* CTS GATT Client: auto-reads peer's 0x2A2B (nRF Connect CTS Server / iOS) on connect */
+/*
+ * CTS GATT Client: on connect, discovers & reads peer's 0x2A0F (Local Time Info) FIRST
+ * so TZ/DST offset is known, then discovers & reads 0x2A2B (Current Time -> UTC).
+ */
+static struct bt_uuid_16 lti_disc_uuid = BT_UUID_INIT_16(BT_UUID_GATT_LTI_VAL);
 static struct bt_uuid_16 cts_disc_uuid = BT_UUID_INIT_16(BT_UUID_CTS_CURRENT_TIME_VAL);
 static struct bt_gatt_discover_params cts_disc_params;
 static struct bt_gatt_read_params cts_read_params;
@@ -163,6 +218,54 @@ static uint8_t cts_client_discover_cb(struct bt_conn *conn, const struct bt_gatt
 	return BT_GATT_ITER_STOP;
 }
 
+static void start_discover_current_time(struct bt_conn *conn)
+{
+	memset(&cts_disc_params, 0, sizeof(cts_disc_params));
+	cts_disc_params.uuid = &cts_disc_uuid.uuid;
+	cts_disc_params.func = cts_client_discover_cb;
+	cts_disc_params.start_handle = BT_ATT_FIRST_ATTRIBUTE_HANDLE;
+	cts_disc_params.end_handle = BT_ATT_LAST_ATTRIBUTE_HANDLE;
+	cts_disc_params.type = BT_GATT_DISCOVER_CHARACTERISTIC;
+	(void)bt_gatt_discover(conn, &cts_disc_params);
+}
+
+static uint8_t lti_client_read_cb(struct bt_conn *conn, uint8_t err,
+				  struct bt_gatt_read_params *params,
+				  const void *data, uint16_t length)
+{
+	ARG_UNUSED(params);
+
+	if (err == 0U && data != NULL && length >= 2U) {
+		(void)apply_lti_payload((const uint8_t *)data, length);
+	}
+	start_discover_current_time(conn);
+	return BT_GATT_ITER_STOP;
+}
+
+static uint8_t lti_client_discover_cb(struct bt_conn *conn, const struct bt_gatt_attr *attr,
+				      struct bt_gatt_discover_params *params)
+{
+	ARG_UNUSED(params);
+
+	if (attr == NULL) {
+		/* Peer doesn't expose 0x2A0F: proceed straight to 0x2A2B using saved TZ */
+		start_discover_current_time(conn);
+		return BT_GATT_ITER_STOP;
+	}
+
+	uint16_t val_handle = bt_gatt_attr_value_handle(attr);
+
+	memset(&cts_read_params, 0, sizeof(cts_read_params));
+	cts_read_params.func = lti_client_read_cb;
+	cts_read_params.handle_count = 1U;
+	cts_read_params.single.handle = val_handle;
+	cts_read_params.single.offset = 0U;
+	if (bt_gatt_read(conn, &cts_read_params) != 0) {
+		start_discover_current_time(conn);
+	}
+	return BT_GATT_ITER_STOP;
+}
+
 static void cts_client_work_fn(struct k_work *work)
 {
 	ARG_UNUSED(work);
@@ -177,12 +280,14 @@ static void cts_client_work_fn(struct k_work *work)
 	}
 
 	memset(&cts_disc_params, 0, sizeof(cts_disc_params));
-	cts_disc_params.uuid = &cts_disc_uuid.uuid;
-	cts_disc_params.func = cts_client_discover_cb;
+	cts_disc_params.uuid = &lti_disc_uuid.uuid;
+	cts_disc_params.func = lti_client_discover_cb;
 	cts_disc_params.start_handle = BT_ATT_FIRST_ATTRIBUTE_HANDLE;
 	cts_disc_params.end_handle = BT_ATT_LAST_ATTRIBUTE_HANDLE;
 	cts_disc_params.type = BT_GATT_DISCOVER_CHARACTERISTIC;
-	(void)bt_gatt_discover(conn, &cts_disc_params);
+	if (bt_gatt_discover(conn, &cts_disc_params) != 0) {
+		start_discover_current_time(conn);
+	}
 	bt_conn_unref(conn);
 }
 

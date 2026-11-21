@@ -14,14 +14,27 @@
 #include <zephyr/sys/util.h>
 
 #define TIME_SETTINGS_KEY "sw/epoch_s"
+#define TZ_SETTINGS_KEY   "sw/tz_info"
 
 /* Default boot date: 2026-11-21 12:00:00 UTC (1795262400) */
 #define DEFAULT_BOOT_EPOCH_SEC 1795262400LL
 
+struct persisted_tz_info {
+	int8_t  tz_15m;  /* BLE 0x2A0F Time Zone: -48..+56 (15-min steps from UTC) */
+	uint8_t dst_15m; /* BLE 0x2A0F DST Offset: 0, 2, 4, 8 (15-min steps) */
+};
+
 static K_MUTEX_DEFINE(time_mutex);
-static int64_t base_epoch_ms = DEFAULT_BOOT_EPOCH_SEC * 1000LL;
+static int64_t base_epoch_ms = DEFAULT_BOOT_EPOCH_SEC * 1000LL; /* Always strictly UTC */
 static int64_t base_uptime_ms;
 static enum watch_time_source cur_time_src = WATCH_TIME_SRC_UNSET;
+static int8_t cur_tz_15m;   /* Default: 0 (UTC / UK GMT) */
+static uint8_t cur_dst_15m; /* Default: 0 (Standard Time) */
+
+static int16_t local_offset_min_locked(void)
+{
+	return (int16_t)(((int16_t)cur_tz_15m + (int16_t)cur_dst_15m) * 15);
+}
 
 static void minute_tick_work_fn(struct k_work *work);
 static K_WORK_DELAYABLE_DEFINE(minute_tick_work, minute_tick_work_fn);
@@ -156,6 +169,17 @@ int time_mgr_init(void)
 		if (len == (ssize_t)sizeof(saved_sec) && saved_sec >= 1700000000LL) {
 			base_epoch_ms = saved_sec * 1000LL;
 		}
+
+		struct persisted_tz_info tz = { 0 };
+
+		if (settings_load_one(TZ_SETTINGS_KEY, &tz, sizeof(tz)) == (ssize_t)sizeof(tz)) {
+			if (tz.tz_15m >= -48 && tz.tz_15m <= 56 &&
+			    (tz.dst_15m == 0U || tz.dst_15m == 2U ||
+			     tz.dst_15m == 4U || tz.dst_15m == 8U)) {
+				cur_tz_15m = tz.tz_15m;
+				cur_dst_15m = tz.dst_15m;
+			}
+		}
 	}
 
 	schedule_next_minute_locked();
@@ -172,11 +196,12 @@ void time_mgr_get_now(struct watch_time_msg *out)
 	}
 
 	(void)k_mutex_lock(&time_mutex, K_FOREVER);
-	int64_t ep_ms = current_epoch_ms_locked();
+	int64_t utc_s = current_epoch_ms_locked() / 1000LL;
+	int64_t local_s = utc_s + (int64_t)local_offset_min_locked() * 60LL;
 
 	(void)k_mutex_unlock(&time_mutex);
 
-	epoch_sec_to_calendar(ep_ms / 1000LL, out);
+	epoch_sec_to_calendar(local_s, out);
 	out->minute_boundary = false;
 }
 
@@ -227,33 +252,81 @@ int time_mgr_set_unix_sec(uint32_t unix_ts, enum watch_time_source src)
 	return 0;
 }
 
-void time_mgr_step_hour(int delta)
+int16_t time_mgr_get_tz_offset_min(void)
 {
-	struct watch_time_msg cur;
+	(void)k_mutex_lock(&time_mutex, K_FOREVER);
+	int16_t off = local_offset_min_locked();
 
-	time_mgr_get_now(&cur);
-	int h = ((int)cur.hour + delta) % 24;
-
-	if (h < 0) {
-		h += 24;
-	}
-	(void)time_mgr_set_datetime(cur.year, cur.month, cur.mday,
-				    (uint8_t)h, cur.min, cur.sec);
+	(void)k_mutex_unlock(&time_mutex);
+	return off;
 }
 
-void time_mgr_step_minute(int delta)
+void time_mgr_get_local_time_info(int8_t *tz_15m_out, uint8_t *dst_15m_out)
 {
-	struct watch_time_msg cur;
-
-	time_mgr_get_now(&cur);
-	int m = ((int)cur.min + delta) % 60;
-
-	if (m < 0) {
-		m += 60;
+	(void)k_mutex_lock(&time_mutex, K_FOREVER);
+	if (tz_15m_out != NULL) {
+		*tz_15m_out = cur_tz_15m;
 	}
-	/* Reset seconds to :00 when user sets minute from wrist Settings */
-	(void)time_mgr_set_datetime(cur.year, cur.month, cur.mday,
-				    cur.hour, (uint8_t)m, 0U);
+	if (dst_15m_out != NULL) {
+		*dst_15m_out = cur_dst_15m;
+	}
+	(void)k_mutex_unlock(&time_mutex);
+}
+
+int time_mgr_set_local_time_info(int8_t tz_15m, uint8_t dst_15m)
+{
+	bool tz_known = (tz_15m != (int8_t)-128);
+	bool dst_known = (dst_15m != 0xFFU);
+
+	if (tz_known && (tz_15m < -48 || tz_15m > 56)) {
+		return -EINVAL;
+	}
+	if (dst_known && (dst_15m != 0U && dst_15m != 2U && dst_15m != 4U && dst_15m != 8U)) {
+		return -EINVAL;
+	}
+
+	bool changed = false;
+	struct persisted_tz_info rec;
+	uint32_t utc_ts = 0U;
+	enum watch_time_source src = WATCH_TIME_SRC_UNSET;
+
+	(void)k_mutex_lock(&time_mutex, K_FOREVER);
+	int8_t new_tz = tz_known ? tz_15m : cur_tz_15m;
+	uint8_t new_dst = dst_known ? dst_15m : cur_dst_15m;
+
+	if (new_tz != cur_tz_15m || new_dst != cur_dst_15m) {
+		cur_tz_15m = new_tz;
+		cur_dst_15m = new_dst;
+		changed = true;
+	}
+	rec.tz_15m = cur_tz_15m;
+	rec.dst_15m = cur_dst_15m;
+	src = cur_time_src;
+	if (src != WATCH_TIME_SRC_UNSET) {
+		int64_t ep = current_epoch_ms_locked() / 1000LL;
+
+		utc_ts = (ep > 0LL) ? (uint32_t)ep : 0U;
+	}
+	(void)k_mutex_unlock(&time_mutex);
+
+	if (changed) {
+		if (IS_ENABLED(CONFIG_SETTINGS)) {
+			(void)settings_save_one(TZ_SETTINGS_KEY, &rec, sizeof(rec));
+		}
+		/* Record TZ change in .jsonl without altering monotonic UTC clock */
+		(void)flash_log_append_time_anchor(utc_ts, utc_ts, (uint8_t)src);
+		sensor_mgr_notify_date_changed();
+		publish_now(true);
+	}
+	return 0;
+}
+
+int time_mgr_set_tz_offset_min(int16_t offset_min)
+{
+	int16_t clamped = CLAMP(offset_min, -720, 840);
+	int8_t q15 = (int8_t)(clamped / 15);
+
+	return time_mgr_set_local_time_info(q15, 0U);
 }
 
 int time_mgr_set_datetime_src(uint16_t year, uint8_t month, uint8_t mday,
@@ -270,9 +343,14 @@ int time_mgr_set_datetime_src(uint16_t year, uint8_t month, uint8_t mday,
 		return -EINVAL;
 	}
 
-	int64_t ep_s = calendar_to_epoch_sec(year, month, mday, hour, min, sec);
+	/* Input is local civil wall-clock time (per BLE CTS 0x2A2B); store strictly UTC */
+	int64_t local_s = calendar_to_epoch_sec(year, month, mday, hour, min, sec);
+	int64_t utc_s = local_s - (int64_t)time_mgr_get_tz_offset_min() * 60LL;
 
-	return time_mgr_set_unix_sec((uint32_t)ep_s, src);
+	if (utc_s < 1700000000LL) {
+		return -EINVAL;
+	}
+	return time_mgr_set_unix_sec((uint32_t)utc_s, src);
 }
 
 int time_mgr_set_datetime(uint16_t year, uint8_t month, uint8_t mday,

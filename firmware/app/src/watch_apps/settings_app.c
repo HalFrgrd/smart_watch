@@ -16,6 +16,7 @@
 #include "managers/ble_mgr.h"
 #include "managers/feedback_mgr.h"
 #include "managers/power_mgr.h"
+#include "managers/time_mgr.h"
 #include "ui/fonts.h"
 #include "ui/gfx.h"
 #include "ui/status_bar.h"
@@ -33,20 +34,23 @@ enum settings_item_id {
 	SET_ITEM_BLE      = 0,
 	SET_ITEM_SOUND    = 1,
 	SET_ITEM_LIGHT    = 2,
-	SET_ITEM_POWEROFF = 3,
-	SET_ITEM_REBOOT   = 4,
-	SET_ITEM_COUNT    = 5,
+	SET_ITEM_TZ       = 3,
+	SET_ITEM_POWEROFF = 4,
+	SET_ITEM_REBOOT   = 5,
+	SET_ITEM_COUNT    = 6,
 };
 
 enum settings_picker_mode {
 	PICKER_NONE     = 0,
-	PICKER_POWEROFF = 1,
+	PICKER_TZ       = 1,
+	PICKER_POWEROFF = 2,
 };
 
 static uint8_t cursor_idx;
 static uint8_t scroll_top;
 static enum settings_picker_mode picker_mode;
 static uint8_t picker_val;
+static int16_t picker_tz_min;
 static struct watch_ble_msg st_ble;
 static struct watch_power_msg st_pwr;
 
@@ -90,6 +94,8 @@ static bool settings_on_event(const struct watch_app_event *evt)
 	case WATCH_EVT_POWER:
 		st_pwr = evt->data->power;
 		return true;
+	case WATCH_EVT_TIME:
+		return true;
 	default:
 		return false;
 	}
@@ -110,6 +116,11 @@ static void activate_selected_item(void)
 		feedback_mgr_click();
 		feedback_mgr_cycle_light_level();
 		break;
+	case SET_ITEM_TZ:
+		feedback_mgr_click();
+		picker_tz_min = time_mgr_get_tz_offset_min();
+		picker_mode = PICKER_TZ;
+		break;
 	case SET_ITEM_POWEROFF:
 		feedback_mgr_click();
 		picker_val = 0U; /* Default to NO for safety */
@@ -122,6 +133,18 @@ static void activate_selected_item(void)
 	default:
 		break;
 	}
+}
+
+static void step_tz_picker(int16_t delta_min)
+{
+	int32_t next = (int32_t)picker_tz_min + (int32_t)delta_min;
+
+	if (next > 840) {
+		next = -720;
+	} else if (next < -720) {
+		next = 840;
+	}
+	picker_tz_min = (int16_t)next;
 }
 
 static bool settings_on_input(const struct watch_input_msg *input)
@@ -155,6 +178,33 @@ static bool settings_on_input(const struct watch_input_msg *input)
 		return true;
 	}
 
+	/* Display-Only Timezone Offset Picker (never alters internal UTC clock/logs) */
+	if (picker_mode == PICKER_TZ) {
+		if (input->button == WATCH_BTN_SW2_TOP_LEFT) {
+			if (input->type != WATCH_INPUT_REPEAT) {
+				feedback_mgr_click();
+			}
+			step_tz_picker(30);
+			return true;
+		}
+		if (input->button == WATCH_BTN_SW3_BOTTOM_LEFT) {
+			if (input->type != WATCH_INPUT_REPEAT) {
+				feedback_mgr_click();
+			}
+			step_tz_picker(-30);
+			return true;
+		}
+		if ((input->button == WATCH_BTN_SW1_TOP_RIGHT ||
+		     input->button == WATCH_BTN_SW4_BOTTOM_RIGHT) &&
+		    input->type == WATCH_INPUT_SHORT_PRESS) {
+			(void)time_mgr_set_tz_offset_min(picker_tz_min);
+			picker_mode = PICKER_NONE;
+			feedback_mgr_chirp();
+			return true;
+		}
+		return true;
+	}
+
 	if (input->type != WATCH_INPUT_SHORT_PRESS) {
 		return false;
 	}
@@ -181,6 +231,26 @@ static bool settings_on_input(const struct watch_input_msg *input)
 	}
 
 	return false;
+}
+
+static void format_tz_short(int16_t tz_min, bool include_utc_prefix, char *out, size_t cap)
+{
+	int abs_m = (tz_min < 0) ? -tz_min : tz_min;
+	int hh = abs_m / 60;
+	int mm = abs_m % 60;
+	char sign = (tz_min < 0) ? '-' : '+';
+
+	if (mm == 0) {
+		if (include_utc_prefix) {
+			snprintf(out, cap, "UTC%c%d", sign, hh);
+		} else {
+			snprintf(out, cap, "%c%d", sign, hh);
+		}
+	} else if (include_utc_prefix && hh < 10) {
+		snprintf(out, cap, "UTC%c%d:%02d", sign, hh, mm);
+	} else {
+		snprintf(out, cap, "%c%d:%02d", sign, hh, mm);
+	}
 }
 
 static void format_row_strings(enum settings_item_id id,
@@ -222,6 +292,12 @@ static void format_row_strings(enum settings_item_id id,
 		*badge_color_out = LPM_CYAN;
 		break;
 	}
+
+	case SET_ITEM_TZ:
+		snprintf(label_out, label_cap, "TZ");
+		format_tz_short(time_mgr_get_tz_offset_min(), true, val_out, val_cap);
+		*badge_color_out = LPM_YELLOW;
+		break;
 
 	case SET_ITEM_POWEROFF:
 		snprintf(label_out, label_cap, "POWER OFF");
@@ -351,6 +427,72 @@ static void settings_on_render(enum watch_power_state pwr_state)
 		}
 		ui_draw_text_compact2x((uint16_t)(opt_x + (opt_w - no_tw) / 2U),
 				       (uint16_t)(no_y + 6U), "NO", no_fg, no_bg);
+
+	} else if (picker_mode == PICKER_TZ) {
+		const uint16_t px = 14U;
+		const uint16_t py = 32U;
+		const uint16_t pw = 148U;
+		const uint16_t ph = 114U;
+
+		/* Crisp drop shadow + Paper-White card + 2px black border */
+		gfx_fill_rect((uint16_t)(px + 3U), (uint16_t)(py + 3U), pw, ph, LPM_BLACK);
+		gfx_fill_rect(px, py, pw, ph, LPM_WHITE);
+		gfx_draw_rect(px, py, pw, ph, 2U, LPM_BLACK);
+
+		/* Black title band */
+		gfx_fill_rect((uint16_t)(px + 2U), (uint16_t)(py + 2U),
+			      (uint16_t)(pw - 4U), 24U, LPM_BLACK);
+		const char *title = "TIMEZONE";
+		uint16_t tw = ui_text_width_compact2x(title);
+
+		ui_draw_text_compact2x((uint16_t)(px + (pw - tw) / 2U), (uint16_t)(py + 7U),
+				       title, LPM_WHITE, LPM_BLACK);
+
+		/* Left +/- badges aligned to SW_2 / SW_3 */
+		gfx_fill_chamfer_box((uint16_t)(px + 8U), (uint16_t)(py + 34U),
+				     20U, 20U, LPM_YELLOW, LPM_BLACK);
+		ui_draw_text_compact2x((uint16_t)(px + 13U), (uint16_t)(py + 37U),
+				       "+", LPM_BLACK, LPM_YELLOW);
+
+		gfx_fill_chamfer_box((uint16_t)(px + 8U), (uint16_t)(py + 64U),
+				     20U, 20U, LPM_YELLOW, LPM_BLACK);
+		ui_draw_text_compact2x((uint16_t)(px + 13U), (uint16_t)(py + 67U),
+				       "-", LPM_BLACK, LPM_YELLOW);
+
+		/* Right OK badge aligned to SW_1 */
+		gfx_fill_chamfer_box((uint16_t)(px + 120U), (uint16_t)(py + 49U),
+				     20U, 20U, LPM_GREEN, LPM_BLACK);
+		ui_draw_text((uint16_t)(px + 124U), (uint16_t)(py + 56U),
+			     "OK", LPM_BLACK, LPM_GREEN, 1U);
+
+		/* Centered UTC offset readout + live local HH:MM preview */
+		char tz_buf[16];
+
+		format_tz_short(picker_tz_min, true, tz_buf, sizeof(tz_buf));
+		uint16_t bzw = ui_text_width_compact2x(tz_buf);
+		uint16_t cx_mid = (uint16_t)(px + pw / 2U);
+
+		ui_draw_text_compact2x((uint16_t)(cx_mid - bzw / 2U), (uint16_t)(py + 42U),
+				       tz_buf, LPM_BLACK, LPM_WHITE);
+
+		struct watch_time_msg cur;
+
+		time_mgr_get_now(&cur);
+		int cur_tod = (int)cur.hour * 60 + (int)cur.min;
+		int cur_tz = (int)time_mgr_get_tz_offset_min();
+		int prev_tod = ((cur_tod + ((int)picker_tz_min - cur_tz)) % 1440 + 1440) % 1440;
+		char prev_buf[20];
+
+		snprintf(prev_buf, sizeof(prev_buf), "LOCAL %02d:%02d",
+			 prev_tod / 60, prev_tod % 60);
+		uint16_t pvw = ui_text_width(prev_buf, 1U);
+
+		ui_draw_text((uint16_t)(cx_mid - pvw / 2U), (uint16_t)(py + 66U),
+			     prev_buf, LPM_BLUE, LPM_WHITE, 1U);
+
+		/* Bottom control hint */
+		ui_draw_text_centered((uint16_t)(py + ph - 14U),
+				      "L:+/- 30M  R:OK", LPM_BLACK, LPM_WHITE, 1U);
 	}
 }
 

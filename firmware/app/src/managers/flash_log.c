@@ -311,14 +311,14 @@ int flash_log_init(void)
 	discover_active_file_locked();
 	flog_ready = true;
 
-	/* Log self-describing boot metadata JSON line */
+	/* Log self-describing boot metadata JSON line (unix_s is strictly UTC; tz_min = local offset) */
 	char line[256];
 	int n = snprintf(line, sizeof(line),
 			 "{\"type\":\"meta\",\"hw\":\"HalFgrd,rev13smartwatch,nrf54l15,"
 			 "bmi270imu,sht41env,bmm150mag,npm1300pmic,w25q512jv\","
-			 "\"fw\":\"%s\",\"built\":\"%s\",\"boot\":%u,\"seq\":%u}\n",
+			 "\"fw\":\"%s\",\"built\":\"%s\",\"boot\":%u,\"tz_min\":%d,\"seq\":%u}\n",
 			 build_info_git_hash(), build_info_build_time(),
-			 (unsigned int)cur_boot_id, next_seq);
+			 (unsigned int)cur_boot_id, (int)time_mgr_get_tz_offset_min(), next_seq);
 
 	if (n > 0 && (size_t)n < sizeof(line)) {
 		next_seq++;
@@ -419,12 +419,13 @@ int flash_log_append_time_anchor(uint32_t new_unix_ts, uint32_t prev_unix_ts, ui
 
 	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
 
-	char line[192];
+	char line[224];
 	int n = snprintf(line, sizeof(line),
 			 "{\"type\":\"time_anchor\",\"boot\":%u,\"seq\":%u,\"uptime_s\":%u,"
-			 "\"unix_s\":%u,\"prev_unix_s\":%u,\"time_src\":\"%s\"}\n",
+			 "\"unix_s\":%u,\"prev_unix_s\":%u,\"tz_min\":%d,\"time_src\":\"%s\"}\n",
 			 (unsigned int)cur_boot_id, next_seq, uptime_s,
-			 new_unix_ts, prev_unix_ts, time_src_str(time_src));
+			 new_unix_ts, prev_unix_ts, (int)time_mgr_get_tz_offset_min(),
+			 time_src_str(time_src));
 	int rc = -ENOMEM;
 
 	if (n > 0 && (size_t)n < sizeof(line)) {

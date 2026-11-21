@@ -41,7 +41,7 @@ void ui_draw_status_bar(const struct watch_ble_msg *ble,
 			break;
 		case WATCH_BLE_STATE_OFF:
 		default:
-			ble_fill = LPM_WHITE;
+			ble_fill = LPM_RED;
 			ble_label = "BLE:OFF";
 			break;
 		}

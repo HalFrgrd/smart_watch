@@ -48,122 +48,177 @@ void ui_draw_text_compact2x(uint16_t x, uint16_t y, const char *str,
 }
 
 /*
- * Beveled 7-Segment Watchface Digit Geometry (30 x 52 px per digit, stroke T = 7 px):
- *   Segments bitmask:
- *     bit 0 = A (top)
- *     bit 1 = B (top-right)
- *     bit 2 = C (bottom-right)
- *     bit 3 = D (bottom)
- *     bit 4 = E (bottom-left)
- *     bit 5 = F (top-left)
- *     bit 6 = G (middle)
+ * Chunky Retro-Blocky Pebble-Style Clock Numerals (8x11 pixel grid @ 4x scale = 32x44 px)
  *
- * Rendered via `lpm_fb_fill_quad()` with 1px inter-segment miter gaps for razor-sharp
- * Casio/MIP reflective contrast.
+ * Thick 3-block vertical pillars (12 px), 2-block horizontal bars (8 px), crisp 1-block
+ * outer corner chamfers, and zero diagonal 7-segment cuts — engineered for maximum
+ * reflective contrast on the 176x176 JDI LPM013M126A MIP display.
  */
-static const uint8_t seg7_digits[10] = {
-	0x3FU, /* 0: A B C D E F   */
-	0x06U, /* 1:   B C         */
-	0x5BU, /* 2: A B   D E   G */
-	0x4FU, /* 3: A B C D     G */
-	0x66U, /* 4:   B C     F G */
-	0x6DU, /* 5: A   C D   F G */
-	0x7DU, /* 6: A   C D E F G */
-	0x07U, /* 7: A B C         */
-	0x7FU, /* 8: A B C D E F G */
-	0x6FU, /* 9: A B C D   F G */
+static const uint8_t pebble_digits_8x11[10][11] = {
+	/* 0 */ {
+		0x7EU, /* .######. */
+		0xFFU, /* ######## */
+		0xE7U, /* ###..### */
+		0xE7U, /* ###..### */
+		0xE7U, /* ###..### */
+		0xE7U, /* ###..### */
+		0xE7U, /* ###..### */
+		0xE7U, /* ###..### */
+		0xE7U, /* ###..### */
+		0xFFU, /* ######## */
+		0x7EU, /* .######. */
+	},
+	/* 1 */ {
+		0x3CU, /* ..####.. */
+		0x7CU, /* .#####.. */
+		0xFCU, /* ######.. */
+		0x1CU, /* ...###.. */
+		0x1CU, /* ...###.. */
+		0x1CU, /* ...###.. */
+		0x1CU, /* ...###.. */
+		0x1CU, /* ...###.. */
+		0x1CU, /* ...###.. */
+		0xFFU, /* ######## */
+		0xFFU, /* ######## */
+	},
+	/* 2 */ {
+		0x7EU, /* .######. */
+		0xFFU, /* ######## */
+		0x07U, /* .....### */
+		0x07U, /* .....### */
+		0x7FU, /* .####### */
+		0xFFU, /* ######## */
+		0xE0U, /* ###..... */
+		0xE0U, /* ###..... */
+		0xE0U, /* ###..... */
+		0xFFU, /* ######## */
+		0xFFU, /* ######## */
+	},
+	/* 3 */ {
+		0x7EU, /* .######. */
+		0xFFU, /* ######## */
+		0x07U, /* .....### */
+		0x07U, /* .....### */
+		0x3FU, /* ..###### */
+		0x3FU, /* ..###### */
+		0x07U, /* .....### */
+		0x07U, /* .....### */
+		0x07U, /* .....### */
+		0xFFU, /* ######## */
+		0x7EU, /* .######. */
+	},
+	/* 4 */ {
+		0xE7U, /* ###..### */
+		0xE7U, /* ###..### */
+		0xE7U, /* ###..### */
+		0xE7U, /* ###..### */
+		0xFFU, /* ######## */
+		0xFFU, /* ######## */
+		0x07U, /* .....### */
+		0x07U, /* .....### */
+		0x07U, /* .....### */
+		0x07U, /* .....### */
+		0x07U, /* .....### */
+	},
+	/* 5 */ {
+		0xFFU, /* ######## */
+		0xFFU, /* ######## */
+		0xE0U, /* ###..... */
+		0xE0U, /* ###..... */
+		0xFEU, /* #######. */
+		0xFFU, /* ######## */
+		0x07U, /* .....### */
+		0x07U, /* .....### */
+		0x07U, /* .....### */
+		0xFFU, /* ######## */
+		0x7EU, /* .######. */
+	},
+	/* 6 */ {
+		0xE0U, /* ###..... */
+		0xE0U, /* ###..... */
+		0xE0U, /* ###..... */
+		0xE0U, /* ###..... */
+		0xFEU, /* #######. */
+		0xFFU, /* ######## */
+		0xE7U, /* ###..### */
+		0xE7U, /* ###..### */
+		0xE7U, /* ###..### */
+		0xFFU, /* ######## */
+		0x7EU, /* .######. */
+	},
+	/* 7 */ {
+		0xFFU, /* ######## */
+		0xFFU, /* ######## */
+		0x07U, /* .....### */
+		0x07U, /* .....### */
+		0x07U, /* .....### */
+		0x0EU, /* ....###. */
+		0x0EU, /* ....###. */
+		0x1CU, /* ...###.. */
+		0x1CU, /* ...###.. */
+		0x1CU, /* ...###.. */
+		0x1CU, /* ...###.. */
+	},
+	/* 8 */ {
+		0x7EU, /* .######. */
+		0xFFU, /* ######## */
+		0xE7U, /* ###..### */
+		0xE7U, /* ###..### */
+		0x7EU, /* .######. */
+		0xFFU, /* ######## */
+		0xE7U, /* ###..### */
+		0xE7U, /* ###..### */
+		0xE7U, /* ###..### */
+		0xFFU, /* ######## */
+		0x7EU, /* .######. */
+	},
+	/* 9 */ {
+		0x7EU, /* .######. */
+		0xFFU, /* ######## */
+		0xE7U, /* ###..### */
+		0xE7U, /* ###..### */
+		0xFFU, /* ######## */
+		0x7FU, /* .####### */
+		0x07U, /* .....### */
+		0x07U, /* .....### */
+		0x07U, /* .....### */
+		0x07U, /* .....### */
+		0x07U, /* .....### */
+	},
 };
 
-static void draw_digit_30x52(int16_t x, int16_t y, uint8_t digit, uint8_t fg)
+static void draw_pebble_digit_32x44(uint16_t x, uint16_t y, uint8_t digit, uint8_t fg)
 {
-	const int16_t w = 30;
-	const int16_t h = 52;
-	const int16_t ym = 26;
-	const int16_t t = 7;
+	const uint8_t *rows = pebble_digits_8x11[digit % 10U];
 
-	uint8_t mask = seg7_digits[digit % 10U];
+	for (uint16_t r = 0U; r < 11U; r++) {
+		uint8_t bits = rows[r];
 
-	/* A: Top horizontal */
-	if ((mask & (1U << 0)) != 0U) {
-		lpm_fb_fill_quad((int16_t)(x + 2), y,
-				 (int16_t)(x + w - 3), y,
-				 (int16_t)(x + w - 2 - t), (int16_t)(y + t - 1),
-				 (int16_t)(x + 1 + t), (int16_t)(y + t - 1),
-				 fg);
-	}
-	/* D: Bottom horizontal */
-	if ((mask & (1U << 3)) != 0U) {
-		lpm_fb_fill_quad((int16_t)(x + 1 + t), (int16_t)(y + h - t),
-				 (int16_t)(x + w - 2 - t), (int16_t)(y + h - t),
-				 (int16_t)(x + w - 3), (int16_t)(y + h - 1),
-				 (int16_t)(x + 2), (int16_t)(y + h - 1),
-				 fg);
-	}
-	/* G: Middle horizontal hexagon (two halves meeting at center) */
-	if ((mask & (1U << 6)) != 0U) {
-		int16_t my = (int16_t)(y + ym);
-
-		lpm_fb_fill_quad((int16_t)(x + 3), my,
-				 (int16_t)(x + 6), (int16_t)(my - 3),
-				 (int16_t)(x + w - 7), (int16_t)(my - 3),
-				 (int16_t)(x + w - 4), my,
-				 fg);
-		lpm_fb_fill_quad((int16_t)(x + 3), my,
-				 (int16_t)(x + w - 4), my,
-				 (int16_t)(x + w - 7), (int16_t)(my + 3),
-				 (int16_t)(x + 6), (int16_t)(my + 3),
-				 fg);
-	}
-	/* F: Top-left vertical */
-	if ((mask & (1U << 5)) != 0U) {
-		lpm_fb_fill_quad(x, (int16_t)(y + 2),
-				 (int16_t)(x + t - 1), (int16_t)(y + 1 + t),
-				 (int16_t)(x + t - 1), (int16_t)(y + ym - 4),
-				 x, (int16_t)(y + ym - 1),
-				 fg);
-	}
-	/* B: Top-right vertical */
-	if ((mask & (1U << 1)) != 0U) {
-		lpm_fb_fill_quad((int16_t)(x + w - 1), (int16_t)(y + 2),
-				 (int16_t)(x + w - 1), (int16_t)(y + ym - 1),
-				 (int16_t)(x + w - t), (int16_t)(y + ym - 4),
-				 (int16_t)(x + w - t), (int16_t)(y + 1 + t),
-				 fg);
-	}
-	/* E: Bottom-left vertical */
-	if ((mask & (1U << 4)) != 0U) {
-		lpm_fb_fill_quad(x, (int16_t)(y + ym + 1),
-				 (int16_t)(x + t - 1), (int16_t)(y + ym + 4),
-				 (int16_t)(x + t - 1), (int16_t)(y + h - 2 - t),
-				 x, (int16_t)(y + h - 3),
-				 fg);
-	}
-	/* C: Bottom-right vertical */
-	if ((mask & (1U << 2)) != 0U) {
-		lpm_fb_fill_quad((int16_t)(x + w - 1), (int16_t)(y + ym + 1),
-				 (int16_t)(x + w - 1), (int16_t)(y + h - 3),
-				 (int16_t)(x + w - t), (int16_t)(y + h - 2 - t),
-				 (int16_t)(x + w - t), (int16_t)(y + ym + 4),
-				 fg);
+		for (uint16_t c = 0U; c < 8U; c++) {
+			if ((bits & (0x80U >> c)) != 0U) {
+				lpm_fb_fill_rect((uint16_t)(x + c * 4U),
+						 (uint16_t)(y + r * 4U),
+						 4U, 4U, fg);
+			}
+		}
 	}
 }
 
 void ui_draw_clock_hhmm(uint16_t y, uint8_t hour, uint8_t min, uint8_t fg)
 {
 	/*
-	 * Total width: 30 + 6 + 30 + 7 + 8 + 7 + 30 + 6 + 30 = 154 px
-	 * Centered on 176 px -> x0 = 11 px
+	 * Total width: 32 + 5 + 32 + 5 + 8 (:) + 5 + 32 + 5 + 32 = 156 px
+	 * Centered on 176 px -> x0 = 10 px
 	 */
-	const int16_t x0 = 11;
-	const int16_t iy = (int16_t)y;
+	const uint16_t x0 = 10U;
 
-	draw_digit_30x52(x0, iy, (uint8_t)((hour / 10U) % 10U), fg);
-	draw_digit_30x52((int16_t)(x0 + 36), iy, (uint8_t)(hour % 10U), fg);
+	draw_pebble_digit_32x44(x0, y, (uint8_t)((hour / 10U) % 10U), fg);
+	draw_pebble_digit_32x44((uint16_t)(x0 + 37U), y, (uint8_t)(hour % 10U), fg);
 
 	/* Crisp 8x8 px square colon dots */
-	lpm_fb_fill_rect((uint16_t)(x0 + 73), (uint16_t)(y + 13U), 8U, 8U, fg);
-	lpm_fb_fill_rect((uint16_t)(x0 + 73), (uint16_t)(y + 31U), 8U, 8U, fg);
+	lpm_fb_fill_rect((uint16_t)(x0 + 74U), (uint16_t)(y + 10U), 8U, 8U, fg);
+	lpm_fb_fill_rect((uint16_t)(x0 + 74U), (uint16_t)(y + 26U), 8U, 8U, fg);
 
-	draw_digit_30x52((int16_t)(x0 + 88), iy, (uint8_t)((min / 10U) % 10U), fg);
-	draw_digit_30x52((int16_t)(x0 + 124), iy, (uint8_t)(min % 10U), fg);
+	draw_pebble_digit_32x44((uint16_t)(x0 + 87U), y, (uint8_t)((min / 10U) % 10U), fg);
+	draw_pebble_digit_32x44((uint16_t)(x0 + 124U), y, (uint8_t)(min % 10U), fg);
 }

@@ -435,7 +435,7 @@ static void cube_on_render(enum watch_power_state pwr_state)
 	}
 
 	ui_draw_text_compact2x(14U, 129U, text_acc, LPM_BLACK, LPM_WHITE);
-	ui_draw_text_compact2x(7U, 150U, text_mag, LPM_BLACK, LPM_WHITE);
+	ui_draw_text_compact2x(14U, 150U, text_mag, LPM_BLACK, LPM_WHITE);
 }
 
 WATCH_APP_DEFINE(app_01_cube_3d,

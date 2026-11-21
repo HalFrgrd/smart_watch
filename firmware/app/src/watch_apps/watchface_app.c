@@ -98,8 +98,8 @@ static void wf_on_render(enum watch_power_state pwr_state)
 		 time_mgr_month_short(wf_time.month));
 	ui_draw_text_centered(32U, date_buf, LPM_BLACK, LPM_WHITE, 2U);
 
-	/* 3. Center Beveled 52px Digital `HH:MM` (`y = 56..107`) */
-	ui_draw_clock_hhmm(56U, wf_time.hour, wf_time.min, LPM_BLACK);
+	/* 3. Center Chunky Pebble-Style 44px Digital `HH:MM` (`y = 61..104`) */
+	ui_draw_clock_hhmm(61U, wf_time.hour, wf_time.min, LPM_BLACK);
 
 	/* 4. Bottom Environmental & Power Strip (`y = 120..175`) */
 	gfx_fill_rect(6U, 120U, 164U, 2U, LPM_BLACK);
@@ -133,8 +133,6 @@ static void wf_on_render(enum watch_power_state pwr_state)
 	}
 	ui_draw_text(8U, 158U, pwr_buf, LPM_BLACK, LPM_WHITE, 1U);
 
-	gfx_fill_chamfer_box(134U, 154U, 38U, 15U, LPM_CYAN, LPM_BLACK);
-	ui_draw_text(140U, 158U, "NXT>", LPM_BLACK, LPM_CYAN, 1U);
 }
 
 WATCH_APP_DEFINE(app_00_watchface,

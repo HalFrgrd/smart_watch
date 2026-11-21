@@ -12,8 +12,17 @@
 #include <stdint.h>
 #include "events/watch_events.h"
 
+enum watch_time_source {
+	WATCH_TIME_SRC_UNSET  = 0,
+	WATCH_TIME_SRC_MANUAL = 1,
+	WATCH_TIME_SRC_BLE    = 2,
+};
+
 int time_mgr_init(void);
 void time_mgr_get_now(struct watch_time_msg *out);
+enum watch_time_source time_mgr_get_source(void);
+uint32_t time_mgr_get_unix_sec(void);
+int time_mgr_set_unix_sec(uint32_t unix_ts, enum watch_time_source src);
 void time_mgr_step_hour(int delta);
 void time_mgr_step_minute(int delta);
 int time_mgr_set_datetime(uint16_t year, uint8_t month, uint8_t mday,

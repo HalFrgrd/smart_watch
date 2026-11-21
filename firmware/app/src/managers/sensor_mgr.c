@@ -15,6 +15,8 @@
  */
 
 #include "managers/sensor_mgr.h"
+#include "managers/flash_log.h"
+#include "managers/power_mgr.h"
 #include "managers/time_mgr.h"
 
 #include <math.h>
@@ -60,6 +62,8 @@ static int16_t hist_temp_x10[ENV_HIST_CAPACITY];
 static uint8_t hist_rh[ENV_HIST_CAPACITY];
 static uint16_t hist_head;
 static uint16_t hist_count;
+static uint32_t last_logged_steps;
+static int64_t last_log_uptime_ms;
 
 static void env_poll_work_fn(struct k_work *work);
 static K_WORK_DELAYABLE_DEFINE(env_poll_work, env_poll_work_fn);
@@ -218,12 +222,56 @@ static void fetch_sht41_once(bool publish)
 	}
 }
 
+static void append_sensor_flash_record(bool require_nonzero_elapsed)
+{
+	int64_t now_ms = k_uptime_get();
+	int64_t elapsed_s = (now_ms - last_log_uptime_ms) / 1000LL;
+
+	if (require_nonzero_elapsed && elapsed_s < 1LL) {
+		return;
+	}
+	uint8_t dur_s = (uint8_t)CLAMP(elapsed_s, 1LL, 255LL);
+
+	/* Append sensor record (schema v1) to 16 MB flash logger SRAM buffer */
+	struct watch_sensor_msg s_snap;
+	struct watch_power_msg p_snap;
+	enum imu_activity act;
+	uint16_t steps_delta;
+
+	(void)k_mutex_lock(&sensor_mutex, K_FOREVER);
+	s_snap = latest_sensor;
+	act = bmi_dbg.activity;
+	uint32_t d_steps = (s_snap.steps >= last_logged_steps)
+				   ? (s_snap.steps - last_logged_steps)
+				   : s_snap.steps;
+	steps_delta = (d_steps > UINT16_MAX) ? UINT16_MAX : (uint16_t)d_steps;
+	last_logged_steps = s_snap.steps;
+	last_log_uptime_ms = now_ms;
+	(void)k_mutex_unlock(&sensor_mutex);
+
+	power_mgr_get_snapshot(&p_snap);
+	uint8_t soc_pct = (uint8_t)CLAMP((int)lroundf(p_snap.soc_pct), 0, 100);
+	uint16_t vbat_mv = (uint16_t)CLAMP((int)lroundf(p_snap.vbat_v * 1000.0f), 0, 65535);
+
+	(void)flash_log_append_sensor_1min(s_snap.temp_c, s_snap.rh_pct, s_snap.env_valid,
+					   steps_delta, (uint8_t)act,
+					   soc_pct, vbat_mv, p_snap.vbus_present, dur_s);
+}
+
 static void env_poll_work_fn(struct k_work *work)
 {
 	ARG_UNUSED(work);
 	fetch_sht41_once(true);
 	process_bmi_wearable_update(true);
+	append_sensor_flash_record(false);
 	(void)k_work_reschedule(&env_poll_work, K_MSEC(ENV_POLL_PERIOD_MS));
+}
+
+void sensor_mgr_log_partial_before_shutdown(void)
+{
+	fetch_sht41_once(false);
+	process_bmi_wearable_update(false);
+	append_sensor_flash_record(true);
 }
 
 int sensor_mgr_init(void)
@@ -231,6 +279,14 @@ int sensor_mgr_init(void)
 	int ret = imu_mag_ll_init();
 
 	(void)k_mutex_lock(&sensor_mutex, K_FOREVER);
+	/* Reload up to last 24H of Temp/RH history from 16 MB external flash */
+	size_t restored = flash_log_load_recent_env(hist_temp_x10, hist_rh, ENV_HIST_CAPACITY);
+
+	hist_head = (uint16_t)(restored % ENV_HIST_CAPACITY);
+	hist_count = (uint16_t)restored;
+	last_logged_steps = 0U;
+	last_log_uptime_ms = k_uptime_get();
+
 	bmi_dbg.wearable_ready = imu_mag_ll_wearable_ready();
 	if (bmi_dbg.wearable_ready) {
 		bmi_log_push_locked(SENSOR_BMI_EVT_BOOT, 1U, 0U);

@@ -71,6 +71,7 @@ bool sensor_mgr_get_cached_temp_c(float *out_temp_c);
 int sensor_mgr_read_9dof_fast(struct imu_9dof_sample *out);
 
 void sensor_mgr_poll_bmi_now(void);
+void sensor_mgr_log_partial_before_shutdown(void);
 void sensor_mgr_get_bmi_debug(struct sensor_bmi_debug_state *out);
 void sensor_mgr_get_env_history(uint16_t span_min, struct sensor_env_history *out);
 

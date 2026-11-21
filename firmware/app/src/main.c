@@ -26,6 +26,7 @@
 #include "hal/lpm013m126a.h"
 #include "managers/ble_mgr.h"
 #include "managers/feedback_mgr.h"
+#include "managers/flash_log.h"
 #include "managers/input_mgr.h"
 #include "managers/power_mgr.h"
 #include "managers/sensor_mgr.h"
@@ -83,10 +84,16 @@ static void print_rtt_status(void)
 	printk("  Calendar  : %04u-%02u-%02u (%s) %02u:%02u:%02u\n",
 	       tm.year, tm.month, tm.mday, time_mgr_wday_short(tm.wday),
 	       tm.hour, tm.min, tm.sec);
-	printk("  Sensors   : %.2f C, %.1f %%RH | BMM150=%s | StuckBtns=0x%02X\n\n",
+	struct flash_log_info fl;
+
+	flash_log_get_info(&fl);
+	printk("  Sensors   : %.2f C, %.1f %%RH | BMM150=%s | StuckBtns=0x%02X\n",
 	       (double)sen.temp_c, (double)sen.rh_pct,
 	       imu_mag_ll_has_bmm150() ? "OK" : "N/A",
 	       input_mgr_get_stuck_mask());
+	printk("  FlashLog  : %s | boot_id=%u | seq=[%u..%u) | ram_buf=%u\n\n",
+	       fl.ready ? "OK" : "ERR", (unsigned int)fl.boot_id,
+	       fl.tail_seq, fl.head_seq, (unsigned int)fl.buffered_count);
 }
 
 static void handle_rtt_cmd(char *line)
@@ -198,6 +205,7 @@ int main(void)
 	lpm_set_rotation(90U);
 
 	/* 2. Initialize Decoupled System Managers */
+	(void)flash_log_init();
 	(void)sensor_mgr_init();
 	(void)time_mgr_init();
 	(void)feedback_mgr_init();

@@ -18,6 +18,7 @@ target_sources(app PRIVATE
 	src/managers/time_mgr.c
 	src/managers/input_mgr.c
 	src/managers/feedback_mgr.c
+	src/managers/flash_log.c
 	src/managers/ble_mgr.c
 	src/managers/sensor_mgr.c
 	src/managers/stm32_mgr.c

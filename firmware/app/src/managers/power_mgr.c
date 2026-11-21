@@ -18,6 +18,7 @@
 #include "managers/power_mgr.h"
 #include "managers/ble_mgr.h"
 #include "managers/feedback_mgr.h"
+#include "managers/flash_log.h"
 #include "managers/sensor_mgr.h"
 #include "managers/time_mgr.h"
 #include "hal/lpm013m126a.h"
@@ -433,6 +434,8 @@ void power_mgr_get_snapshot(struct watch_power_msg *out)
 
 static void persist_state_before_shutdown(void)
 {
+	sensor_mgr_log_partial_before_shutdown();
+	(void)flash_log_flush();
 	time_mgr_save_now();
 	if (IS_ENABLED(CONFIG_SETTINGS) && fg_ready &&
 	    nrf_fuel_gauge_state_size <= sizeof(fg_state_buf)) {

@@ -6,6 +6,7 @@
  */
 
 #include "managers/time_mgr.h"
+#include "managers/flash_log.h"
 
 #include <zephyr/kernel.h>
 #include <zephyr/settings/settings.h>
@@ -19,6 +20,7 @@
 static K_MUTEX_DEFINE(time_mutex);
 static int64_t base_epoch_ms = DEFAULT_BOOT_EPOCH_SEC * 1000LL;
 static int64_t base_uptime_ms;
+static enum watch_time_source cur_time_src = WATCH_TIME_SRC_UNSET;
 
 static void minute_tick_work_fn(struct k_work *work);
 static K_WORK_DELAYABLE_DEFINE(minute_tick_work, minute_tick_work_fn);
@@ -175,6 +177,52 @@ void time_mgr_get_now(struct watch_time_msg *out)
 	out->minute_boundary = false;
 }
 
+enum watch_time_source time_mgr_get_source(void)
+{
+	(void)k_mutex_lock(&time_mutex, K_FOREVER);
+	enum watch_time_source s = cur_time_src;
+
+	(void)k_mutex_unlock(&time_mutex);
+	return s;
+}
+
+uint32_t time_mgr_get_unix_sec(void)
+{
+	(void)k_mutex_lock(&time_mutex, K_FOREVER);
+	enum watch_time_source s = cur_time_src;
+	int64_t ep_s = current_epoch_ms_locked() / 1000LL;
+
+	(void)k_mutex_unlock(&time_mutex);
+
+	if (s == WATCH_TIME_SRC_UNSET || ep_s <= 0) {
+		return 0U;
+	}
+	return (uint32_t)ep_s;
+}
+
+int time_mgr_set_unix_sec(uint32_t unix_ts, enum watch_time_source src)
+{
+	if (unix_ts < 1700000000U) {
+		return -EINVAL;
+	}
+
+	(void)k_mutex_lock(&time_mutex, K_FOREVER);
+	uint32_t prev_ts = (cur_time_src == WATCH_TIME_SRC_UNSET)
+				   ? 0U
+				   : (uint32_t)(current_epoch_ms_locked() / 1000LL);
+
+	base_uptime_ms = k_uptime_get();
+	base_epoch_ms = (int64_t)unix_ts * 1000LL;
+	cur_time_src = src;
+	schedule_next_minute_locked();
+	(void)k_mutex_unlock(&time_mutex);
+
+	save_epoch_setting((int64_t)unix_ts);
+	(void)flash_log_append_time_anchor(unix_ts, prev_ts, (uint8_t)src);
+	publish_now(true);
+	return 0;
+}
+
 void time_mgr_step_hour(int delta)
 {
 	struct watch_time_msg cur;
@@ -219,15 +267,7 @@ int time_mgr_set_datetime(uint16_t year, uint8_t month, uint8_t mday,
 
 	int64_t ep_s = calendar_to_epoch_sec(year, month, mday, hour, min, sec);
 
-	(void)k_mutex_lock(&time_mutex, K_FOREVER);
-	base_uptime_ms = k_uptime_get();
-	base_epoch_ms  = ep_s * 1000LL;
-	schedule_next_minute_locked();
-	(void)k_mutex_unlock(&time_mutex);
-
-	save_epoch_setting(ep_s);
-	publish_now(true);
-	return 0;
+	return time_mgr_set_unix_sec((uint32_t)ep_s, WATCH_TIME_SRC_MANUAL);
 }
 
 void time_mgr_save_now(void)

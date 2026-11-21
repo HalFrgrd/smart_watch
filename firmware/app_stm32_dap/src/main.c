@@ -47,28 +47,32 @@ BUILD_ASSERT(DT_GPIO_PIN(USER_NODE, spi_nss_gpios) == 15, "SPI_A_CS_STM32 must b
 
 /* =========================================================================
  * 1. Early Reset Hook: Clean Jump to ST Factory ROM USB DFU (0x1FFF0000)
- * ========================================================================= */
-#define DFU_MAGIC_WORD_0 0xB007DF01UL
-#define DFU_MAGIC_WORD_1 0x53573133UL /* "SW13" */
+ * =========================================================================
+ * Runs via CONFIG_SOC_RESET_HOOK=y right at the start of reset.S — BEFORE
+ * z_bss_zero(), BEFORE z_arm_mpu_init() (which marks 0x1FFF0000 XN!), and
+ * BEFORE SCB->VTOR relocation.
+ *
+ * Uses the top 8 bytes of hardware SRAM2 (0x10003FF8..0x10003FFF), which is
+ * retained across NVIC_SystemReset() and completely outside Zephyr's SRAM1 .bss.
+ */
+#define DFU_MAGIC_WORD_0    0xB007DF01UL
+#define DFU_MAGIC_WORD_1    0x53573133UL /* "SW13" */
+#define DFU_SRAM2_MAGIC_PTR ((volatile uint32_t *)0x10003FF8UL)
 #define STM32L4_SYSMEM_BASE 0x1FFF0000UL
-
-__noinit static volatile uint32_t dfu_magic_flag[2];
 
 static void __NO_RETURN jump_to_stm32_rom_dfu(void)
 {
 	__disable_irq();
 
+	/* Ensure MPU is off and VTOR points to remapped System Memory (0x00000000) */
+	MPU->CTRL = 0U;
 	SysTick->CTRL = 0U;
 	SysTick->LOAD = 0U;
 	SysTick->VAL  = 0U;
 
-	for (uint32_t i = 0U; i < ARRAY_SIZE(NVIC->ICER); i++) {
-		NVIC->ICER[i] = 0xFFFFFFFFUL;
-		NVIC->ICPR[i] = 0xFFFFFFFFUL;
-	}
-
 	LL_APB2_GRP1_EnableClock(LL_APB2_GRP1_PERIPH_SYSCFG);
 	LL_SYSCFG_SetRemapMemory(LL_SYSCFG_REMAP_SYSTEMFLASH);
+	SCB->VTOR = 0x00000000UL;
 	__DSB();
 	__ISB();
 
@@ -80,25 +84,24 @@ static void __NO_RETURN jump_to_stm32_rom_dfu(void)
 	CODE_UNREACHABLE;
 }
 
-static int early_rom_dfu_check(void)
+void soc_reset_hook(void)
 {
 	/* Case A: Software-requested DFU reboot via USB vendor command 0x80 "DFU!" */
-	if (dfu_magic_flag[0] == DFU_MAGIC_WORD_0 &&
-	    dfu_magic_flag[1] == DFU_MAGIC_WORD_1) {
-		dfu_magic_flag[0] = 0U;
-		dfu_magic_flag[1] = 0U;
+	if (DFU_SRAM2_MAGIC_PTR[0] == DFU_MAGIC_WORD_0 &&
+	    DFU_SRAM2_MAGIC_PTR[1] == DFU_MAGIC_WORD_1) {
+		DFU_SRAM2_MAGIC_PTR[0] = 0U;
+		DFU_SRAM2_MAGIC_PTR[1] = 0U;
 		jump_to_stm32_rom_dfu();
 	}
 
 	/*
 	 * Case B: Hardware escape hatch — SW_1 (PA3) held LOW continuously for ~500 ms
-	 * during cold plug-in (runs at reset 4 MHz MSI before PLL/USB init).
+	 * during cold plug-in (runs at reset 4 MHz MSI before PLL/MPU/USB init).
 	 */
 	LL_AHB2_GRP1_EnableClock(LL_AHB2_GRP1_PERIPH_GPIOA);
 	LL_GPIO_SetPinPull(GPIOA, LL_GPIO_PIN_3, LL_GPIO_PULL_UP);
 	LL_GPIO_SetPinMode(GPIOA, LL_GPIO_PIN_3, LL_GPIO_MODE_INPUT);
 
-	/* Allow internal pull-up (~40 kOhm) to charge pad capacitance first */
 	for (volatile uint32_t settle = 0U; settle < 4000U; settle++) {
 		__NOP();
 	}
@@ -106,7 +109,6 @@ static int early_rom_dfu_check(void)
 	if ((GPIOA->IDR & LL_GPIO_PIN_3) == 0U) {
 		bool held_low = true;
 
-		/* ~500 ms hold check at 4 MHz MSI */
 		for (volatile uint32_t i = 0U; i < 400000U; i++) {
 			if ((GPIOA->IDR & LL_GPIO_PIN_3) != 0U) {
 				held_low = false;
@@ -117,17 +119,24 @@ static int early_rom_dfu_check(void)
 			jump_to_stm32_rom_dfu();
 		}
 	}
-
-	return 0;
 }
 
-SYS_INIT(early_rom_dfu_check, PRE_KERNEL_1, 0);
+static struct usbd_context sw_usbd;
 
 static void dfu_reboot_work_handler(struct k_work *work)
 {
 	ARG_UNUSED(work);
-	dfu_magic_flag[0] = DFU_MAGIC_WORD_0;
-	dfu_magic_flag[1] = DFU_MAGIC_WORD_1;
+
+	/* Cleanly detach from USB bus (pull PA12 D+ LOW for 25 ms) so host re-enumerates */
+	(void)usbd_disable(&sw_usbd);
+	LL_AHB2_GRP1_EnableClock(LL_AHB2_GRP1_PERIPH_GPIOA);
+	GPIOA->BRR = LL_GPIO_PIN_12;
+	LL_GPIO_SetPinOutputType(GPIOA, LL_GPIO_PIN_12, LL_GPIO_OUTPUT_PUSHPULL);
+	LL_GPIO_SetPinMode(GPIOA, LL_GPIO_PIN_12, LL_GPIO_MODE_OUTPUT);
+	k_msleep(25);
+
+	DFU_SRAM2_MAGIC_PTR[0] = DFU_MAGIC_WORD_0;
+	DFU_SRAM2_MAGIC_PTR[1] = DFU_MAGIC_WORD_1;
 	__DSB();
 	NVIC_SystemReset();
 }

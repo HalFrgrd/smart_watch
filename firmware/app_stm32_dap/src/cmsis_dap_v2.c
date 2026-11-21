@@ -111,9 +111,8 @@ BUILD_ASSERT(DT_GPIO_PIN(USER_NODE, swd_nreset_gpios) == 6, "NRF_nRESET must be 
 #define DAP_PORT_SWD                0x01U
 #define DAP_PORT_JTAG               0x02U
 
-/* Capabilities byte 0 */
+/* Capabilities byte 0 (ARM CMSIS-DAP spec: Bit 0 = SWD; Bit 2 is SWO_UART, NOT SWD_Sequence!) */
 #define DAP_CAP_SWD                 BIT(0)
-#define DAP_CAP_SWD_SEQUENCE        BIT(2)
 
 /* SWJ_Pins bit definitions */
 #define DAP_SWJ_SWCLK_TCK           BIT(0)
@@ -589,7 +588,7 @@ static uint16_t handle_dap_info(const uint8_t *req, uint8_t *resp)
 		memcpy(dst, str_fw_ver, len);
 		break;
 	case DAP_ID_CAPABILITIES:
-		dst[0] = DAP_CAP_SWD | DAP_CAP_SWD_SEQUENCE;
+		dst[0] = DAP_CAP_SWD;
 		len = 1U;
 		break;
 	case DAP_ID_PACKET_COUNT:

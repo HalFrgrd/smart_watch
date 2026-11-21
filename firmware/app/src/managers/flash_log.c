@@ -596,13 +596,21 @@ void flash_log_rtt_list_files(void)
 
 	fs_dir_t_init(&dir);
 	if (fs_opendir(&dir, LFS_MOUNT_POINT) == 0) {
+		uint32_t shown = 0U;
+
 		printk("\n--- %s files (ram_buf=%u B) ---\n", LFS_MOUNT_POINT,
 		       (unsigned int)ram_used);
 		while (fs_readdir(&dir, &dir_entry_buf) == 0 && dir_entry_buf.name[0] != '\0') {
 			printk("  %-20s %u B\n", dir_entry_buf.name,
 			       (unsigned int)dir_entry_buf.size);
+			shown++;
+		}
+		if (shown == 0U) {
+			printk("  (no files yet)\n");
 		}
 		(void)fs_closedir(&dir);
+	} else {
+		printk("[FLOG] Failed to open %s\n", LFS_MOUNT_POINT);
 	}
 	(void)k_mutex_unlock(&flog_mutex);
 }
@@ -645,7 +653,11 @@ void flash_log_rtt_tail(uint8_t max_lines)
 				}
 			}
 			printk("\n--- tail %s ---\n%s\n", path, p);
+		} else {
+			printk("[FLOG] %s is empty.\n", path);
 		}
+	} else {
+		printk("[FLOG] No log file (%s) yet.\n", path);
 	}
 	(void)k_mutex_unlock(&flog_mutex);
 }

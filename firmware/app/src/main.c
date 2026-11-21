@@ -19,6 +19,7 @@
 #include <zephyr/sys/printk.h>
 #include <zephyr/sys/reboot.h>
 #include <zephyr/sys/util.h>
+#include <cmsis_core.h>
 
 #include "app_mgr/app_mgr.h"
 #include "build_info.h"
@@ -41,7 +42,7 @@ static void print_rtt_help(void)
 {
 	printk("\n--- SmartWatch rev13 OS RTT Commands ---\n");
 	printk("  status                : Show Power, Fuel Gauge, BLE, Time & Screen\n");
-	printk("  next / screen [0..2]  : Cycle or jump to screen (0=Clock, 1=Cube, 2=Settings)\n");
+	printk("  next / screen [0..3]  : Cycle or jump to screen (0=Clock, 1=Cube, 2=Settings, 3=Sensors)\n");
 	printk("  ble [adv|on|off]      : Cycle or set BLE mode\n");
 	printk("  bl                    : Trigger 5-second white cutout backlight\n");
 	printk("  beep / tune           : Play buzzer chirp or 'Morning Mood' startup tune\n");
@@ -88,12 +89,9 @@ static void print_rtt_status(void)
 	       tm.hour, tm.min, tm.sec);
 	struct flash_log_info fl;
 
-	char fl_str[24];
-
-	build_info_flash_time_str(fl_str, sizeof(fl_str));
 	flash_log_get_info(&fl);
-	printk("  Firmware  : %s | built %s | flashed %s | up %llds\n",
-	       build_info_git_hash(), build_info_build_time(), fl_str,
+	printk("  Firmware  : %s | built %s | up %llds\n",
+	       build_info_git_hash(), build_info_build_time(),
 	       (long long)(k_uptime_get() / 1000LL));
 	printk("  Sensors   : %.2f C, %.1f %%RH | BMM150=%s | StuckBtns=0x%02X\n",
 	       (double)sen.temp_c, (double)sen.rh_pct,
@@ -136,11 +134,13 @@ static void handle_rtt_cmd(char *line)
 		}
 		if (*arg == '\0') {
 			app_mgr_cycle_next_screen();
+			printk("[UI] Cycled to next screen.\n");
 		} else {
 			int idx = atoi(arg);
 
 			if (idx >= 0) {
 				app_mgr_request_screen((size_t)idx);
+				printk("[UI] Requested screen %d.\n", idx);
 			}
 		}
 	} else if (strncmp(line, "ble", 3) == 0) {
@@ -221,35 +221,30 @@ int main(void)
 
 	/* 2. Initialize Decoupled System Managers */
 	(void)flash_log_init();
-	printk("[BOOT] sensor_mgr...\n");
 	(void)sensor_mgr_init();
-	printk("[BOOT] time_mgr...\n");
 	(void)time_mgr_init();
-	printk("[BOOT] feedback_mgr...\n");
 	(void)feedback_mgr_init();
-	printk("[BOOT] ble_mgr...\n");
 	(void)ble_mgr_init();
-	printk("[BOOT] power_mgr...\n");
 	(void)power_mgr_init();
-	printk("[BOOT] stm32+input...\n");
 	(void)stm32_mgr_init();
 	(void)input_mgr_init();
 
 	/* 3. Launch Unified SMF + Iterable Watch App UI Thread */
-	printk("[BOOT] app_mgr...\n");
 	(void)app_mgr_start();
+	k_msleep(50); /* Allow ui_app thread to enter initial SMF state & screen */
 
 	/* 4. Play non-blocking ~10s Grieg 'Morning Mood' power-on melody (if SOUND=ON) */
 	feedback_mgr_play_morning_mood();
 
 	print_rtt_status();
-	flash_log_rtt_tail(12U);
-	printk("sw13> ");
+	printk("RTT console ready (type 'help' for commands).\n");
 
 	/*
 	 * Low-overhead RTT console loop:
-	 *   - When USB_DOCKED, polls RTT every 50 ms for instant terminal commands.
-	 *   - On battery, sleeps 1,000 ms (~0.001% CPU) so battery idle drain is untouched.
+	 *   - When USB_DOCKED or debugger attached, polls RTT every 25 ms for instant commands.
+	 *   - On untethered battery, sleeps 1,000 ms (~0.001% CPU) so battery idle drain is untouched.
+	 *   - Note: Always end RTT responses with '\n' (no bare prompt without '\n') so probe-rs
+	 *     line-buffered terminals flush every command response immediately.
 	 */
 	char cmd_buf[64];
 	size_t cmd_len = 0U;
@@ -270,7 +265,6 @@ int main(void)
 					}
 					handle_rtt_cmd(cmd_buf);
 					cmd_len = 0U;
-					printk("sw13> ");
 				}
 			} else if ((ch == '\b' || ch == 0x7FU) && cmd_len > 0U) {
 				cmd_len--;
@@ -280,8 +274,10 @@ int main(void)
 			}
 		}
 
-		if (app_mgr_get_power_state() == WATCH_POWER_USB_DOCKED) {
-			k_msleep(50);
+		bool dbg_attached = ((CoreDebug->DHCSR & CoreDebug_DHCSR_C_DEBUGEN_Msk) != 0U);
+
+		if (app_mgr_get_power_state() == WATCH_POWER_USB_DOCKED || dbg_attached) {
+			k_msleep(25);
 		} else {
 			k_msleep(1000);
 		}

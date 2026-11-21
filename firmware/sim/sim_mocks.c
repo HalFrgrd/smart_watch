@@ -798,24 +798,6 @@ const char *build_info_build_time(void)
 	return SW_BUILD_TIME;
 }
 
-bool build_info_has_flash_time(void)
-{
-	return true;
-}
-
-uint32_t build_info_flash_unix_s(void)
-{
-	return (uint32_t)time(NULL);
-}
-
-void build_info_flash_time_str(char *out, size_t cap)
-{
-	if (out == NULL || cap == 0U) {
-		return;
-	}
-	snprintf(out, cap, "%s", SW_BUILD_TIME);
-}
-
 void flash_log_get_info(struct flash_log_info *out)
 {
 	if (out == NULL) {

@@ -56,65 +56,68 @@ This directory contains the audited firmware, custom Zephyr board definition, an
 
 ---
 
-## 2. Building Both Firmwares
+## 2. Firmware Targets & Building
+
+* **`app/` (`build/`)** — **Primary SmartWatch OS (`nRF54L15`)**: Decoupled `zbus` + `SMF` (`WATCHFACE_IDLE`, `ACTIVE`, `USB_DOCKED`) smartwatch firmware with custom 8-color MIP UI engine (`1/min` `HH:MM` Main Clock Face, `60 FPS` 9-Axis 3D Rotating Cube, and interactive Settings screen with `BLE` `ADV`/`ON`/`OFF`, `SOUND`, `LIGHT`, `HOUR`/`MIN`, and `nrf_fuel_gauge` `SoH` learning).
+* **`app_bringup/` (`build_bringup/`)** — **Preserved 9-Stage Hardware Bring-Up & Self-Test Suite (`nRF54L15`)**.
+* **`app_stm32_dap/` (`build_stm32_dap/`)** — **Interface & Debug MCU (`STM32L432KBU6`)**: CMSIS-DAP v2.1.0 SWD probe + `SPI_A` slave responder + fail-safe `STOP2` (`~1.1 µA`) battery sleep when USB is unplugged, waking instantly via `PA0` (`EXTI0` $\to$ `NVIC_SystemReset()`) whenever USB is plugged in.
 
 ```bash
 cd firmware
 nix --extra-experimental-features 'nix-command flakes' develop
 
-# 1. Build U2 (STM32L432KBU6) CMSIS-DAP v2 Probe + Inter-MCU SPI1 Slave Firmware
+# 1. Build U2 (STM32L432KBU6) CMSIS-DAP v2 Probe + STOP2 Battery Sleep Firmware
 west build --no-sysbuild -b nucleo_l432kc app_stm32_dap -d build_stm32_dap -p always
 
-# 2. Build U1 (nRF54L15) Hardware Bring-Up & Self-Test Firmware
+# 2. Build U1 (nRF54L15) Production SmartWatch OS Firmware
 west build --no-sysbuild -b smart_watch/nrf54l15/cpuapp app -d build -p always -- -DBOARD_ROOT=$(pwd)
+
+# 3. (Optional) Build Preserved 9-Stage Hardware Bring-Up Suite
+west build --no-sysbuild -b smart_watch/nrf54l15/cpuapp app_bringup -d build_bringup -p always -- -DBOARD_ROOT=$(pwd)
 ```
 
 ---
 
-## 3. Step-by-Step Bring-Up & Flashing Workflow
+## 3. Physical Watch Button Controls (`app/`)
 
-### Step 1: Flash CMSIS-DAP onto `U2` (`STM32L432KBU6`)
-* **Method A — Over USB Type-C (No External Probe Needed!):**
-  1. On a brand-new `STM32L432KBU6` (`0x08000000 == 0xFFFFFFFF`), ST's hardware **Flash Empty Check** automatically boots into ST's factory ROM USB DFU bootloader (`0483:df11`) on power-up even with `BOOT0` (`R6=10 kΩ`) pulled low.
-  2. Plug USB-C into your PC (leave battery disconnected for first power-on) and verify DFU enumeration:
-     ```bash
-     lsusb | grep -i -E "0483:df11|0d28:0204"
-     ```
-  3. Flash `build_stm32_dap/zephyr/zephyr.bin`:
+Viewing the watch face (`B.Cu`, `LED1` at 12 o'clock, `LED2` at 6 o'clock):
+* **Bottom-Right (`SW_4`, `P0.01`)**: Short press cycles screens: **`Clock` $\to$ `3D Cube` $\to$ `Settings` $\to$ `Clock`**.
+* **Top-Left (`SW_2`, `P1.07`)**:
+  * **Hold (`~0.6 s`)**: Turns on the white cutout LED backlight for **5 seconds** (`+ 50 Hz` VCOM boost) on any screen.
+  * **Short press (in `Settings`)**: Scrolls **Up (`▲`)** (with wrap-around).
+* **Bottom-Left (`SW_3`, `P0.00`)**:
+  * **Short press (in `Settings`)**: Scrolls **Down (`▼`)** (with wrap-around).
+  * **Short press (in `3D Cube`)**: Re-centers 3D yaw.
+* **Top-Right (`SW_1`, `P0.04`)**:
+  * **Short press (in `Settings`)**: Toggles or cycles the selected setting (`BLUETOOTH` `ADV`/`ON`/`OFF`, `SOUND`, `LIGHT 5S`, `SET HOUR`, `SET MIN`, `SOH`/Battery refresh).
+  * **Short press (in `3D Cube`)**: Re-centers 3D yaw.
+
+---
+
+## 4. Flashing & Interactive RTT Console Workflow
+
+### Step 1: Flash CMSIS-DAP + `STOP2` Sleep Firmware onto `U2` (`STM32L432KBU6`)
+* **Over USB Type-C (No External Probe Needed):**
+  1. Enter ST's factory ROM USB DFU bootloader (`0483:df11`) via `python3 scripts/stm32_enter_dfu.py` (or hold `SW_1` LOW for `>= 0.5 s` while plugging in USB-C).
+  2. Flash `build_stm32_dap/zephyr/zephyr.bin`:
      ```bash
      dfu-util -d 0483:df11 -a 0 -s 0x08000000:leave -D build_stm32_dap/zephyr/zephyr.bin
      ```
-  4. Verify CMSIS-DAP enumeration:
-     ```bash
-     probe-rs list
-     ```
-  *(To re-enter ST ROM USB DFU on future STM32 firmware updates without jumpers: run `python3 scripts/stm32_enter_dfu.py`, or hold `SW_1` while plugging in USB.)*
+  3. Verify CMSIS-DAP enumeration (`probe-rs list`). When unplugged on battery for `>= 3 s`, `U2` drops into `~1.1 µA` `STOP2` sleep with SWD isolated; plugging USB back in drives `PA0` (`VBUS_3VSAFE`) HIGH and cold-boots `U2` fresh onto USB every time.
 
-* **Method B — Via External SlickBug SWD Probe on `J5`:**
-  * `J5` (`Pad 1=GND`, `Pad 2=STM32_SWDCLK`, `Pad 3=STM32_SWDIO`, `Pad 4=VCC` via `JP1`). Power the board via USB-C (and bridge `JP1` if your probe requires `VTref`), then run:
-    ```bash
-    probe-rs download --chip STM32L432KB build_stm32_dap/zephyr/zephyr.elf
-    ```
-
-### Step 2: Flash & Run Bring-Up Suite on `U1` (`nRF54L15`) via On-Board CMSIS-DAP
+### Step 2: Flash & Run SmartWatch OS on `U1` (`nRF54L15`)
 ```bash
 probe-rs run --chip nRF54L15 build/zephyr/zephyr.elf
 ```
+*(Or reconnect without reflashing via `probe-rs attach --chip nRF54L15 build/zephyr/zephyr.elf`.)*
 
-### Step 3: Re-Run Verification & Interactive RTT Console (No Reflashing!)
-Once flashed, reconnect at any time **without erasing or reprogramming Flash**:
-```bash
-probe-rs attach --chip nRF54L15 build/zephyr/zephyr.elf
-```
-*(Or trigger a hardware reset from the host with `probe-rs reset --chip nRF54L15`.)*
-
-Inside the `probe-rs` terminal (`sw13>` prompt), type any command + **Enter**:
-* `cube` / `3d` — Enter real-time 9-axis (`BMI270` + `BMM150`) 3D Colored Cube mode on a Paper-White background (up to `60 FPS` via `2.00 MHz` Section 6.2 dirty-line DMA, live Accelerometer `m/s²` & Magnetometer `µT` readout below cube; `'c'` or `SW_1` centers yaw, `'q'` or `SW_3`/`SW_4` exits)
-* `t` / `test` — Re-run the full 9-stage hardware verification suite on demand
-* `s` / `status` — Instant snapshot of `VBAT`, `IBAT`, `VBUS`, `SHPHLD`, `SHT41`, `BMI270`, buttons, and `LDO2` LED rail
-* `led` — 1.5 s cutout-safe LED test (`LED2=RED`, `LED1=BLUE` at `< 2 mW`), then disables `LDO2` (`0.00 mW`)
-* `btns` — Read `SW_1..SW_4` GPIOs + `nPM1300` `SHPHLD` pin status (`0x0B05`)
-* `pmic` / `imu` / `flash` / `stm32` / `lcd` / `beep` — Re-test individual subsystems
-* `live` — Toggle continuous 5-second `[LIVE]` sensor stream ON/OFF
-* `reboot` — Cold-reboot `nRF54L15`
-* `h` / `help` — Print command menu
+### RTT Developer Commands (`app/` `sw13>` prompt)
+* `status` — Live snapshot of SMF power state (`WATCHFACE_IDLE` / `ACTIVE` / `USB_DOCKED`), `VBAT`, `IBAT`, `nrf_fuel_gauge` `SoC %` / `SoH %` / `TTE` / `TTF`, BLE status, active screen, calendar, and `SHT41`.
+* `next` / `screen [0..2]` — Cycle or jump directly to `0` (`Clock`), `1` (`3D Cube`), or `2` (`Settings`).
+* `ble [adv|on|off]` — Cycle or set BLE mode directly.
+* `bl` — Trigger 5-second white cutout backlight.
+* `beep` — Play confirmation buzzer chirp.
+* `time YYYY-MM-DD HH:MM[:SS]` — Set wall-clock calendar & persist in internal RRAM.
+* `btn <1..4> [long]` — Inject virtual button press (`1`=TR, `2`=TL, `3`=BL, `4`=BR).
+* `reboot` — Cold-reboot `nRF54L15`.
+* `help` — Show command list.

@@ -1,0 +1,460 @@
+/*
+ * Copyright (c) 2026 SmartWatch Project
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Unified `ui_app` Thread: Zephyr SMF Power Machine + Iterable Screen Dispatcher
+ *
+ * Power States (`CONFIG_SMF=y`):
+ *   - WATCHFACE_IDLE : Battery saver (Clock Face 1/min redraw, 0% idle CPU, low-power BLE/IMU)
+ *   - ACTIVE         : Interactive user session on battery (auto-returns to IDLE on timeout)
+ *   - USB_DOCKED     : VBUS=1 (unconstrained power, never times out, 4 Hz fuel gauge, fast BLE)
+ *
+ * Global Physical Controls (viewing watch face on B.Cu):
+ *   - SW_4 (Bottom-Right) short press : Cycles Clock -> 3D Cube -> Settings -> Clock
+ *   - SW_2 (Top-Left) ~600ms hold     : Turns on white cutout backlight for 5 seconds
+ */
+
+#include "app_mgr/app_mgr.h"
+#include "app_mgr/watch_app.h"
+#include "hal/lpm013m126a.h"
+#include "managers/ble_mgr.h"
+#include "managers/feedback_mgr.h"
+#include "managers/power_mgr.h"
+#include "managers/sensor_mgr.h"
+
+#include <zephyr/kernel.h>
+#include <zephyr/smf.h>
+#include <zephyr/sys/printk.h>
+#include <zephyr/sys/util.h>
+#include <zephyr/zbus/zbus.h>
+
+#define UI_THREAD_STACK_SIZE 4096
+#define UI_THREAD_PRIORITY   5
+#define MIN_60FPS_PERIOD_US  16667U
+
+ZBUS_MSG_SUBSCRIBER_DEFINE(ui_evt_sub);
+
+struct app_smf_obj {
+	struct smf_ctx ctx;
+	enum watch_power_state state_id;
+	bool vbus_present;
+	int64_t last_activity_ms;
+};
+
+static struct app_smf_obj smf_obj;
+static const struct smf_state pwr_states[];
+
+static size_t active_idx;
+static size_t total_apps;
+static const struct watch_app_api *active_app;
+static volatile int requested_screen_idx = -1;
+
+static bool needs_redraw = true;
+static bool force_full_flush = true;
+static int64_t last_vcom_flip_ms;
+
+K_THREAD_STACK_DEFINE(ui_thread_stack, UI_THREAD_STACK_SIZE);
+static struct k_thread ui_thread_data;
+
+static const struct watch_app_api *get_app_at(size_t idx)
+{
+	size_t i = 0U;
+
+	STRUCT_SECTION_FOREACH(watch_app_api, app) {
+		if (i == idx) {
+			return app;
+		}
+		i++;
+	}
+	return NULL;
+}
+
+static void switch_to_app(size_t new_idx)
+{
+	if (total_apps == 0U) {
+		return;
+	}
+	new_idx %= total_apps;
+	const struct watch_app_api *next = get_app_at(new_idx);
+
+	if (next == NULL) {
+		return;
+	}
+	if (active_app == next) {
+		needs_redraw = true;
+		return;
+	}
+
+	if (active_app != NULL) {
+		if (active_app->on_exit != NULL) {
+			active_app->on_exit();
+		}
+		if (active_app->sensor_leases != 0U) {
+			sensor_mgr_release(active_app->sensor_leases);
+		}
+	}
+
+	active_idx = new_idx;
+	active_app = next;
+
+	if (active_app->sensor_leases != 0U) {
+		sensor_mgr_acquire(active_app->sensor_leases);
+	}
+	if (active_app->on_enter != NULL) {
+		active_app->on_enter();
+	}
+
+	force_full_flush = true;
+	needs_redraw = true;
+}
+
+/* =========================================================================
+ * SMF State Callbacks (`WATCHFACE_IDLE`, `ACTIVE`, `USB_DOCKED`)
+ * ========================================================================= */
+static void idle_entry(void *o)
+{
+	struct app_smf_obj *s = (struct app_smf_obj *)o;
+
+	s->state_id = WATCH_POWER_WATCHFACE_IDLE;
+	/* Always park on Main Clock Face (index 0) in battery idle */
+	if (active_idx != 0U) {
+		switch_to_app(0U);
+	} else {
+		needs_redraw = true;
+	}
+	power_mgr_set_power_state(WATCH_POWER_WATCHFACE_IDLE);
+	ble_mgr_set_power_state(WATCH_POWER_WATCHFACE_IDLE);
+}
+
+static enum smf_state_result idle_run(void *o)
+{
+	struct app_smf_obj *s = (struct app_smf_obj *)o;
+
+	if (s->vbus_present) {
+		smf_set_state(SMF_CTX(s), &pwr_states[WATCH_POWER_USB_DOCKED]);
+	}
+	return SMF_EVENT_HANDLED;
+}
+
+static void active_entry(void *o)
+{
+	struct app_smf_obj *s = (struct app_smf_obj *)o;
+
+	s->state_id = WATCH_POWER_ACTIVE;
+	s->last_activity_ms = k_uptime_get();
+	power_mgr_set_power_state(WATCH_POWER_ACTIVE);
+	ble_mgr_set_power_state(WATCH_POWER_ACTIVE);
+}
+
+static enum smf_state_result active_run(void *o)
+{
+	struct app_smf_obj *s = (struct app_smf_obj *)o;
+
+	if (s->vbus_present) {
+		smf_set_state(SMF_CTX(s), &pwr_states[WATCH_POWER_USB_DOCKED]);
+		return SMF_EVENT_HANDLED;
+	}
+
+	uint32_t timeout_ms = (active_app != NULL && active_app->inactivity_timeout_ms > 0U)
+		? active_app->inactivity_timeout_ms
+		: 20000U;
+
+	if ((k_uptime_get() - s->last_activity_ms) >= (int64_t)timeout_ms) {
+		smf_set_state(SMF_CTX(s), &pwr_states[WATCH_POWER_WATCHFACE_IDLE]);
+	}
+	return SMF_EVENT_HANDLED;
+}
+
+static void usb_docked_entry(void *o)
+{
+	struct app_smf_obj *s = (struct app_smf_obj *)o;
+
+	s->state_id = WATCH_POWER_USB_DOCKED;
+	s->last_activity_ms = k_uptime_get();
+	power_mgr_set_power_state(WATCH_POWER_USB_DOCKED);
+	ble_mgr_set_power_state(WATCH_POWER_USB_DOCKED);
+	needs_redraw = true;
+}
+
+static enum smf_state_result usb_docked_run(void *o)
+{
+	struct app_smf_obj *s = (struct app_smf_obj *)o;
+
+	if (!s->vbus_present) {
+		smf_set_state(SMF_CTX(s), &pwr_states[WATCH_POWER_ACTIVE]);
+	}
+	return SMF_EVENT_HANDLED;
+}
+
+static const struct smf_state pwr_states[] = {
+	[WATCH_POWER_WATCHFACE_IDLE] = SMF_CREATE_STATE(idle_entry, idle_run, NULL, NULL, NULL),
+	[WATCH_POWER_ACTIVE]         = SMF_CREATE_STATE(active_entry, active_run, NULL, NULL, NULL),
+	[WATCH_POWER_USB_DOCKED]     = SMF_CREATE_STATE(usb_docked_entry, usb_docked_run,
+							NULL, NULL, NULL),
+};
+
+/* =========================================================================
+ * Event Dispatch & Rendering Loop
+ * ========================================================================= */
+static void handle_zbus_message(const struct zbus_channel *chan,
+				const union watch_zbus_msg_buf *msg)
+{
+	if (chan == &chan_input) {
+		smf_obj.last_activity_ms = k_uptime_get();
+		if (smf_obj.state_id == WATCH_POWER_WATCHFACE_IDLE && !smf_obj.vbus_present) {
+			smf_set_state(SMF_CTX(&smf_obj), &pwr_states[WATCH_POWER_ACTIVE]);
+		}
+
+		/* Global Rule 1: Top-Left (SW_2) long-hold -> 5s cutout LED backlight */
+		if (msg->input.button == WATCH_BTN_SW2_TOP_LEFT &&
+		    msg->input.type == WATCH_INPUT_LONG_PRESS) {
+			feedback_mgr_click();
+			feedback_mgr_trigger_backlight_5s();
+			return;
+		}
+
+		/* Global Rule 2: Bottom-Right (SW_4) short press -> Cycle Screens */
+		if (msg->input.button == WATCH_BTN_SW4_BOTTOM_RIGHT &&
+		    msg->input.type == WATCH_INPUT_SHORT_PRESS) {
+			feedback_mgr_click();
+			switch_to_app((active_idx + 1U) % total_apps);
+			return;
+		}
+
+		if (active_app != NULL && active_app->on_input != NULL) {
+			if (active_app->on_input(&msg->input)) {
+				needs_redraw = true;
+			}
+		}
+		return;
+	}
+
+	struct watch_app_event evt;
+
+	if (chan == &chan_power) {
+		smf_obj.vbus_present = msg->power.vbus_present;
+		evt.kind = WATCH_EVT_POWER;
+		evt.data = msg;
+	} else if (chan == &chan_ble) {
+		evt.kind = WATCH_EVT_BLE;
+		evt.data = msg;
+	} else if (chan == &chan_time) {
+		evt.kind = WATCH_EVT_TIME;
+		evt.data = msg;
+	} else if (chan == &chan_sensor) {
+		evt.kind = WATCH_EVT_SENSOR;
+		evt.data = msg;
+	} else {
+		return;
+	}
+
+	if (active_app != NULL && active_app->on_event != NULL) {
+		if (active_app->on_event(&evt)) {
+			needs_redraw = true;
+		}
+	}
+}
+
+static void render_and_flush_now(void)
+{
+	if (active_app == NULL || active_app->on_render == NULL) {
+		return;
+	}
+
+	active_app->on_render(smf_obj.state_id);
+
+	int64_t now_ms = k_uptime_get();
+	bool flip_vcom = false;
+
+	if ((now_ms - last_vcom_flip_ms) >= 250) {
+		flip_vcom = true;
+		last_vcom_flip_ms = now_ms;
+	}
+
+	if (force_full_flush) {
+		force_full_flush = false;
+		(void)lpm013m126a_flush_fb();
+	} else {
+		(void)lpm013m126a_flush_dirty(flip_vcom, NULL);
+	}
+	needs_redraw = false;
+}
+
+static k_timeout_t compute_event_sleep_timeout(void)
+{
+	if (requested_screen_idx >= 0 || needs_redraw) {
+		return K_NO_WAIT;
+	}
+	if (active_app != NULL && active_app->active_tick_ms > 0U &&
+	    smf_obj.state_id != WATCH_POWER_WATCHFACE_IDLE) {
+		return K_NO_WAIT;
+	}
+	if (smf_obj.state_id == WATCH_POWER_ACTIVE) {
+		uint32_t timeout_ms = (active_app != NULL && active_app->inactivity_timeout_ms > 0U)
+			? active_app->inactivity_timeout_ms
+			: 20000U;
+		int64_t elapsed = k_uptime_get() - smf_obj.last_activity_ms;
+
+		if (elapsed >= (int64_t)timeout_ms) {
+			return K_NO_WAIT;
+		}
+		return K_MSEC((uint32_t)((int64_t)timeout_ms - elapsed) + 5U);
+	}
+	/* In WATCHFACE_IDLE and event-driven USB_DOCKED screens, sleep 0% CPU until zbus event */
+	return K_FOREVER;
+}
+
+static void ui_app_thread_entry(void *p1, void *p2, void *p3)
+{
+	ARG_UNUSED(p1);
+	ARG_UNUSED(p2);
+	ARG_UNUSED(p3);
+
+	(void)zbus_obs_attach_to_thread(&ui_evt_sub);
+
+	struct watch_power_msg boot_pwr;
+
+	power_mgr_get_snapshot(&boot_pwr);
+	smf_obj.vbus_present = boot_pwr.vbus_present;
+	smf_obj.last_activity_ms = k_uptime_get();
+
+	switch_to_app(0U);
+
+	if (smf_obj.vbus_present) {
+		smf_set_initial(SMF_CTX(&smf_obj), &pwr_states[WATCH_POWER_USB_DOCKED]);
+	} else {
+		smf_set_initial(SMF_CTX(&smf_obj), &pwr_states[WATCH_POWER_WATCHFACE_IDLE]);
+	}
+
+	render_and_flush_now();
+
+	while (1) {
+		uint32_t frame_start_cyc = k_cycle_get_32();
+
+		int req = requested_screen_idx;
+
+		if (req >= 0) {
+			requested_screen_idx = -1;
+			smf_obj.last_activity_ms = k_uptime_get();
+			if (smf_obj.state_id == WATCH_POWER_WATCHFACE_IDLE &&
+			    !smf_obj.vbus_present) {
+				smf_set_state(SMF_CTX(&smf_obj), &pwr_states[WATCH_POWER_ACTIVE]);
+			}
+			switch_to_app((size_t)req);
+		}
+
+		const struct zbus_channel *chan = NULL;
+		union watch_zbus_msg_buf msg_buf;
+		k_timeout_t wait_to = compute_event_sleep_timeout();
+
+		if (zbus_sub_wait_msg(&ui_evt_sub, &chan, &msg_buf, wait_to) == 0) {
+			handle_zbus_message(chan, &msg_buf);
+			/* Drain any burst of queued messages before rendering once */
+			while (zbus_sub_wait_msg(&ui_evt_sub, &chan, &msg_buf, K_NO_WAIT) == 0) {
+				handle_zbus_message(chan, &msg_buf);
+			}
+		}
+
+		(void)smf_run_state(SMF_CTX(&smf_obj));
+
+		bool continuous_anim = (active_app != NULL &&
+					active_app->active_tick_ms > 0U &&
+					smf_obj.state_id != WATCH_POWER_WATCHFACE_IDLE);
+
+		if (continuous_anim || needs_redraw) {
+			render_and_flush_now();
+		}
+
+		/* Hardware-exact 60.0 FPS cap (16,667 us min frame period) for continuous apps */
+		if (continuous_anim && active_app->active_tick_ms <= 20U) {
+			uint32_t elapsed_us =
+				k_cyc_to_us_floor32(k_cycle_get_32() - frame_start_cyc);
+
+			if (elapsed_us < MIN_60FPS_PERIOD_US) {
+				uint32_t rem_us = MIN_60FPS_PERIOD_US - elapsed_us;
+
+				if (rem_us > 1500U) {
+					k_usleep((int32_t)(rem_us - 400U));
+				}
+				while (k_cyc_to_us_floor32(k_cycle_get_32() - frame_start_cyc) <
+				       MIN_60FPS_PERIOD_US) {
+					k_busy_wait(20U);
+				}
+			}
+		} else if (continuous_anim) {
+			k_msleep((int32_t)active_app->active_tick_ms);
+		}
+	}
+}
+
+int app_mgr_start(void)
+{
+	total_apps = 0U;
+	STRUCT_SECTION_FOREACH(watch_app_api, app) {
+		ARG_UNUSED(app);
+		total_apps++;
+	}
+	if (total_apps == 0U) {
+		return -ENOENT;
+	}
+
+	last_vcom_flip_ms = k_uptime_get();
+
+	k_thread_create(&ui_thread_data, ui_thread_stack,
+			K_THREAD_STACK_SIZEOF(ui_thread_stack),
+			ui_app_thread_entry, NULL, NULL, NULL,
+			UI_THREAD_PRIORITY, 0, K_NO_WAIT);
+	k_thread_name_set(&ui_thread_data, "ui_app");
+	return 0;
+}
+
+size_t app_mgr_get_app_count(void)
+{
+	return total_apps;
+}
+
+size_t app_mgr_get_active_index(void)
+{
+	return active_idx;
+}
+
+const char *app_mgr_get_active_name(void)
+{
+	return (active_app != NULL) ? active_app->name : "None";
+}
+
+enum watch_power_state app_mgr_get_power_state(void)
+{
+	return smf_obj.state_id;
+}
+
+const char *app_mgr_power_state_str(enum watch_power_state st)
+{
+	switch (st) {
+	case WATCH_POWER_USB_DOCKED:
+		return "USB_DOCKED";
+	case WATCH_POWER_ACTIVE:
+		return "ACTIVE";
+	case WATCH_POWER_WATCHFACE_IDLE:
+	default:
+		return "WATCHFACE_IDLE";
+	}
+}
+
+void app_mgr_request_screen(size_t index)
+{
+	if (total_apps == 0U) {
+		return;
+	}
+	requested_screen_idx = (int)(index % total_apps);
+	/* Publish a harmless current-state notify on chan_ble to wake zbus_sub_wait_msg */
+	(void)zbus_chan_notify(&chan_ble, K_MSEC(10));
+}
+
+void app_mgr_cycle_next_screen(void)
+{
+	if (total_apps == 0U) {
+		return;
+	}
+	app_mgr_request_screen((active_idx + 1U) % total_apps);
+}

@@ -12,8 +12,11 @@
  *   3. Zero-jumper re-entry into ST's Factory ROM USB DFU Bootloader (0x1FFF0000 / 0483:df11):
  *      - Automatically via USB vendor command 0x80 "DFU!" (scripts/stm32_enter_dfu.py), OR
  *      - By holding SW_1 (PA3) LOW for >= 500 ms while plugging in USB.
- *   4. Hardware SPI1 Slave responder on SPI_A (PA15/PB3/PB4/PB5) + PB7 (STM32_INT)
- *      so U1's bring-up firmware can verify all 5 inter-MCU traces end-to-end.
+ *   4. Hardware SPI1 Slave responder on SPI_A (PA15/PB3/PB4/PB5) + PB7 (STM32_INT).
+ *   5. Fail-safe battery STOP2 sleep (~1.1 uA) when USB is unplugged (PA0 VBUS_3VSAFE == 0
+ *      continuously for >= 3.0 s and no active SWD session), with EXTI0 rising-edge wakeup
+ *      into NVIC_SystemReset() so plugging in USB ALWAYS performs a 100% fresh cold boot of
+ *      80 MHz PLL + HSI48/CRS + CMSIS-DAP + SW_1 ROM DFU escape hatch.
  */
 
 #include <zephyr/kernel.h>
@@ -26,10 +29,16 @@
 
 #include <cmsis_core.h>
 #include <stm32_ll_bus.h>
+#include <stm32_ll_cortex.h>
 #include <stm32_ll_crs.h>
+#include <stm32_ll_exti.h>
 #include <stm32_ll_gpio.h>
+#include <stm32_ll_pwr.h>
+#include <stm32_ll_rcc.h>
 #include <stm32_ll_spi.h>
 #include <stm32_ll_system.h>
+
+#include <spi_bridge_proto.h>
 
 #include "cmsis_dap_v2.h"
 #include "msosv2.h"
@@ -44,6 +53,9 @@ BUILD_ASSERT(DT_GPIO_PIN(DT_NODELABEL(button1), gpios) == 3, "SW_1 must be PA3")
 BUILD_ASSERT(DT_GPIO_PIN(USER_NODE, vbus_detect_gpios) == 0, "VBUS_3VSAFE must be PA0");
 BUILD_ASSERT(DT_GPIO_PIN(USER_NODE, nrf_int_gpios) == 7, "STM32_INT must be PB7");
 BUILD_ASSERT(DT_GPIO_PIN(USER_NODE, spi_nss_gpios) == 15, "SPI_A_CS_STM32 must be PA15");
+
+/* Continuous VBUS==0 debounce window before entering STOP2 battery sleep (3.0 s @ 2 ms/tick) */
+#define VBUS_ABSENT_SLEEP_TICKS 1500U
 
 /* =========================================================================
  * 1. Early Reset Hook: Clean Jump to ST Factory ROM USB DFU (0x1FFF0000)
@@ -96,7 +108,8 @@ void soc_reset_hook(void)
 
 	/*
 	 * Case B: Hardware escape hatch — SW_1 (PA3) held LOW continuously for ~500 ms
-	 * during cold plug-in (runs at reset 4 MHz MSI before PLL/MPU/USB init).
+	 * during cold plug-in (runs at reset 4 MHz MSI before PLL/MPU/USB init, and also
+	 * works identically when waking from STOP2 via NVIC_SystemReset()!).
 	 */
 	LL_AHB2_GRP1_EnableClock(LL_AHB2_GRP1_PERIPH_GPIOA);
 	LL_GPIO_SetPinPull(GPIOA, LL_GPIO_PIN_3, LL_GPIO_PULL_UP);
@@ -178,6 +191,7 @@ static const struct usb_bos_capability_lpm sw_bos_cap_lpm = {
 USBD_DESC_BOS_DEFINE(sw_bos_usbext, sizeof(sw_bos_cap_lpm), &sw_bos_cap_lpm);
 
 static volatile bool usb_is_configured;
+static bool usb_stack_started;
 
 static void sw_usbd_msg_cb(struct usbd_context *const ctx, const struct usbd_msg *const msg)
 {
@@ -262,21 +276,16 @@ static int setup_and_enable_usb(void)
 		return err;
 	}
 
-	return usbd_enable(&sw_usbd);
+	err = usbd_enable(&sw_usbd);
+	if (err == 0) {
+		usb_stack_started = true;
+	}
+	return err;
 }
 
 /* =========================================================================
  * 3. Inter-MCU SPI_A Slave Responder (PA15/PB3/PB4/PB5) + PB7 (STM32_INT)
- * =========================================================================
- * Pre-loads SPI1 hardware TXFIFO with [0x5A, 'S', 'T', status_byte]:
- *   status_byte bit 0 = VBUS_3VSAFE (PA0)
- *   status_byte bit 1 = SW_1 pressed (!PA3)
- *   status_byte bit 2 = USB configured
- *   status_byte bits 7..4 = rolling 4-bit transaction counter
- *
- * When U1 sends [0xA5, 'I', 'N', 'T'], U2 pulses PB7 (STM32_INT -> U1 P1.15)
- * HIGH for 12 ms so U1's bring-up suite can verify the interrupt trace too.
- */
+ * ========================================================================= */
 static const struct gpio_dt_spec vbus_gpio = GPIO_DT_SPEC_GET(USER_NODE, vbus_detect_gpios);
 static const struct gpio_dt_spec nrf_int_gpio = GPIO_DT_SPEC_GET(USER_NODE, nrf_int_gpios);
 static const struct gpio_dt_spec sw1_gpio = GPIO_DT_SPEC_GET(DT_NODELABEL(button1), gpios);
@@ -285,16 +294,20 @@ static uint8_t spi_tx_seq;
 
 static uint8_t build_spi_status_byte(void)
 {
-	uint8_t status = (uint8_t)((spi_tx_seq & 0x0FU) << 4);
+	uint8_t status = (uint8_t)((spi_tx_seq << SPI_BRIDGE_STATUS_SEQ_SHIFT) &
+				   SPI_BRIDGE_STATUS_SEQ_MASK);
 
 	if (gpio_pin_get_dt(&vbus_gpio) > 0) {
-		status |= BIT(0);
+		status |= SPI_BRIDGE_STATUS_VBUS;
 	}
 	if (gpio_pin_get_dt(&sw1_gpio) > 0) {
-		status |= BIT(1);
+		status |= SPI_BRIDGE_STATUS_SW1_HELD;
 	}
 	if (usb_is_configured) {
-		status |= BIT(2);
+		status |= SPI_BRIDGE_STATUS_USB_CFG;
+	}
+	if (smartwatch_dap_is_connected()) {
+		status |= SPI_BRIDGE_STATUS_DAP_CONN;
 	}
 	return status;
 }
@@ -317,9 +330,9 @@ static void spi1_slave_arm_fifo(void)
 	/* Pre-load 4-byte TXFIFO so byte 0 clocks out immediately on the first SCK edge */
 	uint8_t status = build_spi_status_byte();
 
-	LL_SPI_TransmitData8(SPI1, 0x5AU);
-	LL_SPI_TransmitData8(SPI1, (uint8_t)'S');
-	LL_SPI_TransmitData8(SPI1, (uint8_t)'T');
+	LL_SPI_TransmitData8(SPI1, SPI_BRIDGE_SLAVE_MAGIC0);
+	LL_SPI_TransmitData8(SPI1, SPI_BRIDGE_SLAVE_MAGIC1);
+	LL_SPI_TransmitData8(SPI1, SPI_BRIDGE_SLAVE_MAGIC2);
 	LL_SPI_TransmitData8(SPI1, status);
 
 	LL_SPI_Enable(SPI1);
@@ -359,6 +372,25 @@ static void spi1_slave_hw_init(void)
 	spi1_slave_arm_fifo();
 }
 
+static void spi1_slave_hw_off_for_sleep(void)
+{
+	LL_SPI_Disable(SPI1);
+	LL_APB2_GRP1_DisableClock(LL_APB2_GRP1_PERIPH_SPI1);
+
+	/* Place SPI_A lines in zero-leakage Analog High-Z while U2 sleeps in STOP2 */
+	LL_GPIO_SetPinPull(GPIOA, LL_GPIO_PIN_15, LL_GPIO_PULL_NO);
+	LL_GPIO_SetPinMode(GPIOA, LL_GPIO_PIN_15, LL_GPIO_MODE_ANALOG);
+
+	LL_GPIO_SetPinPull(GPIOB, LL_GPIO_PIN_3, LL_GPIO_PULL_NO);
+	LL_GPIO_SetPinMode(GPIOB, LL_GPIO_PIN_3, LL_GPIO_MODE_ANALOG);
+
+	LL_GPIO_SetPinPull(GPIOB, LL_GPIO_PIN_4, LL_GPIO_PULL_NO);
+	LL_GPIO_SetPinMode(GPIOB, LL_GPIO_PIN_4, LL_GPIO_MODE_ANALOG);
+
+	LL_GPIO_SetPinPull(GPIOB, LL_GPIO_PIN_5, LL_GPIO_PULL_NO);
+	LL_GPIO_SetPinMode(GPIOB, LL_GPIO_PIN_5, LL_GPIO_MODE_ANALOG);
+}
+
 static void spi1_slave_poll_service(void)
 {
 	/* Only service RXFIFO once NSS (PA15) has returned HIGH (frame complete) */
@@ -369,7 +401,7 @@ static void spi1_slave_poll_service(void)
 		return;
 	}
 
-	uint8_t rx[4] = {0};
+	uint8_t rx[SPI_BRIDGE_FRAME_LEN] = {0};
 	size_t n = 0U;
 
 	while (LL_SPI_GetRxFIFOLevel(SPI1) != LL_SPI_RX_FIFO_EMPTY && n < sizeof(rx)) {
@@ -383,11 +415,102 @@ static void spi1_slave_poll_service(void)
 	spi1_slave_arm_fifo();
 
 	/* Check if U1 requested a PB7 -> P1.15 interrupt line verification pulse */
-	if (n >= 4U && rx[0] == 0xA5U && rx[1] == 'I' && rx[2] == 'N' && rx[3] == 'T') {
+	if (n >= SPI_BRIDGE_FRAME_LEN &&
+	    rx[0] == SPI_BRIDGE_CMD_MAGIC0 &&
+	    rx[1] == SPI_BRIDGE_CMD_INT_1 &&
+	    rx[2] == SPI_BRIDGE_CMD_INT_2 &&
+	    rx[3] == SPI_BRIDGE_CMD_INT_3) {
 		gpio_pin_set_dt(&nrf_int_gpio, 1);
 		k_msleep(12);
 		gpio_pin_set_dt(&nrf_int_gpio, 0);
 	}
+}
+
+/* =========================================================================
+ * 4. Fail-Safe Battery STOP2 Sleep (~1.1 uA) + EXTI0 -> NVIC_SystemReset()
+ * =========================================================================
+ * Entered ONLY when PA0 (VBUS_3VSAFE) has been continuously 0V for >= 3.0 s
+ * AND no SWD session is active.
+ *
+ * Wakeup guarantee:
+ *   - PA0 is wired to 5V VBUS via R5=100k / R4=150k (0.00V unplugged, 3.00V plugged in).
+ *   - EXTI Line 0 rising-edge trigger is the ONLY NVIC interrupt left enabled, with
+ *     PRIMASK=1 and SysTick halted.
+ *   - The instant USB is plugged in (PA0 rises -> EXTI0 pending), __WFI() wakes the
+ *     Cortex-M4 core from STOP2 and immediately executes NVIC_SystemReset(), giving a
+ *     100% clean cold boot of 80 MHz PLL + HSI48/CRS + CMSIS-DAP + SW_1 DFU hook!
+ */
+static void __NO_RETURN enter_battery_stop2_until_vbus(void)
+{
+	/* 1. Isolate SWD (PA1/PA2/PB6 Analog High-Z), SPI1, and USB transceiver */
+	smartwatch_swd_hw_off();
+	if (usb_stack_started) {
+		(void)usbd_disable(&sw_usbd);
+		usb_stack_started = false;
+	}
+	usb_is_configured = false;
+	gpio_pin_set_dt(&nrf_int_gpio, 0);
+	spi1_slave_hw_off_for_sleep();
+
+	LL_CRS_DisableFreqErrorCounter();
+	LL_CRS_DisableAutoTrimming();
+	LL_APB1_GRP1_DisableClock(LL_APB1_GRP1_PERIPH_CRS);
+	LL_RCC_HSI48_Disable();
+
+	/* Remove internal pull-up on PA3 (SW_1) during sleep; U1 P0.04 owns SW_1 pull-up */
+	LL_GPIO_SetPinPull(GPIOA, LL_GPIO_PIN_3, LL_GPIO_PULL_NO);
+	LL_GPIO_SetPinMode(GPIOA, LL_GPIO_PIN_3, LL_GPIO_MODE_ANALOG);
+
+	/* Ensure PA0 (VBUS_3VSAFE) stays digital CMOS input (external 150k R4 pulls to GND) */
+	LL_AHB2_GRP1_EnableClock(LL_AHB2_GRP1_PERIPH_GPIOA);
+	LL_GPIO_SetPinPull(GPIOA, LL_GPIO_PIN_0, LL_GPIO_PULL_NO);
+	LL_GPIO_SetPinMode(GPIOA, LL_GPIO_PIN_0, LL_GPIO_MODE_INPUT);
+
+	__disable_irq();
+
+	/* If VBUS was plugged in while tearing down peripherals, reboot into USB mode now */
+	if ((GPIOA->IDR & LL_GPIO_PIN_0) != 0U) {
+		NVIC_SystemReset();
+	}
+
+	/* 2. Stop SysTick and clear all other NVIC lines so ONLY EXTI0 can wake __WFI() */
+	SysTick->CTRL = 0U;
+	SCB->ICSR = SCB_ICSR_PENDSTCLR_Msk | SCB_ICSR_PENDSVCLR_Msk;
+	for (uint32_t i = 0U; i < 8U; i++) {
+		NVIC->ICER[i] = 0xFFFFFFFFUL;
+		NVIC->ICPR[i] = 0xFFFFFFFFUL;
+	}
+
+	/* 3. Route PA0 -> EXTI0 rising-edge interrupt wakeup */
+	LL_APB2_GRP1_EnableClock(LL_APB2_GRP1_PERIPH_SYSCFG);
+	LL_SYSCFG_SetEXTISource(LL_SYSCFG_EXTI_PORTA, LL_SYSCFG_EXTI_LINE0);
+	LL_EXTI_DisableFallingTrig_0_31(LL_EXTI_LINE_0);
+	LL_EXTI_EnableRisingTrig_0_31(LL_EXTI_LINE_0);
+	LL_EXTI_ClearFlag_0_31(LL_EXTI_LINE_0);
+	LL_EXTI_EnableIT_0_31(LL_EXTI_LINE_0);
+	NVIC_ClearPendingIRQ(EXTI0_IRQn);
+	NVIC_EnableIRQ(EXTI0_IRQn);
+
+	/* 4. Configure STM32L4 STOP2 (~1.1 uA, full SRAM retention, fast MSI wake) */
+	LL_APB1_GRP1_EnableClock(LL_APB1_GRP1_PERIPH_PWR);
+	LL_DBGMCU_DisableDBGStopMode();
+	LL_RCC_SetClkAfterWakeFromStop(LL_RCC_STOP_WAKEUPCLOCK_MSI);
+	LL_PWR_ClearFlag_WU();
+	LL_PWR_SetPowerMode(LL_PWR_MODE_STOP2);
+	LL_LPM_EnableDeepSleep();
+	__DSB();
+	__ISB();
+
+	/* 5. Race-free sleep loop: wake immediately on PA0 HIGH or EXTI0 rising edge */
+	while ((GPIOA->IDR & LL_GPIO_PIN_0) == 0U &&
+	       !LL_EXTI_IsActiveFlag_0_31(LL_EXTI_LINE_0)) {
+		__WFI();
+		__ISB();
+	}
+
+	/* 6. Cold-reboot into fresh 80 MHz PLL + HSI48/CRS + CMSIS-DAP enumeration! */
+	NVIC_SystemReset();
+	CODE_UNREACHABLE;
 }
 
 /* =========================================================================
@@ -402,15 +525,36 @@ int main(void)
 	smartwatch_swd_hw_init();
 	spi1_slave_hw_init();
 
-	int ret = setup_and_enable_usb();
+	bool boot_vbus = (gpio_pin_get_dt(&vbus_gpio) > 0);
 
-	if (ret != 0) {
-		return ret;
+	if (boot_vbus) {
+		(void)setup_and_enable_usb();
+		/* Brief 5 ms pulse on PB7 -> U1 P1.15 to notify nRF54L15 of USB dock wake */
+		gpio_pin_set_dt(&nrf_int_gpio, 1);
+		k_msleep(5);
+		gpio_pin_set_dt(&nrf_int_gpio, 0);
 	}
 
 	uint32_t status_refresh_ticks = 0U;
+	uint32_t vbus_absent_ticks = 0U;
 
 	while (1) {
+		bool vbus_now = (gpio_pin_get_dt(&vbus_gpio) > 0);
+
+		if (vbus_now) {
+			vbus_absent_ticks = 0U;
+			if (!usb_stack_started) {
+				(void)setup_and_enable_usb();
+			}
+		} else if (smartwatch_dap_is_connected()) {
+			/* Never interrupt an active SWD programming/debug session */
+			vbus_absent_ticks = 0U;
+		} else {
+			if (++vbus_absent_ticks >= VBUS_ABSENT_SLEEP_TICKS) {
+				enter_battery_stop2_until_vbus();
+			}
+		}
+
 		spi1_slave_poll_service();
 
 		/* Periodically refresh idle SPI TXFIFO status byte when CS is inactive */

@@ -286,7 +286,7 @@
 			term-microvolt = <4200000>;
 			term-warm-microvolt = <4000000>;
 			current-microamp = <100000>;
-			dischg-limit-microamp = <1000000>;
+			dischg-limit-microamp = <200000>;
 			vbus-limit-microamp = <500000>;
 			thermistor-ohms = <0>;
 			thermistor-beta = <0>;
@@ -373,3 +373,11 @@
 	pinctrl-1 = <&pwm20_sleep>;
 	pinctrl-names = "default", "sleep";
 };
+
+/*
+ * Standard nRF54L15 RRAM partitions respecting FLPR sQSPI region at 0x165000:
+ * places 36 KB `storage_partition` at 0x15c000..0x165000 for ZMS / Settings
+ * (nrf_fuel_gauge learned SoH state, BLE mode, and wall-clock epoch offset).
+ */
+#define WITH_FLPR_PARTITIONS
+#include <vendor/nordic/nrf54l15_cpuapp_partition.dtsi>

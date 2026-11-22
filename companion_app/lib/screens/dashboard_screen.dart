@@ -34,6 +34,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void initState() {
     super.initState();
     _clockTicker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!ble.notifListenerGranted) {
+        ble.refreshNotifListenerStatus();
+      }
       if (mounted) setState(() {});
     });
   }
@@ -72,7 +75,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Widget _buildConnectionTile(BuildContext context, HasioLiveTelemetry? live) {
     final (stageLabel, dotColor) = switch (ble.stage) {
-      HasioConnectionStage.connected => ('CONNECTED', WatchTheme.plotBlue),
+      HasioConnectionStage.connected => ('CONNECTED', WatchTheme.statusGreen),
       HasioConnectionStage.autoReconnecting => (
         'AUTO-RECONNECTING',
         WatchTheme.accentAmber,
@@ -91,9 +94,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final rssiVal = (live != null && live.rssiDbm > -120)
         ? '${live.rssiDbm} dBm'
         : '-- dBm';
-    final intVal = (live != null && live.connIntervalMs > 0)
-        ? '${live.connIntervalMs} ms (lat ${live.connLatency})'
-        : '-- ms';
 
     return FlatTile(
       child: Column(
@@ -108,18 +108,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'SW-REV13 (${ble.deviceLabel})',
+                      'HASIO SW-REV13',
                       overflow: TextOverflow.ellipsis,
                       style: WatchTheme.sans(
-                        fontSize: 18,
+                        fontSize: 17.5,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       stageLabel,
+                      overflow: TextOverflow.ellipsis,
                       style: WatchTheme.monoMicro(
-                        fontSize: 14,
+                        fontSize: 13.5,
                         fontWeight: FontWeight.w700,
                         color: dotColor,
                       ),
@@ -127,6 +128,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
               HardwareSegmentButton(
                 label: ble.isConnected ? 'DISCONNECT' : 'CONNECT',
                 icon: ble.isConnected
@@ -145,8 +147,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
           Row(
             children: [
-              Expanded(child: _buildSubMetric('RSSI', rssiVal)),
-              Expanded(child: _buildSubMetric('LINK INTERVAL', intVal)),
+              Expanded(
+                flex: 5,
+                child: _buildSubMetric('MAC ADDRESS', ble.deviceLabel),
+              ),
+              Expanded(
+                flex: 3,
+                child: _buildSubMetric('RSSI', rssiVal),
+              ),
+              Expanded(
+                flex: 3,
+                child: _buildSubMetric(
+                  'INTERVAL',
+                  live != null && live.connIntervalMs > 0
+                      ? '${live.connIntervalMs} ms'
+                      : '-- ms',
+                ),
+              ),
             ],
           ),
           if (ble.rssiHistory.length >= 2) ...[
@@ -226,12 +243,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'WATCH CLOCK & CTS TIME SYNC',
-                style: WatchTheme.label(fontSize: 14),
+              Expanded(
+                child: Text(
+                  'TIME SYNC',
+                  overflow: TextOverflow.ellipsis,
+                  style: WatchTheme.label(fontSize: 14),
+                ),
               ),
+              const SizedBox(width: 8),
               HardwareSegmentButton(
                 label: 'SYNC CTS',
                 icon: LucideIcons.clock,
@@ -265,17 +285,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   /// Ephemeral Watch Notification Test & Composer Tile.
   Widget _buildTestNotificationTile(BuildContext context) {
+    final listenerOk = ble.notifListenerGranted;
+
     return FlatTile(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'WATCH NOTIFICATIONS (EPHEMERAL POPUP)',
-                style: WatchTheme.label(fontSize: 14),
+              Expanded(
+                child: Text(
+                  'NOTIFICATIONS',
+                  overflow: TextOverflow.ellipsis,
+                  style: WatchTheme.label(fontSize: 14),
+                ),
               ),
+              const SizedBox(width: 8),
               HardwareSegmentButton(
                 label: 'DISMISS',
                 icon: LucideIcons.x,
@@ -284,13 +309,72 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ],
           ),
           const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            decoration: BoxDecoration(
+              color: WatchTheme.bg,
+              borderRadius: BorderRadius.circular(5),
+              border: Border.all(color: WatchTheme.border, width: 1),
+            ),
+            child: Row(
+              children: [
+                HardwareStatusDot(
+                  color: listenerOk
+                      ? WatchTheme.statusGreen
+                      : WatchTheme.alertRed,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    listenerOk
+                        ? 'PHONE OS BRIDGE ACTIVE'
+                        : 'PHONE OS ACCESS OFF',
+                    overflow: TextOverflow.ellipsis,
+                    style: WatchTheme.monoMicro(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: listenerOk
+                          ? WatchTheme.statusGreen
+                          : WatchTheme.alertRed,
+                    ),
+                  ),
+                ),
+                if (!listenerOk)
+                  HardwareSegmentButton(
+                    label: 'ENABLE',
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 5,
+                    ),
+                    onTap: ble.openNotifListenerSettings,
+                  )
+                else
+                  HardwareSegmentButton(
+                    label: 'OS TEST',
+                    icon: LucideIcons.bell,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 6,
+                    ),
+                    onTap: () => ble.postAndroidSystemTestNotification(
+                      urgent: _customUrgent,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
                 child: HardwareSegmentButton(
-                  label: 'URGENT CALL',
+                  label: 'CALL',
                   icon: LucideIcons.phoneCall,
                   selected: true,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 9,
+                  ),
                   onTap: () => ble.sendNotification(
                     urgent: true,
                     source: 'PHONE CALL',
@@ -303,8 +387,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: HardwareSegmentButton(
-                  label: 'SHORT SMS',
+                  label: 'SHORT',
                   icon: LucideIcons.messageSquare,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 9,
+                  ),
                   onTap: () => ble.sendNotification(
                     urgent: false,
                     source: 'MESSAGES',
@@ -316,8 +404,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: HardwareSegmentButton(
-                  label: 'LONG MSG',
+                  label: 'LONG',
                   icon: LucideIcons.alignLeft,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 9,
+                  ),
                   onTap: () => ble.sendNotification(
                     urgent: false,
                     source: 'SIGNAL',
@@ -492,12 +584,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'BATTERY & POWER (NPM1300 EKF)',
-                style: WatchTheme.label(fontSize: 14),
+              Expanded(
+                child: Text(
+                  'BATTERY & POWER',
+                  overflow: TextOverflow.ellipsis,
+                  style: WatchTheme.label(fontSize: 14),
+                ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
@@ -650,7 +745,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'FIND MY WATCH (BUZZER + CUTOUT LEDS)',
+                  'FIND MY WATCH',
                   style: WatchTheme.label(
                     fontSize: 14,
                     color: isRinging
@@ -752,86 +847,89 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
         const SizedBox(height: 8),
         SizedBox(
-          height: 145,
-          child: LineChart(
-            LineChartData(
-              minX: 0,
-              maxX: xMax,
-              minY: -100,
-              maxY: -35,
-              gridData: FlGridData(
-                show: true,
-                drawHorizontalLine: true,
-                drawVerticalLine: true,
-                horizontalInterval: 15,
-                verticalInterval: xInterval,
-                getDrawingHorizontalLine: (_) => const FlLine(
-                  color: WatchTheme.gridLine,
-                  strokeWidth: 1,
-                ),
-                getDrawingVerticalLine: (_) => const FlLine(
-                  color: WatchTheme.gridLine,
-                  strokeWidth: 1,
-                ),
-              ),
-              titlesData: FlTitlesData(
-                topTitles: const AxisTitles(
-                  sideTitles: SideTitles(showTitles: false),
-                ),
-                rightTitles: const AxisTitles(
-                  sideTitles: SideTitles(showTitles: false),
-                ),
-                leftTitles: AxisTitles(
-                  sideTitles: SideTitles(
-                    showTitles: true,
-                    reservedSize: 44,
-                    interval: 15,
-                    getTitlesWidget: (val, meta) {
-                      if (val < -95 || val > -40) {
-                        return const SizedBox.shrink();
-                      }
-                      return Text(
-                        '${val.toInt()}',
-                        style: WatchTheme.monoMicro(fontSize: 12),
-                      );
-                    },
+          height: 156,
+          child: Padding(
+            padding: const EdgeInsets.only(right: 12, top: 4, bottom: 4),
+            child: LineChart(
+              LineChartData(
+                minX: 0,
+                maxX: xMax,
+                minY: -100,
+                maxY: -35,
+                gridData: FlGridData(
+                  show: true,
+                  drawHorizontalLine: true,
+                  drawVerticalLine: true,
+                  horizontalInterval: 15,
+                  verticalInterval: xInterval,
+                  getDrawingHorizontalLine: (_) => const FlLine(
+                    color: WatchTheme.gridLine,
+                    strokeWidth: 1,
+                  ),
+                  getDrawingVerticalLine: (_) => const FlLine(
+                    color: WatchTheme.gridLine,
+                    strokeWidth: 1,
                   ),
                 ),
-                bottomTitles: AxisTitles(
-                  sideTitles: SideTitles(
-                    showTitles: true,
-                    reservedSize: 24,
-                    interval: xInterval,
-                    getTitlesWidget: (val, meta) {
-                      final samplesAgo = (pts.length - 1 - val.round());
-                      return Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Text(
-                          samplesAgo <= 0 ? 'NOW' : '-$samplesAgo',
-                          style: WatchTheme.monoMicro(fontSize: 11.5),
-                        ),
-                      );
-                    },
+                titlesData: FlTitlesData(
+                  topTitles: const AxisTitles(
+                    sideTitles: SideTitles(showTitles: false),
+                  ),
+                  rightTitles: const AxisTitles(
+                    sideTitles: SideTitles(showTitles: false),
+                  ),
+                  leftTitles: AxisTitles(
+                    sideTitles: SideTitles(
+                      showTitles: true,
+                      reservedSize: 42,
+                      interval: 15,
+                      getTitlesWidget: (val, meta) {
+                        if (val < -95 || val > -40) {
+                          return const SizedBox.shrink();
+                        }
+                        return Text(
+                          '${val.toInt()}',
+                          style: WatchTheme.monoMicro(fontSize: 12),
+                        );
+                      },
+                    ),
+                  ),
+                  bottomTitles: AxisTitles(
+                    sideTitles: SideTitles(
+                      showTitles: true,
+                      reservedSize: 28,
+                      interval: xInterval,
+                      getTitlesWidget: (val, meta) {
+                        final samplesAgo = (pts.length - 1 - val.round());
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                            samplesAgo <= 0 ? 'NOW' : '-$samplesAgo',
+                            style: WatchTheme.monoMicro(fontSize: 11.5),
+                          ),
+                        );
+                      },
+                    ),
                   ),
                 ),
-              ),
-              borderData: FlBorderData(
-                show: true,
-                border: Border.all(color: WatchTheme.border, width: 1),
-              ),
-              lineBarsData: [
-                LineChartBarData(
-                  spots: [
-                    for (int i = 0; i < pts.length; i++)
-                      FlSpot(i.toDouble(), pts[i].toDouble()),
-                  ],
-                  isCurved: false,
-                  color: WatchTheme.plotBlue,
-                  barWidth: 2.2,
-                  dotData: const FlDotData(show: false),
-                  belowBarData: BarAreaData(show: false),
+                borderData: FlBorderData(
+                  show: true,
+                  border: Border.all(color: WatchTheme.border, width: 1),
                 ),
-              ],
+                lineBarsData: [
+                  LineChartBarData(
+                    spots: [
+                      for (int i = 0; i < pts.length; i++)
+                        FlSpot(i.toDouble(), pts[i].toDouble()),
+                    ],
+                    isCurved: false,
+                    color: WatchTheme.plotBlue,
+                    barWidth: 2.2,
+                    dotData: const FlDotData(show: false),
+                    belowBarData: BarAreaData(show: false),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

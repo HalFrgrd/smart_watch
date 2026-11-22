@@ -18,18 +18,24 @@
 #include <string.h>
 #include <zephyr/kernel.h>
 
-#define NOTIF_MAX_LINES       24U
-#define NOTIF_LINE_CHARS      16U
-#define NOTIF_VISIBLE_LINES    5U
+#define NOTIF_MAX_LINES       28U
+#define NOTIF_LINE_BUF_CAP    24U
+#define NOTIF_MAX_LINE_PX    151U /* x = 8..159 -> >= 6px gap before scrollbar at x=165 */
+#define NOTIF_VISIBLE_LINES    6U
 
 static bool notif_active;
 static bool notif_urgent;
 static int64_t notif_expire_ms;
 static char notif_source[18];
 static char notif_title[24];
-static char notif_lines[NOTIF_MAX_LINES][NOTIF_LINE_CHARS + 1U];
+static char notif_lines[NOTIF_MAX_LINES][NOTIF_LINE_BUF_CAP];
 static uint8_t notif_line_count;
 static uint8_t notif_scroll_top;
+
+static uint16_t char_advance_compact2x(char ch)
+{
+	return (ch == ':' || ch == '.' || ch == ' ') ? 6U : 11U;
+}
 
 static void copy_upper_clean(char *dst, size_t dst_cap, const char *src, size_t src_len)
 {
@@ -49,6 +55,23 @@ static void copy_upper_clean(char *dst, size_t dst_cap, const char *src, size_t 
 		}
 	}
 	dst[j] = '\0';
+}
+
+static void clamp_compact2x_px(char *str, uint16_t max_px)
+{
+	uint16_t w = 0U;
+	size_t i = 0U;
+
+	while (str[i] != '\0') {
+		uint16_t adv = char_advance_compact2x(str[i]);
+
+		if ((uint16_t)(w + adv - 1U) > max_px) {
+			str[i] = '\0';
+			break;
+		}
+		w = (uint16_t)(w + adv);
+		i++;
+	}
 }
 
 static void wrap_body_text(const char *body)
@@ -76,24 +99,31 @@ static void wrap_body_text(const char *body)
 			break;
 		}
 
-		size_t rem = strlen(p);
+		/* Measure how many characters fit within NOTIF_MAX_LINE_PX (151 px) */
+		uint16_t w = 0U;
+		size_t fit = 0U;
+		size_t last_space = 0U;
 
-		if (rem <= NOTIF_LINE_CHARS) {
-			memcpy(notif_lines[notif_line_count], p, rem);
-			notif_lines[notif_line_count][rem] = '\0';
-			notif_line_count++;
-			break;
+		while (p[fit] != '\0' && (fit + 1U) < NOTIF_LINE_BUF_CAP) {
+			uint16_t adv = char_advance_compact2x(p[fit]);
+
+			if ((uint16_t)(w + adv - 1U) > NOTIF_MAX_LINE_PX) {
+				break;
+			}
+			if (p[fit] == ' ') {
+				last_space = fit;
+			}
+			w = (uint16_t)(w + adv);
+			fit++;
 		}
 
-		/* Find last space within NOTIF_LINE_CHARS for clean word wrap */
-		size_t cut = NOTIF_LINE_CHARS;
+		size_t cut = fit;
 
-		while (cut > 0U && p[cut] != ' ') {
-			cut--;
+		if (p[fit] != '\0' && p[fit] != ' ' && last_space > 0U) {
+			cut = last_space;
 		}
 		if (cut == 0U) {
-			/* Single long token > 21 chars: hard-break at line width */
-			cut = NOTIF_LINE_CHARS;
+			cut = 1U;
 		}
 
 		memcpy(notif_lines[notif_line_count], p, cut);
@@ -119,18 +149,20 @@ void notif_popup_show(bool urgent, const char *source,
 		: "ALERT";
 
 	copy_upper_clean(notif_source, sizeof(notif_source), src_str, strlen(src_str));
+	clamp_compact2x_px(notif_source, 114U);
 	copy_upper_clean(notif_title, sizeof(notif_title), ttl_str, strlen(ttl_str));
+	clamp_compact2x_px(notif_title, 160U);
 	wrap_body_text(body);
 
 	notif_urgent = urgent;
 	notif_active = true;
 	notif_expire_ms = urgent ? 0 : (k_uptime_get() + (int64_t)NOTIF_AUTODISMISS_MS);
 
+	/* Only beep/buzz (never turn on the LED backlight for notifications) */
 	if (urgent) {
 		feedback_mgr_start_urgent_notif();
 	} else {
 		feedback_mgr_chirp();
-		feedback_mgr_trigger_backlight_5s();
 	}
 }
 
@@ -184,7 +216,7 @@ void notif_popup_dismiss(void)
 	notif_urgent = false;
 	notif_expire_ms = 0;
 	if (feedback_mgr_is_finding_watch()) {
-		feedback_mgr_stop_find_my_watch();
+		feedback_mgr_stop_melody();
 	}
 }
 
@@ -290,7 +322,7 @@ void notif_popup_render(void)
 	uint8_t hdr_bg = notif_urgent ? LPM_RED : LPM_BLACK;
 
 	gfx_fill_rect(0U, 24U, LPM_WIDTH, 20U, hdr_bg);
-	ui_draw_text_compact2x(8U, 29U, notif_source, LPM_WHITE, hdr_bg);
+	ui_draw_text_compact2x(8U, 27U, notif_source, LPM_WHITE, hdr_bg);
 
 	const char *badge = notif_urgent ? "URGENT" : "NEW";
 	uint8_t badge_bg = notif_urgent ? LPM_YELLOW : LPM_WHITE;
@@ -300,11 +332,11 @@ void notif_popup_render(void)
 	gfx_fill_chamfer_box(bx, 27U, bw, 14U, badge_bg, LPM_BLACK);
 	ui_draw_text((uint16_t)(bx + 4U), 31U, badge, LPM_BLACK, badge_bg, 1U);
 
-	/* 3. Sender / Title Band (y = 44..64) */
-	ui_draw_text_compact2x(8U, 49U, notif_title, LPM_BLACK, LPM_WHITE);
+	/* 3. Sender / Title Band (y = 44..63, 2px divider at y = 64..65) */
+	ui_draw_text_compact2x(8U, 47U, notif_title, LPM_BLACK, LPM_WHITE);
 	gfx_fill_rect(0U, 64U, LPM_WIDTH, 2U, LPM_BLACK);
 
-	/* 4. Word-Wrapped Scrollable Body (5 visible lines at y = 69..151) */
+	/* 4. Word-Wrapped Scrollable Body (6 visible lines at y = 69..168, no footer) */
 	for (uint8_t slot = 0U; slot < NOTIF_VISIBLE_LINES; slot++) {
 		uint8_t idx = (uint8_t)(notif_scroll_top + slot);
 
@@ -316,19 +348,19 @@ void notif_popup_render(void)
 		ui_draw_text_compact2x(8U, ly, notif_lines[idx], LPM_BLACK, LPM_WHITE);
 	}
 
-	/* Vertical Scrollbar on right edge when message exceeds 5 lines */
+	/* Vertical Scrollbar on right edge (x = 166..170) when message exceeds 6 lines */
 	if (notif_line_count > NOTIF_VISIBLE_LINES) {
-		const uint16_t sb_x = 165U;
+		const uint16_t sb_x = 166U;
 		const uint16_t sb_y = 69U;
 		const uint16_t sb_w = 5U;
-		const uint16_t sb_h = 81U;
+		const uint16_t sb_h = 99U;
 
 		gfx_draw_rect(sb_x, sb_y, sb_w, sb_h, 1U, LPM_BLACK);
 
 		uint16_t thumb_h = (uint16_t)((sb_h * NOTIF_VISIBLE_LINES) / notif_line_count);
 
-		if (thumb_h < 10U) {
-			thumb_h = 10U;
+		if (thumb_h < 12U) {
+			thumb_h = 12U;
 		}
 		uint8_t max_top = (uint8_t)(notif_line_count - NOTIF_VISIBLE_LINES);
 		uint16_t travel = (uint16_t)(sb_h - thumb_h);
@@ -337,32 +369,4 @@ void notif_popup_render(void)
 		gfx_fill_rect((uint16_t)(sb_x + 1U), thumb_y,
 			      (uint16_t)(sb_w - 2U), thumb_h, LPM_BLACK);
 	}
-
-	/* 5. Bottom Control & Hint Bar (y = 154..175) */
-	gfx_fill_rect(0U, 154U, LPM_WIDTH, 1U, LPM_BLACK);
-
-	char left_hint[24];
-
-	if (notif_line_count > NOTIF_VISIBLE_LINES) {
-		uint8_t end_line = (uint8_t)(notif_scroll_top + NOTIF_VISIBLE_LINES);
-
-		if (end_line > notif_line_count) {
-			end_line = notif_line_count;
-		}
-		snprintf(left_hint, sizeof(left_hint), "L/TR:SCR %u-%u/%u",
-			 (unsigned int)(notif_scroll_top + 1U),
-			 (unsigned int)end_line,
-			 (unsigned int)notif_line_count);
-	} else if (notif_urgent) {
-		snprintf(left_hint, sizeof(left_hint), "CALL / URGENT");
-	} else {
-		snprintf(left_hint, sizeof(left_hint), "1/1 MESSAGE");
-	}
-	ui_draw_text(8U, 161U, left_hint, LPM_BLACK, LPM_WHITE, 1U);
-
-	uint8_t dism_bg = notif_urgent ? LPM_RED : LPM_YELLOW;
-	uint8_t dism_fg = notif_urgent ? LPM_WHITE : LPM_BLACK;
-
-	gfx_fill_chamfer_box(114U, 157U, 54U, 15U, dism_bg, LPM_BLACK);
-	ui_draw_text(120U, 161U, "DISMISS", dism_fg, dism_bg, 1U);
 }

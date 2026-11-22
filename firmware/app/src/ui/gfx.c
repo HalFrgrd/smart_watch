@@ -95,26 +95,30 @@ void gfx_draw_battery_icon(uint16_t x, uint16_t y, int soc_pct, bool charging)
 	}
 }
 
-/* Crisp 15x9 px horizontal USB trident icon */
+/* Bold 17x13 px horizontal USB trident icon (2px-thick connected stems + terminals) */
 void gfx_draw_usb_icon(uint16_t x, uint16_t y, uint8_t color)
 {
-	static const uint16_t rows[9] = {
-		0x01C0U, /* ......###...... (top branch dot)      */
-		0x0240U, /* .....#..#......                       */
-		0x0404U, /* ....#.......#.. (branch + arrow)      */
-		0x6006U, /* .##..........## (left circle + arrow) */
-		0x7FFFU, /* .############## (main shaft + tip)    */
-		0x6006U, /* .##..........## (left circle + arrow) */
-		0x0104U, /* .......#....#.. (branch + arrow)      */
-		0x0080U, /* ........#......                       */
-		0x0070U, /* .........###... (bottom branch box)   */
+	static const uint32_t rows[13] = {
+		0x001C0U, /* ........###...... (top terminal)            */
+		0x003E0U, /* .......#####..... (top terminal + stem)     */
+		0x007C0U, /* ......#####...... (2px diagonal stem)       */
+		0x00E00U, /* .....###......... (2px diagonal stem)       */
+		0x07C10U, /* ..#####.....#.... (base + top stem + arrow) */
+		0x0F818U, /* .#####......##... (base + top stemJoin+arr) */
+		0x1FFFFU, /* ################# (bold main shaft + tip)   */
+		0x1FFFFU, /* ################# (2px main shaft + tip)    */
+		0x0F318U, /* .####..##...##... (base + bot stemJoin+arr) */
+		0x07190U, /* ..###...##..#.... (base + bot stem + arrow) */
+		0x000F8U, /* .........#####... (2px bot stem + terminal) */
+		0x00078U, /* ..........####... (bottom square terminal)  */
+		0x00038U, /* ...........###... (bottom square terminal)  */
 	};
 
-	for (uint16_t r = 0U; r < 9U; r++) {
-		uint16_t bits = rows[r];
+	for (uint16_t r = 0U; r < 13U; r++) {
+		uint32_t bits = rows[r];
 
-		for (uint16_t c = 0U; c < 15U; c++) {
-			if ((bits & (0x4000U >> c)) != 0U) {
+		for (uint16_t c = 0U; c < 17U; c++) {
+			if ((bits & (0x10000U >> c)) != 0U) {
 				lpm_fb_set_pixel((uint16_t)(x + c), (uint16_t)(y + r), color);
 			}
 		}

@@ -19,6 +19,7 @@ class WatchTheme {
   static const textMuted = Color(0xFF575D69);
   static const textDim = Color(0xFF888E99);
   static const plotBlue = Color(0xFF1D4ED8);
+  static const statusGreen = Color(0xFF15803D);
   static const accentAmber = Color(0xFFD97706);
   static const alertRed = Color(0xFFC82829);
 
@@ -308,18 +309,23 @@ class HardwareSegmentButton extends StatelessWidget {
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             if (icon != null) ...[
-              Icon(icon, size: 16, color: fg),
+              Icon(icon, size: 15, color: fg),
               const SizedBox(width: 6),
             ],
-            Text(
-              label,
-              style: WatchTheme.monoMicro(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w700,
-                color: fg,
-                letterSpacing: 0.5,
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: WatchTheme.monoMicro(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: fg,
+                  letterSpacing: 0.4,
+                ),
               ),
             ),
           ],

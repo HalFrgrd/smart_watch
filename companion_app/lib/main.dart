@@ -37,7 +37,7 @@ class _HasioCompanionAppState extends State<HasioCompanionApp> {
         builder: (context, _) {
           final isConn = widget.ble.isConnected;
           final dotColor = switch (widget.ble.stage) {
-            HasioConnectionStage.connected => WatchTheme.plotBlue,
+            HasioConnectionStage.connected => WatchTheme.statusGreen,
             HasioConnectionStage.disconnected => WatchTheme.alertRed,
             _ => WatchTheme.accentAmber,
           };
@@ -79,13 +79,12 @@ class _HasioCompanionAppState extends State<HasioCompanionApp> {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      isConn ? 'CONNECTED' : 'STANDBY',
+                      isConn ? 'CONNECTED' : 'DISCONNECTED',
                       overflow: TextOverflow.ellipsis,
                       style: WatchTheme.monoMicro(
                         fontSize: 13.5,
-                        color: isConn
-                            ? WatchTheme.plotBlue
-                            : WatchTheme.textMuted,
+                        fontWeight: FontWeight.w700,
+                        color: dotColor,
                         letterSpacing: 0.6,
                       ),
                     ),
@@ -150,26 +149,24 @@ class _HardwareTabBar extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: 58,
+          height: 57,
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: List.generate(_tabs.length, (i) {
               final sel = i == selectedIndex;
               final (label, icon) = _tabs[i];
-              final fg = sel ? WatchTheme.plotBlue : WatchTheme.textMuted;
+              final fg = sel ? Colors.white : WatchTheme.textPrimary;
+              final iconCol = sel ? Colors.white : WatchTheme.textMuted;
 
               return Expanded(
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => onSelect(i),
                   child: Container(
+                    height: double.infinity,
                     decoration: BoxDecoration(
-                      color: sel ? WatchTheme.bg : WatchTheme.surface,
+                      color: sel ? WatchTheme.plotBlue : WatchTheme.surface,
                       border: Border(
-                        top: BorderSide(
-                          color:
-                              sel ? WatchTheme.plotBlue : Colors.transparent,
-                          width: 3,
-                        ),
                         right: i < _tabs.length - 1
                             ? const BorderSide(
                                 color: WatchTheme.border,
@@ -183,17 +180,21 @@ class _HardwareTabBar extends StatelessWidget {
                       children: [
                         Icon(
                           icon,
-                          size: 18,
-                          color: fg,
+                          size: 19,
+                          color: iconCol,
                         ),
                         const SizedBox(width: 8),
-                        Text(
-                          label,
-                          style: WatchTheme.monoMicro(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: fg,
-                            letterSpacing: 0.7,
+                        Flexible(
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: WatchTheme.monoMicro(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                              color: fg,
+                              letterSpacing: 0.6,
+                            ),
                           ),
                         ),
                       ],

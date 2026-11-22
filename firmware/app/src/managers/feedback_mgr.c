@@ -191,9 +191,11 @@ static void melody_step_work_fn(struct k_work *work)
 		melody_idx++;
 		if (melody_idx >= t->note_count) {
 			if (melody_find_mode) {
-				/* Loop continuously and keep backlight glowing while finding watch */
+				/* Loop continuously; only re-trigger backlight in Find My Watch */
 				melody_idx = 0U;
-				feedback_mgr_trigger_backlight_5s();
+				if (melody_force_play) {
+					feedback_mgr_trigger_backlight_5s();
+				}
 				(void)k_work_reschedule(&melody_step_work, K_MSEC(120U));
 				return;
 			}
@@ -246,16 +248,13 @@ int feedback_mgr_init(void)
 
 	int ret = ws2812_rev13_init();
 
+	sound_enabled = true;
+
 	if (IS_ENABLED(CONFIG_SETTINGS)) {
-		uint8_t s_en = 1U;
 		uint8_t l_lvl = (uint8_t)WATCH_LIGHT_MED;
 		uint8_t c_idx = 0U;
 		uint8_t b_idx = 9U;
 
-		if (settings_load_one(SOUND_SETTINGS_KEY, &s_en, sizeof(s_en)) ==
-		    (ssize_t)sizeof(s_en)) {
-			sound_enabled = (s_en != 0U);
-		}
 		if (settings_load_one(LIGHT_SETTINGS_KEY, &l_lvl, sizeof(l_lvl)) ==
 		    (ssize_t)sizeof(l_lvl) && l_lvl < (uint8_t)WATCH_LIGHT_COUNT) {
 			light_level = (enum watch_light_level)l_lvl;
@@ -581,7 +580,6 @@ void feedback_mgr_start_find_my_watch(enum watch_tune_id tune)
 
 void feedback_mgr_start_urgent_notif(void)
 {
-	feedback_mgr_trigger_backlight_5s();
 	if (!sound_enabled || !pwm_is_ready_dt(&buzzer_pwm)) {
 		return;
 	}
@@ -590,7 +588,7 @@ void feedback_mgr_start_urgent_notif(void)
 	melody_idx = 0U;
 	melody_in_gap = false;
 	melody_paused = false;
-	melody_force_play = false; /* Respects sound_enabled (mute) setting */
+	melody_force_play = false; /* Respects sound_enabled (mute) setting; no backlight */
 	melody_find_mode = true;
 	melody_playing = true;
 	(void)k_work_reschedule(&melody_step_work, K_NO_WAIT);

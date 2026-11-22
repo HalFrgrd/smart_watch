@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -17,12 +18,17 @@ enum HasioConnectionStage {
 
 class HasioBleService extends ChangeNotifier {
   static const String _prefKeyAutoReconnect = 'hasio_auto_reconnect';
+  static const String _prefKeyForwardNotifs = 'hasio_forward_phone_notifs';
   static const String _prefKeyLastDeviceId = 'hasio_last_device_id';
   static const String _prefKeyCachedLogs = 'hasio_cached_jsonl_logs';
   static const double batteryNominalCapacityMah = 180.0;
+  static const MethodChannel _notifChannel =
+      MethodChannel('com.hasio.hasio_companion/notifications');
 
   HasioConnectionStage _stage = HasioConnectionStage.disconnected;
   bool _autoReconnect = true;
+  bool _forwardPhoneNotifs = true;
+  bool _notifListenerGranted = false;
   BluetoothDevice? _device;
   String? _savedDeviceId;
   DateTime? _lastCtsSync;
@@ -52,6 +58,8 @@ class HasioBleService extends ChangeNotifier {
   HasioConnectionStage get stage => _stage;
   bool get isConnected => _stage == HasioConnectionStage.connected;
   bool get autoReconnect => _autoReconnect;
+  bool get forwardPhoneNotifs => _forwardPhoneNotifs;
+  bool get notifListenerGranted => _notifListenerGranted;
   String get deviceLabel => _device?.remoteId.str ?? _savedDeviceId ?? 'SW-rev13';
   DateTime? get lastCtsSync => _lastCtsSync;
   HasioLiveTelemetry? get live => _live;
@@ -65,7 +73,11 @@ class HasioBleService extends ChangeNotifier {
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
     _autoReconnect = prefs.getBool(_prefKeyAutoReconnect) ?? true;
+    _forwardPhoneNotifs = prefs.getBool(_prefKeyForwardNotifs) ?? true;
     _savedDeviceId = prefs.getString(_prefKeyLastDeviceId);
+
+    _notifChannel.setMethodCallHandler(_onNativeNotifCall);
+    await refreshNotifListenerStatus();
 
     final cachedLines = prefs.getStringList(_prefKeyCachedLogs) ?? [];
     for (final line in cachedLines) {
@@ -75,6 +87,75 @@ class HasioBleService extends ChangeNotifier {
 
     if (_autoReconnect) {
       unawaited(startScanOrAutoConnect());
+    }
+  }
+
+  Future<dynamic> _onNativeNotifCall(MethodCall call) async {
+    if (call.method == 'onSystemNotification') {
+      final map = call.arguments as Map<dynamic, dynamic>?;
+      if (map == null) return null;
+      final urgent = (map['urgent'] as bool?) ?? false;
+      final source = (map['source'] as String?) ?? 'NOTIFICATION';
+      final title = (map['title'] as String?) ?? 'ALERT';
+      final body = (map['body'] as String?) ?? '';
+      _log('CMD', 'Intercepted phone notification [$source] "$title": $body');
+      if (_forwardPhoneNotifs && isConnected) {
+        await sendNotification(
+          urgent: urgent,
+          source: source,
+          title: title,
+          body: body,
+        );
+      }
+    } else if (call.method == 'onSystemCallEnded') {
+      if (_forwardPhoneNotifs && isConnected) {
+        await dismissWatchNotification();
+      }
+    }
+    return null;
+  }
+
+  Future<void> refreshNotifListenerStatus() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      final ok = await _notifChannel.invokeMethod<bool>('isListenerEnabled');
+      _notifListenerGranted = ok ?? false;
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> openNotifListenerSettings() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _notifChannel.invokeMethod('openListenerSettings');
+    } catch (e) {
+      _log('ERR', 'Could not open Notification Listener settings: $e');
+    }
+  }
+
+  Future<void> setForwardPhoneNotifs(bool value) async {
+    _forwardPhoneNotifs = value;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_prefKeyForwardNotifs, value);
+    notifyListeners();
+  }
+
+  Future<void> postAndroidSystemTestNotification({bool urgent = false}) async {
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      await Permission.notification.request();
+      await refreshNotifListenerStatus();
+      try {
+        await _notifChannel.invokeMethod('postSystemTestNotification', {
+          'urgent': urgent,
+          'title': urgent ? 'Incoming Call: Alice Smith' : 'System Alert Test',
+          'body': urgent
+              ? 'Mobile +44 7700 900077 (Intercepted from Android OS status bar)'
+              : 'Real Android OS status-bar notification forwarded automatically to SW-rev13.',
+        });
+        _log('CMD', 'Posted real Android OS notification into system shade');
+      } catch (e) {
+        _log('ERR', 'postSystemTestNotification failed: $e');
+      }
     }
   }
 

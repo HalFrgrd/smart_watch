@@ -880,7 +880,6 @@ void feedback_mgr_start_find_my_watch(enum watch_tune_id tune)
 
 void feedback_mgr_start_urgent_notif(void)
 {
-	feedback_mgr_trigger_backlight_5s();
 	if (sim_sound_en) {
 		sim_finding_watch = true;
 		sim_audio_play_tune(WATCH_TUNE_MAX_4KHZ_LOUD);

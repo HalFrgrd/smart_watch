@@ -18,12 +18,12 @@ class HasioUuids {
 }
 
 enum HasioTune {
-  morningMood(0, 'Grieg — Morning Mood'),
-  sandstorm(1, 'Darude — Sandstorm'),
-  imperialMarch(2, 'Star Wars — Imperial March'),
-  mcSweden(3, 'C418 — Minecraft: Sweden'),
-  mcWetHands(4, 'C418 — Minecraft: Wet Hands'),
-  maxLoud4k(5, 'MAX 4.0 kHz — Resonant Siren & Drop');
+  morningMood(0, '00 // GRIEG — MORNING MOOD'),
+  sandstorm(1, '01 // DARUDE — SANDSTORM'),
+  imperialMarch(2, '02 // STAR WARS — IMPERIAL MARCH'),
+  mcSweden(3, '03 // C418 — MINECRAFT: SWEDEN'),
+  mcWetHands(4, '04 // C418 — MINECRAFT: WET HANDS'),
+  maxLoud4k(5, '05 // 4435 HZ — RESONANT SIREN');
 
   final int id;
   final String label;

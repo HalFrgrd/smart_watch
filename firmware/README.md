@@ -82,7 +82,7 @@ This directory contains the firmware, custom Zephyr board definition, host UI si
 
 ```bash
 cd firmware
-nix --extra-experimental-features 'nix-command flakes' develop
+nix develop
 
 # 1. Build U2 (STM32L432KBU6) CMSIS-DAP v2 Probe + STOP2 Battery Sleep Firmware
 west build --no-sysbuild -b nucleo_l432kc app_stm32_dap -d build_stm32_dap -p always

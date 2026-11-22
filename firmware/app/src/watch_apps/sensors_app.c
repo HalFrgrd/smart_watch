@@ -1133,24 +1133,16 @@ static void render_led_debug(void)
 
 static void render_buzzer_debug(void)
 {
-	struct watch_buzzer_sweep_state st;
-	char step_buf[16];
+	struct watch_buzzer_debug_state st;
 	char freq_buf[16];
 	char info_buf[32];
 
-	feedback_mgr_get_buzzer_sweep_state(&st);
+	feedback_mgr_get_buzzer_debug_state(&st);
 
-	const char *badge_str =
-		(st.status == WATCH_SWEEP_RUNNING) ? "SWEEP" :
-		(st.status == WATCH_SWEEP_PAUSED)  ? "LOCKED" :
-		(st.status == WATCH_SWEEP_DONE)    ? "DONE" :
-						     "START";
-	uint8_t badge_bg =
-		(st.status == WATCH_SWEEP_RUNNING) ? LPM_GREEN :
-		(st.status == WATCH_SWEEP_PAUSED)  ? LPM_YELLOW :
-						     LPM_CYAN;
+	const char *badge_str = st.active ? "ON" : "OFF";
+	uint8_t badge_bg = st.active ? LPM_GREEN : LPM_CYAN;
 
-	draw_header("BUZZER SWEEP", badge_str, badge_bg, LPM_BLACK);
+	draw_header("BUZZER TUNER", badge_str, badge_bg, LPM_BLACK);
 	draw_left_scrollbar();
 
 	/* Card 1: Live Frequency Readout (`x = 8..169`, `y = 21..95`, `162x75` px) */
@@ -1158,23 +1150,16 @@ static void render_buzzer_debug(void)
 	const uint16_t cy = 21U;
 	const uint16_t cw = 162U;
 	const uint16_t ch = 75U;
-	bool active_hdr = (st.status == WATCH_SWEEP_RUNNING ||
-			   st.status == WATCH_SWEEP_PAUSED);
 
 	gfx_fill_chamfer_box(cx, cy, cw, ch, LPM_WHITE, LPM_BLACK);
 
-	const char *hdr_title =
-		(st.status == WATCH_SWEEP_RUNNING) ? "SWEEPING 50% DUTY" :
-		(st.status == WATCH_SWEEP_PAUSED)  ? "LOCKED FREQUENCY" :
-		(st.status == WATCH_SWEEP_DONE)    ? "SWEEP COMPLETE" :
-						     "PRESS SW1 TO SWEEP";
+	const char *hdr_title = st.active ? "BUZZER ON (50%)" : "BUZZER STOPPED";
 
-	if (active_hdr) {
+	if (st.active) {
 		gfx_fill_rect((uint16_t)(cx + 1U), (uint16_t)(cy + 1U),
 			      (uint16_t)(cw - 2U), 16U, LPM_BLACK);
 		gfx_fill_rect((uint16_t)(cx + 3U), (uint16_t)(cy + 3U),
-			      3U, 12U,
-			      (st.status == WATCH_SWEEP_RUNNING) ? LPM_GREEN : LPM_YELLOW);
+			      3U, 12U, LPM_GREEN);
 		ui_draw_text((uint16_t)(cx + 10U), (uint16_t)(cy + 5U),
 			     hdr_title, LPM_WHITE, LPM_BLACK, 1U);
 	} else {
@@ -1184,18 +1169,15 @@ static void render_buzzer_debug(void)
 			     hdr_title, LPM_BLACK, LPM_WHITE, 1U);
 	}
 
-	snprintf(step_buf, sizeof(step_buf), "%u/%u",
-		 (unsigned int)(st.step_idx + 1U),
-		 (unsigned int)st.step_count);
-	uint16_t step_w = ui_text_width(step_buf, 1U);
+	uint16_t step_w = ui_text_width("25HZ", 1U);
 
 	ui_draw_text((uint16_t)(cx + cw - step_w - 6U), (uint16_t)(cy + 5U),
-		     step_buf,
-		     active_hdr ? LPM_YELLOW : LPM_BLACK,
-		     active_hdr ? LPM_BLACK : LPM_WHITE, 1U);
+		     "25HZ",
+		     st.active ? LPM_YELLOW : LPM_BLACK,
+		     st.active ? LPM_BLACK : LPM_WHITE, 1U);
 
 	/* Giant 3x Frequency Number + 2x "HZ" (`y = 44..65`) */
-	snprintf(freq_buf, sizeof(freq_buf), "%u", (unsigned int)st.cur_freq_hz);
+	snprintf(freq_buf, sizeof(freq_buf), "%u", (unsigned int)st.freq_hz);
 	uint16_t num_w = ui_text_width(freq_buf, 3U);
 	uint16_t unit_w = ui_text_width_compact2x("HZ");
 	uint16_t total_fw = (uint16_t)(num_w + 6U + unit_w);
@@ -1206,16 +1188,16 @@ static void render_buzzer_debug(void)
 			       "HZ", LPM_BLACK, LPM_WHITE);
 
 	/* PWM Period & Step Size Sub-Caption (`y = 79..87`) */
-	uint32_t period_us = (st.cur_freq_hz > 0U) ? (1000000U / (uint32_t)st.cur_freq_hz) : 0U;
+	uint32_t period_us = (st.freq_hz > 0U) ? (1000000U / (uint32_t)st.freq_hz) : 0U;
 
-	snprintf(info_buf, sizeof(info_buf), "T:%3uUS   STEP:+%uHZ",
+	snprintf(info_buf, sizeof(info_buf), "T:%3uUS   STEP:+/-%uHZ",
 		 (unsigned int)period_us, (unsigned int)st.step_hz);
 	uint16_t info_w = ui_text_width(info_buf, 1U);
 
 	ui_draw_text((uint16_t)(cx + (cw - info_w) / 2U), (uint16_t)(cy + 59U),
 		     info_buf, LPM_BLACK, LPM_WHITE, 1U);
 
-	/* Card 2: 2.0k..6.0k Hz Spectrum Bar + Controls (`x = 8..169`, `y = 100..169`, `162x70` px) */
+	/* Card 2: 1.0k..8.0k Hz Scale Bar (`x = 8..169`, `y = 100..169`, `162x70` px) */
 	const uint16_t sx = 8U;
 	const uint16_t sy = 100U;
 	const uint16_t sw = 162U;
@@ -1223,42 +1205,35 @@ static void render_buzzer_debug(void)
 
 	gfx_fill_chamfer_box(sx, sy, sw, sh, LPM_WHITE, LPM_BLACK);
 
-	/* Scale Labels (`2.0K`, `3.5K-5.0K`, `6.0K`) */
+	/* Scale Labels (`1.0K`, `4.5K`, `8.0K`) */
 	ui_draw_text((uint16_t)(sx + 6U), (uint16_t)(sy + 6U),
-		     "2.0K", LPM_BLACK, LPM_WHITE, 1U);
-	uint16_t mid_w = ui_text_width("3.5K-5.0K FINE", 1U);
+		     "1.0K", LPM_BLACK, LPM_WHITE, 1U);
+	uint16_t mid_w = ui_text_width("4.5K", 1U);
 
 	ui_draw_text((uint16_t)(sx + (sw - mid_w) / 2U), (uint16_t)(sy + 6U),
-		     "3.5K-5.0K FINE", LPM_BLACK, LPM_WHITE, 1U);
-	uint16_t hi_w = ui_text_width("6.0K", 1U);
+		     "4.5K", LPM_BLACK, LPM_WHITE, 1U);
+	uint16_t hi_w = ui_text_width("8.0K", 1U);
 
 	ui_draw_text((uint16_t)(sx + sw - hi_w - 6U), (uint16_t)(sy + 6U),
-		     "6.0K", LPM_BLACK, LPM_WHITE, 1U);
+		     "8.0K", LPM_BLACK, LPM_WHITE, 1U);
 
-	/* Spectrum Track (`x = 14..163`, `w = 150`, `y = 117..131`, `h = 15`) */
+	/* Frequency Slider Track (`x = 14..163`, `w = 150`, `y = 118..132`, `h = 15`) */
 	const uint16_t bx = (uint16_t)(sx + 6U);
 	const uint16_t by = (uint16_t)(sy + 18U);
 	const uint16_t bw = 150U;
 	const uint16_t bh = 15U;
+	const uint32_t span_hz = (uint32_t)(st.max_freq_hz - st.min_freq_hz);
 
-	/* Highlight 3500..5000 Hz fine-step band on the spectrum track */
-	uint16_t fine_x0 = (uint16_t)(bx + ((3500U - 2000U) * (uint32_t)bw) / 4000U);
-	uint16_t fine_x1 = (uint16_t)(bx + ((5000U - 2000U) * (uint32_t)bw) / 4000U);
-
-	gfx_fill_rect(fine_x0, (uint16_t)(by + 1U),
-		      (uint16_t)(fine_x1 - fine_x0), (uint16_t)(bh - 2U), LPM_YELLOW);
-
-	/* Fill swept progress up to current frequency */
-	uint16_t clamped_f = (st.cur_freq_hz < 2000U) ? 2000U :
-			     (st.cur_freq_hz > 6000U) ? 6000U : st.cur_freq_hz;
-	uint16_t cur_dx = (uint16_t)(((uint32_t)(clamped_f - 2000U) * (uint32_t)(bw - 4U)) / 4000U);
+	uint16_t clamped_f = (st.freq_hz < st.min_freq_hz) ? st.min_freq_hz :
+			     (st.freq_hz > st.max_freq_hz) ? st.max_freq_hz : st.freq_hz;
+	uint16_t cur_dx = (span_hz > 0U)
+		? (uint16_t)(((uint32_t)(clamped_f - st.min_freq_hz) * (uint32_t)(bw - 4U)) / span_hz)
+		: 0U;
 
 	if (cur_dx > 0U) {
-		uint8_t prog_col = (st.status == WATCH_SWEEP_RUNNING) ? LPM_GREEN :
-				   (st.status == WATCH_SWEEP_PAUSED)  ? LPM_RED :
-									LPM_CYAN;
 		gfx_fill_rect((uint16_t)(bx + 2U), (uint16_t)(by + 3U),
-			      cur_dx, (uint16_t)(bh - 6U), prog_col);
+			      cur_dx, (uint16_t)(bh - 6U),
+			      st.active ? LPM_GREEN : LPM_CYAN);
 	}
 	gfx_draw_rect(bx, by, bw, bh, 1U, LPM_BLACK);
 
@@ -1267,17 +1242,14 @@ static void render_buzzer_debug(void)
 
 	gfx_fill_rect(needle_x, (uint16_t)(by - 2U), 3U, (uint16_t)(bh + 4U), LPM_BLACK);
 
-	/* Action prompt at bottom of Card 2 */
-	const char *act1 =
-		(st.status == WATCH_SWEEP_RUNNING) ? "SW1: PAUSE & LOCK HZ" :
-		(st.status == WATCH_SWEEP_PAUSED)  ? "SW1: RESUME SWEEP" :
-						     "SW1: START 2-6KHZ SWEEP";
+	const char *act1 = st.active ? "SW1: STOP BUZZER" : "SW1: START BUZZER";
 	uint16_t act1_w = ui_text_width(act1, 1U);
 
 	ui_draw_text((uint16_t)(sx + (sw - act1_w) / 2U), (uint16_t)(sy + 41U),
 		     act1, LPM_BLACK, LPM_WHITE, 1U);
 
-	const char *act2 = "50HZ STEPS IN 3.5-5.0KHZ";
+	const char *act2 = st.active ? "LEFT: +/-25HZ (HOLD FAST)"
+				     : "LEFT: SCROLL DEBUG PAGES";
 	uint16_t act2_w = ui_text_width(act2, 1U);
 
 	ui_draw_text((uint16_t)(sx + (sw - act2_w) / 2U), (uint16_t)(sy + 54U),
@@ -1292,7 +1264,7 @@ static void sync_mode_side_effects(void)
 		led_focus = (uint8_t)LED_FOCUS_PAGE;
 	}
 	if (cur_mode != (uint8_t)SDBG_MODE_BUZZER) {
-		feedback_mgr_stop_buzzer_sweep();
+		feedback_mgr_stop_buzzer_debug();
 	}
 }
 
@@ -1307,7 +1279,7 @@ static void sensors_on_exit(void)
 {
 	ble_mgr_set_debug_fast_poll(false);
 	feedback_mgr_set_led_continuous(false);
-	feedback_mgr_stop_buzzer_sweep();
+	feedback_mgr_stop_buzzer_debug();
 	led_focus = (uint8_t)LED_FOCUS_PAGE;
 }
 
@@ -1345,7 +1317,9 @@ static bool sensors_on_input(const struct watch_input_msg *in)
 	/* In LED / RGB mode, when COLOUR or BRIGHTNESS is focused, SW_2/SW_3 step it */
 	if (cur_mode == (uint8_t)SDBG_MODE_LED &&
 	    led_focus != (uint8_t)LED_FOCUS_PAGE &&
-	    (in->type == WATCH_INPUT_SHORT_PRESS || in->type == WATCH_INPUT_REPEAT)) {
+	    (in->type == WATCH_INPUT_SHORT_PRESS ||
+	     in->type == WATCH_INPUT_LONG_PRESS ||
+	     in->type == WATCH_INPUT_REPEAT)) {
 		if (in->button == WATCH_BTN_SW2_TOP_LEFT) {
 			if (led_focus == (uint8_t)LED_FOCUS_COLOUR) {
 				feedback_mgr_step_led_color(+1);
@@ -1367,6 +1341,26 @@ static bool sensors_on_input(const struct watch_input_msg *in)
 				feedback_mgr_click();
 			}
 			return true;
+		}
+	}
+
+	/* In BUZZER TUNER mode, while buzzer is ON, SW_2/SW_3 step frequency +/-25 Hz */
+	if (cur_mode == (uint8_t)SDBG_MODE_BUZZER) {
+		struct watch_buzzer_debug_state bst;
+
+		feedback_mgr_get_buzzer_debug_state(&bst);
+		if (bst.active &&
+		    (in->type == WATCH_INPUT_SHORT_PRESS ||
+		     in->type == WATCH_INPUT_LONG_PRESS ||
+		     in->type == WATCH_INPUT_REPEAT)) {
+			if (in->button == WATCH_BTN_SW2_TOP_LEFT) {
+				feedback_mgr_step_buzzer_freq(+1);
+				return true;
+			}
+			if (in->button == WATCH_BTN_SW3_BOTTOM_LEFT) {
+				feedback_mgr_step_buzzer_freq(-1);
+				return true;
+			}
 		}
 	}
 
@@ -1411,7 +1405,7 @@ static bool sensors_on_input(const struct watch_input_msg *in)
 				return true;
 			}
 			if (cur_mode == (uint8_t)SDBG_MODE_BUZZER) {
-				feedback_mgr_toggle_buzzer_sweep();
+				feedback_mgr_toggle_buzzer_debug();
 				return true;
 			}
 			if (cur_mode == (uint8_t)SDBG_MODE_SYSTEM) {

@@ -583,126 +583,72 @@ bool feedback_mgr_is_finding_watch(void)
 }
 
 /* =========================================================================
- * Interactive Buzzer Frequency Sweep (2000..6000 Hz, 50 Hz fine band 3.5-5.0 kHz)
+ * Interactive Buzzer Frequency Tuner (1000..8000 Hz in 25 Hz steps, 50% duty)
  * ========================================================================= */
-#define SWEEP_TONE_MS 320U
-#define SWEEP_GAP_MS   60U
+static bool buzzer_dbg_active;
+static uint16_t buzzer_dbg_freq_hz = 4000U;
 
-static const uint16_t buzzer_sweep_freqs[WATCH_BUZZER_SWEEP_STEPS] = {
-	/* Outer low wing: 2000..3400 Hz in 200 Hz steps (8 steps) */
-	2000U, 2200U, 2400U, 2600U, 2800U, 3000U, 3200U, 3400U,
-	/* High-resolution resonance band: 3500..5000 Hz in 50 Hz steps (31 steps) */
-	3500U, 3550U, 3600U, 3650U, 3700U, 3750U, 3800U, 3850U,
-	3900U, 3950U, 4000U, 4050U, 4100U, 4150U, 4200U, 4250U,
-	4300U, 4350U, 4400U, 4450U, 4500U, 4550U, 4600U, 4650U,
-	4700U, 4750U, 4800U, 4850U, 4900U, 4950U, 5000U,
-	/* Outer high wing: 5200..6000 Hz in 200 Hz steps (5 steps) */
-	5200U, 5400U, 5600U, 5800U, 6000U,
-};
-
-static enum watch_buzzer_sweep_status sweep_status = WATCH_SWEEP_IDLE;
-static uint8_t sweep_step_idx;
-static bool sweep_in_gap;
-
-static void sweep_step_work_fn(struct k_work *work);
-static K_WORK_DELAYABLE_DEFINE(sweep_step_work, sweep_step_work_fn);
-
-static void sweep_step_work_fn(struct k_work *work)
-{
-	ARG_UNUSED(work);
-
-	if (sweep_status != WATCH_SWEEP_RUNNING || !pwm_is_ready_dt(&buzzer_pwm)) {
-		return;
-	}
-
-	if (sweep_in_gap) {
-		sweep_in_gap = false;
-		(void)pwm_set_dt(&buzzer_pwm, PWM_USEC(250), 0U);
-		if (sweep_step_idx + 1U >= WATCH_BUZZER_SWEEP_STEPS) {
-			sweep_status = WATCH_SWEEP_DONE;
-			(void)zbus_chan_notify(&chan_sensor, K_MSEC(5));
-			return;
-		}
-		sweep_step_idx++;
-		(void)k_work_reschedule(&sweep_step_work, K_MSEC(SWEEP_GAP_MS));
-		return;
-	}
-
-	uint16_t freq = buzzer_sweep_freqs[sweep_step_idx % WATCH_BUZZER_SWEEP_STEPS];
-	uint32_t period_us = 1000000U / (uint32_t)freq;
-	uint32_t pulse_us = period_us / 2U; /* 50% duty cycle square wave */
-
-	(void)pwm_set_dt(&buzzer_pwm, PWM_USEC(period_us), PWM_USEC(pulse_us));
-	sweep_in_gap = true;
-	(void)zbus_chan_notify(&chan_sensor, K_MSEC(5));
-	(void)k_work_reschedule(&sweep_step_work, K_MSEC(SWEEP_TONE_MS));
-}
-
-void feedback_mgr_get_buzzer_sweep_state(struct watch_buzzer_sweep_state *out)
-{
-	if (out == NULL) {
-		return;
-	}
-	uint8_t idx = sweep_step_idx % WATCH_BUZZER_SWEEP_STEPS;
-	uint16_t freq = buzzer_sweep_freqs[idx];
-
-	out->status = sweep_status;
-	out->step_idx = idx;
-	out->step_count = WATCH_BUZZER_SWEEP_STEPS;
-	out->cur_freq_hz = freq;
-	out->step_hz = (freq >= 3500U && freq <= 5000U) ? 50U : 200U;
-	out->min_freq_hz = buzzer_sweep_freqs[0];
-	out->max_freq_hz = buzzer_sweep_freqs[WATCH_BUZZER_SWEEP_STEPS - 1U];
-}
-
-void feedback_mgr_toggle_buzzer_sweep(void)
+static void apply_buzzer_dbg_pwm(void)
 {
 	if (!pwm_is_ready_dt(&buzzer_pwm)) {
 		return;
 	}
+	if (!buzzer_dbg_active || buzzer_dbg_freq_hz == 0U) {
+		(void)pwm_set_dt(&buzzer_pwm, PWM_USEC(250), 0U);
+		return;
+	}
+	uint32_t period_us = 1000000U / (uint32_t)buzzer_dbg_freq_hz;
+	uint32_t pulse_us = period_us / 2U; /* 50% duty cycle square wave */
 
+	(void)pwm_set_dt(&buzzer_pwm, PWM_USEC(period_us), PWM_USEC(pulse_us));
+}
+
+void feedback_mgr_get_buzzer_debug_state(struct watch_buzzer_debug_state *out)
+{
+	if (out == NULL) {
+		return;
+	}
+	out->active = buzzer_dbg_active;
+	out->freq_hz = buzzer_dbg_freq_hz;
+	out->min_freq_hz = WATCH_BUZZER_MIN_HZ;
+	out->max_freq_hz = WATCH_BUZZER_MAX_HZ;
+	out->step_hz = WATCH_BUZZER_STEP_HZ;
+}
+
+void feedback_mgr_toggle_buzzer_debug(void)
+{
+	if (!pwm_is_ready_dt(&buzzer_pwm)) {
+		return;
+	}
 	feedback_mgr_stop_melody();
 	(void)k_work_cancel_delayable(&buzzer_off_work);
 
-	if (sweep_status == WATCH_SWEEP_RUNNING) {
-		/* Pause and lock on the exact frequency step currently sounding */
-		sweep_status = WATCH_SWEEP_PAUSED;
-		sweep_in_gap = false;
-		(void)k_work_cancel_delayable(&sweep_step_work);
-		(void)pwm_set_dt(&buzzer_pwm, PWM_USEC(250), 0U);
-		return;
-	}
-
-	if (sweep_status == WATCH_SWEEP_PAUSED) {
-		/* Resume sweep from the locked step */
-		if (sweep_step_idx + 1U < WATCH_BUZZER_SWEEP_STEPS) {
-			sweep_step_idx++;
-		} else {
-			sweep_step_idx = 0U;
-		}
-		sweep_status = WATCH_SWEEP_RUNNING;
-		sweep_in_gap = false;
-		(void)k_work_reschedule(&sweep_step_work, K_NO_WAIT);
-		return;
-	}
-
-	/* IDLE or DONE -> Start sweep from 2000 Hz */
-	sweep_step_idx = 0U;
-	sweep_in_gap = false;
-	sweep_status = WATCH_SWEEP_RUNNING;
-	(void)k_work_reschedule(&sweep_step_work, K_NO_WAIT);
+	buzzer_dbg_active = !buzzer_dbg_active;
+	apply_buzzer_dbg_pwm();
 }
 
-void feedback_mgr_stop_buzzer_sweep(void)
+void feedback_mgr_step_buzzer_freq(int delta_steps)
 {
-	if (sweep_status == WATCH_SWEEP_IDLE) {
+	int32_t next = (int32_t)buzzer_dbg_freq_hz +
+		       (int32_t)delta_steps * (int32_t)WATCH_BUZZER_STEP_HZ;
+
+	if (next < (int32_t)WATCH_BUZZER_MIN_HZ) {
+		next = (int32_t)WATCH_BUZZER_MIN_HZ;
+	}
+	if (next > (int32_t)WATCH_BUZZER_MAX_HZ) {
+		next = (int32_t)WATCH_BUZZER_MAX_HZ;
+	}
+	buzzer_dbg_freq_hz = (uint16_t)next;
+	if (buzzer_dbg_active) {
+		apply_buzzer_dbg_pwm();
+	}
+}
+
+void feedback_mgr_stop_buzzer_debug(void)
+{
+	if (!buzzer_dbg_active) {
 		return;
 	}
-	sweep_status = WATCH_SWEEP_IDLE;
-	sweep_step_idx = 0U;
-	sweep_in_gap = false;
-	(void)k_work_cancel_delayable(&sweep_step_work);
-	if (pwm_is_ready_dt(&buzzer_pwm)) {
-		(void)pwm_set_dt(&buzzer_pwm, PWM_USEC(250), 0U);
-	}
+	buzzer_dbg_active = false;
+	apply_buzzer_dbg_pwm();
 }

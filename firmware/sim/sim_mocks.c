@@ -738,49 +738,52 @@ uint8_t feedback_mgr_color_preset_lpm(uint8_t color_idx)
 	return sim_led_colors[color_idx % WATCH_LED_COLOR_COUNT].lpm_col;
 }
 
-static enum watch_buzzer_sweep_status sim_sweep_status = WATCH_SWEEP_IDLE;
-static uint8_t sim_sweep_idx = 27U; /* 4450 Hz preview */
+static bool sim_buzzer_dbg_active;
+static uint16_t sim_buzzer_dbg_freq_hz = 4000U;
 
-static const uint16_t sim_sweep_freqs[WATCH_BUZZER_SWEEP_STEPS] = {
-	2000U, 2200U, 2400U, 2600U, 2800U, 3000U, 3200U, 3400U,
-	3500U, 3550U, 3600U, 3650U, 3700U, 3750U, 3800U, 3850U,
-	3900U, 3950U, 4000U, 4050U, 4100U, 4150U, 4200U, 4250U,
-	4300U, 4350U, 4400U, 4450U, 4500U, 4550U, 4600U, 4650U,
-	4700U, 4750U, 4800U, 4850U, 4900U, 4950U, 5000U,
-	5200U, 5400U, 5600U, 5800U, 6000U,
-};
-
-void feedback_mgr_get_buzzer_sweep_state(struct watch_buzzer_sweep_state *out)
+void feedback_mgr_get_buzzer_debug_state(struct watch_buzzer_debug_state *out)
 {
 	if (out == NULL) {
 		return;
 	}
-	uint8_t idx = sim_sweep_idx % WATCH_BUZZER_SWEEP_STEPS;
-	uint16_t freq = sim_sweep_freqs[idx];
-
-	out->status = sim_sweep_status;
-	out->step_idx = idx;
-	out->step_count = WATCH_BUZZER_SWEEP_STEPS;
-	out->cur_freq_hz = freq;
-	out->step_hz = (freq >= 3500U && freq <= 5000U) ? 50U : 200U;
-	out->min_freq_hz = sim_sweep_freqs[0];
-	out->max_freq_hz = sim_sweep_freqs[WATCH_BUZZER_SWEEP_STEPS - 1U];
+	out->active = sim_buzzer_dbg_active;
+	out->freq_hz = sim_buzzer_dbg_freq_hz;
+	out->min_freq_hz = WATCH_BUZZER_MIN_HZ;
+	out->max_freq_hz = WATCH_BUZZER_MAX_HZ;
+	out->step_hz = WATCH_BUZZER_STEP_HZ;
 }
 
-void feedback_mgr_toggle_buzzer_sweep(void)
+void feedback_mgr_toggle_buzzer_debug(void)
 {
-	if (sim_sweep_status == WATCH_SWEEP_RUNNING) {
-		sim_sweep_status = WATCH_SWEEP_PAUSED;
+	sim_buzzer_dbg_active = !sim_buzzer_dbg_active;
+	if (sim_buzzer_dbg_active) {
+		sim_audio_play_tone(sim_buzzer_dbg_freq_hz, 300U, 0.50f);
 	} else {
-		sim_sweep_status = WATCH_SWEEP_RUNNING;
-		sim_audio_play_tone(sim_sweep_freqs[sim_sweep_idx % WATCH_BUZZER_SWEEP_STEPS],
-				    300U, 0.50f);
+		sim_audio_stop();
 	}
 }
 
-void feedback_mgr_stop_buzzer_sweep(void)
+void feedback_mgr_step_buzzer_freq(int delta_steps)
 {
-	sim_sweep_status = WATCH_SWEEP_IDLE;
+	int32_t next = (int32_t)sim_buzzer_dbg_freq_hz +
+		       (int32_t)delta_steps * (int32_t)WATCH_BUZZER_STEP_HZ;
+
+	if (next < (int32_t)WATCH_BUZZER_MIN_HZ) {
+		next = (int32_t)WATCH_BUZZER_MIN_HZ;
+	}
+	if (next > (int32_t)WATCH_BUZZER_MAX_HZ) {
+		next = (int32_t)WATCH_BUZZER_MAX_HZ;
+	}
+	sim_buzzer_dbg_freq_hz = (uint16_t)next;
+	if (sim_buzzer_dbg_active) {
+		sim_audio_play_tone(sim_buzzer_dbg_freq_hz, 300U, 0.50f);
+	}
+}
+
+void feedback_mgr_stop_buzzer_debug(void)
+{
+	sim_buzzer_dbg_active = false;
+	sim_audio_stop();
 }
 
 bool feedback_mgr_get_sound_enabled(void)

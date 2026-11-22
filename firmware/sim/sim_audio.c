@@ -55,7 +55,7 @@ static void load_melody_note_locked(size_t idx)
 	cur_samples_total = (tone_ms * SIM_AUDIO_RATE) / 1000U;
 	cur_samples_rem = cur_samples_total;
 	cur_gap_samples = (gap_ms * SIM_AUDIO_RATE) / 1000U;
-	cur_duty = 0.20f;
+	cur_duty = (t->duty_div == 2U) ? 0.50f : 0.20f;
 	osc_phase = 0.0f;
 }
 

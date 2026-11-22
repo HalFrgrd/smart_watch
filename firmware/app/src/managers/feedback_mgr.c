@@ -25,16 +25,67 @@
 
 #define SOUND_SETTINGS_KEY "sw/sound_en"
 #define LIGHT_SETTINGS_KEY "sw/light_lvl"
+#define LED_COLOR_KEY      "sw/led_col"
+#define LED_BRI_KEY        "sw/led_bri"
 
 #define BACKLIGHT_DURATION_MS   5000U
 #define VCOM_IDLE_PERIOD_MS     1000U
 #define VCOM_BACKLIGHT_PERIOD_MS  20U
 
+struct led_color_preset {
+	const char *name;
+	uint8_t lpm_col;
+	uint8_t r0, g0, b0;
+	uint8_t r1, g1, b1;
+};
+
+static const struct led_color_preset led_color_presets[WATCH_LED_COLOR_COUNT] = {
+	[0]  = { "PURE WHITE", LPM_WHITE,   255, 255, 255, 255, 255, 255 },
+	[1]  = { "WARM WHITE", LPM_YELLOW,  255, 185, 100, 255, 185, 100 },
+	[2]  = { "ICE CYAN",   LPM_CYAN,      0, 255, 255,   0, 255, 255 },
+	[3]  = { "RED",        LPM_RED,     255,   0,   0, 255,   0,   0 },
+	[4]  = { "AMBER GOLD", LPM_YELLOW,  255, 130,   0, 255, 130,   0 },
+	[5]  = { "YELLOW",     LPM_YELLOW,  255, 230,   0, 255, 230,   0 },
+	[6]  = { "EMERALD",    LPM_GREEN,     0, 255,   0,   0, 255,   0 },
+	[7]  = { "MINT",       LPM_GREEN,    50, 255, 140,  50, 255, 140 },
+	[8]  = { "DEEP BLUE",  LPM_BLUE,      0,  40, 255,   0,  40, 255 },
+	[9]  = { "PURPLE",     LPM_MAGENTA, 155,   0, 255, 155,   0, 255 },
+	[10] = { "MAGENTA",    LPM_MAGENTA, 255,   0, 170, 255,   0, 170 },
+	[11] = { "DUAL R+C",   LPM_RED,     255,   0,   0,   0, 255, 255 },
+};
+
+struct led_bri_step {
+	uint8_t pct;
+	uint8_t raw; /* 0..255 */
+};
+
+static const struct led_bri_step led_bri_steps[WATCH_LED_BRI_STEPS] = {
+	[0]  = {   0U,   0U },
+	[1]  = {   2U,   5U },
+	[2]  = {   5U,  13U },
+	[3]  = {   8U,  20U },
+	[4]  = {  12U,  31U },
+	[5]  = {  16U,  41U },
+	[6]  = {  20U,  51U },
+	[7]  = {  25U,  64U },
+	[8]  = {  30U,  77U },
+	[9]  = {  40U, 102U },
+	[10] = {  50U, 128U },
+	[11] = {  60U, 153U },
+	[12] = {  70U, 179U },
+	[13] = {  80U, 204U },
+	[14] = {  90U, 230U },
+	[15] = { 100U, 255U },
+};
+
 static const struct pwm_dt_spec buzzer_pwm = PWM_DT_SPEC_GET(DT_NODELABEL(buzzer_pwm));
 
 static volatile bool backlight_active;
+static bool led_continuous_mode;
 static bool sound_enabled = true;
 static enum watch_light_level light_level = WATCH_LIGHT_MED;
+static uint8_t led_color_idx;
+static uint8_t led_bri_idx = 9U; /* Default: 40% (102/255) */
 
 static void backlight_off_work_fn(struct k_work *work);
 static void vcom_keepalive_work_fn(struct k_work *work);
@@ -54,31 +105,44 @@ static bool melody_paused;
 static bool melody_force_play;
 static bool melody_find_mode;
 
-static void level_to_rgb(enum watch_light_level lvl, uint8_t *r, uint8_t *g, uint8_t *b)
+static void compute_scaled_led_rgb(uint8_t *r0, uint8_t *g0, uint8_t *b0,
+				   uint8_t *r1, uint8_t *g1, uint8_t *b1)
 {
-	switch (lvl) {
-	case WATCH_LIGHT_LOW:
-		*r = 6U;
-		*g = 6U;
-		*b = 7U;
-		break;
-	case WATCH_LIGHT_HIGH:
-		*r = 20U;
-		*g = 20U;
-		*b = 20U;
-		break;
-	case WATCH_LIGHT_MED:
-	default:
-		*r = 13U;
-		*g = 13U;
-		*b = 15U;
-		break;
+	const struct led_color_preset *cp =
+		&led_color_presets[led_color_idx % WATCH_LED_COLOR_COUNT];
+	uint32_t scale = led_bri_steps[led_bri_idx % WATCH_LED_BRI_STEPS].raw;
+
+	*r0 = (uint8_t)(((uint32_t)cp->r0 * scale + 127U) / 255U);
+	*g0 = (uint8_t)(((uint32_t)cp->g0 * scale + 127U) / 255U);
+	*b0 = (uint8_t)(((uint32_t)cp->b0 * scale + 127U) / 255U);
+	*r1 = (uint8_t)(((uint32_t)cp->r1 * scale + 127U) / 255U);
+	*g1 = (uint8_t)(((uint32_t)cp->g1 * scale + 127U) / 255U);
+	*b1 = (uint8_t)(((uint32_t)cp->b1 * scale + 127U) / 255U);
+}
+
+static void apply_live_led_output(void)
+{
+	uint8_t r0, g0, b0, r1, g1, b1;
+
+	compute_scaled_led_rgb(&r0, &g0, &b0, &r1, &g1, &b1);
+	if (r0 == 0U && g0 == 0U && b0 == 0U && r1 == 0U && g1 == 0U && b1 == 0U) {
+		backlight_active = false;
+		(void)ws2812_rev13_power_off();
+		(void)k_work_reschedule(&vcom_keepalive_work, K_MSEC(VCOM_IDLE_PERIOD_MS));
+		return;
+	}
+	if (ws2812_rev13_set_both(r0, g0, b0, r1, g1, b1) == 0) {
+		backlight_active = true;
+		(void)k_work_reschedule(&vcom_keepalive_work, K_MSEC(VCOM_BACKLIGHT_PERIOD_MS));
 	}
 }
 
 static void backlight_off_work_fn(struct k_work *work)
 {
 	ARG_UNUSED(work);
+	if (led_continuous_mode) {
+		return;
+	}
 	backlight_active = false;
 	(void)ws2812_rev13_power_off();
 	(void)k_work_reschedule(&vcom_keepalive_work, K_MSEC(VCOM_IDLE_PERIOD_MS));
@@ -147,8 +211,8 @@ static void melody_step_work_fn(struct k_work *work)
 
 	if (n->freq_hz > 0U) {
 		uint32_t period_us = 1000000U / (uint32_t)n->freq_hz;
-		/* 50% duty cycle for loud "Find My Watch" alarm; 20% for normal tunes */
-		uint32_t pulse_us = melody_find_mode ? (period_us / 2U) : (period_us / 5U);
+		uint32_t div = (melody_find_mode || t->duty_div == 0U) ? 2U : (uint32_t)t->duty_div;
+		uint32_t pulse_us = period_us / div;
 
 		(void)pwm_set_dt(&buzzer_pwm, PWM_USEC(period_us), PWM_USEC(pulse_us));
 	} else {
@@ -182,6 +246,8 @@ int feedback_mgr_init(void)
 	if (IS_ENABLED(CONFIG_SETTINGS)) {
 		uint8_t s_en = 1U;
 		uint8_t l_lvl = (uint8_t)WATCH_LIGHT_MED;
+		uint8_t c_idx = 0U;
+		uint8_t b_idx = 9U;
 
 		if (settings_load_one(SOUND_SETTINGS_KEY, &s_en, sizeof(s_en)) ==
 		    (ssize_t)sizeof(s_en)) {
@@ -190,6 +256,14 @@ int feedback_mgr_init(void)
 		if (settings_load_one(LIGHT_SETTINGS_KEY, &l_lvl, sizeof(l_lvl)) ==
 		    (ssize_t)sizeof(l_lvl) && l_lvl < (uint8_t)WATCH_LIGHT_COUNT) {
 			light_level = (enum watch_light_level)l_lvl;
+		}
+		if (settings_load_one(LED_COLOR_KEY, &c_idx, sizeof(c_idx)) ==
+		    (ssize_t)sizeof(c_idx) && c_idx < WATCH_LED_COLOR_COUNT) {
+			led_color_idx = c_idx;
+		}
+		if (settings_load_one(LED_BRI_KEY, &b_idx, sizeof(b_idx)) ==
+		    (ssize_t)sizeof(b_idx) && b_idx < WATCH_LED_BRI_STEPS) {
+			led_bri_idx = b_idx;
 		}
 	}
 
@@ -200,18 +274,20 @@ int feedback_mgr_init(void)
 
 void feedback_mgr_trigger_backlight_5s(void)
 {
-	uint8_t r, g, b;
-
-	level_to_rgb(light_level, &r, &g, &b);
-	if (ws2812_rev13_set_both(r, g, b, r, g, b) == 0) {
-		backlight_active = true;
-		(void)k_work_reschedule(&vcom_keepalive_work, K_MSEC(VCOM_BACKLIGHT_PERIOD_MS));
+	if (led_bri_idx == 0U) {
+		led_bri_idx = 9U; /* Ensure 5s backlight hold turns on at >= 40% if set to 0% */
+	}
+	apply_live_led_output();
+	if (!led_continuous_mode) {
 		(void)k_work_reschedule(&backlight_off_work, K_MSEC(BACKLIGHT_DURATION_MS));
 	}
 }
 
 void feedback_mgr_backlight_off(void)
 {
+	if (led_continuous_mode) {
+		return;
+	}
 	(void)k_work_cancel_delayable(&backlight_off_work);
 	backlight_active = false;
 	(void)ws2812_rev13_power_off();
@@ -232,10 +308,19 @@ void feedback_mgr_cycle_light_level(void)
 {
 	light_level = (enum watch_light_level)(((unsigned int)light_level + 1U) %
 					       (unsigned int)WATCH_LIGHT_COUNT);
+	/* Map LOW / MED / HIGH setting pill to 16% / 40% / 80% brightness */
+	if (light_level == WATCH_LIGHT_LOW) {
+		led_bri_idx = 5U; /* 16% (41/255) */
+	} else if (light_level == WATCH_LIGHT_MED) {
+		led_bri_idx = 9U; /* 40% (102/255) */
+	} else {
+		led_bri_idx = 13U; /* 80% (204/255) */
+	}
 	if (IS_ENABLED(CONFIG_SETTINGS)) {
 		uint8_t v = (uint8_t)light_level;
 
 		(void)settings_save_one(LIGHT_SETTINGS_KEY, &v, sizeof(v));
+		(void)settings_save_one(LED_BRI_KEY, &led_bri_idx, sizeof(led_bri_idx));
 	}
 	/* Preview the newly chosen brightness for 5 seconds! */
 	feedback_mgr_trigger_backlight_5s();
@@ -251,6 +336,77 @@ const char *feedback_mgr_light_level_str(enum watch_light_level lvl)
 	case WATCH_LIGHT_MED:
 	default:
 		return "MED";
+	}
+}
+
+uint8_t feedback_mgr_color_preset_lpm(uint8_t color_idx)
+{
+	return led_color_presets[color_idx % WATCH_LED_COLOR_COUNT].lpm_col;
+}
+
+void feedback_mgr_get_led_debug_state(struct watch_led_debug_state *out)
+{
+	if (out == NULL) {
+		return;
+	}
+	const struct led_color_preset *cp =
+		&led_color_presets[led_color_idx % WATCH_LED_COLOR_COUNT];
+	const struct led_bri_step *bs =
+		&led_bri_steps[led_bri_idx % WATCH_LED_BRI_STEPS];
+
+	out->color_idx = led_color_idx;
+	out->bri_idx = led_bri_idx;
+	out->bri_pct = bs->pct;
+	out->bri_raw = bs->raw;
+	out->color_name = cp->name;
+	out->preview_lpm_color = cp->lpm_col;
+	compute_scaled_led_rgb(&out->r0, &out->g0, &out->b0,
+			       &out->r1, &out->g1, &out->b1);
+	out->continuous_on = led_continuous_mode && (bs->raw > 0U);
+}
+
+void feedback_mgr_step_led_color(int delta)
+{
+	int count = (int)WATCH_LED_COLOR_COUNT;
+	int next = ((int)led_color_idx + delta) % count;
+
+	if (next < 0) {
+		next += count;
+	}
+	led_color_idx = (uint8_t)next;
+	if (IS_ENABLED(CONFIG_SETTINGS)) {
+		(void)settings_save_one(LED_COLOR_KEY, &led_color_idx, sizeof(led_color_idx));
+	}
+	if (led_continuous_mode || backlight_active) {
+		apply_live_led_output();
+	}
+}
+
+void feedback_mgr_step_led_brightness(int delta)
+{
+	int count = (int)WATCH_LED_BRI_STEPS;
+	int next = ((int)led_bri_idx + delta) % count;
+
+	if (next < 0) {
+		next += count;
+	}
+	led_bri_idx = (uint8_t)next;
+	if (IS_ENABLED(CONFIG_SETTINGS)) {
+		(void)settings_save_one(LED_BRI_KEY, &led_bri_idx, sizeof(led_bri_idx));
+	}
+	if (led_continuous_mode || backlight_active) {
+		apply_live_led_output();
+	}
+}
+
+void feedback_mgr_set_led_continuous(bool enable)
+{
+	led_continuous_mode = enable;
+	if (enable) {
+		(void)k_work_cancel_delayable(&backlight_off_work);
+		apply_live_led_output();
+	} else {
+		feedback_mgr_backlight_off();
 	}
 }
 
@@ -396,7 +552,7 @@ void feedback_mgr_stop_melody(void)
 void feedback_mgr_start_find_my_watch(enum watch_tune_id tune)
 {
 	if ((unsigned int)tune >= (unsigned int)WATCH_TUNE_COUNT) {
-		tune = WATCH_TUNE_SANDSTORM;
+		tune = WATCH_TUNE_MAX_4KHZ_LOUD;
 	}
 	if (!pwm_is_ready_dt(&buzzer_pwm)) {
 		return;

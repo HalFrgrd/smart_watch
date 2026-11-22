@@ -12,10 +12,25 @@
 #include <stdint.h>
 
 enum watch_light_level {
-	WATCH_LIGHT_LOW  = 0, /* Soft night glow (~1.2 mW)       */
-	WATCH_LIGHT_MED  = 1, /* Crisp white default (~2.8 mW)   */
-	WATCH_LIGHT_HIGH = 2, /* Max thermal-safe white (< 5 mW) */
+	WATCH_LIGHT_LOW  = 0, /* Soft night glow (~15% / 38)     */
+	WATCH_LIGHT_MED  = 1, /* Crisp default (~40% / 102)      */
+	WATCH_LIGHT_HIGH = 2, /* High brightness (~80% / 204)    */
 	WATCH_LIGHT_COUNT = 3,
+};
+
+#define WATCH_LED_COLOR_COUNT 12U
+#define WATCH_LED_BRI_STEPS   16U
+
+struct watch_led_debug_state {
+	uint8_t color_idx;
+	uint8_t bri_idx;
+	uint8_t bri_pct;
+	uint8_t bri_raw;       /* 0..255 scale */
+	const char *color_name;
+	uint8_t preview_lpm_color;
+	uint8_t r0, g0, b0;    /* Actual scaled 0..255 sent to LED2 (bottom) */
+	uint8_t r1, g1, b1;    /* Actual scaled 0..255 sent to LED1 (top)    */
+	bool continuous_on;
 };
 
 enum watch_tune_id {
@@ -24,7 +39,8 @@ enum watch_tune_id {
 	WATCH_TUNE_IMPERIAL_MARCH = 2,
 	WATCH_TUNE_MC_SWEDEN      = 3,
 	WATCH_TUNE_MC_WET_HANDS   = 4,
-	WATCH_TUNE_COUNT          = 5,
+	WATCH_TUNE_MAX_4KHZ_LOUD  = 5,
+	WATCH_TUNE_COUNT          = 6,
 };
 
 enum watch_tune_state {
@@ -43,6 +59,13 @@ bool feedback_mgr_is_backlight_on(void);
 enum watch_light_level feedback_mgr_get_light_level(void);
 void feedback_mgr_cycle_light_level(void);
 const char *feedback_mgr_light_level_str(enum watch_light_level lvl);
+
+/* Interactive RGB Colour + Brightness Debug Controls */
+void feedback_mgr_get_led_debug_state(struct watch_led_debug_state *out);
+void feedback_mgr_step_led_color(int delta);
+void feedback_mgr_step_led_brightness(int delta);
+void feedback_mgr_set_led_continuous(bool enable);
+uint8_t feedback_mgr_color_preset_lpm(uint8_t color_idx);
 
 /* Buzzer chimes & multi-track tune player */
 bool feedback_mgr_get_sound_enabled(void);

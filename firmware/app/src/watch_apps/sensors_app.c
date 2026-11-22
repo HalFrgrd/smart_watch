@@ -36,8 +36,16 @@ enum sensor_debug_mode {
 	SDBG_MODE_ENV_GRAPHS,
 	SDBG_MODE_POWER,
 	SDBG_MODE_BLE,
+	SDBG_MODE_LED,
 	SDBG_MODE_SYSTEM,
 	SDBG_MODE_COUNT
+};
+
+enum led_debug_focus {
+	LED_FOCUS_PAGE       = 0, /* SW_2 / SW_3 scroll between debug pages */
+	LED_FOCUS_COLOUR     = 1, /* SW_2 / SW_3 cycle RGB colour presets   */
+	LED_FOCUS_BRIGHTNESS = 2, /* SW_2 / SW_3 adjust brightness 0..100%  */
+	LED_FOCUS_COUNT      = 3,
 };
 
 struct env_span_cfg {
@@ -72,6 +80,7 @@ static const struct ble_span_cfg ble_spans[] = {
 static uint8_t cur_mode = (uint8_t)SDBG_MODE_BMI_LOG;
 static uint8_t env_span_idx = 1U; /* Default: 1H */
 static uint8_t ble_span_idx = 0U; /* Default: 30S */
+static uint8_t led_focus = (uint8_t)LED_FOCUS_PAGE;
 
 static const char *activity_str(enum imu_activity act)
 {
@@ -978,21 +987,179 @@ static void render_ble_debug(void)
 	ui_draw_text((uint16_t)(cx + cw - nw), 163U, "NOW", LPM_BLACK, LPM_WHITE, 1U);
 }
 
-static void sync_ble_fast_poll(void)
+static void render_led_colour_card(const struct watch_led_debug_state *st, bool focused)
+{
+	const uint16_t cx = 8U;
+	const uint16_t cy = 21U;
+	const uint16_t cw = 162U;
+	const uint16_t ch = 65U;
+	char idx_buf[12];
+
+	gfx_fill_chamfer_box(cx, cy, cw, ch, LPM_WHITE, LPM_BLACK);
+
+	/* Card Header (`y = 22..37`) */
+	if (focused) {
+		gfx_fill_rect((uint16_t)(cx + 1U), (uint16_t)(cy + 1U),
+			      (uint16_t)(cw - 2U), 16U, LPM_BLACK);
+		gfx_fill_rect((uint16_t)(cx + 3U), (uint16_t)(cy + 3U),
+			      3U, 12U, LPM_YELLOW);
+		ui_draw_text((uint16_t)(cx + 10U), (uint16_t)(cy + 5U),
+			     "COLOUR PICKER", LPM_WHITE, LPM_BLACK, 1U);
+	} else {
+		gfx_draw_hline((uint16_t)(cx + 1U), (uint16_t)(cy + 16U),
+			       (uint16_t)(cw - 2U), LPM_BLACK);
+		ui_draw_text((uint16_t)(cx + 6U), (uint16_t)(cy + 5U),
+			     "COLOUR PICKER", LPM_BLACK, LPM_WHITE, 1U);
+	}
+
+	snprintf(idx_buf, sizeof(idx_buf), "%u/%u",
+		 (unsigned int)(st->color_idx + 1U),
+		 (unsigned int)WATCH_LED_COLOR_COUNT);
+	uint16_t idx_w = ui_text_width(idx_buf, 1U);
+
+	ui_draw_text((uint16_t)(cx + cw - idx_w - 6U), (uint16_t)(cy + 5U),
+		     idx_buf,
+		     focused ? LPM_YELLOW : LPM_BLACK,
+		     focused ? LPM_BLACK : LPM_WHITE, 1U);
+
+	/* Selected Colour Swatch + 2x Name (`y = 42..56`) */
+	gfx_fill_rect((uint16_t)(cx + 6U), (uint16_t)(cy + 21U),
+		      16U, 15U, st->preview_lpm_color);
+	gfx_draw_rect((uint16_t)(cx + 6U), (uint16_t)(cy + 21U),
+		      16U, 15U, 1U, LPM_BLACK);
+
+	ui_draw_text_compact2x((uint16_t)(cx + 27U), (uint16_t)(cy + 21U),
+			       st->color_name, LPM_BLACK, LPM_WHITE);
+
+	/* 12-Cell Palette Strip (`y = 65..77`) */
+	for (uint8_t i = 0U; i < WATCH_LED_COLOR_COUNT; i++) {
+		uint16_t sx = (uint16_t)(cx + 5U + (uint16_t)i * 13U);
+		uint16_t sy = (uint16_t)(cy + 44U);
+		uint8_t sw_col = feedback_mgr_color_preset_lpm(i);
+
+		gfx_fill_rect(sx, sy, 11U, 11U, sw_col);
+		gfx_draw_rect(sx, sy, 11U, 11U, 1U, LPM_BLACK);
+
+		if (i == st->color_idx) {
+			gfx_draw_rect((uint16_t)(sx - 1U), (uint16_t)(sy - 2U),
+				      13U, 15U, 1U, LPM_BLACK);
+			gfx_fill_rect((uint16_t)(sx + 3U), (uint16_t)(sy - 4U),
+				      5U, 2U, LPM_BLACK);
+		}
+	}
+}
+
+static void render_led_brightness_card(const struct watch_led_debug_state *st, bool focused)
+{
+	const uint16_t cx = 8U;
+	const uint16_t cy = 89U;
+	const uint16_t cw = 162U;
+	const uint16_t ch = 63U;
+	char step_buf[16];
+	char pct_buf[16];
+	char raw_buf[20];
+
+	gfx_fill_chamfer_box(cx, cy, cw, ch, LPM_WHITE, LPM_BLACK);
+
+	/* Card Header (`y = 90..105`) */
+	if (focused) {
+		gfx_fill_rect((uint16_t)(cx + 1U), (uint16_t)(cy + 1U),
+			      (uint16_t)(cw - 2U), 16U, LPM_BLACK);
+		gfx_fill_rect((uint16_t)(cx + 3U), (uint16_t)(cy + 3U),
+			      3U, 12U, LPM_YELLOW);
+		ui_draw_text((uint16_t)(cx + 10U), (uint16_t)(cy + 5U),
+			     "BRIGHTNESS", LPM_WHITE, LPM_BLACK, 1U);
+	} else {
+		gfx_draw_hline((uint16_t)(cx + 1U), (uint16_t)(cy + 16U),
+			       (uint16_t)(cw - 2U), LPM_BLACK);
+		ui_draw_text((uint16_t)(cx + 6U), (uint16_t)(cy + 5U),
+			     "BRIGHTNESS", LPM_BLACK, LPM_WHITE, 1U);
+	}
+
+	snprintf(step_buf, sizeof(step_buf), "%u/%u",
+		 (unsigned int)st->bri_idx,
+		 (unsigned int)(WATCH_LED_BRI_STEPS - 1U));
+	uint16_t step_w = ui_text_width(step_buf, 1U);
+
+	ui_draw_text((uint16_t)(cx + cw - step_w - 6U), (uint16_t)(cy + 5U),
+		     step_buf,
+		     focused ? LPM_YELLOW : LPM_BLACK,
+		     focused ? LPM_BLACK : LPM_WHITE, 1U);
+
+	/* Percentage (`compact2x`) + Raw 0..255 PWM Value (`y = 110..124`) */
+	snprintf(pct_buf, sizeof(pct_buf), "%u%%", (unsigned int)st->bri_pct);
+	ui_draw_text_compact2x((uint16_t)(cx + 8U), (uint16_t)(cy + 21U),
+			       pct_buf, LPM_BLACK, LPM_WHITE);
+
+	snprintf(raw_buf, sizeof(raw_buf), "PWM %3u/255", (unsigned int)st->bri_raw);
+	uint16_t raw_w = ui_text_width(raw_buf, 1U);
+
+	ui_draw_text((uint16_t)(cx + cw - raw_w - 8U), (uint16_t)(cy + 25U),
+		     raw_buf, LPM_BLACK, LPM_WHITE, 1U);
+
+	/* 15-Segment Brightness Bar (`y = 131..144`) */
+	uint8_t fill_col = (st->preview_lpm_color == LPM_WHITE)
+		? LPM_YELLOW
+		: st->preview_lpm_color;
+
+	for (uint8_t seg = 1U; seg < WATCH_LED_BRI_STEPS; seg++) {
+		uint16_t bx = (uint16_t)(cx + 6U + (uint16_t)(seg - 1U) * 10U);
+		uint16_t by = (uint16_t)(cy + 42U);
+		bool active = (seg <= st->bri_idx);
+
+		gfx_fill_rect(bx, by, 9U, 13U, active ? fill_col : LPM_WHITE);
+		gfx_draw_rect(bx, by, 9U, 13U, 1U, LPM_BLACK);
+	}
+}
+
+static void render_led_debug(void)
+{
+	struct watch_led_debug_state st;
+	char rgb_buf[28];
+
+	feedback_mgr_get_led_debug_state(&st);
+
+	const char *badge_str = (led_focus == (uint8_t)LED_FOCUS_COLOUR) ? "COLOUR" :
+				(led_focus == (uint8_t)LED_FOCUS_BRIGHTNESS) ? "BRIGHT" :
+				"EDIT";
+	uint8_t badge_bg = (led_focus == (uint8_t)LED_FOCUS_PAGE) ? LPM_CYAN : LPM_YELLOW;
+
+	draw_header("LED / RGB", badge_str, badge_bg, LPM_BLACK);
+	draw_left_scrollbar();
+
+	render_led_colour_card(&st, led_focus == (uint8_t)LED_FOCUS_COLOUR);
+	render_led_brightness_card(&st, led_focus == (uint8_t)LED_FOCUS_BRIGHTNESS);
+
+	/* Bottom Live Scaled RGB Byte Readout (`y = 158..168`) */
+	snprintf(rgb_buf, sizeof(rgb_buf), "R:%3u  G:%3u  B:%3u",
+		 (unsigned int)st.r0, (unsigned int)st.g0, (unsigned int)st.b0);
+	uint16_t rgb_w = ui_text_width(rgb_buf, 1U);
+
+	ui_draw_text((uint16_t)(8U + (162U - rgb_w) / 2U), 159U,
+		     rgb_buf, LPM_BLACK, LPM_WHITE, 1U);
+}
+
+static void sync_mode_side_effects(void)
 {
 	ble_mgr_set_debug_fast_poll(cur_mode == (uint8_t)SDBG_MODE_BLE);
+	feedback_mgr_set_led_continuous(cur_mode == (uint8_t)SDBG_MODE_LED);
+	if (cur_mode != (uint8_t)SDBG_MODE_LED) {
+		led_focus = (uint8_t)LED_FOCUS_PAGE;
+	}
 }
 
 static void sensors_on_enter(void)
 {
 	sensor_mgr_poll_bmi_now();
 	power_mgr_request_immediate_publish();
-	sync_ble_fast_poll();
+	sync_mode_side_effects();
 }
 
 static void sensors_on_exit(void)
 {
 	ble_mgr_set_debug_fast_poll(false);
+	feedback_mgr_set_led_continuous(false);
+	led_focus = (uint8_t)LED_FOCUS_PAGE;
 }
 
 static void sensors_on_render(enum watch_power_state pwr_state)
@@ -1009,6 +1176,8 @@ static void sensors_on_render(enum watch_power_state pwr_state)
 		render_power_debug();
 	} else if (cur_mode == (uint8_t)SDBG_MODE_BLE) {
 		render_ble_debug();
+	} else if (cur_mode == (uint8_t)SDBG_MODE_LED) {
+		render_led_debug();
 	} else {
 		render_system_info();
 	}
@@ -1022,19 +1191,47 @@ static bool sensors_on_input(const struct watch_input_msg *in)
 		return false;
 	}
 
+	/* In LED / RGB mode, when COLOUR or BRIGHTNESS is focused, SW_2/SW_3 step it */
+	if (cur_mode == (uint8_t)SDBG_MODE_LED &&
+	    led_focus != (uint8_t)LED_FOCUS_PAGE &&
+	    (in->type == WATCH_INPUT_SHORT_PRESS || in->type == WATCH_INPUT_REPEAT)) {
+		if (in->button == WATCH_BTN_SW2_TOP_LEFT) {
+			if (led_focus == (uint8_t)LED_FOCUS_COLOUR) {
+				feedback_mgr_step_led_color(+1);
+			} else {
+				feedback_mgr_step_led_brightness(+1);
+			}
+			if (in->type == WATCH_INPUT_SHORT_PRESS) {
+				feedback_mgr_click();
+			}
+			return true;
+		}
+		if (in->button == WATCH_BTN_SW3_BOTTOM_LEFT) {
+			if (led_focus == (uint8_t)LED_FOCUS_COLOUR) {
+				feedback_mgr_step_led_color(-1);
+			} else {
+				feedback_mgr_step_led_brightness(-1);
+			}
+			if (in->type == WATCH_INPUT_SHORT_PRESS) {
+				feedback_mgr_click();
+			}
+			return true;
+		}
+	}
+
 	/* Left buttons scroll debug modes (wrap-around); Bottom-Right falls through to app_mgr */
 	if (in->type == WATCH_INPUT_SHORT_PRESS) {
 		if (in->button == WATCH_BTN_SW2_TOP_LEFT) {
 			cur_mode = (cur_mode == 0U)
 					   ? (uint8_t)(SDBG_MODE_COUNT - 1U)
 					   : (uint8_t)(cur_mode - 1U);
-			sync_ble_fast_poll();
+			sync_mode_side_effects();
 			feedback_mgr_click();
 			return true;
 		}
 		if (in->button == WATCH_BTN_SW3_BOTTOM_LEFT) {
 			cur_mode = (uint8_t)((cur_mode + 1U) % (uint8_t)SDBG_MODE_COUNT);
-			sync_ble_fast_poll();
+			sync_mode_side_effects();
 			feedback_mgr_click();
 			return true;
 		}
@@ -1053,6 +1250,12 @@ static bool sensors_on_input(const struct watch_input_msg *in)
 			if (cur_mode == (uint8_t)SDBG_MODE_BLE) {
 				ble_span_idx = (uint8_t)((ble_span_idx + 1U) %
 							 ARRAY_SIZE(ble_spans));
+				feedback_mgr_click();
+				return true;
+			}
+			if (cur_mode == (uint8_t)SDBG_MODE_LED) {
+				led_focus = (uint8_t)((led_focus + 1U) %
+						      (uint8_t)LED_FOCUS_COUNT);
 				feedback_mgr_click();
 				return true;
 			}

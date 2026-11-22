@@ -475,9 +475,9 @@ static ssize_t hasio_cmd_write_cb(struct bt_conn *conn, const struct bt_gatt_att
 	cmd[len] = '\0';
 
 	if (strncmp(cmd, "FIND", 4) == 0) {
-		enum watch_tune_id tune = WATCH_TUNE_SANDSTORM;
+		enum watch_tune_id tune = WATCH_TUNE_MAX_4KHZ_LOUD;
 
-		if (cmd[4] == ':' && cmd[5] >= '0' && cmd[5] <= '4') {
+		if (cmd[4] == ':' && cmd[5] >= '0' && cmd[5] <= '5') {
 			tune = (enum watch_tune_id)(cmd[5] - '0');
 		}
 		printk("[BLE][HASIO] Starting Find My Watch (tune=%u)\n", (unsigned int)tune);

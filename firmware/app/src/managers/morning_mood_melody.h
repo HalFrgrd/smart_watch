@@ -29,6 +29,7 @@ struct watch_tune_def {
 	const struct melody_note *notes;
 	size_t note_count;
 	uint16_t gap_ms;
+	uint8_t duty_div; /* 2 = 50% max-SPL square wave; 5 = 20% normal musical duty */
 };
 
 /* Chromatic pitches across Octaves 5, 6, and 7 (Hz) */
@@ -61,6 +62,10 @@ struct watch_tune_def {
 #define NOTE_F7      2794U
 #define NOTE_FS7     2960U
 #define NOTE_G7      3136U
+#define NOTE_A7      3520U
+#define NOTE_B7      3951U /* Right on CMT-4023S-SMT-TR 4.0 kHz resonant peak! */
+#define NOTE_D8      4699U
+#define NOTE_E8      5274U
 
 #define NOTE_GAP_MS  22U
 
@@ -207,36 +212,80 @@ static const struct melody_note mc_wet_hands_notes[] = {
 	{ NOTE_D7,  WH_8 }, { NOTE_CS7, WH_8 }, { NOTE_B6,  WH_Q }, { NOTE_A6,  WH_H },
 };
 
+/* =========================================================================
+ * 5. "MAX 4KHZ LOUD" — CMT-4023S-SMT-TR ~4.43 kHz Mounted Cavity-Resonance Showcase
+ *    Driven at 50% duty cycle (`duty_div = 2`) directly on the 4435 Hz (C#8)
+ *    mounted PCB/cavity acoustic resonance peak of the magnetic transducer.
+ * ========================================================================= */
+static const struct melody_note max_loud_4khz_notes[] = {
+	/* 1. Piercing 4435 Hz resonant double-chirp alarm burst */
+	{ 4435U, 85U }, { 4435U, 85U }, { NOTE_REST, 100U },
+	{ 4435U, 85U }, { 4435U, 85U }, { NOTE_REST, 100U },
+	{ 4435U, 85U }, { 4435U, 85U }, { 4435U, 240U }, { NOTE_REST, 110U },
+
+	/* 2. Tight sweep across 4.25 -> 4.55 kHz locking onto 4435 Hz peak */
+	{ 4250U, 55U }, { 4320U, 55U }, { 4380U, 55U }, { 4435U, 110U },
+	{ 4480U, 80U }, { 4520U, 80U }, { 4480U, 80U }, { 4435U, 110U },
+	{ 4380U, 55U }, { 4410U, 55U }, { 4435U, 220U },
+
+	/* 3. High-SPL 4360 / 4490 Hz alternating dual-tone siren around 4435 Hz */
+	{ 4360U, 150U }, { 4490U, 150U }, { 4360U, 150U }, { 4490U, 150U },
+	{ 4400U, 150U }, { 4460U, 150U }, { 4435U, 280U }, { NOTE_REST, 90U },
+
+	/* 4. Octave-8 Sandstorm Riff transposed onto C#8 = 4435 Hz (max SPL peak!) */
+	{ 4435U, SS_16 }, { 4435U, SS_16 }, { 4435U, SS_16 }, { 4435U, SS_16 }, { 4435U, SS_8 },
+	{ 4435U, SS_16 }, { 4435U, SS_16 }, { 4435U, SS_16 }, { 4435U, SS_16 },
+	{ 4435U, SS_16 }, { 4435U, SS_16 }, { 4435U, SS_8  },
+	{ 4699U, SS_16 }, { 4699U, SS_16 }, { 4699U, SS_16 }, { 4699U, SS_16 },
+	{ 4699U, SS_16 }, { 4699U, SS_16 }, { 4699U, SS_8  },
+	{ 4435U, SS_16 }, { 4435U, SS_16 }, { 4435U, SS_16 }, { 4435U, SS_16 },
+	{ 4435U, SS_16 }, { 4435U, SS_16 }, { 4435U, SS_8  },
+	{ 4186U, SS_16 }, { 4186U, SS_8  },
+	{ 4435U, SS_16 }, { 4435U, SS_16 }, { 4435U, SS_16 }, { 4435U, SS_16 }, { 4435U, 480U },
+};
+
 static const struct watch_tune_def watch_tunes[] = {
 	[0] = {
 		.title = "MORNING MOOD",
 		.notes = morning_mood_notes,
 		.note_count = sizeof(morning_mood_notes) / sizeof(morning_mood_notes[0]),
 		.gap_ms = 22U,
+		.duty_div = 5U,
 	},
 	[1] = {
 		.title = "SANDSTORM",
 		.notes = sandstorm_notes,
 		.note_count = sizeof(sandstorm_notes) / sizeof(sandstorm_notes[0]),
 		.gap_ms = 24U,
+		.duty_div = 5U,
 	},
 	[2] = {
 		.title = "IMPERIAL",
 		.notes = imperial_march_notes,
 		.note_count = sizeof(imperial_march_notes) / sizeof(imperial_march_notes[0]),
 		.gap_ms = 26U,
+		.duty_div = 5U,
 	},
 	[3] = {
 		.title = "MC: SWEDEN",
 		.notes = mc_sweden_notes,
 		.note_count = sizeof(mc_sweden_notes) / sizeof(mc_sweden_notes[0]),
 		.gap_ms = 28U,
+		.duty_div = 5U,
 	},
 	[4] = {
 		.title = "MC: WET HANDS",
 		.notes = mc_wet_hands_notes,
 		.note_count = sizeof(mc_wet_hands_notes) / sizeof(mc_wet_hands_notes[0]),
 		.gap_ms = 20U,
+		.duty_div = 5U,
+	},
+	[5] = {
+		.title = "MAX 4KHZ LOUD",
+		.notes = max_loud_4khz_notes,
+		.note_count = sizeof(max_loud_4khz_notes) / sizeof(max_loud_4khz_notes[0]),
+		.gap_ms = 14U,
+		.duty_div = 2U, /* 50% duty cycle square wave at 4.0 kHz resonance */
 	},
 };
 

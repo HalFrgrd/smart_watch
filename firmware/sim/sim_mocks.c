@@ -10,6 +10,7 @@
 
 #include "sim_internal.h"
 #include "build_info.h"
+#include "hal/lpm013m126a.h"
 #include "managers/ble_mgr.h"
 #include "managers/feedback_mgr.h"
 #include "managers/morning_mood_melody.h"
@@ -572,11 +573,58 @@ void sim_mocks_advance_minute(void)
 }
 
 /* =========================================================================
- * 6. Mock Feedback Manager (5s Backlight + Sound)
+ * 6. Mock Feedback Manager (5s Backlight + RGB/Brightness Debug + Sound)
  * ========================================================================= */
 static bool sim_sound_en = true;
 static enum watch_light_level sim_light_lvl = WATCH_LIGHT_MED;
 static int64_t sim_bl_until_ms;
+static bool sim_led_continuous;
+static uint8_t sim_led_color_idx = 2U; /* Default preview in sim: ICE CYAN */
+static uint8_t sim_led_bri_idx = 9U;   /* Default: 40% (102/255) */
+
+struct sim_led_color_preset {
+	const char *name;
+	uint8_t lpm_col;
+	uint8_t r0, g0, b0;
+	uint8_t r1, g1, b1;
+};
+
+static const struct sim_led_color_preset sim_led_colors[WATCH_LED_COLOR_COUNT] = {
+	[0]  = { "PURE WHITE", LPM_WHITE,   255, 255, 255, 255, 255, 255 },
+	[1]  = { "WARM WHITE", LPM_YELLOW,  255, 185, 100, 255, 185, 100 },
+	[2]  = { "ICE CYAN",   LPM_CYAN,      0, 255, 255,   0, 255, 255 },
+	[3]  = { "RED",        LPM_RED,     255,   0,   0, 255,   0,   0 },
+	[4]  = { "AMBER GOLD", LPM_YELLOW,  255, 130,   0, 255, 130,   0 },
+	[5]  = { "YELLOW",     LPM_YELLOW,  255, 230,   0, 255, 230,   0 },
+	[6]  = { "EMERALD",    LPM_GREEN,     0, 255,   0,   0, 255,   0 },
+	[7]  = { "MINT",       LPM_GREEN,    50, 255, 140,  50, 255, 140 },
+	[8]  = { "DEEP BLUE",  LPM_BLUE,      0,  40, 255,   0,  40, 255 },
+	[9]  = { "PURPLE",     LPM_MAGENTA, 155,   0, 255, 155,   0, 255 },
+	[10] = { "MAGENTA",    LPM_MAGENTA, 255,   0, 170, 255,   0, 170 },
+	[11] = { "DUAL R+C",   LPM_RED,     255,   0,   0,   0, 255, 255 },
+};
+
+static const struct {
+	uint8_t pct;
+	uint8_t raw;
+} sim_led_bri_steps[WATCH_LED_BRI_STEPS] = {
+	[0]  = {   0U,   0U },
+	[1]  = {   2U,   5U },
+	[2]  = {   5U,  13U },
+	[3]  = {   8U,  20U },
+	[4]  = {  12U,  31U },
+	[5]  = {  16U,  41U },
+	[6]  = {  20U,  51U },
+	[7]  = {  25U,  64U },
+	[8]  = {  30U,  77U },
+	[9]  = {  40U, 102U },
+	[10] = {  50U, 128U },
+	[11] = {  60U, 153U },
+	[12] = {  70U, 179U },
+	[13] = {  80U, 204U },
+	[14] = {  90U, 230U },
+	[15] = { 100U, 255U },
+};
 
 int feedback_mgr_init(void)
 {
@@ -586,16 +634,22 @@ int feedback_mgr_init(void)
 void feedback_mgr_trigger_backlight_5s(void)
 {
 	sim_bl_until_ms = k_uptime_get() + 5000LL;
-	printf("[SIM] Backlight ON for 5s (%s)\n", feedback_mgr_light_level_str(sim_light_lvl));
+	printf("[SIM] Backlight ON for 5s (%s @ %u%%)\n",
+	       sim_led_colors[sim_led_color_idx].name,
+	       (unsigned int)sim_led_bri_steps[sim_led_bri_idx].pct);
 }
 
 void feedback_mgr_backlight_off(void)
 {
+	sim_led_continuous = false;
 	sim_bl_until_ms = 0;
 }
 
 bool feedback_mgr_is_backlight_on(void)
 {
+	if (sim_led_continuous && sim_led_bri_steps[sim_led_bri_idx].raw > 0U) {
+		return true;
+	}
 	return (sim_bl_until_ms > 0) && (k_uptime_get() < sim_bl_until_ms);
 }
 
@@ -608,6 +662,13 @@ void feedback_mgr_cycle_light_level(void)
 {
 	sim_light_lvl = (enum watch_light_level)(((unsigned int)sim_light_lvl + 1U) %
 						 (unsigned int)WATCH_LIGHT_COUNT);
+	if (sim_light_lvl == WATCH_LIGHT_LOW) {
+		sim_led_bri_idx = 5U;
+	} else if (sim_light_lvl == WATCH_LIGHT_MED) {
+		sim_led_bri_idx = 9U;
+	} else {
+		sim_led_bri_idx = 13U;
+	}
 	feedback_mgr_trigger_backlight_5s();
 }
 
@@ -619,6 +680,62 @@ const char *feedback_mgr_light_level_str(enum watch_light_level lvl)
 	case WATCH_LIGHT_MED:
 	default:               return "MED";
 	}
+}
+
+void feedback_mgr_get_led_debug_state(struct watch_led_debug_state *out)
+{
+	if (out == NULL) {
+		return;
+	}
+	const struct sim_led_color_preset *cp = &sim_led_colors[sim_led_color_idx];
+	uint32_t scale = sim_led_bri_steps[sim_led_bri_idx].raw;
+
+	out->color_idx = sim_led_color_idx;
+	out->bri_idx = sim_led_bri_idx;
+	out->bri_pct = sim_led_bri_steps[sim_led_bri_idx].pct;
+	out->bri_raw = sim_led_bri_steps[sim_led_bri_idx].raw;
+	out->color_name = cp->name;
+	out->preview_lpm_color = cp->lpm_col;
+	out->r0 = (uint8_t)(((uint32_t)cp->r0 * scale + 127U) / 255U);
+	out->g0 = (uint8_t)(((uint32_t)cp->g0 * scale + 127U) / 255U);
+	out->b0 = (uint8_t)(((uint32_t)cp->b0 * scale + 127U) / 255U);
+	out->r1 = (uint8_t)(((uint32_t)cp->r1 * scale + 127U) / 255U);
+	out->g1 = (uint8_t)(((uint32_t)cp->g1 * scale + 127U) / 255U);
+	out->b1 = (uint8_t)(((uint32_t)cp->b1 * scale + 127U) / 255U);
+	out->continuous_on = sim_led_continuous;
+}
+
+void feedback_mgr_step_led_color(int delta)
+{
+	int next = (int)sim_led_color_idx + delta;
+
+	while (next < 0) {
+		next += (int)WATCH_LED_COLOR_COUNT;
+	}
+	sim_led_color_idx = (uint8_t)((unsigned int)next % WATCH_LED_COLOR_COUNT);
+}
+
+void feedback_mgr_step_led_brightness(int delta)
+{
+	int next = (int)sim_led_bri_idx + delta;
+
+	if (next < 0) {
+		next = 0;
+	}
+	if (next >= (int)WATCH_LED_BRI_STEPS) {
+		next = (int)WATCH_LED_BRI_STEPS - 1;
+	}
+	sim_led_bri_idx = (uint8_t)next;
+}
+
+void feedback_mgr_set_led_continuous(bool enable)
+{
+	sim_led_continuous = enable;
+}
+
+uint8_t feedback_mgr_color_preset_lpm(uint8_t color_idx)
+{
+	return sim_led_colors[color_idx % WATCH_LED_COLOR_COUNT].lpm_col;
 }
 
 bool feedback_mgr_get_sound_enabled(void)

@@ -17,7 +17,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define WS2812_THERMAL_MAX_CH 20U
+#define WS2812_THERMAL_MAX_CH 255U
 
 int ws2812_rev13_init(void);
 int ws2812_rev13_set_both(uint8_t r0, uint8_t g0, uint8_t b0,

@@ -22,7 +22,8 @@ enum HasioTune {
   sandstorm(1, 'Darude — Sandstorm'),
   imperialMarch(2, 'Star Wars — Imperial March'),
   mcSweden(3, 'C418 — Minecraft: Sweden'),
-  mcWetHands(4, 'C418 — Minecraft: Wet Hands');
+  mcWetHands(4, 'C418 — Minecraft: Wet Hands'),
+  maxLoud4k(5, 'MAX 4.0 kHz — Resonant Siren & Drop');
 
   final int id;
   final String label;

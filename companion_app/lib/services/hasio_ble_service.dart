@@ -46,7 +46,7 @@ class HasioBleService extends ChangeNotifier {
 
   bool _syncInProgress = false;
   int _syncReceivedThisRun = 0;
-  HasioTune _selectedFindTune = HasioTune.sandstorm;
+  HasioTune _selectedFindTune = HasioTune.maxLoud4k;
 
   HasioConnectionStage get stage => _stage;
   bool get isConnected => _stage == HasioConnectionStage.connected;

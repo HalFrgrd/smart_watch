@@ -360,6 +360,11 @@ int16_t time_mgr_get_tz_offset_min(void)
 	return sim_tz_min;
 }
 
+enum watch_time_source time_mgr_get_source(void)
+{
+	return WATCH_TIME_SRC_BLE;
+}
+
 void time_mgr_get_local_time_info(int8_t *tz_15m_out, uint8_t *dst_15m_out)
 {
 	if (tz_15m_out != NULL) {

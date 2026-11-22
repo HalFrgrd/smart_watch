@@ -21,6 +21,7 @@
 #include "managers/flash_log.h"
 #include "managers/power_mgr.h"
 #include "managers/sensor_mgr.h"
+#include "managers/time_mgr.h"
 #include "ui/fonts.h"
 #include "ui/gfx.h"
 
@@ -540,8 +541,8 @@ static void render_system_info(void)
 	draw_left_scrollbar();
 
 	/* Top Storage Summary Card: LittleFS Partition Usage */
-	gfx_draw_rect(9U, 22U, 164U, 36U, 1U, LPM_BLACK);
-	ui_draw_text(13U, 26U, "FLASH /LFS", LPM_BLACK, LPM_WHITE, 1U);
+	gfx_draw_rect(9U, 22U, 164U, 34U, 1U, LPM_BLACK);
+	ui_draw_text(13U, 25U, "FLASH /LFS", LPM_BLACK, LPM_WHITE, 1U);
 
 	char used_str[12];
 	char tot_str[12];
@@ -571,11 +572,11 @@ static void render_system_info(void)
 
 	uint16_t uw = ui_text_width(usage_hdr, 1U);
 
-	ui_draw_text((uint16_t)(169U - uw), 26U, usage_hdr,
+	ui_draw_text((uint16_t)(169U - uw), 25U, usage_hdr,
 		     fl.ready ? LPM_BLUE : LPM_RED, LPM_WHITE, 1U);
 
 	const uint16_t bar_x = 13U;
-	const uint16_t bar_y = 40U;
+	const uint16_t bar_y = 39U;
 	const uint16_t bar_w = 114U;
 	const uint16_t bar_h = 11U;
 
@@ -600,13 +601,13 @@ static void render_system_info(void)
 
 	uint16_t pw = ui_text_width(pct_str, 1U);
 
-	ui_draw_text((uint16_t)(169U - pw), 42U, pct_str, LPM_BLACK, LPM_WHITE, 1U);
+	ui_draw_text((uint16_t)(169U - pw), 41U, pct_str, LPM_BLACK, LPM_WHITE, 1U);
 
 	/* Row 1: Boot instance */
 	char boot_buf[16];
 
 	snprintf(boot_buf, sizeof(boot_buf), "#%u", (unsigned int)fl.boot_id);
-	draw_kv_row(66U, "BOOT", boot_buf, LPM_BLACK);
+	draw_kv_row(61U, "BOOT", boot_buf, LPM_BLACK);
 
 	/* Row 2: Uptime */
 	int64_t up_ms = k_uptime_get();
@@ -627,15 +628,44 @@ static void render_system_info(void)
 		snprintf(up_buf, sizeof(up_buf), "%uM %02uS",
 			 (unsigned int)mins, (unsigned int)secs);
 	}
-	draw_kv_row(82U, "UPTIME", up_buf, LPM_BLACK);
+	draw_kv_row(75U, "UPTIME", up_buf, LPM_BLACK);
 
-	/* Row 3: Firmware git hash */
-	draw_kv_row(98U, "FW HASH", build_info_git_hash(), LPM_BLUE);
+	/* Row 3: Wall-clock Time Source + UTC offset */
+	enum watch_time_source tsrc = time_mgr_get_source();
+	int16_t tz_m = time_mgr_get_tz_offset_min();
+	int tz_abs = (tz_m < 0) ? -tz_m : tz_m;
+	const char *src_name = "UNSET";
+	uint8_t src_col = LPM_RED;
 
-	/* Row 4: Firmware build time */
-	draw_kv_row(114U, "BUILT", build_info_build_time(), LPM_BLACK);
+	if (tsrc == WATCH_TIME_SRC_BLE) {
+		src_name = "BLE";
+		src_col = LPM_BLUE;
+	} else if (tsrc == WATCH_TIME_SRC_RTC) {
+		src_name = "RTC";
+		src_col = LPM_BLUE;
+	} else if (tsrc == WATCH_TIME_SRC_MANUAL) {
+		src_name = "MANUAL";
+		src_col = LPM_BLACK;
+	}
 
-	/* Row 5: Log files count + total log bytes */
+	char tsrc_buf[24];
+
+	if ((tz_abs % 60) == 0) {
+		snprintf(tsrc_buf, sizeof(tsrc_buf), "%s (UTC%c%d)",
+			 src_name, (tz_m < 0) ? '-' : '+', tz_abs / 60);
+	} else {
+		snprintf(tsrc_buf, sizeof(tsrc_buf), "%s (UTC%c%d:%02d)",
+			 src_name, (tz_m < 0) ? '-' : '+', tz_abs / 60, tz_abs % 60);
+	}
+	draw_kv_row(89U, "TIME SRC", tsrc_buf, src_col);
+
+	/* Row 4: Firmware git hash */
+	draw_kv_row(103U, "FW HASH", build_info_git_hash(), LPM_BLUE);
+
+	/* Row 5: Firmware build time */
+	draw_kv_row(117U, "BUILT", build_info_build_time(), LPM_BLACK);
+
+	/* Row 6: Log files count + total log bytes */
 	char sz_buf[12];
 	char files_buf[32];
 
@@ -646,7 +676,7 @@ static void render_system_info(void)
 	} else {
 		snprintf(files_buf, sizeof(files_buf), "---");
 	}
-	draw_kv_row(130U, "FILES", files_buf, LPM_BLACK);
+	draw_kv_row(131U, "FILES", files_buf, LPM_BLACK);
 
 	/* Bottom line: RAM write buffer + active sequence number */
 	char foot_buf[32];

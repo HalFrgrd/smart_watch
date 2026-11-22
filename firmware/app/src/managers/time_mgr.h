@@ -27,6 +27,7 @@ void time_mgr_stop_subsec(void);
 bool time_mgr_is_subsec_active(void);
 enum watch_time_source time_mgr_get_source(void);
 uint32_t time_mgr_get_unix_sec(void);
+int64_t time_mgr_get_utc_epoch_ms(void);
 int time_mgr_set_unix_sec(uint32_t unix_ts, enum watch_time_source src);
 int time_mgr_set_datetime(uint16_t year, uint8_t month, uint8_t mday,
 			  uint8_t hour, uint8_t min, uint8_t sec);

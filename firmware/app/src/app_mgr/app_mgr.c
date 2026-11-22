@@ -21,6 +21,7 @@
 #include "managers/feedback_mgr.h"
 #include "managers/power_mgr.h"
 #include "managers/sensor_mgr.h"
+#include "ui/notif_popup.h"
 #include "ui/status_bar.h"
 
 #include <zephyr/kernel.h>
@@ -53,6 +54,7 @@ static volatile int requested_screen_idx = -1;
 static bool needs_redraw = true;
 static bool force_full_flush = true;
 static bool last_bl_popup_on;
+static bool last_notif_on;
 static int64_t last_vcom_flip_ms;
 
 K_THREAD_STACK_DEFINE(ui_thread_stack, UI_THREAD_STACK_SIZE);
@@ -157,6 +159,11 @@ static enum smf_state_result active_run(void *o)
 		return SMF_EVENT_HANDLED;
 	}
 
+	if (notif_popup_is_active()) {
+		s->last_activity_ms = k_uptime_get();
+		return SMF_EVENT_HANDLED;
+	}
+
 	uint32_t timeout_ms = (active_app != NULL && active_app->inactivity_timeout_ms > 0U)
 		? active_app->inactivity_timeout_ms
 		: 20000U;
@@ -205,6 +212,12 @@ static void handle_zbus_message(const struct zbus_channel *chan,
 		smf_obj.last_activity_ms = k_uptime_get();
 		if (smf_obj.state_id == WATCH_POWER_WATCHFACE_IDLE && !smf_obj.vbus_present) {
 			smf_set_state(SMF_CTX(&smf_obj), &pwr_states[WATCH_POWER_ACTIVE]);
+		}
+
+		/* Give ephemeral notification popup first refusal on physical buttons */
+		if (notif_popup_on_input(&msg->input)) {
+			needs_redraw = true;
+			return;
 		}
 
 		/* Pressing any physical button silences an active "Find My Watch" alarm */
@@ -260,7 +273,8 @@ static void handle_zbus_message(const struct zbus_channel *chan,
 		return;
 	}
 
-	if (feedback_mgr_is_backlight_popup_on() != last_bl_popup_on) {
+	if (feedback_mgr_is_backlight_popup_on() != last_bl_popup_on ||
+	    notif_popup_is_active() != last_notif_on) {
 		needs_redraw = true;
 	}
 
@@ -277,7 +291,14 @@ static void render_and_flush_now(void)
 		return;
 	}
 
-	active_app->on_render(smf_obj.state_id);
+	bool notif_on = notif_popup_is_active();
+
+	last_notif_on = notif_on;
+	if (notif_on) {
+		notif_popup_render();
+	} else {
+		active_app->on_render(smf_obj.state_id);
+	}
 	last_bl_popup_on = feedback_mgr_is_backlight_popup_on();
 	ui_draw_backlight_time_popup();
 
@@ -303,11 +324,17 @@ static k_timeout_t compute_event_sleep_timeout(void)
 	if (requested_screen_idx >= 0 || needs_redraw) {
 		return K_NO_WAIT;
 	}
-	if (active_app != NULL && active_app->active_tick_ms > 0U &&
+	if (!notif_popup_is_active() &&
+	    active_app != NULL && active_app->active_tick_ms > 0U &&
 	    smf_obj.state_id != WATCH_POWER_WATCHFACE_IDLE) {
 		return K_NO_WAIT;
 	}
-	if (smf_obj.state_id == WATCH_POWER_ACTIVE) {
+	uint32_t notif_rem = notif_popup_remaining_ms();
+
+	if (notif_rem > 0U) {
+		return K_MSEC(notif_rem + 5U);
+	}
+	if (smf_obj.state_id == WATCH_POWER_ACTIVE && !notif_popup_is_active()) {
 		uint32_t timeout_ms = (active_app != NULL && active_app->inactivity_timeout_ms > 0U)
 			? active_app->inactivity_timeout_ms
 			: 20000U;
@@ -375,7 +402,13 @@ static void ui_app_thread_entry(void *p1, void *p2, void *p3)
 
 		(void)smf_run_state(SMF_CTX(&smf_obj));
 
-		bool continuous_anim = (active_app != NULL &&
+		if (notif_popup_is_active() != last_notif_on ||
+		    feedback_mgr_is_backlight_popup_on() != last_bl_popup_on) {
+			needs_redraw = true;
+		}
+
+		bool continuous_anim = (!notif_popup_is_active() &&
+					active_app != NULL &&
 					active_app->active_tick_ms > 0U &&
 					smf_obj.state_id != WATCH_POWER_WATCHFACE_IDLE);
 

@@ -102,15 +102,6 @@ class _HasioCompanionAppState extends State<HasioCompanionApp> {
                       onTap: widget.ble.loadDemoSampleData,
                     ),
                   ),
-                if (isConn)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 12),
-                    child: HardwareSegmentButton(
-                      label: 'SYNC CTS',
-                      icon: LucideIcons.clock,
-                      onTap: widget.ble.syncTimeNow,
-                    ),
-                  ),
               ],
             ),
             body: IndexedStack(

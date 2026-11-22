@@ -22,6 +22,9 @@
 #include "managers/power_mgr.h"
 #include "managers/sensor_mgr.h"
 #include "managers/time_mgr.h"
+#include "ui/notif_popup.h"
+
+#include <zephyr/zbus/zbus.h>
 
 #include <math.h>
 #include <stdio.h>
@@ -288,12 +291,14 @@ static int format_hasio_live_telemetry(char *buf, size_t cap)
 
 	uint32_t up_s = (uint32_t)(k_uptime_get() / 1000LL);
 	bool finding = feedback_mgr_is_finding_watch();
+	int64_t ep_ms = time_mgr_get_utc_epoch_ms();
+	int tz_min = (int)time_mgr_get_tz_offset_min();
 
 	return snprintf(buf, cap,
 			"{\"v\":%d,\"i\":%d,\"soc\":%d,\"soh\":%d,\"chg\":%u,\"usb\":%u,"
 			"\"tte\":%d,\"ttf\":%d,\"t\":%d,\"rh\":%d,\"st\":%u,"
 			"\"rssi\":%d,\"int\":%u,\"lat\":%u,\"boot\":%u,\"up\":%u,"
-			"\"seq\":%u,\"kb\":%u,\"find\":%u}",
+			"\"seq\":%u,\"kb\":%u,\"find\":%u,\"ep\":%lld,\"tz\":%d}",
 			vbat_mv, ibat_ua, soc_10, soh_10,
 			(unsigned int)pwr.chg_state, pwr.vbus_present ? 1U : 0U,
 			(int)pwr.tte_min, (int)pwr.ttf_min,
@@ -301,7 +306,7 @@ static int format_hasio_live_telemetry(char *buf, size_t cap)
 			rssi, (unsigned int)int_ms, (unsigned int)lat,
 			(unsigned int)fl.boot_id, (unsigned int)up_s,
 			(unsigned int)fl.next_seq, (unsigned int)fl.fs_used_kb,
-			finding ? 1U : 0U);
+			finding ? 1U : 0U, (long long)ep_ms, tz_min);
 }
 
 static ssize_t hasio_telem_read_cb(struct bt_conn *conn, const struct bt_gatt_attr *attr,
@@ -416,12 +421,14 @@ static void hasio_log_sync_work_fn(struct k_work *work)
 	char line[240];
 	uint32_t seq = 0U;
 	int pushed = 0;
+	int scanned = 0;
 
-	/* Stream up to 3 lines per work tick so BLE TX buffers never overflow */
-	while (pushed < 3) {
+	/* Stream up to 2 lines per work tick so BLE TX buffers never overflow */
+	while (pushed < 2 && scanned < 24) {
 		uint32_t prev_off = log_sync_file_offset;
 		int len = flash_log_read_next_line(log_sync_file_idx, &log_sync_file_offset,
 						   line, sizeof(line), &seq);
+		scanned++;
 
 		if (len <= 0) {
 			struct flash_log_info fl;
@@ -442,15 +449,19 @@ static void hasio_log_sync_work_fn(struct k_work *work)
 					  (unsigned int)fl.boot_id);
 
 			if (en > 0) {
-				(void)bt_gatt_notify(conn, &hasio_companion_svc.attrs[6],
-						     eof_msg, (uint16_t)en);
+				int eof_err = bt_gatt_notify(conn, &hasio_companion_svc.attrs[6],
+							     eof_msg, (uint16_t)en);
+				if (eof_err == -ENOMEM || eof_err == -EAGAIN) {
+					/* TX queue full; retry sending sync_done on next tick */
+					break;
+				}
 			}
 			log_sync_active = false;
 			bt_conn_unref(conn);
 			return;
 		}
 
-		if (seq < log_sync_min_seq && strstr(line, "\"type\":\"sensor\"") != NULL) {
+		if (seq < log_sync_min_seq) {
 			continue;
 		}
 
@@ -479,11 +490,11 @@ static ssize_t hasio_cmd_write_cb(struct bt_conn *conn, const struct bt_gatt_att
 	ARG_UNUSED(attr);
 	ARG_UNUSED(flags);
 
-	if (offset != 0U || len == 0U || len > 63U) {
+	if (offset != 0U || len == 0U || len > 243U) {
 		return BT_GATT_ERR(BT_ATT_ERR_INVALID_ATTRIBUTE_LEN);
 	}
 
-	char cmd[64];
+	char cmd[244];
 
 	memcpy(cmd, buf, len);
 	cmd[len] = '\0';
@@ -500,6 +511,16 @@ static ssize_t hasio_cmd_write_cb(struct bt_conn *conn, const struct bt_gatt_att
 	} else if (strncmp(cmd, "STOP", 4) == 0) {
 		printk("[BLE][HASIO] Stopping Find My Watch / melody\n");
 		feedback_mgr_stop_find_my_watch();
+		(void)k_work_reschedule(&hasio_telem_work, K_MSEC(20));
+	} else if (strncmp(cmd, "NOTIF_CLEAR", 11) == 0) {
+		printk("[BLE][HASIO] Dismissing ephemeral notification\n");
+		notif_popup_dismiss();
+		(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
+		(void)k_work_reschedule(&hasio_telem_work, K_MSEC(20));
+	} else if (strncmp(cmd, "NOTIF:", 6) == 0) {
+		printk("[BLE][HASIO] Notification: %s\n", cmd + 6);
+		notif_popup_show_wire(cmd + 6);
+		(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
 		(void)k_work_reschedule(&hasio_telem_work, K_MSEC(20));
 	} else if (strncmp(cmd, "LIGHT", 5) == 0) {
 		feedback_mgr_trigger_backlight_5s();

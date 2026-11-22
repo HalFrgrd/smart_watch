@@ -16,6 +16,21 @@
 #include <stdio.h>
 #include <zephyr/sys/util.h>
 
+static void draw_muted_speaker_icon(uint16_t x, uint16_t y)
+{
+	/* Speaker body (2x3) + flare cone (3 columns expanding to 9px tall) */
+	gfx_fill_rect(x, (uint16_t)(y + 3U), 2U, 3U, LPM_BLACK);
+	gfx_fill_rect((uint16_t)(x + 2U), (uint16_t)(y + 2U), 1U, 5U, LPM_BLACK);
+	gfx_fill_rect((uint16_t)(x + 3U), (uint16_t)(y + 1U), 1U, 7U, LPM_BLACK);
+	gfx_fill_rect((uint16_t)(x + 4U), y, 1U, 9U, LPM_BLACK);
+
+	/* Crisp 5x5 diagonal mute 'X' on the right */
+	for (uint16_t i = 0U; i < 5U; i++) {
+		lpm_fb_set_pixel((uint16_t)(x + 6U + i), (uint16_t)(y + 2U + i), LPM_RED);
+		lpm_fb_set_pixel((uint16_t)(x + 6U + i), (uint16_t)(y + 6U - i), LPM_RED);
+	}
+}
+
 void ui_draw_status_bar(const struct watch_ble_msg *ble,
 			const struct watch_power_msg *pwr)
 {
@@ -53,10 +68,11 @@ void ui_draw_status_bar(const struct watch_ble_msg *ble,
 	gfx_fill_chamfer_box(10U, 3U, 50U, 15U, ble_fill, LPM_BLACK);
 	ui_draw_text(14U, 7U, ble_label, LPM_BLACK, ble_fill, 1U);
 
-	/* 2. Center: USB Trident Icon when VBUS is present */
+	/* 2. Center: USB Trident Icon when VBUS is present + Muted Speaker Icon when Sound OFF */
 	int soc_int = 50;
 	int mv = 385;
 	bool charging = false;
+	bool usb_drawn = false;
 
 	if (pwr != NULL) {
 		soc_int = CLAMP((int)roundf(pwr->soc_pct), 0, 100);
@@ -67,8 +83,13 @@ void ui_draw_status_bar(const struct watch_ble_msg *ble,
 			    pwr->chg_state == WATCH_CHG_CV);
 
 		if (pwr->vbus_present) {
-			gfx_draw_usb_icon(64U, 6U, LPM_BLACK);
+			gfx_draw_usb_icon(63U, 6U, LPM_BLACK);
+			usb_drawn = true;
 		}
+	}
+
+	if (!feedback_mgr_get_sound_enabled()) {
+		draw_muted_speaker_icon(usb_drawn ? 74U : 64U, 6U);
 	}
 
 	/* 3. Right: Battery Voltage + SoC % + 22x11 Battery Icon */

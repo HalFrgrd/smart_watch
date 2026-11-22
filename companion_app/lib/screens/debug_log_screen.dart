@@ -120,10 +120,12 @@ class _DebugLogScreenState extends State<DebugLogScreen> {
                     style: WatchTheme.label(fontSize: 15),
                   ),
                 )
-              : ListView.separated(
-                  padding: const EdgeInsets.all(14),
+              : ListView.builder(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
                   itemCount: entries.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 8),
                   itemBuilder: (context, idx) {
                     final e = entries[idx];
                     final ts = DateFormat('HH:mm:ss.SSS').format(e.timestamp);
@@ -137,50 +139,27 @@ class _DebugLogScreenState extends State<DebugLogScreen> {
                             ? WatchTheme.plotBlue
                             : WatchTheme.textMuted);
 
-                    return FlatTile(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      borderColor:
-                          isErr ? WatchTheme.alertRed : WatchTheme.border,
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            ts,
+                            '$ts ',
                             style: WatchTheme.monoMicro(
                               fontSize: 13.5,
                               color: WatchTheme.textMuted,
                               letterSpacing: 0.1,
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: WatchTheme.surfaceSubtle,
-                              borderRadius: BorderRadius.circular(4),
-                              border: Border.all(
-                                color: isErr
-                                    ? WatchTheme.alertRed
-                                    : WatchTheme.border,
-                                width: 1,
-                              ),
-                            ),
-                            child: Text(
-                              e.category,
-                              style: WatchTheme.monoMicro(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                color: tagColor,
-                              ),
+                          Text(
+                            '[${e.category}] ',
+                            style: WatchTheme.monoMicro(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: tagColor,
                             ),
                           ),
-                          const SizedBox(width: 10),
                           Expanded(
                             child: Text(
                               e.message,

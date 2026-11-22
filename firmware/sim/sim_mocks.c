@@ -496,6 +496,15 @@ enum watch_time_source time_mgr_get_source(void)
 	return WATCH_TIME_SRC_BLE;
 }
 
+int64_t time_mgr_get_utc_epoch_ms(void)
+{
+	struct timespec ts;
+
+	clock_gettime(CLOCK_REALTIME, &ts);
+	return ((int64_t)ts.tv_sec + time_offset_sec) * 1000LL +
+	       (int64_t)(ts.tv_nsec / 1000000L);
+}
+
 void time_mgr_get_local_time_info(int8_t *tz_15m_out, uint8_t *dst_15m_out)
 {
 	if (tz_15m_out != NULL) {
@@ -867,6 +876,15 @@ void feedback_mgr_start_find_my_watch(enum watch_tune_id tune)
 	sim_finding_watch = true;
 	feedback_mgr_trigger_backlight_5s();
 	sim_audio_play_tune(tune);
+}
+
+void feedback_mgr_start_urgent_notif(void)
+{
+	feedback_mgr_trigger_backlight_5s();
+	if (sim_sound_en) {
+		sim_finding_watch = true;
+		sim_audio_play_tune(WATCH_TUNE_MAX_4KHZ_LOUD);
+	}
 }
 
 void feedback_mgr_stop_find_my_watch(void)

@@ -46,6 +46,7 @@ class HasioBleService extends ChangeNotifier {
 
   bool _syncInProgress = false;
   int _syncReceivedThisRun = 0;
+  Timer? _syncWatchdog;
   HasioTune _selectedFindTune = HasioTune.maxLoud4k;
 
   HasioConnectionStage get stage => _stage;
@@ -291,7 +292,9 @@ class HasioBleService extends ChangeNotifier {
         _logSub = _hasioLogChar!.onValueReceived.listen(_onLogStreamBytes);
         await _hasioLogChar!.setNotifyValue(true);
         _log('BLE', 'Subscribed to Hasio Log Sync Stream notifications');
-        await syncLogsIncremental();
+        final sensorCount =
+            _logRecords.where((r) => r.type == 'sensor').length;
+        await syncLogsIncremental(fullResync: sensorCount < 5);
       }
     } catch (e) {
       _log('ERR', 'GATT setup error: $e');
@@ -316,12 +319,26 @@ class HasioBleService extends ChangeNotifier {
     }
   }
 
+  void _armSyncWatchdog() {
+    _syncWatchdog?.cancel();
+    _syncWatchdog = Timer(const Duration(seconds: 4), () {
+      if (_syncInProgress) {
+        _syncInProgress = false;
+        _log('SYNC',
+            'Log stream idle -> sync complete (+$_syncReceivedThisRun new, ${_logRecords.length} total cached)');
+        unawaited(_persistLogsToPrefs());
+        notifyListeners();
+      }
+    });
+  }
+
   void _onLogStreamBytes(List<int> bytes) {
     if (bytes.isEmpty) return;
     final line = utf8.decode(bytes, allowMalformed: true).trim();
     if (line.isEmpty) return;
 
     if (line.contains('"type":"sync_done"')) {
+      _syncWatchdog?.cancel();
       _syncInProgress = false;
       _log('SYNC', 'Log sync finished ($line, total cached=${_logRecords.length})');
       unawaited(_persistLogsToPrefs());
@@ -329,9 +346,10 @@ class HasioBleService extends ChangeNotifier {
       return;
     }
 
+    _armSyncWatchdog();
     if (_ingestLogLine(line, persist: false)) {
       _syncReceivedThisRun++;
-      if (_syncReceivedThisRun % 10 == 0) {
+      if (_syncReceivedThisRun % 5 == 0) {
         notifyListeners();
       }
     }
@@ -390,6 +408,7 @@ class HasioBleService extends ChangeNotifier {
         _log('CTS',
             'Synced watch clock (0x2A2B) -> ${now.toIso8601String()}');
         notifyListeners();
+        await requestTelemetrySnapshot();
       }
     } catch (e) {
       _log('ERR', 'CTS time sync error: $e');
@@ -422,21 +441,43 @@ class HasioBleService extends ChangeNotifier {
     await sendHasioCommand('LIGHT');
   }
 
+  Future<void> sendNotification({
+    required bool urgent,
+    required String source,
+    required String title,
+    required String body,
+  }) async {
+    final cleanSrc = source.replaceAll('|', '/').trim();
+    final cleanTitle = title.replaceAll('|', '/').trim();
+    final cleanBody = body.replaceAll('|', '/').replaceAll('\n', ' ').trim();
+    var wire = 'NOTIF:${urgent ? 1 : 0}:$cleanSrc|$cleanTitle|$cleanBody';
+    if (wire.length > 240) {
+      wire = wire.substring(0, 240);
+    }
+    await sendHasioCommand(wire);
+  }
+
+  Future<void> dismissWatchNotification() async {
+    await sendHasioCommand('NOTIF_CLEAR');
+  }
+
   Future<void> requestTelemetrySnapshot() async {
     await sendHasioCommand('SNAP');
   }
 
   Future<void> syncLogsIncremental({bool fullResync = false}) async {
     int minSeq = 0;
-    if (!fullResync && _logRecords.isNotEmpty) {
+    final hasSensorRecords = _logRecords.any((r) => r.type == 'sensor');
+    if (!fullResync && hasSensorRecords) {
       for (final r in _logRecords) {
-        if (r.seq >= minSeq) {
+        if (r.type == 'sensor' && r.seq >= minSeq) {
           minSeq = r.seq + 1;
         }
       }
     }
     _syncInProgress = true;
     _syncReceivedThisRun = 0;
+    _armSyncWatchdog();
     notifyListeners();
     _log('SYNC', 'Requesting flash log sync from seq >= $minSeq...');
     await sendHasioCommand('SYNC:$minSeq');
@@ -503,8 +544,11 @@ class HasioBleService extends ChangeNotifier {
       nextSeq: 720,
       fsUsedKb: 256,
       findingWatch: false,
+      watchUtcEpochMs: now.millisecondsSinceEpoch - 340,
+      watchTzOffsetMin: now.timeZoneOffset.inMinutes,
       timestamp: now,
     );
+    _lastCtsSync = now.subtract(const Duration(minutes: 4, seconds: 18));
 
     _rssiHistory.clear();
     for (int i = 0; i < 48; i++) {

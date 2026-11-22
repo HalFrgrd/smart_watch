@@ -101,6 +101,7 @@ void feedback_mgr_stop_melody(void);
 
 /* Loud 50%-duty-cycle looping "Find My Watch" alarm + backlight flash */
 void feedback_mgr_start_find_my_watch(enum watch_tune_id tune);
+void feedback_mgr_start_urgent_notif(void);
 void feedback_mgr_stop_find_my_watch(void);
 bool feedback_mgr_is_finding_watch(void);
 

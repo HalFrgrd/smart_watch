@@ -308,6 +308,15 @@ uint32_t time_mgr_get_unix_sec(void)
 	return (uint32_t)ep_s;
 }
 
+int64_t time_mgr_get_utc_epoch_ms(void)
+{
+	(void)k_mutex_lock(&time_mutex, K_FOREVER);
+	int64_t ep_ms = current_epoch_ms_locked();
+
+	(void)k_mutex_unlock(&time_mutex);
+	return ep_ms;
+}
+
 int time_mgr_set_unix_sec(uint32_t unix_ts, enum watch_time_source src)
 {
 	if (unix_ts < 1700000000U) {

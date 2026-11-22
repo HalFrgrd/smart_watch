@@ -50,6 +50,8 @@ class HasioLiveTelemetry {
   final int nextSeq;
   final int fsUsedKb;
   final bool findingWatch;
+  final int watchUtcEpochMs;
+  final int watchTzOffsetMin;
   final DateTime timestamp;
 
   const HasioLiveTelemetry({
@@ -72,12 +74,32 @@ class HasioLiveTelemetry {
     required this.nextSeq,
     required this.fsUsedKb,
     required this.findingWatch,
+    required this.watchUtcEpochMs,
+    required this.watchTzOffsetMin,
     required this.timestamp,
   });
 
   double get vbatV => vbatMv / 1000.0;
   double get ibatMa => ibatUa / 1000.0;
   double get powerMw => (vbatMv * ibatUa.abs()) / 1000000.0;
+
+  /// Clock error in seconds (Watch UTC - Phone UTC at snapshot reception).
+  double get clockErrorSec {
+    if (watchUtcEpochMs <= 0) return 0.0;
+    return (watchUtcEpochMs - timestamp.millisecondsSinceEpoch) / 1000.0;
+  }
+
+  /// What the watch thinks its local wall-clock time is (extrapolated to [now]).
+  DateTime watchLocalTimeAt(DateTime now) {
+    final elapsedMs = now.difference(timestamp).inMilliseconds.clamp(0, 60000);
+    final baseUtcMs = watchUtcEpochMs > 0
+        ? (watchUtcEpochMs + elapsedMs)
+        : now.millisecondsSinceEpoch;
+    return DateTime.fromMillisecondsSinceEpoch(
+      baseUtcMs + watchTzOffsetMin * 60000,
+      isUtc: true,
+    );
+  }
 
   String get chgStateLabel {
     switch (chgState) {
@@ -115,6 +137,8 @@ class HasioLiveTelemetry {
       nextSeq: (j['seq'] as num?)?.toInt() ?? 0,
       fsUsedKb: (j['kb'] as num?)?.toInt() ?? 0,
       findingWatch: ((j['find'] as num?)?.toInt() ?? 0) != 0,
+      watchUtcEpochMs: (j['ep'] as num?)?.toInt() ?? 0,
+      watchTzOffsetMin: (j['tz'] as num?)?.toInt() ?? 0,
       timestamp: DateTime.now(),
     );
   }
@@ -162,20 +186,24 @@ class HasioLogRecord {
       final j = jsonDecode(trimmed) as Map<String, dynamic>;
       final type = (j['type'] as String?) ?? 'unknown';
       if (type == 'sync_done') return null;
+      final rawUsb = j['usb'];
+      final bool? usbVal = rawUsb is bool
+          ? rawUsb
+          : (rawUsb is num ? rawUsb.toInt() != 0 : null);
       return HasioLogRecord(
         rawJson: trimmed,
         type: type,
         seq: (j['seq'] as num?)?.toInt() ?? 0,
         bootId: (j['boot'] as num?)?.toInt() ?? 0,
         unixSec: (j['unix_s'] as num?)?.toInt() ?? 0,
-        uptimeSec: (j['up_s'] as num?)?.toInt() ?? 0,
+        uptimeSec: ((j['uptime_s'] ?? j['up_s']) as num?)?.toInt() ?? 0,
         tempC: (j['temp_c'] as num?)?.toDouble(),
         rhPct: (j['rh_pct'] as num?)?.toDouble(),
         stepsDelta: (j['steps'] as num?)?.toInt(),
         activity: j['act'] as String?,
-        socPct: (j['soc'] as num?)?.toInt(),
+        socPct: ((j['soc_pct'] ?? j['soc']) as num?)?.toInt(),
         vbatMv: (j['vbat_mv'] as num?)?.toInt(),
-        usbPresent: j['usb'] == null ? null : ((j['usb'] as num).toInt() != 0),
+        usbPresent: usbVal,
       );
     } catch (_) {
       return null;

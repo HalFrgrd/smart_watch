@@ -579,6 +579,23 @@ void feedback_mgr_start_find_my_watch(enum watch_tune_id tune)
 	(void)k_work_reschedule(&melody_step_work, K_NO_WAIT);
 }
 
+void feedback_mgr_start_urgent_notif(void)
+{
+	feedback_mgr_trigger_backlight_5s();
+	if (!sound_enabled || !pwm_is_ready_dt(&buzzer_pwm)) {
+		return;
+	}
+	(void)k_work_cancel_delayable(&buzzer_off_work);
+	active_tune_id = WATCH_TUNE_MAX_4KHZ_LOUD;
+	melody_idx = 0U;
+	melody_in_gap = false;
+	melody_paused = false;
+	melody_force_play = false; /* Respects sound_enabled (mute) setting */
+	melody_find_mode = true;
+	melody_playing = true;
+	(void)k_work_reschedule(&melody_step_work, K_NO_WAIT);
+}
+
 void feedback_mgr_stop_find_my_watch(void)
 {
 	feedback_mgr_stop_melody();

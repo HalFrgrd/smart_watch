@@ -29,6 +29,7 @@
 #include "hal/lpm013m126a.h"
 #include "managers/feedback_mgr.h"
 #include "managers/power_mgr.h"
+#include "ui/notif_popup.h"
 #include "ui/status_bar.h"
 
 #include <zephyr/kernel.h>
@@ -93,6 +94,12 @@ static void dispatch_button(enum watch_button_id btn, enum watch_input_type type
 		.type = type,
 		.stuck_mask = 0U,
 	};
+
+	/* Give ephemeral notification popup first refusal on input (mirrors app_mgr.c) */
+	if (notif_popup_on_input(&msg)) {
+		dirty = true;
+		return;
+	}
 
 	/* Give active screen/popup first refusal on input (mirrors app_mgr.c) */
 	if (cur_app != NULL && cur_app->on_input != NULL) {
@@ -314,6 +321,25 @@ static int run_headless_snap(const char *out_dir)
 			}
 		}
 	}
+
+	/* Render full-screen ephemeral notification popup with muted speaker in status bar */
+	feedback_mgr_toggle_sound();
+	notif_popup_show_wire(
+		"1:PHONE CALL|ALICE SMITH|"
+		"Hey! Are we still meeting at the lab at 15:30 to test the new watch "
+		"notifications, check the BMM150 compass calibration, and verify the "
+		"LED2 backlight time popup?");
+	notif_popup_render();
+	{
+		char path[256];
+
+		snprintf(path, sizeof(path), "%s/05_notif_popup.bmp", out_dir);
+		if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+			printf("[SIM] Saved %s\n", path);
+		}
+	}
+	notif_popup_dismiss();
+	feedback_mgr_toggle_sound();
 	return 0;
 }
 
@@ -599,7 +625,11 @@ int main(int argc, char **argv)
 		bool continuous = (cur_app != NULL && cur_app->active_tick_ms > 0U);
 
 		if ((continuous || dirty) && cur_app != NULL && cur_app->on_render != NULL) {
-			cur_app->on_render(current_pwr_state());
+			if (notif_popup_is_active()) {
+				notif_popup_render();
+			} else {
+				cur_app->on_render(current_pwr_state());
+			}
 			ui_draw_backlight_time_popup();
 			sim_fb_to_argb8888(argb, bl_on, (int)feedback_mgr_get_light_level());
 			SDL_UpdateTexture(tex, NULL, argb, (int)LPM_WIDTH * 4);

@@ -2,19 +2,11 @@
  * Copyright (c) 2026 SmartWatch Project
  * SPDX-License-Identifier: Apache-2.0
  *
- * Shared Buzzer Melody Library (Firmware PWM20 + Desktop SDL2 Simulator):
- *   0. Edvard Grieg  — "Morning Mood" (Peer Gynt, Op. 46 No. 1)
- *   1. Darude        — "Sandstorm"
- *   2. John Williams — "The Imperial March" (Star Wars)
- *   3. C418          — "Sweden" (Minecraft - Calm 3)
- *   4. C418          — "Wet Hands" (Minecraft)
- *
- * Pitched in octaves 5–7 (587–3136 Hz) for crisp acoustic output on the
- * CMT-4023S-SMT-TR magnetic watch buzzer.
+ * Shared Buzzer Melody Library (Firmware PWM20 + Desktop SDL2 Simulator)
  */
 
-#ifndef SMARTWATCH_MORNING_MOOD_MELODY_H_
-#define SMARTWATCH_MORNING_MOOD_MELODY_H_
+#ifndef SMARTWATCH_MANAGERS_WATCH_TUNES_H_
+#define SMARTWATCH_MANAGERS_WATCH_TUNES_H_
 
 #include <stddef.h>
 #include <stdint.h>
@@ -289,4 +281,4 @@ static const struct watch_tune_def watch_tunes[] = {
 	},
 };
 
-#endif /* SMARTWATCH_MORNING_MOOD_MELODY_H_ */
+#endif /* SMARTWATCH_MANAGERS_WATCH_TUNES_H_ */

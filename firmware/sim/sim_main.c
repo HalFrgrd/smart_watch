@@ -286,8 +286,15 @@ static int run_headless_snap(const char *out_dir)
 			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
 				printf("[SIM] Saved %s\n", path);
 			}
-			/* Stop buzzer with SW_1 and scroll down to Mode 6 (System Info) */
+			/* Stop buzzer with SW_1 and scroll down to Mode 6 (Compass) */
 			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
+			cur_app->on_render(current_pwr_state());
+			snprintf(path, sizeof(path), "%s/03_sensors_compass.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+				printf("[SIM] Saved %s\n", path);
+			}
+			/* Scroll down to Mode 7 (System Info) */
 			dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
 			cur_app->on_render(current_pwr_state());
 			snprintf(path, sizeof(path), "%s/03_sensors_sys.bmp", out_dir);

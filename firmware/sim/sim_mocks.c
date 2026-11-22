@@ -13,7 +13,7 @@
 #include "hal/lpm013m126a.h"
 #include "managers/ble_mgr.h"
 #include "managers/feedback_mgr.h"
-#include "managers/morning_mood_melody.h"
+#include "managers/watch_tunes.h"
 #include "managers/flash_log.h"
 #include "managers/power_mgr.h"
 #include "managers/sensor_mgr.h"
@@ -1041,6 +1041,8 @@ void sensor_mgr_get_env_history(uint16_t span_min, struct sensor_env_history *ou
 static bool cube_autospin = true;
 static bool cube_dragging;
 static float drag_gx, drag_gy, drag_gz;
+static bool sim_compass_fast_poll;
+static int64_t sim_last_compass_poll_ms;
 
 int sensor_mgr_init(void)
 {
@@ -1055,6 +1057,12 @@ void sensor_mgr_acquire(uint32_t lease_mask)
 void sensor_mgr_release(uint32_t lease_mask)
 {
 	(void)lease_mask;
+}
+
+void sensor_mgr_set_compass_fast_poll(bool enable)
+{
+	sim_compass_fast_poll = enable;
+	sim_last_compass_poll_ms = k_uptime_get();
 }
 
 void sensor_mgr_get_snapshot(struct watch_sensor_msg *out)
@@ -1158,6 +1166,13 @@ void sim_mocks_tick(void)
 		sim_last_ble_poll_ms = now_ms;
 		sim_ble_push_next_rssi();
 		emit_ble();
+	}
+	if (sim_compass_fast_poll && (now_ms - sim_last_compass_poll_ms) >= 50LL) {
+		sim_last_compass_poll_ms = now_ms;
+		union watch_zbus_msg_buf buf;
+
+		buf.sensor = sim_sensor;
+		sim_notify_event(WATCH_EVT_SENSOR, &buf);
 	}
 }
 

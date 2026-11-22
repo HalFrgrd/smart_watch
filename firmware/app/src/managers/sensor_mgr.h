@@ -70,6 +70,7 @@ void sensor_mgr_release(uint32_t lease_mask);
 void sensor_mgr_get_snapshot(struct watch_sensor_msg *out);
 bool sensor_mgr_get_cached_temp_c(float *out_temp_c);
 int sensor_mgr_read_9dof_fast(struct imu_9dof_sample *out);
+void sensor_mgr_set_compass_fast_poll(bool enable);
 
 void sensor_mgr_poll_bmi_now(void);
 void sensor_mgr_notify_date_changed(void);

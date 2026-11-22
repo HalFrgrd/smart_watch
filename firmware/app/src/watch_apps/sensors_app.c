@@ -29,6 +29,7 @@ enum sensor_debug_mode {
 	SDBG_MODE_BLE,
 	SDBG_MODE_LED,
 	SDBG_MODE_BUZZER,
+	SDBG_MODE_COMPASS,
 	SDBG_MODE_SYSTEM,
 	SDBG_MODE_COUNT
 };
@@ -73,6 +74,15 @@ static uint8_t cur_mode = (uint8_t)SDBG_MODE_BMI_LOG;
 static uint8_t env_span_idx = 1U; /* Default: 1H */
 static uint8_t ble_span_idx = 0U; /* Default: 30S */
 static uint8_t led_focus = (uint8_t)LED_FOCUS_PAGE;
+
+/* Compass hard-iron calibration & smoothed North unit vector state */
+static float cmp_mag_min[3] = {  1e6f,  1e6f,  1e6f };
+static float cmp_mag_max[3] = { -1e6f, -1e6f, -1e6f };
+static float cmp_mag_off[3] = {  0.0f,  0.0f,  0.0f };
+static bool cmp_cal_ready;
+static bool cmp_dir_seeded;
+static float cmp_dir_x;
+static float cmp_dir_y = 1.0f;
 
 static const char *activity_str(enum imu_activity act)
 {
@@ -1256,10 +1266,323 @@ static void render_buzzer_debug(void)
 		     act2, LPM_BLACK, LPM_WHITE, 1U);
 }
 
+static void reset_compass_cal(void)
+{
+	for (int k = 0; k < 3; k++) {
+		cmp_mag_min[k] =  1e6f;
+		cmp_mag_max[k] = -1e6f;
+		cmp_mag_off[k] =  0.0f;
+	}
+	cmp_cal_ready = false;
+	cmp_dir_seeded = false;
+}
+
+static void draw_circle_ring(int16_t cx, int16_t cy, int16_t r_outer, int16_t r_inner,
+			     uint8_t color)
+{
+	int32_t ro2 = (int32_t)r_outer * (int32_t)r_outer;
+	int32_t ri2 = (int32_t)r_inner * (int32_t)r_inner;
+
+	for (int16_t dy = -r_outer; dy <= r_outer; dy++) {
+		int16_t py = (int16_t)(cy + dy);
+
+		if (py < 0 || py >= (int16_t)LPM_HEIGHT) {
+			continue;
+		}
+		int32_t dy2 = (int32_t)dy * (int32_t)dy;
+
+		for (int16_t dx = -r_outer; dx <= r_outer; dx++) {
+			int32_t d2 = (int32_t)dx * (int32_t)dx + dy2;
+
+			if (d2 <= ro2 && d2 >= ri2) {
+				int16_t px = (int16_t)(cx + dx);
+
+				if (px >= 0 && px < (int16_t)LPM_WIDTH) {
+					lpm_fb_set_pixel((uint16_t)px, (uint16_t)py, color);
+				}
+			}
+		}
+	}
+}
+
+static void fill_circle_disc(int16_t cx, int16_t cy, int16_t r, uint8_t color)
+{
+	int32_t r2 = (int32_t)r * (int32_t)r;
+
+	for (int16_t dy = -r; dy <= r; dy++) {
+		int16_t py = (int16_t)(cy + dy);
+
+		if (py < 0 || py >= (int16_t)LPM_HEIGHT) {
+			continue;
+		}
+		int32_t dy2 = (int32_t)dy * (int32_t)dy;
+
+		for (int16_t dx = -r; dx <= r; dx++) {
+			if ((int32_t)dx * (int32_t)dx + dy2 <= r2) {
+				int16_t px = (int16_t)(cx + dx);
+
+				if (px >= 0 && px < (int16_t)LPM_WIDTH) {
+					lpm_fb_set_pixel((uint16_t)px, (uint16_t)py, color);
+				}
+			}
+		}
+	}
+}
+
+static const char *cardinal_from_deg(int deg)
+{
+	static const char *const dirs[8] = {
+		"N", "NE", "E", "SE", "S", "SW", "W", "NW"
+	};
+	int idx = ((deg + 22) / 45) & 7;
+
+	return dirs[idx];
+}
+
+static void render_compass_debug(void)
+{
+	struct imu_9dof_sample s;
+	float mx = 0.0f, my = 25.0f, mz = 0.0f;
+	float ax = 0.0f, ay = 0.0f, az = 9.81f;
+	float field_ut = 0.0f;
+	bool valid = false;
+
+	if (sensor_mgr_read_9dof_fast(&s) == 0 && s.mag_valid) {
+		valid = true;
+		ax = s.ax_ms2;
+		ay = s.ay_ms2;
+		az = s.az_ms2;
+
+		float raw_m[3] = { s.mx_ut, s.my_ut, s.mz_ut };
+		float raw_norm = sqrtf(raw_m[0] * raw_m[0] +
+				       raw_m[1] * raw_m[1] +
+				       raw_m[2] * raw_m[2]);
+
+		if (raw_norm > 1.0f && raw_norm < 2500.0f) {
+			int ready_axes = 0;
+
+			for (int k = 0; k < 3; k++) {
+				if (raw_m[k] < cmp_mag_min[k]) {
+					cmp_mag_min[k] = raw_m[k];
+				}
+				if (raw_m[k] > cmp_mag_max[k]) {
+					cmp_mag_max[k] = raw_m[k];
+				}
+				/* Always subtract the live running midpoint to cancel battery/buzzer DC offset immediately */
+				cmp_mag_off[k] = 0.5f * (cmp_mag_min[k] + cmp_mag_max[k]);
+				if ((cmp_mag_max[k] - cmp_mag_min[k]) >= 10.0f) {
+					ready_axes++;
+				}
+			}
+			if (ready_axes >= 2) {
+				cmp_cal_ready = true;
+			}
+		}
+
+		mx = raw_m[0] - cmp_mag_off[0];
+		my = raw_m[1] - cmp_mag_off[1];
+		mz = raw_m[2] - cmp_mag_off[2];
+		field_ut = sqrtf(mx * mx + my * my + mz * mz);
+
+		/* Soft-iron span normalization on X/Y to remove elliptical battery shielding distortion */
+		float span_x = cmp_mag_max[0] - cmp_mag_min[0];
+		float span_y = cmp_mag_max[1] - cmp_mag_min[1];
+		float hx = mx;
+		float hy = my;
+
+		if (span_x >= 6.0f && span_y >= 6.0f) {
+			float avg_span = 0.5f * (span_x + span_y);
+
+			hx = mx * (avg_span / span_x);
+			hy = my * (avg_span / span_y);
+		} else {
+			/* 3D Tilt Compensation using BMI270 gravity vector */
+			float anorm = sqrtf(ax * ax + ay * ay + az * az);
+
+			if (anorm > 3.0f && anorm < 18.0f) {
+				float ux = ax / anorm;
+				float uy = ay / anorm;
+				float uz = az / anorm;
+
+				if (uz > -0.80f) {
+					float inv_1puz = 1.0f / (1.0f + uz);
+
+					hx = (1.0f - ux * ux * inv_1puz) * mx -
+					     (ux * uy * inv_1puz) * my -
+					     ux * mz;
+					hy = -(ux * uy * inv_1puz) * mx +
+					     (1.0f - uy * uy * inv_1puz) * my -
+					     uy * mz;
+				}
+			}
+		}
+
+		float hnorm = sqrtf(hx * hx + hy * hy);
+
+		if (hnorm > 0.25f) {
+			float nx = hx / hnorm;
+			float ny = hy / hnorm;
+
+			if (!cmp_dir_seeded) {
+				cmp_dir_x = nx;
+				cmp_dir_y = ny;
+				cmp_dir_seeded = true;
+			} else {
+				cmp_dir_x = 0.55f * cmp_dir_x + 0.45f * nx;
+				cmp_dir_y = 0.55f * cmp_dir_y + 0.45f * ny;
+				float dn = sqrtf(cmp_dir_x * cmp_dir_x + cmp_dir_y * cmp_dir_y);
+
+				if (dn > 1e-4f) {
+					cmp_dir_x /= dn;
+					cmp_dir_y /= dn;
+				}
+			}
+		}
+	}
+
+	/* Heading in degrees (0 = North at 12 o'clock, 90 = East, 180 = South, 270 = West) */
+	float hdg_rad = atan2f(-cmp_dir_x, cmp_dir_y);
+	int hdg_deg = (int)lroundf(hdg_rad * 57.2957795f);
+
+	while (hdg_deg < 0) {
+		hdg_deg += 360;
+	}
+	hdg_deg %= 360;
+
+	char badge_buf[16];
+
+	snprintf(badge_buf, sizeof(badge_buf), "%03d %s",
+		 hdg_deg, cardinal_from_deg(hdg_deg));
+	draw_header("COMPASS", badge_buf,
+		    cmp_cal_ready ? LPM_GREEN : LPM_YELLOW, LPM_BLACK);
+	draw_left_scrollbar();
+
+	/* Compass Dial Geometry (`cx = 91, cy = 96, R_outer = 64`) */
+	const int16_t cx = 91;
+	const int16_t cy = 96;
+	const int16_t r_outer = 64;
+
+	/* Outer double bezel ring */
+	draw_circle_ring(cx, cy, r_outer, r_outer - 2, LPM_BLACK);
+	draw_circle_ring(cx, cy, r_outer - 6, r_outer - 6, LPM_BLACK);
+
+	/* Fixed 12-o'clock top lubber triangle marker just above outer ring */
+	lpm_fb_fill_quad(cx, cy - r_outer - 1,
+			 cx - 4, cy - r_outer - 6,
+			 cx + 4, cy - r_outer - 6,
+			 cx + 4, cy - r_outer - 6,
+			 LPM_RED);
+
+	/* 24 degree ticks around the perimeter (every 15 deg) */
+	for (int deg = 0; deg < 360; deg += 15) {
+		float ang = (float)deg * 0.0174532925f;
+		float sa = sinf(ang);
+		float ca = cosf(ang);
+		int16_t r1 = r_outer - 2;
+		int16_t r0 = ((deg % 90) == 0) ? (r_outer - 8) :
+			     ((deg % 45) == 0) ? (r_outer - 6) :
+						 (r_outer - 5);
+		int16_t x0 = (int16_t)lroundf((float)cx + (float)r0 * sa);
+		int16_t y0 = (int16_t)lroundf((float)cy - (float)r0 * ca);
+		int16_t x1 = (int16_t)lroundf((float)cx + (float)r1 * sa);
+		int16_t y1 = (int16_t)lroundf((float)cy - (float)r1 * ca);
+
+		if ((deg % 90) == 0) {
+			lpm_fb_draw_line_thick(x0, y0, x1, y1, LPM_BLACK);
+		} else {
+			lpm_fb_set_pixel((uint16_t)x0, (uint16_t)y0, LPM_BLACK);
+			lpm_fb_set_pixel((uint16_t)x1, (uint16_t)y1, LPM_BLACK);
+		}
+	}
+
+	/*
+	 * Rotating Compass Rose Cardinal Labels (N, E, S, W) at R = 48
+	 * North vector in screen coordinates is (+cmp_dir_x, -cmp_dir_y)
+	 * East  vector in screen coordinates is (+cmp_dir_y, +cmp_dir_x)
+	 */
+	const float r_card = 47.0f;
+	static const struct {
+		const char *lbl;
+		float nf;
+		float ef;
+		uint8_t fg;
+	} card_pts[4] = {
+		{ "N",  1.0f,  0.0f, LPM_RED   },
+		{ "E",  0.0f,  1.0f, LPM_BLACK },
+		{ "S", -1.0f,  0.0f, LPM_BLACK },
+		{ "W",  0.0f, -1.0f, LPM_BLACK },
+	};
+
+	for (int i = 0; i < 4; i++) {
+		float vx = card_pts[i].nf * cmp_dir_x + card_pts[i].ef * cmp_dir_y;
+		float vy = card_pts[i].nf * cmp_dir_y - card_pts[i].ef * cmp_dir_x;
+		int16_t lx = (int16_t)lroundf((float)cx + r_card * vx) - 2;
+		int16_t ly = (int16_t)lroundf((float)cy - r_card * vy) - 3;
+
+		ui_draw_text((uint16_t)lx, (uint16_t)ly,
+			     card_pts[i].lbl, card_pts[i].fg, LPM_WHITE, 1U);
+	}
+
+	/*
+	 * Two-Half Diamond Compass Needle pointing to Magnetic North:
+	 *   North Tip  = (cx + R_tip * cmp_dir_x,  cy - R_tip * cmp_dir_y)  [LPM_RED]
+	 *   South Tail = (cx - R_tail * cmp_dir_x, cy + R_tail * cmp_dir_y) [LPM_CYAN]
+	 *   Side Wings = (cx +/- R_wing * cmp_dir_y, cy +/- R_wing * cmp_dir_x)
+	 */
+	const float r_tip  = 39.0f;
+	const float r_tail = 35.0f;
+	const float r_wing = 7.5f;
+
+	int16_t nx = (int16_t)lroundf((float)cx + r_tip * cmp_dir_x);
+	int16_t ny = (int16_t)lroundf((float)cy - r_tip * cmp_dir_y);
+	int16_t sx = (int16_t)lroundf((float)cx - r_tail * cmp_dir_x);
+	int16_t sy = (int16_t)lroundf((float)cy + r_tail * cmp_dir_y);
+	int16_t wx1 = (int16_t)lroundf((float)cx - r_wing * cmp_dir_y);
+	int16_t wy1 = (int16_t)lroundf((float)cy - r_wing * cmp_dir_x);
+	int16_t wx2 = (int16_t)lroundf((float)cx + r_wing * cmp_dir_y);
+	int16_t wy2 = (int16_t)lroundf((float)cy + r_wing * cmp_dir_x);
+
+	/* South needle half (Cyan with Black border) */
+	lpm_fb_fill_quad(sx, sy, wx1, wy1, cx, cy, wx2, wy2, LPM_CYAN);
+	lpm_fb_draw_line_thick(sx, sy, wx1, wy1, LPM_BLACK);
+	lpm_fb_draw_line_thick(sx, sy, wx2, wy2, LPM_BLACK);
+
+	/* North needle half (Red with Black border) */
+	lpm_fb_fill_quad(nx, ny, wx1, wy1, cx, cy, wx2, wy2, LPM_RED);
+	lpm_fb_draw_line_thick(nx, ny, wx1, wy1, LPM_BLACK);
+	lpm_fb_draw_line_thick(nx, ny, wx2, wy2, LPM_BLACK);
+	lpm_fb_draw_line_thick(wx1, wy1, wx2, wy2, LPM_BLACK);
+
+	/* Center pivot hub (Yellow brass cap with Black ring & center pin) */
+	fill_circle_disc(cx, cy, 5, LPM_BLACK);
+	fill_circle_disc(cx, cy, 3, LPM_YELLOW);
+	fill_circle_disc(cx, cy, 1, LPM_BLACK);
+
+	/* Corner Telemetry Readouts outside the R=64 dial */
+	char ut_buf[16];
+	char xy_l[16];
+	char xy_r[16];
+
+	snprintf(ut_buf, sizeof(ut_buf), "%uUT",
+		 valid ? (unsigned int)lroundf(field_ut) : 0U);
+	ui_draw_text(10U, 22U, ut_buf, LPM_BLACK, LPM_WHITE, 1U);
+	ui_draw_text(146U, 22U, !valid ? "ERR" : (cmp_cal_ready ? "CAL" : "ROT"),
+		     !valid ? LPM_RED : (cmp_cal_ready ? LPM_GREEN : LPM_YELLOW),
+		     LPM_WHITE, 1U);
+
+	snprintf(xy_l, sizeof(xy_l), "X:%+d", valid ? (int)lroundf(mx) : 0);
+	snprintf(xy_r, sizeof(xy_r), "Y:%+d", valid ? (int)lroundf(my) : 0);
+	ui_draw_text(10U, 162U, xy_l, LPM_BLACK, LPM_WHITE, 1U);
+	uint16_t yr_w = ui_text_width(xy_r, 1U);
+
+	ui_draw_text((uint16_t)(166U - yr_w), 162U, xy_r, LPM_BLACK, LPM_WHITE, 1U);
+}
+
 static void sync_mode_side_effects(void)
 {
 	ble_mgr_set_debug_fast_poll(cur_mode == (uint8_t)SDBG_MODE_BLE);
 	feedback_mgr_set_led_continuous(cur_mode == (uint8_t)SDBG_MODE_LED);
+	sensor_mgr_set_compass_fast_poll(cur_mode == (uint8_t)SDBG_MODE_COMPASS);
 	if (cur_mode != (uint8_t)SDBG_MODE_LED) {
 		led_focus = (uint8_t)LED_FOCUS_PAGE;
 	}
@@ -1280,6 +1603,7 @@ static void sensors_on_exit(void)
 	ble_mgr_set_debug_fast_poll(false);
 	feedback_mgr_set_led_continuous(false);
 	feedback_mgr_stop_buzzer_debug();
+	sensor_mgr_set_compass_fast_poll(false);
 	led_focus = (uint8_t)LED_FOCUS_PAGE;
 }
 
@@ -1301,6 +1625,8 @@ static void sensors_on_render(enum watch_power_state pwr_state)
 		render_led_debug();
 	} else if (cur_mode == (uint8_t)SDBG_MODE_BUZZER) {
 		render_buzzer_debug();
+	} else if (cur_mode == (uint8_t)SDBG_MODE_COMPASS) {
+		render_compass_debug();
 	} else {
 		render_system_info();
 	}
@@ -1406,6 +1732,11 @@ static bool sensors_on_input(const struct watch_input_msg *in)
 			}
 			if (cur_mode == (uint8_t)SDBG_MODE_BUZZER) {
 				feedback_mgr_toggle_buzzer_debug();
+				return true;
+			}
+			if (cur_mode == (uint8_t)SDBG_MODE_COMPASS) {
+				reset_compass_cal();
+				feedback_mgr_click();
 				return true;
 			}
 			if (cur_mode == (uint8_t)SDBG_MODE_SYSTEM) {

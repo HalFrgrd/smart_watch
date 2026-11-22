@@ -13,7 +13,7 @@
  */
 
 #include "managers/feedback_mgr.h"
-#include "managers/morning_mood_melody.h"
+#include "managers/watch_tunes.h"
 #include "events/watch_events.h"
 #include "hal/lpm013m126a.h"
 #include "hal/ws2812_nrf54.h"

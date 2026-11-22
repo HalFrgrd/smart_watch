@@ -3,11 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * SDL2 Pulse-Wave Buzzer Synthesizer for SmartWatch rev13 Desktop Simulator
- * Shares `morning_mood_melody.h` directly with the embedded firmware!
+ * Shares `watch_tunes.h` directly with the embedded firmware!
  */
 
 #include "sim_internal.h"
-#include "managers/morning_mood_melody.h"
+#include "managers/watch_tunes.h"
 
 #include <zephyr/kernel.h>
 #include <SDL2/SDL.h>

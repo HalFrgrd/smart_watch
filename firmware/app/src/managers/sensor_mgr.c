@@ -582,6 +582,36 @@ int sensor_mgr_read_9dof_fast(struct imu_9dof_sample *out)
 	return imu_mag_ll_read_9dof_screen(out);
 }
 
+static bool compass_fast_poll_active;
+
+static void compass_poll_work_fn(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(compass_poll_work, compass_poll_work_fn);
+
+static void compass_poll_work_fn(struct k_work *work)
+{
+	ARG_UNUSED(work);
+	if (!compass_fast_poll_active) {
+		return;
+	}
+	(void)zbus_chan_notify(&chan_sensor, K_NO_WAIT);
+	(void)k_work_reschedule(&compass_poll_work, K_MSEC(50U));
+}
+
+void sensor_mgr_set_compass_fast_poll(bool enable)
+{
+	if (enable == compass_fast_poll_active) {
+		return;
+	}
+	compass_fast_poll_active = enable;
+	if (enable) {
+		sensor_mgr_acquire(WATCH_LEASE_IMU_60HZ | WATCH_LEASE_MAG_30HZ);
+		(void)k_work_reschedule(&compass_poll_work, K_MSEC(50U));
+	} else {
+		(void)k_work_cancel_delayable(&compass_poll_work);
+		sensor_mgr_release(WATCH_LEASE_IMU_60HZ | WATCH_LEASE_MAG_30HZ);
+	}
+}
+
 void sensor_mgr_poll_bmi_now(void)
 {
 	process_bmi_wearable_update(true);

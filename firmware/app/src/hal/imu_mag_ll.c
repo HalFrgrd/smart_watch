@@ -80,10 +80,28 @@ static bool mag_streaming;
 static bool aps_enabled;
 static uint8_t saved_if_conf;
 
+static int aux_wait_idle(void)
+{
+	uint8_t status = 0U;
+
+	for (int i = 0; i < 10; i++) {
+		k_msleep(1);
+		if (i2c_reg_read_byte(i2c_bus, BMI270_I2C_ADDR, 0x03U, &status) == 0 &&
+		    (status & BIT(2)) == 0U) {
+			return 0;
+		}
+	}
+	return -EBUSY;
+}
+
 static int aux_write_reg(uint8_t reg, uint8_t val)
 {
-	int ret = i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x4FU, val);
+	int ret = i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x4CU, 0x80U);
 
+	if (ret != 0) {
+		return ret;
+	}
+	ret = i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x4FU, val);
 	if (ret != 0) {
 		return ret;
 	}
@@ -91,7 +109,8 @@ static int aux_write_reg(uint8_t reg, uint8_t val)
 	if (ret != 0) {
 		return ret;
 	}
-	k_msleep(3);
+	k_msleep(2);
+	(void)aux_wait_idle();
 	return 0;
 }
 
@@ -113,7 +132,8 @@ static int aux_read_block(uint8_t start_reg, uint8_t *dst, size_t len)
 		if (ret != 0) {
 			return ret;
 		}
-		k_msleep(3);
+		k_msleep(2);
+		(void)aux_wait_idle();
 		ret = i2c_burst_read(i2c_bus, BMI270_I2C_ADDR, 0x04U, chunk, 8U);
 		if (ret != 0) {
 			return ret;
@@ -372,14 +392,15 @@ int imu_mag_ll_enter_9dof_fast(bool enable_mag)
 
 	(void)k_mutex_lock(&imu_bus_mutex, K_FOREVER);
 
-	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_PWR_CONF, 0x02U); /* adv_power_save = 0 */
+	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_PWR_CONF, 0x00U); /* adv_power_save = 0 */
 	k_busy_wait(500U);
 	aps_enabled = false;
 
 	uint8_t pwr_ctrl = 0x0EU; /* Temp + Accel + Gyro ON */
 
-	if (enable_mag && bmm_present) {
+	if (enable_mag) {
 		pwr_ctrl |= 0x01U; /* Aux I2C ON */
+		(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x68U, 0x00U);
 		(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x6BU, saved_if_conf | BIT(5));
 	}
 
@@ -388,28 +409,44 @@ int imu_mag_ll_enter_9dof_fast(bool enable_mag)
 	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x41U, 0x01U); /* Accel +/-4g */
 	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x42U, 0xE9U); /* Gyro 200 Hz perf */
 	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x43U, 0x00U); /* Gyro +/-2000 dps */
+	k_msleep(5);
 
 	mag_streaming = false;
-	if (enable_mag && bmm_present) {
+	if (enable_mag) {
 		(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x4BU,
 					 (uint8_t)(BMM150_I2C_ADDR << 1));
-		(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x4CU, 0x83U);
+		(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x4CU, 0x80U);
 		k_msleep(3);
 
 		/* Wake BMM150 from Suspend -> Sleep -> Regular 30 Hz Continuous Normal Mode */
 		(void)aux_write_reg(0x4BU, 0x01U);
-		k_msleep(4);
-		(void)aux_write_reg(0x51U, 0x04U); /* REP_XY = 9 */
-		(void)aux_write_reg(0x52U, 0x0EU); /* REP_Z  = 15 */
-		(void)aux_write_reg(0x4CU, 0x38U); /* ODR = 30 Hz Normal */
-
-		/* Prime first 8-byte Aux read of BMM150 DATA (0x42..0x49) */
-		(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x4CU, 0x83U);
-		(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x4DU, 0x42U);
-		k_msleep(10);
-		mag_streaming = true;
-	} else {
 		k_msleep(5);
+
+		uint8_t bmm_id = 0U;
+
+		if (aux_read_block(0x40U, &bmm_id, 1U) == 0 && bmm_id == BMM150_CHIP_ID_VAL) {
+			bmm_present = true;
+			if (bmm_trim.xyz1 == 0U &&
+			    aux_read_block(0x5DU, (uint8_t *)&bmm_trim, sizeof(bmm_trim)) == 0) {
+				bmm_trim.z4 = (int16_t)sys_le16_to_cpu((uint16_t)bmm_trim.z4);
+				bmm_trim.z2 = (int16_t)sys_le16_to_cpu((uint16_t)bmm_trim.z2);
+				bmm_trim.z1 = sys_le16_to_cpu(bmm_trim.z1);
+				bmm_trim.xyz1 = sys_le16_to_cpu(bmm_trim.xyz1);
+				bmm_trim.z3 = (int16_t)sys_le16_to_cpu((uint16_t)bmm_trim.z3);
+			}
+		}
+
+		if (bmm_present) {
+			(void)aux_write_reg(0x51U, 0x04U); /* REP_XY = 9 */
+			(void)aux_write_reg(0x52U, 0x0EU); /* REP_Z  = 15 */
+			(void)aux_write_reg(0x4CU, 0x38U); /* ODR = 30 Hz Normal */
+
+			/* Prime first 8-byte Aux read of BMM150 DATA (0x42..0x49) */
+			(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x4CU, 0x83U);
+			(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x4DU, 0x42U);
+			k_msleep(12);
+			mag_streaming = true;
+		}
 	}
 
 	(void)k_mutex_unlock(&imu_bus_mutex);
@@ -498,15 +535,22 @@ int imu_mag_ll_read_9dof_screen(struct imu_9dof_sample *out)
 		int16_t rz = (int16_t)(((int16_t)(int8_t)raw[5] << 7) | (raw[4] >> 1));
 		uint16_t rhall = (uint16_t)(((uint16_t)raw[7] << 6) | (raw[6] >> 2));
 
-		float mx_s = bmm150_comp_xy_ut(&bmm_trim, rx, rhall, true);
-		float my_s = bmm150_comp_xy_ut(&bmm_trim, ry, rhall, false);
-		float mz_s = bmm150_comp_z_ut(&bmm_trim, rz, rhall);
+		if (rhall == 0U || (rx == 0 && ry == 0 && rz == 0)) {
+			out->mx_ut = 0.0f;
+			out->my_ut = 0.0f;
+			out->mz_ut = 0.0f;
+			out->mag_valid = false;
+		} else {
+			float mx_s = bmm150_comp_xy_ut(&bmm_trim, rx, rhall, true);
+			float my_s = bmm150_comp_xy_ut(&bmm_trim, ry, rhall, false);
+			float mz_s = bmm150_comp_z_ut(&bmm_trim, rz, rhall);
 
-		/* BMM150 WLCSP-12 (A1 NE on F.Cu) -> watch screen frame (det = +1) */
-		out->mx_ut = -mx_s;
-		out->my_ut = -my_s;
-		out->mz_ut =  mz_s;
-		out->mag_valid = true;
+			/* BMM150 WLCSP-12 (A1 NE on F.Cu) -> watch screen frame (det = +1) */
+			out->mx_ut = -mx_s;
+			out->my_ut = -my_s;
+			out->mz_ut =  mz_s;
+			out->mag_valid = true;
+		}
 	} else {
 		out->mx_ut = 0.0f;
 		out->my_ut = 0.0f;

@@ -1,45 +1,13 @@
-
-
-# For PCBs designed using KiCad: http://www.kicad-pcb.org/
-# Format documentation: http://kicad-pcb.org/help/file-formats/
-
-# Temporary files
-*.000
-*.bak
-*.bck
-*.kicad_pcb-bak
-*.kicad_sch-bak
-*.kicad_prl
-*.sch-bak
+# Workspace-wide build & temporary directories
+.history/
 *~
-_autosave-*
 *.tmp
-*-save.pro
-*-save.kicad_pcb
-fp-info-cache
-
-# Netlist files (exported from Eeschema)
-*.net
-
-# Autorouter files (exported from Pcbnew)
-*.dsn
-*.ses
-
-# Exported BOM files
-*.xml
-*.csv
-
-# lib cache
-*cache.lib
-
-*.zip
-
+*.bak
 build/
 build*/
 test_application/
-jlcpcb/
 
-# Zephyr / nRF Connect SDK workspace dependencies
+# Zephyr / nRF Connect SDK external workspace modules
 firmware/.west/
 firmware/zephyr/
 firmware/nrf/
@@ -49,6 +17,7 @@ firmware/nrfxlib/
 firmware/tools/
 firmware/test/
 firmware/build/
+firmware/build_stm32_dap/
 
 # Desktop UI simulator build & snapshot outputs
 firmware/sim/watch_sim

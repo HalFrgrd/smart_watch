@@ -1,0 +1,195 @@
+import 'dart:convert';
+
+class HasioUuids {
+  static const String watchDeviceName = 'SW-rev13';
+
+  // Standard Bluetooth SIG Services
+  static const String ctsService = '1805';
+  static const String ctsCurrentTimeChar = '2a2b';
+  static const String ctsLocalTimeInfoChar = '2a0f';
+  static const String basService = '180f';
+  static const String basBatteryLevelChar = '2a19';
+
+  // Hasio Companion GATT Service ("HASIO\x01REV13HALFR")
+  static const String hasioService = '48415349-4f01-5245-5631-3348414c4652';
+  static const String hasioTelemetryChar = '48415349-4f02-5245-5631-3348414c4652';
+  static const String hasioCommandChar = '48415349-4f03-5245-5631-3348414c4652';
+  static const String hasioLogStreamChar = '48415349-4f04-5245-5631-3348414c4652';
+}
+
+enum HasioTune {
+  morningMood(0, 'Grieg — Morning Mood'),
+  sandstorm(1, 'Darude — Sandstorm'),
+  imperialMarch(2, 'Star Wars — Imperial March'),
+  mcSweden(3, 'C418 — Minecraft: Sweden'),
+  mcWetHands(4, 'C418 — Minecraft: Wet Hands');
+
+  final int id;
+  final String label;
+  const HasioTune(this.id, this.label);
+}
+
+class HasioLiveTelemetry {
+  final int vbatMv;
+  final int ibatUa;
+  final double socPct;
+  final double sohPct;
+  final int chgState;
+  final bool usbPresent;
+  final int tteMin;
+  final int ttfMin;
+  final double tempC;
+  final double rhPct;
+  final int steps;
+  final int rssiDbm;
+  final int connIntervalMs;
+  final int connLatency;
+  final int bootId;
+  final int uptimeSec;
+  final int nextSeq;
+  final int fsUsedKb;
+  final bool findingWatch;
+  final DateTime timestamp;
+
+  const HasioLiveTelemetry({
+    required this.vbatMv,
+    required this.ibatUa,
+    required this.socPct,
+    required this.sohPct,
+    required this.chgState,
+    required this.usbPresent,
+    required this.tteMin,
+    required this.ttfMin,
+    required this.tempC,
+    required this.rhPct,
+    required this.steps,
+    required this.rssiDbm,
+    required this.connIntervalMs,
+    required this.connLatency,
+    required this.bootId,
+    required this.uptimeSec,
+    required this.nextSeq,
+    required this.fsUsedKb,
+    required this.findingWatch,
+    required this.timestamp,
+  });
+
+  double get vbatV => vbatMv / 1000.0;
+  double get ibatMa => ibatUa / 1000.0;
+  double get powerMw => (vbatMv * ibatUa.abs()) / 1000000.0;
+
+  String get chgStateLabel {
+    switch (chgState) {
+      case 1:
+        return 'TRICKLE';
+      case 2:
+        return 'CC FAST';
+      case 3:
+        return 'CV TOP-OFF';
+      case 4:
+        return 'COMPLETE';
+      default:
+        return usbPresent ? 'USB IDLE' : 'DISCHARGING';
+    }
+  }
+
+  factory HasioLiveTelemetry.fromJson(Map<String, dynamic> j) {
+    return HasioLiveTelemetry(
+      vbatMv: (j['v'] as num?)?.toInt() ?? 0,
+      ibatUa: (j['i'] as num?)?.toInt() ?? 0,
+      socPct: ((j['soc'] as num?)?.toDouble() ?? 0.0) / 10.0,
+      sohPct: ((j['soh'] as num?)?.toDouble() ?? 1000.0) / 10.0,
+      chgState: (j['chg'] as num?)?.toInt() ?? 0,
+      usbPresent: ((j['usb'] as num?)?.toInt() ?? 0) != 0,
+      tteMin: (j['tte'] as num?)?.toInt() ?? -1,
+      ttfMin: (j['ttf'] as num?)?.toInt() ?? -1,
+      tempC: ((j['t'] as num?)?.toDouble() ?? 0.0) / 100.0,
+      rhPct: ((j['rh'] as num?)?.toDouble() ?? 0.0) / 10.0,
+      steps: (j['st'] as num?)?.toInt() ?? 0,
+      rssiDbm: (j['rssi'] as num?)?.toInt() ?? -127,
+      connIntervalMs: (j['int'] as num?)?.toInt() ?? 0,
+      connLatency: (j['lat'] as num?)?.toInt() ?? 0,
+      bootId: (j['boot'] as num?)?.toInt() ?? 0,
+      uptimeSec: (j['up'] as num?)?.toInt() ?? 0,
+      nextSeq: (j['seq'] as num?)?.toInt() ?? 0,
+      fsUsedKb: (j['kb'] as num?)?.toInt() ?? 0,
+      findingWatch: ((j['find'] as num?)?.toInt() ?? 0) != 0,
+      timestamp: DateTime.now(),
+    );
+  }
+}
+
+class HasioLogRecord {
+  final String rawJson;
+  final String type; // "sensor", "boot", "time_anchor"
+  final int seq;
+  final int bootId;
+  final int unixSec;
+  final int uptimeSec;
+  final double? tempC;
+  final double? rhPct;
+  final int? stepsDelta;
+  final String? activity;
+  final int? socPct;
+  final int? vbatMv;
+  final bool? usbPresent;
+
+  const HasioLogRecord({
+    required this.rawJson,
+    required this.type,
+    required this.seq,
+    required this.bootId,
+    required this.unixSec,
+    required this.uptimeSec,
+    this.tempC,
+    this.rhPct,
+    this.stepsDelta,
+    this.activity,
+    this.socPct,
+    this.vbatMv,
+    this.usbPresent,
+  });
+
+  DateTime get dateTime => unixSec > 1700000000
+      ? DateTime.fromMillisecondsSinceEpoch(unixSec * 1000, isUtc: true).toLocal()
+      : DateTime.fromMillisecondsSinceEpoch(uptimeSec * 1000);
+
+  static HasioLogRecord? tryParse(String line) {
+    final trimmed = line.trim();
+    if (trimmed.isEmpty || !trimmed.startsWith('{')) return null;
+    try {
+      final j = jsonDecode(trimmed) as Map<String, dynamic>;
+      final type = (j['type'] as String?) ?? 'unknown';
+      if (type == 'sync_done') return null;
+      return HasioLogRecord(
+        rawJson: trimmed,
+        type: type,
+        seq: (j['seq'] as num?)?.toInt() ?? 0,
+        bootId: (j['boot'] as num?)?.toInt() ?? 0,
+        unixSec: (j['unix_s'] as num?)?.toInt() ?? 0,
+        uptimeSec: (j['up_s'] as num?)?.toInt() ?? 0,
+        tempC: (j['temp_c'] as num?)?.toDouble(),
+        rhPct: (j['rh_pct'] as num?)?.toDouble(),
+        stepsDelta: (j['steps'] as num?)?.toInt(),
+        activity: j['act'] as String?,
+        socPct: (j['soc'] as num?)?.toInt(),
+        vbatMv: (j['vbat_mv'] as num?)?.toInt(),
+        usbPresent: j['usb'] == null ? null : ((j['usb'] as num).toInt() != 0),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+class HasioDebugLogEntry {
+  final DateTime timestamp;
+  final String category; // BLE, CTS, SYNC, CMD, TELEM, ERR
+  final String message;
+
+  const HasioDebugLogEntry({
+    required this.timestamp,
+    required this.category,
+    required this.message,
+  });
+}

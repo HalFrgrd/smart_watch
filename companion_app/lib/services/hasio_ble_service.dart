@@ -1,0 +1,551 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math' as math;
+import 'package:flutter/foundation.dart';
+import 'package:flutter_blue_plus/flutter_blue_plus.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../models/hasio_models.dart';
+
+enum HasioConnectionStage {
+  disconnected,
+  scanning,
+  connecting,
+  connected,
+  autoReconnecting,
+}
+
+class HasioBleService extends ChangeNotifier {
+  static const String _prefKeyAutoReconnect = 'hasio_auto_reconnect';
+  static const String _prefKeyLastDeviceId = 'hasio_last_device_id';
+  static const String _prefKeyCachedLogs = 'hasio_cached_jsonl_logs';
+  static const double batteryNominalCapacityMah = 180.0;
+
+  HasioConnectionStage _stage = HasioConnectionStage.disconnected;
+  bool _autoReconnect = true;
+  BluetoothDevice? _device;
+  String? _savedDeviceId;
+  DateTime? _lastCtsSync;
+
+  BluetoothCharacteristic? _ctsTimeChar;
+  BluetoothCharacteristic? _ctsLtiChar;
+  BluetoothCharacteristic? _hasioTelemChar;
+  BluetoothCharacteristic? _hasioCmdChar;
+  BluetoothCharacteristic? _hasioLogChar;
+
+  StreamSubscription<List<ScanResult>>? _scanSub;
+  StreamSubscription<BluetoothConnectionState>? _connSub;
+  StreamSubscription<List<int>>? _telemSub;
+  StreamSubscription<List<int>>? _logSub;
+
+  HasioLiveTelemetry? _live;
+  final List<int> _rssiHistory = [];
+  final List<HasioLogRecord> _logRecords = [];
+  final Set<String> _logDedupKeys = {};
+  final List<HasioDebugLogEntry> _debugLogs = [];
+
+  bool _syncInProgress = false;
+  int _syncReceivedThisRun = 0;
+  HasioTune _selectedFindTune = HasioTune.sandstorm;
+
+  HasioConnectionStage get stage => _stage;
+  bool get isConnected => _stage == HasioConnectionStage.connected;
+  bool get autoReconnect => _autoReconnect;
+  String get deviceLabel => _device?.remoteId.str ?? _savedDeviceId ?? 'SW-rev13';
+  DateTime? get lastCtsSync => _lastCtsSync;
+  HasioLiveTelemetry? get live => _live;
+  List<int> get rssiHistory => List.unmodifiable(_rssiHistory);
+  List<HasioLogRecord> get logRecords => List.unmodifiable(_logRecords);
+  List<HasioDebugLogEntry> get debugLogs => List.unmodifiable(_debugLogs);
+  bool get syncInProgress => _syncInProgress;
+  int get syncReceivedThisRun => _syncReceivedThisRun;
+  HasioTune get selectedFindTune => _selectedFindTune;
+
+  Future<void> init() async {
+    final prefs = await SharedPreferences.getInstance();
+    _autoReconnect = prefs.getBool(_prefKeyAutoReconnect) ?? true;
+    _savedDeviceId = prefs.getString(_prefKeyLastDeviceId);
+
+    final cachedLines = prefs.getStringList(_prefKeyCachedLogs) ?? [];
+    for (final line in cachedLines) {
+      _ingestLogLine(line, persist: false);
+    }
+    _log('BLE', 'Hasio Companion initialized (${_logRecords.length} cached log records).');
+
+    if (_autoReconnect) {
+      unawaited(startScanOrAutoConnect());
+    }
+  }
+
+  void setSelectedFindTune(HasioTune tune) {
+    _selectedFindTune = tune;
+    notifyListeners();
+  }
+
+  Future<void> setAutoReconnect(bool value) async {
+    _autoReconnect = value;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_prefKeyAutoReconnect, value);
+    _log('BLE', 'Auto-Reconnect set to ${value ? "ENABLED" : "DISABLED"}');
+    notifyListeners();
+
+    if (value && !isConnected) {
+      await startScanOrAutoConnect();
+    }
+  }
+
+  Future<bool> _ensurePermissions() async {
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      final statuses = await [
+        Permission.bluetoothScan,
+        Permission.bluetoothConnect,
+      ].request();
+      final ok = statuses.values.every((s) => s.isGranted || s.isLimited);
+      if (!ok) {
+        _log('ERR', 'Bluetooth scan/connect permissions denied on Android.');
+      }
+      return ok;
+    }
+    return true;
+  }
+
+  Future<void> startScanOrAutoConnect() async {
+    if (!await _ensurePermissions()) return;
+
+    // 1. Check already-connected OS system devices & bonded devices first
+    // (handles the case where Android OS or nRF Connect already has the link open)
+    try {
+      final sysDevs = await FlutterBluePlus.systemDevices([Guid(HasioUuids.ctsService)]);
+      final bondedDevs = defaultTargetPlatform == TargetPlatform.android
+          ? await FlutterBluePlus.bondedDevices
+          : <BluetoothDevice>[];
+      for (final d in [...sysDevs, ...bondedDevs]) {
+        if (d.platformName == HasioUuids.watchDeviceName ||
+            (_savedDeviceId != null && d.remoteId.str == _savedDeviceId)) {
+          _log('BLE', 'Found ${HasioUuids.watchDeviceName} in OS connected/bonded devices (${d.remoteId.str})');
+          await _connectToDevice(d, useAutoConnect: _autoReconnect);
+          return;
+        }
+      }
+    } catch (e) {
+      _log('BLE', 'System/bonded device check note: $e');
+    }
+
+    // 2. If we already know the watch's MAC address and autoReconnect is enabled,
+    // queue a background autoConnect request AND scan in parallel.
+    if (_savedDeviceId != null && _savedDeviceId!.isNotEmpty && _autoReconnect) {
+      final knownDev = BluetoothDevice.fromId(_savedDeviceId!);
+      _log('BLE', 'Starting background autoConnect to known watch $_savedDeviceId...');
+      unawaited(_connectToDevice(knownDev, useAutoConnect: true));
+    }
+
+    _stage = HasioConnectionStage.scanning;
+    notifyListeners();
+    _log('BLE', 'Scanning for ${HasioUuids.watchDeviceName}...');
+
+    await _scanSub?.cancel();
+    _scanSub = FlutterBluePlus.onScanResults.listen((results) {
+      for (final r in results) {
+        final advName = r.advertisementData.advName;
+        final platformName = r.device.platformName;
+        if (advName == HasioUuids.watchDeviceName ||
+            platformName == HasioUuids.watchDeviceName ||
+            (_savedDeviceId != null && r.device.remoteId.str == _savedDeviceId)) {
+          _log('BLE',
+              'Discovered ${HasioUuids.watchDeviceName} (${r.device.remoteId.str}, RSSI ${r.rssi} dBm)');
+          FlutterBluePlus.stopScan();
+          _connectToDevice(r.device, useAutoConnect: _autoReconnect);
+          break;
+        }
+      }
+    });
+
+    try {
+      await FlutterBluePlus.startScan(timeout: const Duration(seconds: 15));
+    } catch (e) {
+      _log('ERR', 'BLE scan error: $e');
+    }
+  }
+
+  Future<void> _connectToDevice(BluetoothDevice device, {required bool useAutoConnect}) async {
+    _device = device;
+    _savedDeviceId = device.remoteId.str;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefKeyLastDeviceId, _savedDeviceId!);
+
+    _stage = useAutoConnect
+        ? HasioConnectionStage.autoReconnecting
+        : HasioConnectionStage.connecting;
+    notifyListeners();
+
+    await _connSub?.cancel();
+    _connSub = device.connectionState.listen((state) async {
+      if (state == BluetoothConnectionState.connected) {
+        _stage = HasioConnectionStage.connected;
+        _log('BLE', 'Connected to ${device.remoteId.str} (autoConnect=$useAutoConnect)');
+        notifyListeners();
+        await _onConnectedSetup(device);
+      } else if (state == BluetoothConnectionState.disconnected) {
+        _telemSub?.cancel();
+        _logSub?.cancel();
+        if (_autoReconnect) {
+          _stage = HasioConnectionStage.autoReconnecting;
+          _log('BLE',
+              'Link dropped; waiting for ${device.remoteId.str} to return in range (autoConnect active)...');
+          notifyListeners();
+          // Ensure persistent autoConnect request stays queued in OS stack
+          try {
+            await device.connect(autoConnect: true, mtu: null);
+          } catch (_) {}
+        } else {
+          _stage = HasioConnectionStage.disconnected;
+          _log('BLE', 'Disconnected from ${device.remoteId.str}');
+          notifyListeners();
+        }
+      }
+    });
+
+    try {
+      await device.connect(
+        autoConnect: useAutoConnect,
+        mtu: useAutoConnect ? null : 247,
+      );
+    } catch (e) {
+      _log('ERR', 'connect() exception: $e');
+    }
+  }
+
+  Future<void> disconnect() async {
+    await setAutoReconnect(false);
+    try {
+      await _device?.disconnect();
+    } catch (e) {
+      _log('ERR', 'disconnect() exception: $e');
+    }
+    _stage = HasioConnectionStage.disconnected;
+    notifyListeners();
+  }
+
+  Future<void> _onConnectedSetup(BluetoothDevice device) async {
+    try {
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        try {
+          final mtu = await device.requestMtu(247);
+          _log('BLE', 'Negotiated ATT MTU: $mtu bytes');
+        } catch (e) {
+          _log('BLE', 'MTU request note: $e');
+        }
+      }
+
+      final services = await device.discoverServices();
+      _log('BLE', 'Discovered ${services.length} GATT services');
+
+      _ctsTimeChar = null;
+      _ctsLtiChar = null;
+      _hasioTelemChar = null;
+      _hasioCmdChar = null;
+      _hasioLogChar = null;
+
+      for (final svc in services) {
+        final suuid = svc.uuid.str.toLowerCase();
+        if (suuid.contains(HasioUuids.ctsService)) {
+          for (final c in svc.characteristics) {
+            final cuuid = c.uuid.str.toLowerCase();
+            if (cuuid.contains(HasioUuids.ctsCurrentTimeChar)) {
+              _ctsTimeChar = c;
+            } else if (cuuid.contains(HasioUuids.ctsLocalTimeInfoChar)) {
+              _ctsLtiChar = c;
+            }
+          }
+        } else if (suuid == HasioUuids.hasioService) {
+          _log('BLE', 'Found Hasio Companion GATT Service ($suuid)');
+          for (final c in svc.characteristics) {
+            final cuuid = c.uuid.str.toLowerCase();
+            if (cuuid == HasioUuids.hasioTelemetryChar) {
+              _hasioTelemChar = c;
+            } else if (cuuid == HasioUuids.hasioCommandChar) {
+              _hasioCmdChar = c;
+            } else if (cuuid == HasioUuids.hasioLogStreamChar) {
+              _hasioLogChar = c;
+            }
+          }
+        }
+      }
+
+      // 1. Sync Current Time & Local Timezone to watch immediately on connect
+      await syncTimeNow();
+
+      // 2. Subscribe to Live Telemetry notifications + read initial snapshot
+      if (_hasioTelemChar != null) {
+        await _telemSub?.cancel();
+        _telemSub = _hasioTelemChar!.onValueReceived.listen(_onTelemetryBytes);
+        await _hasioTelemChar!.setNotifyValue(true);
+        final initBytes = await _hasioTelemChar!.read();
+        _onTelemetryBytes(initBytes);
+        _log('BLE', 'Subscribed to Hasio Live Telemetry notifications');
+      }
+
+      // 3. Subscribe to Log Sync Stream notifications and trigger incremental sync
+      if (_hasioLogChar != null) {
+        await _logSub?.cancel();
+        _logSub = _hasioLogChar!.onValueReceived.listen(_onLogStreamBytes);
+        await _hasioLogChar!.setNotifyValue(true);
+        _log('BLE', 'Subscribed to Hasio Log Sync Stream notifications');
+        await syncLogsIncremental();
+      }
+    } catch (e) {
+      _log('ERR', 'GATT setup error: $e');
+    }
+  }
+
+  void _onTelemetryBytes(List<int> bytes) {
+    if (bytes.isEmpty) return;
+    try {
+      final str = utf8.decode(bytes, allowMalformed: true).trim();
+      final j = jsonDecode(str) as Map<String, dynamic>;
+      _live = HasioLiveTelemetry.fromJson(j);
+      if (_live!.rssiDbm > -120) {
+        _rssiHistory.add(_live!.rssiDbm);
+        if (_rssiHistory.length > 64) {
+          _rssiHistory.removeAt(0);
+        }
+      }
+      notifyListeners();
+    } catch (e) {
+      _log('ERR', 'Telemetry JSON parse error: $e');
+    }
+  }
+
+  void _onLogStreamBytes(List<int> bytes) {
+    if (bytes.isEmpty) return;
+    final line = utf8.decode(bytes, allowMalformed: true).trim();
+    if (line.isEmpty) return;
+
+    if (line.contains('"type":"sync_done"')) {
+      _syncInProgress = false;
+      _log('SYNC', 'Log sync finished ($line, total cached=${_logRecords.length})');
+      unawaited(_persistLogsToPrefs());
+      notifyListeners();
+      return;
+    }
+
+    if (_ingestLogLine(line, persist: false)) {
+      _syncReceivedThisRun++;
+      if (_syncReceivedThisRun % 10 == 0) {
+        notifyListeners();
+      }
+    }
+  }
+
+  bool _ingestLogLine(String line, {required bool persist}) {
+    final rec = HasioLogRecord.tryParse(line);
+    if (rec == null) return false;
+    final key = '${rec.bootId}:${rec.seq}:${rec.type}:${rec.uptimeSec}';
+    if (_logDedupKeys.contains(key)) return false;
+    _logDedupKeys.add(key);
+    _logRecords.add(rec);
+    if (persist) {
+      unawaited(_persistLogsToPrefs());
+    }
+    return true;
+  }
+
+  Future<void> _persistLogsToPrefs() async {
+    final prefs = await SharedPreferences.getInstance();
+    final lines = _logRecords.map((r) => r.rawJson).toList();
+    await prefs.setStringList(_prefKeyCachedLogs, lines);
+  }
+
+  Future<void> syncTimeNow() async {
+    final now = DateTime.now();
+    try {
+      // 1. Write 0x2A0F Local Time Info (tz in 15-min increments, dst=0)
+      if (_ctsLtiChar != null) {
+        final offsetMin = now.timeZoneOffset.inMinutes;
+        final tz15 = (offsetMin ~/ 15).clamp(-48, 56);
+        final tzByte = tz15 < 0 ? (256 + tz15) : tz15;
+        await _ctsLtiChar!.write([tzByte, 0]);
+        _log('CTS', 'Wrote Local Time Info (0x2A0F): UTC${offsetMin >= 0 ? "+" : ""}${offsetMin ~/ 60}h');
+      }
+
+      // 2. Write 0x2A2B Current Time (10-byte standard Bluetooth CTS payload)
+      if (_ctsTimeChar != null) {
+        final year = now.year;
+        final wday = now.weekday; // 1=Mon..7=Sun
+        final fract256 = ((now.millisecond * 256) ~/ 1000).clamp(0, 255);
+        final payload = <int>[
+          year & 0xFF,
+          (year >> 8) & 0xFF,
+          now.month,
+          now.day,
+          now.hour,
+          now.minute,
+          now.second,
+          wday,
+          fract256,
+          0x01, // Manual/External time update reason
+        ];
+        await _ctsTimeChar!.write(payload);
+        _lastCtsSync = now;
+        _log('CTS',
+            'Synced watch clock (0x2A2B) -> ${now.toIso8601String()}');
+        notifyListeners();
+      }
+    } catch (e) {
+      _log('ERR', 'CTS time sync error: $e');
+    }
+  }
+
+  Future<void> sendHasioCommand(String cmd) async {
+    if (_hasioCmdChar == null) {
+      _log('ERR', 'Cannot send "$cmd": Hasio Command characteristic not ready');
+      return;
+    }
+    try {
+      final bytes = utf8.encode(cmd);
+      await _hasioCmdChar!.write(bytes, withoutResponse: false);
+      _log('CMD', 'Sent Hasio command: $cmd');
+    } catch (e) {
+      _log('ERR', 'Command "$cmd" failed: $e');
+    }
+  }
+
+  Future<void> triggerFindMyWatch() async {
+    await sendHasioCommand('FIND:${_selectedFindTune.id}');
+  }
+
+  Future<void> stopFindMyWatch() async {
+    await sendHasioCommand('STOP');
+  }
+
+  Future<void> triggerBacklight5s() async {
+    await sendHasioCommand('LIGHT');
+  }
+
+  Future<void> requestTelemetrySnapshot() async {
+    await sendHasioCommand('SNAP');
+  }
+
+  Future<void> syncLogsIncremental({bool fullResync = false}) async {
+    int minSeq = 0;
+    if (!fullResync && _logRecords.isNotEmpty) {
+      for (final r in _logRecords) {
+        if (r.seq >= minSeq) {
+          minSeq = r.seq + 1;
+        }
+      }
+    }
+    _syncInProgress = true;
+    _syncReceivedThisRun = 0;
+    notifyListeners();
+    _log('SYNC', 'Requesting flash log sync from seq >= $minSeq...');
+    await sendHasioCommand('SYNC:$minSeq');
+  }
+
+  /// Computes average discharge current (µA) & power (mW) over [window] from synced logs.
+  ({double avgCurrentUa, double avgPowerMw, double hoursCovered})
+      computeDischargeStats(Duration window) {
+    final cutoff = DateTime.now().subtract(window);
+    final pts = _logRecords
+        .where((r) =>
+            r.type == 'sensor' &&
+            r.socPct != null &&
+            r.vbatMv != null &&
+            (r.usbPresent == false) &&
+            r.dateTime.isAfter(cutoff))
+        .toList();
+
+    if (pts.length < 2) {
+      return (avgCurrentUa: 0.0, avgPowerMw: 0.0, hoursCovered: 0.0);
+    }
+
+    final first = pts.first;
+    final last = pts.last;
+    final dtHours =
+        last.dateTime.difference(first.dateTime).inSeconds / 3600.0;
+    if (dtHours <= 0.05) {
+      return (avgCurrentUa: 0.0, avgPowerMw: 0.0, hoursCovered: dtHours);
+    }
+
+    final dSoc = (first.socPct! - last.socPct!).toDouble();
+    if (dSoc <= 0) {
+      return (avgCurrentUa: 0.0, avgPowerMw: 0.0, hoursCovered: dtHours);
+    }
+
+    final mahUsed = (dSoc / 100.0) * batteryNominalCapacityMah;
+    final avgMa = mahUsed / dtHours;
+    final avgUa = avgMa * 1000.0;
+    final avgV = ((first.vbatMv! + last.vbatMv!) / 2.0) / 1000.0;
+    final avgMw = avgMa * avgV;
+    return (avgCurrentUa: avgUa, avgPowerMw: avgMw, hoursCovered: dtHours);
+  }
+
+  /// Loads synthetic demo telemetry & log records so charts can be tested offline on desktop/phone.
+  void loadDemoSampleData() {
+    final now = DateTime.now();
+    _live = HasioLiveTelemetry(
+      vbatMv: 4142,
+      ibatUa: -220,
+      socPct: 96.4,
+      sohPct: 100.0,
+      chgState: 0,
+      usbPresent: false,
+      tteMin: 4820,
+      ttfMin: -1,
+      tempC: 25.84,
+      rhPct: 46.2,
+      steps: 1428,
+      rssiDbm: -54,
+      connIntervalMs: 45,
+      connLatency: 4,
+      bootId: 18,
+      uptimeSec: 18420,
+      nextSeq: 720,
+      fsUsedKb: 256,
+      findingWatch: false,
+      timestamp: now,
+    );
+
+    _rssiHistory.clear();
+    for (int i = 0; i < 48; i++) {
+      _rssiHistory.add(-56 + (6 * math.sin(i * 0.25)).round());
+    }
+
+    final baseUnix = (now.millisecondsSinceEpoch ~/ 1000) - 360 * 60;
+    for (int i = 0; i < 360; i++) {
+      final ts = baseUnix + i * 60;
+      final tc = (24.5 + 1.8 * math.sin(i * 0.04)).toStringAsFixed(2);
+      final rh = (46.0 - 4.0 * math.sin(i * 0.04)).toStringAsFixed(1);
+      final soc = (99 - (i ~/ 90)).clamp(0, 100);
+      final vbat = (4175 - (i ~/ 8)).clamp(3500, 4200);
+      final st = (i % 17 == 0) ? 24 : 0;
+      final act = st > 0 ? 'WALK' : 'STILL';
+      final line =
+          '{"seq":${360 + i},"boot":18,"type":"sensor","up_s":${i * 60},"unix_s":$ts,'
+          '"temp_c":$tc,"rh_pct":$rh,"steps":$st,"act":"$act","soc":$soc,"vbat_mv":$vbat,"usb":0,"dur_s":60}';
+      _ingestLogLine(line, persist: false);
+    }
+    _log('TELEM', 'Loaded 6 hours (360 records) of sample telemetry.');
+    notifyListeners();
+  }
+
+  void clearDebugLogs() {
+    _debugLogs.clear();
+    notifyListeners();
+  }
+
+  void _log(String category, String message) {
+    _debugLogs.insert(
+      0,
+      HasioDebugLogEntry(
+        timestamp: DateTime.now(),
+        category: category,
+        message: message,
+      ),
+    );
+    if (_debugLogs.length > 500) {
+      _debugLogs.removeLast();
+    }
+    debugPrint('[$category] $message');
+  }
+}

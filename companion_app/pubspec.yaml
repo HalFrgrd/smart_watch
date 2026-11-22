@@ -1,0 +1,24 @@
+name: hasio_companion
+description: Hasio Companion App for SmartWatch rev13 (BLE Auto-Reconnect, Find My Watch, Telemetry Browser & Debug Console).
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.2.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_blue_plus: ^1.34.5
+  fl_chart: ^0.69.0
+  shared_preferences: ^2.3.2
+  permission_handler: ^11.3.1
+  intl: ^0.19.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true

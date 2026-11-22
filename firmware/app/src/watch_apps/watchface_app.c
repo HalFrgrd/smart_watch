@@ -2,7 +2,7 @@
  * Copyright (c) 2026 SmartWatch Project
  * SPDX-License-Identifier: Apache-2.0
  *
- * Screen 0: Main Digital Clock Face (`1/min` HH:MM Refresh on Paper-White MIP)
+ * Main Digital Clock Watch Face
  */
 
 #include "app_mgr/watch_app.h"

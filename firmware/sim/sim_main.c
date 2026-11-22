@@ -9,10 +9,10 @@
  *
  * Interactive Controls:
  *   Watch Buttons (keyboard OR click the 4 corner bezel buttons):
- *     Q (tap / hold 0.6s) : Top-Left     SW_2 (Settings Up / Hold = 5s Backlight / Picker +)
- *     E                   : Top-Right    SW_1 (Settings Toggle / Picker OK / Cube Center)
- *     A                   : Bottom-Left  SW_3 (Settings Down / Picker - / Cube Center)
- *     D                   : Bottom-Right SW_4 (Cycle Screen / Picker OK)
+ *     Q (tap / hold 0.6s) : Top-Left     SW_2
+ *     E                   : Top-Right    SW_1
+ *     A                   : Bottom-Left  SW_3
+ *     D                   : Bottom-Right SW_4
  *   Mock Hardware Shortcuts:
  *     U                   : Toggle USB Dock (VBUS / CHG)
  *     C                   : Toggle BLE Phone Connected (ADV <-> CON)
@@ -275,8 +275,16 @@ static int run_headless_snap(const char *out_dir)
 			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
 				printf("[SIM] Saved %s\n", path);
 			}
-			/* Unfocus back to PAGE mode and scroll down to Mode 5 (System Info) */
+			/* Unfocus back to PAGE mode and scroll down to Mode 5 (Buzzer Sweep) */
 			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
+			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			cur_app->on_render(current_pwr_state());
+			snprintf(path, sizeof(path), "%s/03_sensors_buzzer.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+				printf("[SIM] Saved %s\n", path);
+			}
+			/* Scroll down to Mode 6 (System Info) */
 			dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
 			cur_app->on_render(current_pwr_state());
 			snprintf(path, sizeof(path), "%s/03_sensors_sys.bmp", out_dir);

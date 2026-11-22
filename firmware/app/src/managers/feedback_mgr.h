@@ -67,6 +67,30 @@ void feedback_mgr_step_led_brightness(int delta);
 void feedback_mgr_set_led_continuous(bool enable);
 uint8_t feedback_mgr_color_preset_lpm(uint8_t color_idx);
 
+/* Interactive Buzzer Frequency Sweep Debug Controls (2000..6000 Hz, 50% duty) */
+#define WATCH_BUZZER_SWEEP_STEPS 44U
+
+enum watch_buzzer_sweep_status {
+	WATCH_SWEEP_IDLE    = 0,
+	WATCH_SWEEP_RUNNING = 1,
+	WATCH_SWEEP_PAUSED  = 2,
+	WATCH_SWEEP_DONE    = 3,
+};
+
+struct watch_buzzer_sweep_state {
+	enum watch_buzzer_sweep_status status;
+	uint8_t step_idx;
+	uint8_t step_count;
+	uint16_t cur_freq_hz;
+	uint16_t step_hz;
+	uint16_t min_freq_hz;
+	uint16_t max_freq_hz;
+};
+
+void feedback_mgr_get_buzzer_sweep_state(struct watch_buzzer_sweep_state *out);
+void feedback_mgr_toggle_buzzer_sweep(void);
+void feedback_mgr_stop_buzzer_sweep(void);
+
 /* Buzzer chimes & multi-track tune player */
 bool feedback_mgr_get_sound_enabled(void);
 void feedback_mgr_toggle_sound(void);

@@ -2,14 +2,7 @@
  * Copyright (c) 2026 SmartWatch Project
  * SPDX-License-Identifier: Apache-2.0
  *
- * Screen 2: Interactive Settings Screen (Large 2x Paper-White MIP Menu)
- *
- * Physical Controls (viewing watch face on B.Cu):
- *   - Top-Left    (SW_2) short press : Scroll Up   (wrap-around)
- *   - Bottom-Left (SW_3) short press : Scroll Down (wrap-around)
- *   - Top-Right   (SW_1) short press : Toggle / Cycle selected setting's value
- *   - Top-Left    (SW_2) ~600ms hold : 5-second Backlight (global)
- *   - Bottom-Right(SW_4) short press : Next Screen -> Clock Face (global)
+ * Interactive Watch Settings & Configuration Screen
  */
 
 #include "app_mgr/watch_app.h"

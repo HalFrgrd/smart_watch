@@ -1,17 +1,16 @@
-# hasio_companion
+# Hasio Companion App
 
-A new Flutter project.
+Flutter BLE companion application for the `rev13` SmartWatch ("Hasio").
 
-## Getting Started
+## Development & Building
 
-This project is a starting point for a Flutter application.
+```bash
+cd companion_app
+nix develop
 
-A few resources to get you started if this is your first Flutter project:
+# Build Android APK
+flutter build apk --debug
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+# Install onto a connected Android device via ADB
+adb install -r build/app/outputs/flutter-apk/app-debug.apk
+```

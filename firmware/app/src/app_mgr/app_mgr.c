@@ -10,8 +10,8 @@
  *   - USB_DOCKED     : VBUS=1 (unconstrained power, never times out, 4 Hz fuel gauge, fast BLE)
  *
  * Global Physical Controls (viewing watch face on B.Cu):
- *   - SW_4 (Bottom-Right) short press : Cycles Clock -> 3D Cube -> Settings -> Clock
- *   - SW_2 (Top-Left) ~600ms hold     : Turns on white cutout backlight for 5 seconds
+ *   - SW_4 (Bottom-Right) short press : Cycles registered watch_app screens
+ *   - SW_2 (Top-Left) ~600ms hold     : Triggers 5-second cutout LED backlight
  */
 
 #include "app_mgr/app_mgr.h"

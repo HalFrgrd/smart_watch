@@ -2,14 +2,10 @@
  * Copyright (c) 2026 SmartWatch Project
  * SPDX-License-Identifier: Apache-2.0
  *
- * Screen 1: Real-Time 60 FPS 9-Axis Colored 3D Cube (`BMI270` + `BMM150`)
+ * Real-Time 60 FPS 9-Axis Colored 3D Cube (`BMI270` + `BMM150`)
  *
  * Acquires `WATCH_LEASE_IMU_60HZ | WATCH_LEASE_MAG_30HZ` on entry and releases
  * both sensors back into ultra-low-power sleep automatically on exit.
- * Controls:
- *   - SW_1 (Top-Right) or SW_3 (Bottom-Left): Re-center 3D yaw
- *   - SW_4 (Bottom-Right, global): Next screen (Settings)
- *   - SW_2 (Top-Left, global hold): 5-second backlight
  */
 
 #include "app_mgr/watch_app.h"

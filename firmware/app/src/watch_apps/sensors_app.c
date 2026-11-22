@@ -2,16 +2,7 @@
  * Copyright (c) 2026 SmartWatch Project
  * SPDX-License-Identifier: Apache-2.0
  *
- * Screen 3: Sensor Reading & Debugging Screen (Non-Interactive Data Dump)
- *
- * Controls:
- *   - SW_2 (Top-Left)     : Previous sensor debug mode (wraps) / Hold = 5s Backlight
- *   - SW_3 (Bottom-Left)  : Next sensor debug mode (wraps)
- *   - SW_1 (Top-Right)    : Cycle X-axis timescale in Temp/RH Graph mode (15M/1H/6H/24H),
- *                           or force immediate BMI270 status refresh in BMI Log mode
- *   - SW_4 (Bottom-Right) : Handled globally by app_mgr -> immediately cycles to next screen
- *
- * Selected mode and chart X-axis span are persisted in static RAM across screen switches.
+ * Multi-Page Hardware, Sensor, BLE, LED & Buzzer Diagnostic Screen
  */
 
 #include "app_mgr/watch_app.h"
@@ -37,6 +28,7 @@ enum sensor_debug_mode {
 	SDBG_MODE_POWER,
 	SDBG_MODE_BLE,
 	SDBG_MODE_LED,
+	SDBG_MODE_BUZZER,
 	SDBG_MODE_SYSTEM,
 	SDBG_MODE_COUNT
 };
@@ -1139,12 +1131,168 @@ static void render_led_debug(void)
 		     rgb_buf, LPM_BLACK, LPM_WHITE, 1U);
 }
 
+static void render_buzzer_debug(void)
+{
+	struct watch_buzzer_sweep_state st;
+	char step_buf[16];
+	char freq_buf[16];
+	char info_buf[32];
+
+	feedback_mgr_get_buzzer_sweep_state(&st);
+
+	const char *badge_str =
+		(st.status == WATCH_SWEEP_RUNNING) ? "SWEEP" :
+		(st.status == WATCH_SWEEP_PAUSED)  ? "LOCKED" :
+		(st.status == WATCH_SWEEP_DONE)    ? "DONE" :
+						     "START";
+	uint8_t badge_bg =
+		(st.status == WATCH_SWEEP_RUNNING) ? LPM_GREEN :
+		(st.status == WATCH_SWEEP_PAUSED)  ? LPM_YELLOW :
+						     LPM_CYAN;
+
+	draw_header("BUZZER SWEEP", badge_str, badge_bg, LPM_BLACK);
+	draw_left_scrollbar();
+
+	/* Card 1: Live Frequency Readout (`x = 8..169`, `y = 21..95`, `162x75` px) */
+	const uint16_t cx = 8U;
+	const uint16_t cy = 21U;
+	const uint16_t cw = 162U;
+	const uint16_t ch = 75U;
+	bool active_hdr = (st.status == WATCH_SWEEP_RUNNING ||
+			   st.status == WATCH_SWEEP_PAUSED);
+
+	gfx_fill_chamfer_box(cx, cy, cw, ch, LPM_WHITE, LPM_BLACK);
+
+	const char *hdr_title =
+		(st.status == WATCH_SWEEP_RUNNING) ? "SWEEPING 50% DUTY" :
+		(st.status == WATCH_SWEEP_PAUSED)  ? "LOCKED FREQUENCY" :
+		(st.status == WATCH_SWEEP_DONE)    ? "SWEEP COMPLETE" :
+						     "PRESS SW1 TO SWEEP";
+
+	if (active_hdr) {
+		gfx_fill_rect((uint16_t)(cx + 1U), (uint16_t)(cy + 1U),
+			      (uint16_t)(cw - 2U), 16U, LPM_BLACK);
+		gfx_fill_rect((uint16_t)(cx + 3U), (uint16_t)(cy + 3U),
+			      3U, 12U,
+			      (st.status == WATCH_SWEEP_RUNNING) ? LPM_GREEN : LPM_YELLOW);
+		ui_draw_text((uint16_t)(cx + 10U), (uint16_t)(cy + 5U),
+			     hdr_title, LPM_WHITE, LPM_BLACK, 1U);
+	} else {
+		gfx_draw_hline((uint16_t)(cx + 1U), (uint16_t)(cy + 16U),
+			       (uint16_t)(cw - 2U), LPM_BLACK);
+		ui_draw_text((uint16_t)(cx + 6U), (uint16_t)(cy + 5U),
+			     hdr_title, LPM_BLACK, LPM_WHITE, 1U);
+	}
+
+	snprintf(step_buf, sizeof(step_buf), "%u/%u",
+		 (unsigned int)(st.step_idx + 1U),
+		 (unsigned int)st.step_count);
+	uint16_t step_w = ui_text_width(step_buf, 1U);
+
+	ui_draw_text((uint16_t)(cx + cw - step_w - 6U), (uint16_t)(cy + 5U),
+		     step_buf,
+		     active_hdr ? LPM_YELLOW : LPM_BLACK,
+		     active_hdr ? LPM_BLACK : LPM_WHITE, 1U);
+
+	/* Giant 3x Frequency Number + 2x "HZ" (`y = 44..65`) */
+	snprintf(freq_buf, sizeof(freq_buf), "%u", (unsigned int)st.cur_freq_hz);
+	uint16_t num_w = ui_text_width(freq_buf, 3U);
+	uint16_t unit_w = ui_text_width_compact2x("HZ");
+	uint16_t total_fw = (uint16_t)(num_w + 6U + unit_w);
+	uint16_t fx = (uint16_t)(cx + (cw - total_fw) / 2U);
+
+	ui_draw_text(fx, (uint16_t)(cy + 23U), freq_buf, LPM_BLACK, LPM_WHITE, 3U);
+	ui_draw_text_compact2x((uint16_t)(fx + num_w + 6U), (uint16_t)(cy + 30U),
+			       "HZ", LPM_BLACK, LPM_WHITE);
+
+	/* PWM Period & Step Size Sub-Caption (`y = 79..87`) */
+	uint32_t period_us = (st.cur_freq_hz > 0U) ? (1000000U / (uint32_t)st.cur_freq_hz) : 0U;
+
+	snprintf(info_buf, sizeof(info_buf), "T:%3uUS   STEP:+%uHZ",
+		 (unsigned int)period_us, (unsigned int)st.step_hz);
+	uint16_t info_w = ui_text_width(info_buf, 1U);
+
+	ui_draw_text((uint16_t)(cx + (cw - info_w) / 2U), (uint16_t)(cy + 59U),
+		     info_buf, LPM_BLACK, LPM_WHITE, 1U);
+
+	/* Card 2: 2.0k..6.0k Hz Spectrum Bar + Controls (`x = 8..169`, `y = 100..169`, `162x70` px) */
+	const uint16_t sx = 8U;
+	const uint16_t sy = 100U;
+	const uint16_t sw = 162U;
+	const uint16_t sh = 69U;
+
+	gfx_fill_chamfer_box(sx, sy, sw, sh, LPM_WHITE, LPM_BLACK);
+
+	/* Scale Labels (`2.0K`, `3.5K-5.0K`, `6.0K`) */
+	ui_draw_text((uint16_t)(sx + 6U), (uint16_t)(sy + 6U),
+		     "2.0K", LPM_BLACK, LPM_WHITE, 1U);
+	uint16_t mid_w = ui_text_width("3.5K-5.0K FINE", 1U);
+
+	ui_draw_text((uint16_t)(sx + (sw - mid_w) / 2U), (uint16_t)(sy + 6U),
+		     "3.5K-5.0K FINE", LPM_BLACK, LPM_WHITE, 1U);
+	uint16_t hi_w = ui_text_width("6.0K", 1U);
+
+	ui_draw_text((uint16_t)(sx + sw - hi_w - 6U), (uint16_t)(sy + 6U),
+		     "6.0K", LPM_BLACK, LPM_WHITE, 1U);
+
+	/* Spectrum Track (`x = 14..163`, `w = 150`, `y = 117..131`, `h = 15`) */
+	const uint16_t bx = (uint16_t)(sx + 6U);
+	const uint16_t by = (uint16_t)(sy + 18U);
+	const uint16_t bw = 150U;
+	const uint16_t bh = 15U;
+
+	/* Highlight 3500..5000 Hz fine-step band on the spectrum track */
+	uint16_t fine_x0 = (uint16_t)(bx + ((3500U - 2000U) * (uint32_t)bw) / 4000U);
+	uint16_t fine_x1 = (uint16_t)(bx + ((5000U - 2000U) * (uint32_t)bw) / 4000U);
+
+	gfx_fill_rect(fine_x0, (uint16_t)(by + 1U),
+		      (uint16_t)(fine_x1 - fine_x0), (uint16_t)(bh - 2U), LPM_YELLOW);
+
+	/* Fill swept progress up to current frequency */
+	uint16_t clamped_f = (st.cur_freq_hz < 2000U) ? 2000U :
+			     (st.cur_freq_hz > 6000U) ? 6000U : st.cur_freq_hz;
+	uint16_t cur_dx = (uint16_t)(((uint32_t)(clamped_f - 2000U) * (uint32_t)(bw - 4U)) / 4000U);
+
+	if (cur_dx > 0U) {
+		uint8_t prog_col = (st.status == WATCH_SWEEP_RUNNING) ? LPM_GREEN :
+				   (st.status == WATCH_SWEEP_PAUSED)  ? LPM_RED :
+									LPM_CYAN;
+		gfx_fill_rect((uint16_t)(bx + 2U), (uint16_t)(by + 3U),
+			      cur_dx, (uint16_t)(bh - 6U), prog_col);
+	}
+	gfx_draw_rect(bx, by, bw, bh, 1U, LPM_BLACK);
+
+	/* Vertical frequency needle marker */
+	uint16_t needle_x = (uint16_t)(bx + 1U + cur_dx);
+
+	gfx_fill_rect(needle_x, (uint16_t)(by - 2U), 3U, (uint16_t)(bh + 4U), LPM_BLACK);
+
+	/* Action prompt at bottom of Card 2 */
+	const char *act1 =
+		(st.status == WATCH_SWEEP_RUNNING) ? "SW1: PAUSE & LOCK HZ" :
+		(st.status == WATCH_SWEEP_PAUSED)  ? "SW1: RESUME SWEEP" :
+						     "SW1: START 2-6KHZ SWEEP";
+	uint16_t act1_w = ui_text_width(act1, 1U);
+
+	ui_draw_text((uint16_t)(sx + (sw - act1_w) / 2U), (uint16_t)(sy + 41U),
+		     act1, LPM_BLACK, LPM_WHITE, 1U);
+
+	const char *act2 = "50HZ STEPS IN 3.5-5.0KHZ";
+	uint16_t act2_w = ui_text_width(act2, 1U);
+
+	ui_draw_text((uint16_t)(sx + (sw - act2_w) / 2U), (uint16_t)(sy + 54U),
+		     act2, LPM_BLACK, LPM_WHITE, 1U);
+}
+
 static void sync_mode_side_effects(void)
 {
 	ble_mgr_set_debug_fast_poll(cur_mode == (uint8_t)SDBG_MODE_BLE);
 	feedback_mgr_set_led_continuous(cur_mode == (uint8_t)SDBG_MODE_LED);
 	if (cur_mode != (uint8_t)SDBG_MODE_LED) {
 		led_focus = (uint8_t)LED_FOCUS_PAGE;
+	}
+	if (cur_mode != (uint8_t)SDBG_MODE_BUZZER) {
+		feedback_mgr_stop_buzzer_sweep();
 	}
 }
 
@@ -1159,6 +1307,7 @@ static void sensors_on_exit(void)
 {
 	ble_mgr_set_debug_fast_poll(false);
 	feedback_mgr_set_led_continuous(false);
+	feedback_mgr_stop_buzzer_sweep();
 	led_focus = (uint8_t)LED_FOCUS_PAGE;
 }
 
@@ -1178,6 +1327,8 @@ static void sensors_on_render(enum watch_power_state pwr_state)
 		render_ble_debug();
 	} else if (cur_mode == (uint8_t)SDBG_MODE_LED) {
 		render_led_debug();
+	} else if (cur_mode == (uint8_t)SDBG_MODE_BUZZER) {
+		render_buzzer_debug();
 	} else {
 		render_system_info();
 	}
@@ -1257,6 +1408,10 @@ static bool sensors_on_input(const struct watch_input_msg *in)
 				led_focus = (uint8_t)((led_focus + 1U) %
 						      (uint8_t)LED_FOCUS_COUNT);
 				feedback_mgr_click();
+				return true;
+			}
+			if (cur_mode == (uint8_t)SDBG_MODE_BUZZER) {
+				feedback_mgr_toggle_buzzer_sweep();
 				return true;
 			}
 			if (cur_mode == (uint8_t)SDBG_MODE_SYSTEM) {

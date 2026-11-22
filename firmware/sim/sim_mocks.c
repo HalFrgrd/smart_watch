@@ -738,6 +738,51 @@ uint8_t feedback_mgr_color_preset_lpm(uint8_t color_idx)
 	return sim_led_colors[color_idx % WATCH_LED_COLOR_COUNT].lpm_col;
 }
 
+static enum watch_buzzer_sweep_status sim_sweep_status = WATCH_SWEEP_IDLE;
+static uint8_t sim_sweep_idx = 27U; /* 4450 Hz preview */
+
+static const uint16_t sim_sweep_freqs[WATCH_BUZZER_SWEEP_STEPS] = {
+	2000U, 2200U, 2400U, 2600U, 2800U, 3000U, 3200U, 3400U,
+	3500U, 3550U, 3600U, 3650U, 3700U, 3750U, 3800U, 3850U,
+	3900U, 3950U, 4000U, 4050U, 4100U, 4150U, 4200U, 4250U,
+	4300U, 4350U, 4400U, 4450U, 4500U, 4550U, 4600U, 4650U,
+	4700U, 4750U, 4800U, 4850U, 4900U, 4950U, 5000U,
+	5200U, 5400U, 5600U, 5800U, 6000U,
+};
+
+void feedback_mgr_get_buzzer_sweep_state(struct watch_buzzer_sweep_state *out)
+{
+	if (out == NULL) {
+		return;
+	}
+	uint8_t idx = sim_sweep_idx % WATCH_BUZZER_SWEEP_STEPS;
+	uint16_t freq = sim_sweep_freqs[idx];
+
+	out->status = sim_sweep_status;
+	out->step_idx = idx;
+	out->step_count = WATCH_BUZZER_SWEEP_STEPS;
+	out->cur_freq_hz = freq;
+	out->step_hz = (freq >= 3500U && freq <= 5000U) ? 50U : 200U;
+	out->min_freq_hz = sim_sweep_freqs[0];
+	out->max_freq_hz = sim_sweep_freqs[WATCH_BUZZER_SWEEP_STEPS - 1U];
+}
+
+void feedback_mgr_toggle_buzzer_sweep(void)
+{
+	if (sim_sweep_status == WATCH_SWEEP_RUNNING) {
+		sim_sweep_status = WATCH_SWEEP_PAUSED;
+	} else {
+		sim_sweep_status = WATCH_SWEEP_RUNNING;
+		sim_audio_play_tone(sim_sweep_freqs[sim_sweep_idx % WATCH_BUZZER_SWEEP_STEPS],
+				    300U, 0.50f);
+	}
+}
+
+void feedback_mgr_stop_buzzer_sweep(void)
+{
+	sim_sweep_status = WATCH_SWEEP_IDLE;
+}
+
 bool feedback_mgr_get_sound_enabled(void)
 {
 	return sim_sound_en;

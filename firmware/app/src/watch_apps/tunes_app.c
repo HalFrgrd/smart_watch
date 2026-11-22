@@ -2,14 +2,7 @@
  * Copyright (c) 2026 SmartWatch Project
  * SPDX-License-Identifier: Apache-2.0
  *
- * Screen 2 (after 3D Cube): Interactive Buzzer Tune Selector & Player
- *
- * Physical Controls (viewing watch face on B.Cu):
- *   - Top-Left    (SW_2) short press : Scroll Up   (wrap-around)
- *   - Bottom-Left (SW_3) short press : Scroll Down (wrap-around)
- *   - Top-Right   (SW_1) short press : Start / Pause selected tune
- *   - Top-Left    (SW_2) ~600ms hold : 5-second Backlight (global)
- *   - Bottom-Right(SW_4) short press : Next Screen -> Settings (stops playback on exit)
+ * Interactive Buzzer Tune Selector & Player
  */
 
 #include "app_mgr/watch_app.h"

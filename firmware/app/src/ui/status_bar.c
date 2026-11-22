@@ -88,13 +88,8 @@ void ui_draw_backlight_time_popup(void)
 		return;
 	}
 
-	/*
-	 * Bottom LED (LED2) hotspot on B.Cu watch face:
-	 *   ~2.0 mm in from right edge (176 - 15 = 161 px)
-	 *   ~7.0 mm up from bottom edge (176 - 54 = 122 px)
-	 */
-	const int16_t cx = 161;
-	const int16_t cy = 122;
+	const int16_t cx = 160;
+	const int16_t cy = 117;
 	const int16_t r_outer = 13;
 	const int16_t r_inner = 11;
 	const int32_t ro2 = (int32_t)r_outer * (int32_t)r_outer;

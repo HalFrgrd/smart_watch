@@ -20,6 +20,7 @@
 #include "ui/fonts.h"
 #include "ui/gfx.h"
 #include "ui/status_bar.h"
+#include "ui/world_map_bitmap.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -50,9 +51,29 @@ static uint8_t cursor_idx;
 static uint8_t scroll_top;
 static enum settings_picker_mode picker_mode;
 static uint8_t picker_val;
+static uint8_t picker_tz_idx;
 static int16_t picker_tz_min;
 static struct watch_ble_msg st_ble;
 static struct watch_power_msg st_pwr;
+
+static uint8_t find_tz_zone_index(int16_t offset_min)
+{
+	uint8_t best_idx = 14U; /* Default to LONDON (UTC+0) */
+	int32_t best_diff = 99999;
+
+	for (size_t i = 0U; i < ARRAY_SIZE(watch_tz_zones); i++) {
+		int32_t d = (int32_t)watch_tz_zones[i].offset_min - (int32_t)offset_min;
+
+		if (d < 0) {
+			d = -d;
+		}
+		if (d < best_diff) {
+			best_diff = d;
+			best_idx = (uint8_t)i;
+		}
+	}
+	return best_idx;
+}
 
 static void sync_scroll_window(void)
 {
@@ -119,6 +140,8 @@ static void activate_selected_item(void)
 	case SET_ITEM_TZ:
 		feedback_mgr_click();
 		picker_tz_min = time_mgr_get_tz_offset_min();
+		picker_tz_idx = find_tz_zone_index(picker_tz_min);
+		picker_tz_min = watch_tz_zones[picker_tz_idx].offset_min;
 		picker_mode = PICKER_TZ;
 		break;
 	case SET_ITEM_POWEROFF:
@@ -135,16 +158,16 @@ static void activate_selected_item(void)
 	}
 }
 
-static void step_tz_picker(int16_t delta_min)
+static void step_tz_picker(int delta_idx)
 {
-	int32_t next = (int32_t)picker_tz_min + (int32_t)delta_min;
+	int count = (int)ARRAY_SIZE(watch_tz_zones);
+	int next = ((int)picker_tz_idx + delta_idx) % count;
 
-	if (next > 840) {
-		next = -720;
-	} else if (next < -720) {
-		next = 840;
+	if (next < 0) {
+		next += count;
 	}
-	picker_tz_min = (int16_t)next;
+	picker_tz_idx = (uint8_t)next;
+	picker_tz_min = watch_tz_zones[picker_tz_idx].offset_min;
 }
 
 static bool settings_on_input(const struct watch_input_msg *input)
@@ -178,20 +201,20 @@ static bool settings_on_input(const struct watch_input_msg *input)
 		return true;
 	}
 
-	/* Display-Only Timezone Offset Picker (never alters internal UTC clock/logs) */
+	/* Display-Only Timezone World Map Picker (never alters internal UTC clock/logs) */
 	if (picker_mode == PICKER_TZ) {
 		if (input->button == WATCH_BTN_SW2_TOP_LEFT) {
 			if (input->type != WATCH_INPUT_REPEAT) {
 				feedback_mgr_click();
 			}
-			step_tz_picker(30);
+			step_tz_picker(1);
 			return true;
 		}
 		if (input->button == WATCH_BTN_SW3_BOTTOM_LEFT) {
 			if (input->type != WATCH_INPUT_REPEAT) {
 				feedback_mgr_click();
 			}
-			step_tz_picker(-30);
+			step_tz_picker(-1);
 			return true;
 		}
 		if ((input->button == WATCH_BTN_SW1_TOP_RIGHT ||
@@ -251,6 +274,160 @@ static void format_tz_short(int16_t tz_min, bool include_utc_prefix, char *out, 
 	} else {
 		snprintf(out, cap, "%c%d:%02d", sign, hh, mm);
 	}
+}
+
+static void render_tz_world_map_picker(void)
+{
+	const struct watch_tz_zone *z = &watch_tz_zones[picker_tz_idx];
+
+	gfx_clear(LPM_WHITE);
+
+	/* 1. Top title bar (`y = 0..16`, black background, +6px top-left bezel inset) */
+	gfx_fill_rect(0U, 0U, LPM_WIDTH, 17U, LPM_BLACK);
+	ui_draw_text(12U, 5U, "TIMEZONE", LPM_WHITE, LPM_BLACK, 1U);
+
+	char idx_buf[16];
+
+	snprintf(idx_buf, sizeof(idx_buf), "%u/%u",
+		 (unsigned int)(picker_tz_idx + 1U),
+		 (unsigned int)ARRAY_SIZE(watch_tz_zones));
+	ui_draw_text((uint16_t)(164U - ui_text_width(idx_buf, 1U)), 5U,
+		     idx_buf, LPM_CYAN, LPM_BLACK, 1U);
+
+	/*
+	 * 2. Info Card Just Above the Map (`x = 8..167`, `y = 24..63`):
+	 *    Line 1 (`y = 28`): Timezone Name in bold `compact2x`
+	 *    Line 2 (`y = 46`): Preview Time `HH:MM` + `(UTC+X)` in brackets right above map
+	 */
+	gfx_fill_rect(8U, 24U, 160U, 40U, LPM_WHITE);
+	gfx_draw_rect(8U, 24U, 160U, 40U, 1U, LPM_BLACK);
+
+	/* Scroll arrows `<` and `>` flanking the timezone name */
+	gfx_fill_rect(11U, 28U, 11U, 13U, LPM_YELLOW);
+	ui_draw_text(14U, 31U, "<", LPM_BLACK, LPM_YELLOW, 1U);
+	gfx_fill_rect(154U, 28U, 11U, 13U, LPM_YELLOW);
+	ui_draw_text(157U, 31U, ">", LPM_BLACK, LPM_YELLOW, 1U);
+
+	uint16_t name_w = ui_text_width_compact2x(z->name);
+	uint16_t name_x = (name_w < LPM_WIDTH) ? (uint16_t)((LPM_WIDTH - name_w) / 2U) : 10U;
+
+	ui_draw_text_compact2x(name_x, 28U, z->name, LPM_BLACK, LPM_WHITE);
+
+	/* Compute preview local time `HH:MM` if this timezone were selected */
+	struct watch_time_msg cur;
+
+	time_mgr_get_now(&cur);
+	int cur_tod = (int)cur.hour * 60 + (int)cur.min;
+	int cur_tz = (int)time_mgr_get_tz_offset_min();
+	int prev_tod = ((cur_tod + ((int)z->offset_min - cur_tz)) % 1440 + 1440) % 1440;
+
+	char time_buf[12];
+	char utc_inner[16];
+	char bracket_buf[20];
+
+	snprintf(time_buf, sizeof(time_buf), "%02d:%02d", prev_tod / 60, prev_tod % 60);
+	format_tz_short(z->offset_min, true, utc_inner, sizeof(utc_inner));
+	snprintf(bracket_buf, sizeof(bracket_buf), "(%s)", utc_inner);
+
+	uint16_t time_w = ui_text_width_compact2x(time_buf);
+	uint16_t brk_w = ui_text_width_compact2x(bracket_buf);
+	uint16_t gap_w = 6U;
+	uint16_t total_w = (uint16_t)(time_w + gap_w + brk_w);
+	uint16_t line2_x = (total_w < LPM_WIDTH) ? (uint16_t)((LPM_WIDTH - total_w) / 2U) : 4U;
+
+	ui_draw_text_compact2x(line2_x, 46U, time_buf, LPM_BLACK, LPM_WHITE);
+	ui_draw_text_compact2x((uint16_t)(line2_x + time_w + gap_w), 46U,
+			       bracket_buf, LPM_BLUE, LPM_WHITE);
+
+	/*
+	 * 3. World Map Box (`x = 8..167`, `y = 63..152`, 160x90 outer border,
+	 *    156x86 inner map at `map_x0 = 10`, `map_y0 = 65`)
+	 */
+	const uint16_t map_x0 = 10U;
+	const uint16_t map_y0 = 65U;
+
+	gfx_draw_rect(8U, 63U, 160U, 90U, 2U, LPM_BLACK);
+
+	int x_min = (((int)z->lon_min + 180) * ((int)WORLD_MAP_W - 1)) / 360;
+	int x_max = (((int)z->lon_max + 180) * ((int)WORLD_MAP_W - 1)) / 360;
+	int y_min = ((78 - (int)z->lat_max) * ((int)WORLD_MAP_H - 1)) / 136;
+	int y_max = ((78 - (int)z->lat_min) * ((int)WORLD_MAP_H - 1)) / 136;
+
+	if (x_min < 0) {
+		x_min = 0;
+	}
+	if (x_max >= (int)WORLD_MAP_W) {
+		x_max = (int)WORLD_MAP_W - 1;
+	}
+	if (y_min < 0) {
+		y_min = 0;
+	}
+	if (y_max >= (int)WORLD_MAP_H) {
+		y_max = (int)WORLD_MAP_H - 1;
+	}
+
+	const int eq_y = (78 * ((int)WORLD_MAP_H - 1)) / 136;       /* lat 0 deg -> y = 49 */
+	const int pm_x = (180 * ((int)WORLD_MAP_W - 1)) / 360;      /* lon 0 deg -> x = 77 */
+
+	for (int my = 0; my < (int)WORLD_MAP_H; my++) {
+		const uint8_t *row_bits = world_map_156x86[my];
+		bool in_lat = (my >= y_min && my <= y_max);
+
+		for (int mx = 0; mx < (int)WORLD_MAP_W; mx++) {
+			bool is_land = ((row_bits[mx >> 3] >> (7 - (mx & 7))) & 1U) != 0U;
+			bool in_lon = (mx >= x_min && mx <= x_max);
+			bool in_zone = in_lon && in_lat;
+			uint8_t color;
+
+			if (in_zone) {
+				color = is_land ? LPM_RED : LPM_YELLOW;
+			} else if (is_land) {
+				color = LPM_BLACK;
+			} else if (in_lon && ((my & 1) == 0)) {
+				/* Vertical meridian guide when a sub-region zone is selected */
+				color = LPM_YELLOW;
+			} else if ((my == eq_y && ((mx & 3) == 0)) ||
+				   (mx == pm_x && ((my & 3) == 0))) {
+				color = LPM_CYAN;
+			} else {
+				color = LPM_WHITE;
+			}
+
+			lpm_fb_set_pixel((uint16_t)(map_x0 + (uint16_t)mx),
+					 (uint16_t)(map_y0 + (uint16_t)my),
+					 color);
+		}
+	}
+
+	/* Reference city crosshair marker inside the highlighted timezone area */
+	int cx = (((int)z->city_lon + 180) * ((int)WORLD_MAP_W - 1)) / 360;
+	int cy = ((78 - (int)z->city_lat) * ((int)WORLD_MAP_H - 1)) / 136;
+
+	if (cx >= 2 && cx < (int)WORLD_MAP_W - 2 && cy >= 2 && cy < (int)WORLD_MAP_H - 2) {
+		uint16_t px = (uint16_t)(map_x0 + (uint16_t)cx);
+		uint16_t py = (uint16_t)(map_y0 + (uint16_t)cy);
+
+		gfx_fill_rect((uint16_t)(px - 1U), (uint16_t)(py - 1U), 3U, 3U, LPM_BLACK);
+		lpm_fb_set_pixel(px, py, LPM_WHITE);
+		lpm_fb_set_pixel((uint16_t)(px - 3U), py, LPM_BLACK);
+		lpm_fb_set_pixel((uint16_t)(px + 3U), py, LPM_BLACK);
+		lpm_fb_set_pixel(px, (uint16_t)(py - 3U), LPM_BLACK);
+		lpm_fb_set_pixel(px, (uint16_t)(py + 3U), LPM_BLACK);
+	}
+
+	/* 4. Longitude scale ticks + active zone pointer under the map */
+	for (uint16_t tick_i = 0U; tick_i <= 12U; tick_i++) {
+		uint16_t tx = (uint16_t)(map_x0 + tick_i * 13U);
+
+		if (tx >= map_x0 + WORLD_MAP_W) {
+			tx = (uint16_t)(map_x0 + WORLD_MAP_W - 1U);
+		}
+		gfx_draw_vline(tx, 155U, (tick_i % 3U == 0U) ? 5U : 3U, LPM_BLACK);
+	}
+
+	uint16_t band_cx = (uint16_t)(map_x0 + (uint16_t)((x_min + x_max) / 2));
+
+	gfx_fill_rect((uint16_t)(band_cx - 2U), 155U, 5U, 5U, LPM_RED);
 }
 
 static void format_row_strings(enum settings_item_id id,
@@ -317,6 +494,11 @@ static void settings_on_render(enum watch_power_state pwr_state)
 	ARG_UNUSED(pwr_state);
 	power_mgr_get_snapshot(&st_pwr);
 	sync_scroll_window();
+
+	if (picker_mode == PICKER_TZ) {
+		render_tz_world_map_picker();
+		return;
+	}
 
 	gfx_clear(LPM_WHITE);
 
@@ -427,72 +609,6 @@ static void settings_on_render(enum watch_power_state pwr_state)
 		}
 		ui_draw_text_compact2x((uint16_t)(opt_x + (opt_w - no_tw) / 2U),
 				       (uint16_t)(no_y + 6U), "NO", no_fg, no_bg);
-
-	} else if (picker_mode == PICKER_TZ) {
-		const uint16_t px = 14U;
-		const uint16_t py = 32U;
-		const uint16_t pw = 148U;
-		const uint16_t ph = 114U;
-
-		/* Crisp drop shadow + Paper-White card + 2px black border */
-		gfx_fill_rect((uint16_t)(px + 3U), (uint16_t)(py + 3U), pw, ph, LPM_BLACK);
-		gfx_fill_rect(px, py, pw, ph, LPM_WHITE);
-		gfx_draw_rect(px, py, pw, ph, 2U, LPM_BLACK);
-
-		/* Black title band */
-		gfx_fill_rect((uint16_t)(px + 2U), (uint16_t)(py + 2U),
-			      (uint16_t)(pw - 4U), 24U, LPM_BLACK);
-		const char *title = "TIMEZONE";
-		uint16_t tw = ui_text_width_compact2x(title);
-
-		ui_draw_text_compact2x((uint16_t)(px + (pw - tw) / 2U), (uint16_t)(py + 7U),
-				       title, LPM_WHITE, LPM_BLACK);
-
-		/* Left +/- badges aligned to SW_2 / SW_3 */
-		gfx_fill_chamfer_box((uint16_t)(px + 8U), (uint16_t)(py + 34U),
-				     20U, 20U, LPM_YELLOW, LPM_BLACK);
-		ui_draw_text_compact2x((uint16_t)(px + 13U), (uint16_t)(py + 37U),
-				       "+", LPM_BLACK, LPM_YELLOW);
-
-		gfx_fill_chamfer_box((uint16_t)(px + 8U), (uint16_t)(py + 64U),
-				     20U, 20U, LPM_YELLOW, LPM_BLACK);
-		ui_draw_text_compact2x((uint16_t)(px + 13U), (uint16_t)(py + 67U),
-				       "-", LPM_BLACK, LPM_YELLOW);
-
-		/* Right OK badge aligned to SW_1 */
-		gfx_fill_chamfer_box((uint16_t)(px + 120U), (uint16_t)(py + 49U),
-				     20U, 20U, LPM_GREEN, LPM_BLACK);
-		ui_draw_text((uint16_t)(px + 124U), (uint16_t)(py + 56U),
-			     "OK", LPM_BLACK, LPM_GREEN, 1U);
-
-		/* Centered UTC offset readout + live local HH:MM preview */
-		char tz_buf[16];
-
-		format_tz_short(picker_tz_min, true, tz_buf, sizeof(tz_buf));
-		uint16_t bzw = ui_text_width_compact2x(tz_buf);
-		uint16_t cx_mid = (uint16_t)(px + pw / 2U);
-
-		ui_draw_text_compact2x((uint16_t)(cx_mid - bzw / 2U), (uint16_t)(py + 42U),
-				       tz_buf, LPM_BLACK, LPM_WHITE);
-
-		struct watch_time_msg cur;
-
-		time_mgr_get_now(&cur);
-		int cur_tod = (int)cur.hour * 60 + (int)cur.min;
-		int cur_tz = (int)time_mgr_get_tz_offset_min();
-		int prev_tod = ((cur_tod + ((int)picker_tz_min - cur_tz)) % 1440 + 1440) % 1440;
-		char prev_buf[20];
-
-		snprintf(prev_buf, sizeof(prev_buf), "LOCAL %02d:%02d",
-			 prev_tod / 60, prev_tod % 60);
-		uint16_t pvw = ui_text_width(prev_buf, 1U);
-
-		ui_draw_text((uint16_t)(cx_mid - pvw / 2U), (uint16_t)(py + 66U),
-			     prev_buf, LPM_BLUE, LPM_WHITE, 1U);
-
-		/* Bottom control hint */
-		ui_draw_text_centered((uint16_t)(py + ph - 14U),
-				      "L:+/- 30M  R:OK", LPM_BLACK, LPM_WHITE, 1U);
 	}
 }
 

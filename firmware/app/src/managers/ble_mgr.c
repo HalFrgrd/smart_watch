@@ -47,6 +47,7 @@ static const struct bt_data ad_packets[] = {
 static K_MUTEX_DEFINE(ble_mutex);
 static struct bt_conn *active_conn;
 static bool controller_enabled;
+static bool bt_settings_loaded;
 static bool adv_running;
 static bool active_adv_fast;
 static bool want_fast_gear;
@@ -598,10 +599,32 @@ static void on_bt_disconnected(struct bt_conn *conn, uint8_t reason)
 	(void)k_work_reschedule(&ble_apply_work, K_MSEC(30));
 }
 
+static void on_bt_security_changed(struct bt_conn *conn, bt_security_t level,
+				   enum bt_security_err err)
+{
+	if (err == BT_SECURITY_ERR_PIN_OR_KEY_MISSING) {
+		const bt_addr_le_t *dst = bt_conn_get_dst(conn);
+
+		if (dst != NULL) {
+			printk("[BLE][SMP] Peer key missing; clearing stale bond and re-pairing\n");
+			(void)bt_unpair(BT_ID_DEFAULT, dst);
+			(void)bt_conn_set_security(conn, BT_SECURITY_L2);
+		}
+		return;
+	}
+
+	if (err == BT_SECURITY_ERR_SUCCESS && level >= BT_SECURITY_L2) {
+		printk("[BLE][SMP] Link encrypted (L%u); refreshing CTS sync\n",
+		       (unsigned int)level);
+		(void)k_work_reschedule(&cts_client_work, K_MSEC(200));
+	}
+}
+
 BT_CONN_CB_DEFINE(watch_bt_conn_cbs) = {
 	.connected = on_bt_connected,
 	.disconnected = on_bt_disconnected,
 	.le_param_updated = on_bt_le_param_updated,
+	.security_changed = on_bt_security_changed,
 };
 
 static void ble_apply_work_fn(struct k_work *work)
@@ -646,6 +669,10 @@ static void ble_apply_work_fn(struct k_work *work)
 			return;
 		}
 		controller_enabled = true;
+		if (IS_ENABLED(CONFIG_BT_SETTINGS) && !bt_settings_loaded) {
+			(void)settings_load_subtree("bt");
+			bt_settings_loaded = true;
+		}
 	}
 
 	if (target_mode == WATCH_BLE_MODE_ON) {

@@ -81,24 +81,24 @@ class HasioNotificationService : NotificationListenerService() {
     }
 
     private fun resolveSourceLabel(pkg: String, isCall: Boolean): String {
-        if (isCall) return "PHONE CALL"
+        if (isCall) return "Phone Call"
         val lower = pkg.lowercase()
         return when {
-            lower.contains("whatsapp") -> "WHATSAPP"
-            lower.contains("messaging") || lower.contains("mms") || lower.contains("sms") -> "MESSAGES"
-            lower.contains("telegram") -> "TELEGRAM"
-            lower.contains("signal") -> "SIGNAL"
-            lower.contains("gm") || lower.contains("mail") -> "EMAIL"
-            lower.contains("calendar") -> "CALENDAR"
-            lower.contains("Slack", ignoreCase = true) -> "SLACK"
-            lower.contains("discord") -> "DISCORD"
-            lower.contains("hasio_companion") -> "PHONE OS"
+            lower.contains("whatsapp") -> "WhatsApp"
+            lower.contains("messaging") || lower.contains("mms") || lower.contains("sms") -> "Messages"
+            lower.contains("telegram") -> "Telegram"
+            lower.contains("signal") -> "Signal"
+            lower.contains("gm") || lower.contains("mail") -> "Email"
+            lower.contains("calendar") -> "Calendar"
+            lower.contains("Slack", ignoreCase = true) -> "Slack"
+            lower.contains("discord") -> "Discord"
+            lower.contains("hasio_companion") -> "Phone OS"
             else -> {
                 try {
                     val ai = packageManager.getApplicationInfo(pkg, 0)
-                    packageManager.getApplicationLabel(ai).toString().uppercase()
+                    packageManager.getApplicationLabel(ai).toString()
                 } catch (_: Exception) {
-                    pkg.substringAfterLast('.').uppercase()
+                    pkg.substringAfterLast('.')
                 }
             }
         }

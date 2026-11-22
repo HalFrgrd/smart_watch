@@ -95,30 +95,32 @@ void gfx_draw_battery_icon(uint16_t x, uint16_t y, int soc_pct, bool charging)
 	}
 }
 
-/* Bold 17x13 px horizontal USB trident icon (2px-thick connected stems + terminals) */
+/* 21x12 px horizontal USB trident icon */
 void gfx_draw_usb_icon(uint16_t x, uint16_t y, uint8_t color)
 {
-	static const uint32_t rows[13] = {
-		0x001C0U, /* ........###...... (top terminal)            */
-		0x003E0U, /* .......#####..... (top terminal + stem)     */
-		0x007C0U, /* ......#####...... (2px diagonal stem)       */
-		0x00E00U, /* .....###......... (2px diagonal stem)       */
-		0x07C10U, /* ..#####.....#.... (base + top stem + arrow) */
-		0x0F818U, /* .#####......##... (base + top stemJoin+arr) */
-		0x1FFFFU, /* ################# (bold main shaft + tip)   */
-		0x1FFFFU, /* ################# (2px main shaft + tip)    */
-		0x0F318U, /* .####..##...##... (base + bot stemJoin+arr) */
-		0x07190U, /* ..###...##..#.... (base + bot stem + arrow) */
-		0x000F8U, /* .........#####... (2px bot stem + terminal) */
-		0x00078U, /* ..........####... (bottom square terminal)  */
-		0x00038U, /* ...........###... (bottom square terminal)  */
+	static const uint8_t bitmap[12 * 3] = {
+		0x00, 0x04, 0x00, /* Row 00: .............#....... */
+		0x00, 0x7E, 0x00, /* Row 01: .........######...... */
+		0x00, 0x84, 0x00, /* Row 02: ........#....#....... */
+		0x71, 0x00, 0x20, /* Row 03: .###...#..........#.. */
+		0xFA, 0x00, 0x30, /* Row 04: #####.#...........##. */
+		0xFF, 0xFF, 0xF8, /* Row 05: ##################### */
+		0xF8, 0x40, 0x30, /* Row 06: #####....#........##. */
+		0x70, 0x20, 0x20, /* Row 07: .###......#.......#.. */
+		0x00, 0x11, 0x00, /* Row 08: ...........#...#..... */
+		0x00, 0x0F, 0x80, /* Row 09: ............#####.... */
+		0x00, 0x01, 0x00, /* Row 10: ...............#..... */
+		0x00, 0x00, 0x00  /* Row 11: ..................... */
 	};
 
-	for (uint16_t r = 0U; r < 13U; r++) {
-		uint32_t bits = rows[r];
+	for (uint16_t r = 0U; r < 12U; r++) {
+		const uint8_t *row_bytes = &bitmap[r * 3U];
 
-		for (uint16_t c = 0U; c < 17U; c++) {
-			if ((bits & (0x10000U >> c)) != 0U) {
+		for (uint16_t c = 0U; c < 21U; c++) {
+			uint8_t byte = row_bytes[c >> 3U];
+			uint8_t mask = (uint8_t)(0x80U >> (c & 7U));
+
+			if ((byte & mask) != 0U) {
 				lpm_fb_set_pixel((uint16_t)(x + c), (uint16_t)(y + r), color);
 			}
 		}

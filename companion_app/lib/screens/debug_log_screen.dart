@@ -45,26 +45,20 @@ class _DebugLogScreenState extends State<DebugLogScreen> {
                 child: Row(
                   children: [
                     HardwareSegmentButton(
-                      label: 'CTS SYNC',
+                      label: 'Sync CTS',
                       icon: LucideIcons.clock,
                       onTap: widget.ble.syncTimeNow,
                     ),
                     const SizedBox(width: 6),
                     HardwareSegmentButton(
-                      label: 'POLL SNAP',
-                      icon: LucideIcons.activity,
-                      onTap: widget.ble.requestTelemetrySnapshot,
-                    ),
-                    const SizedBox(width: 6),
-                    HardwareSegmentButton(
-                      label: 'FULL SYNC',
+                      label: 'Full Sync',
                       icon: LucideIcons.download,
                       onTap: () =>
                           widget.ble.syncLogsIncremental(fullResync: true),
                     ),
                     const SizedBox(width: 6),
                     HardwareSegmentButton(
-                      label: 'COPY',
+                      label: 'Copy',
                       icon: LucideIcons.copy,
                       onTap: () {
                         final text = entries
@@ -74,14 +68,14 @@ class _DebugLogScreenState extends State<DebugLogScreen> {
                         Clipboard.setData(ClipboardData(text: text));
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
-                            content: Text('COPIED BUS LOG TO CLIPBOARD'),
+                            content: Text('Copied log to clipboard'),
                           ),
                         );
                       },
                     ),
                     const SizedBox(width: 6),
                     HardwareSegmentButton(
-                      label: 'CLEAR',
+                      label: 'Clear',
                       icon: LucideIcons.trash2,
                       onTap: widget.ble.clearDebugLogs,
                     ),
@@ -96,7 +90,7 @@ class _DebugLogScreenState extends State<DebugLogScreen> {
                     for (int i = 0; i < _categories.length; i++) ...[
                       if (i > 0) const SizedBox(width: 6),
                       HardwareSegmentButton(
-                        label: _categories[i],
+                        label: _categories[i] == 'ALL' ? 'All' : _categories[i],
                         selected: _filter == _categories[i],
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
@@ -116,7 +110,7 @@ class _DebugLogScreenState extends State<DebugLogScreen> {
           child: entries.isEmpty
               ? Center(
                   child: Text(
-                    'NO BUS EVENTS RECORDED',
+                    'No log events recorded',
                     style: WatchTheme.label(fontSize: 15),
                   ),
                 )

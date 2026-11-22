@@ -20,7 +20,7 @@
 
 #define NOTIF_MAX_LINES       28U
 #define NOTIF_LINE_BUF_CAP    24U
-#define NOTIF_MAX_LINE_PX    151U /* x = 8..159 -> >= 6px gap before scrollbar at x=165 */
+#define NOTIF_MAX_LINE_PX    158U /* x = 10..168 (left scrollbar at x = 2..5) */
 #define NOTIF_VISIBLE_LINES    6U
 
 static bool notif_active;
@@ -46,9 +46,6 @@ static void copy_upper_clean(char *dst, size_t dst_cap, const char *src, size_t 
 
 		if (c == '\r' || c == '\n' || c == '\t') {
 			c = ' ';
-		}
-		if (c >= 'a' && c <= 'z') {
-			c = (unsigned char)(c - 'a' + 'A');
 		}
 		if (c >= 32U && c <= 126U) {
 			dst[j++] = (char)c;
@@ -143,10 +140,10 @@ void notif_popup_show(bool urgent, const char *source,
 {
 	const char *src_str = (source != NULL && source[0] != '\0')
 		? source
-		: (urgent ? "PHONE CALL" : "NOTIFICATION");
+		: (urgent ? "Phone Call" : "Notification");
 	const char *ttl_str = (title != NULL && title[0] != '\0')
 		? title
-		: "ALERT";
+		: "Alert";
 
 	copy_upper_clean(notif_source, sizeof(notif_source), src_str, strlen(src_str));
 	clamp_compact2x_px(notif_source, 114U);
@@ -179,8 +176,8 @@ void notif_popup_show_wire(const char *payload)
 		p += 2;
 	}
 
-	char src[18] = "NOTIFICATION";
-	char ttl[24] = "MESSAGE";
+	char src[18] = "Notification";
+	char ttl[24] = "Message";
 	const char *bdy = "";
 
 	const char *sep1 = strchr(p, '|');
@@ -336,23 +333,11 @@ void notif_popup_render(void)
 	ui_draw_text_compact2x(8U, 47U, notif_title, LPM_BLACK, LPM_WHITE);
 	gfx_fill_rect(0U, 64U, LPM_WIDTH, 2U, LPM_BLACK);
 
-	/* 4. Word-Wrapped Scrollable Body (6 visible lines at y = 69..168, no footer) */
-	for (uint8_t slot = 0U; slot < NOTIF_VISIBLE_LINES; slot++) {
-		uint8_t idx = (uint8_t)(notif_scroll_top + slot);
-
-		if (idx >= notif_line_count) {
-			break;
-		}
-		uint16_t ly = (uint16_t)(69U + (uint16_t)slot * 17U);
-
-		ui_draw_text_compact2x(8U, ly, notif_lines[idx], LPM_BLACK, LPM_WHITE);
-	}
-
-	/* Vertical Scrollbar on right edge (x = 166..170) when message exceeds 6 lines */
+	/* 4. Left-Edge Vertical Scrollbar (x = 2..5, y = 69..168, matches Settings/Sensors) */
 	if (notif_line_count > NOTIF_VISIBLE_LINES) {
-		const uint16_t sb_x = 166U;
+		const uint16_t sb_x = 2U;
 		const uint16_t sb_y = 69U;
-		const uint16_t sb_w = 5U;
+		const uint16_t sb_w = 4U;
 		const uint16_t sb_h = 99U;
 
 		gfx_draw_rect(sb_x, sb_y, sb_w, sb_h, 1U, LPM_BLACK);
@@ -366,7 +351,18 @@ void notif_popup_render(void)
 		uint16_t travel = (uint16_t)(sb_h - thumb_h);
 		uint16_t thumb_y = (uint16_t)(sb_y + ((uint32_t)travel * notif_scroll_top) / max_top);
 
-		gfx_fill_rect((uint16_t)(sb_x + 1U), thumb_y,
-			      (uint16_t)(sb_w - 2U), thumb_h, LPM_BLACK);
+		gfx_fill_rect(sb_x, thumb_y, sb_w, thumb_h, LPM_BLACK);
+	}
+
+	/* 5. Word-Wrapped Scrollable Body (6 visible lines at x = 10, y = 69..168) */
+	for (uint8_t slot = 0U; slot < NOTIF_VISIBLE_LINES; slot++) {
+		uint8_t idx = (uint8_t)(notif_scroll_top + slot);
+
+		if (idx >= notif_line_count) {
+			break;
+		}
+		uint16_t ly = (uint16_t)(69U + (uint16_t)slot * 17U);
+
+		ui_draw_text_compact2x(10U, ly, notif_lines[idx], LPM_BLACK, LPM_WHITE);
 	}
 }

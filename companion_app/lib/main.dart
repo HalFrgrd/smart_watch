@@ -56,22 +56,22 @@ class _HasioCompanionAppState extends State<HasioCompanionApp> {
                       borderRadius: BorderRadius.circular(4),
                     ),
                     child: Text(
-                      'HASIO',
+                      'Hasio',
                       style: WatchTheme.monoMicro(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
                         color: Colors.white,
-                        letterSpacing: 1.2,
+                        letterSpacing: 0.6,
                       ),
                     ),
                   ),
                   const SizedBox(width: 10),
                   Text(
-                    'SW-REV13',
+                    'SW-rev13',
                     style: WatchTheme.monoValue(
                       fontSize: 17,
                       fontWeight: FontWeight.w700,
-                      letterSpacing: 0.5,
+                      letterSpacing: 0.2,
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -79,13 +79,13 @@ class _HasioCompanionAppState extends State<HasioCompanionApp> {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      isConn ? 'CONNECTED' : 'DISCONNECTED',
+                      isConn ? 'Connected' : 'Disconnected',
                       overflow: TextOverflow.ellipsis,
                       style: WatchTheme.monoMicro(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
                         color: dotColor,
-                        letterSpacing: 0.6,
+                        letterSpacing: 0.3,
                       ),
                     ),
                   ),
@@ -96,7 +96,7 @@ class _HasioCompanionAppState extends State<HasioCompanionApp> {
                   Padding(
                     padding: const EdgeInsets.only(right: 12),
                     child: HardwareSegmentButton(
-                      label: 'DEMO',
+                      label: 'Demo',
                       icon: LucideIcons.cpu,
                       onTap: widget.ble.loadDemoSampleData,
                     ),
@@ -132,9 +132,9 @@ class _HardwareTabBar extends StatelessWidget {
   });
 
   static const _tabs = [
-    ('WATCH', LucideIcons.watch),
-    ('TELEMETRY', LucideIcons.activity),
-    ('CONSOLE', LucideIcons.terminal),
+    ('Watch', LucideIcons.watch),
+    ('Telemetry', LucideIcons.activity),
+    ('Console', LucideIcons.terminal),
   ];
 
   @override

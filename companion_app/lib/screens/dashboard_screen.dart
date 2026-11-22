@@ -18,15 +18,6 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   Timer? _clockTicker;
-  bool _customUrgent = false;
-  final TextEditingController _srcCtrl =
-      TextEditingController(text: 'MESSAGES');
-  final TextEditingController _titleCtrl =
-      TextEditingController(text: 'ALICE SMITH');
-  final TextEditingController _bodyCtrl = TextEditingController(
-    text:
-        'Meeting moved to 15:30 in the hardware lab. Bring the rev13 watch so we can verify notifications and compass cal.',
-  );
 
   HasioBleService get ble => widget.ble;
 
@@ -44,9 +35,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   void dispose() {
     _clockTicker?.cancel();
-    _srcCtrl.dispose();
-    _titleCtrl.dispose();
-    _bodyCtrl.dispose();
     super.dispose();
   }
 
@@ -75,18 +63,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Widget _buildConnectionTile(BuildContext context, HasioLiveTelemetry? live) {
     final (stageLabel, dotColor) = switch (ble.stage) {
-      HasioConnectionStage.connected => ('CONNECTED', WatchTheme.statusGreen),
+      HasioConnectionStage.connected => ('Connected', WatchTheme.statusGreen),
       HasioConnectionStage.autoReconnecting => (
-        'AUTO-RECONNECTING',
+        'Auto-reconnecting',
         WatchTheme.accentAmber,
       ),
-      HasioConnectionStage.scanning => ('SCANNING...', WatchTheme.accentAmber),
+      HasioConnectionStage.scanning => ('Scanning...', WatchTheme.accentAmber),
       HasioConnectionStage.connecting => (
-        'CONNECTING...',
+        'Connecting...',
         WatchTheme.accentAmber,
       ),
       HasioConnectionStage.disconnected => (
-        'DISCONNECTED',
+        'Disconnected',
         WatchTheme.alertRed,
       ),
     };
@@ -108,7 +96,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'HASIO SW-REV13',
+                      'Hasio SW-rev13',
                       overflow: TextOverflow.ellipsis,
                       style: WatchTheme.sans(
                         fontSize: 17.5,
@@ -130,7 +118,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
               const SizedBox(width: 8),
               HardwareSegmentButton(
-                label: ble.isConnected ? 'DISCONNECT' : 'CONNECT',
+                label: ble.isConnected ? 'Disconnect' : 'Connect',
                 icon: ble.isConnected
                     ? LucideIcons.bluetoothOff
                     : LucideIcons.radio,
@@ -149,7 +137,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             children: [
               Expanded(
                 flex: 5,
-                child: _buildSubMetric('MAC ADDRESS', ble.deviceLabel),
+                child: _buildSubMetric('MAC Address', ble.deviceLabel),
               ),
               Expanded(
                 flex: 3,
@@ -158,7 +146,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               Expanded(
                 flex: 3,
                 child: _buildSubMetric(
-                  'INTERVAL',
+                  'Interval',
                   live != null && live.connIntervalMs > 0
                       ? '${live.connIntervalMs} ms'
                       : '-- ms',
@@ -182,9 +170,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
               children: [
                 Expanded(
                   child: Text(
-                    'AUTO-RECONNECT IN BACKGROUND',
+                    'Auto-reconnect in background',
                     style: WatchTheme.label(
-                      fontSize: 13.5,
+                      fontSize: 14,
                       color: WatchTheme.textPrimary,
                     ),
                   ),
@@ -233,8 +221,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       } else if (diff.inMinutes < 60) {
         sinceSyncStr = '${diff.inMinutes}m ${diff.inSeconds % 60}s ago';
       } else {
-        sinceSyncStr =
-            '${diff.inHours}h ${diff.inMinutes % 60}m ago';
+        sinceSyncStr = '${diff.inHours}h ${diff.inMinutes % 60}m ago';
       }
     }
 
@@ -246,14 +233,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
             children: [
               Expanded(
                 child: Text(
-                  'TIME SYNC',
+                  'Time Sync',
                   overflow: TextOverflow.ellipsis,
-                  style: WatchTheme.label(fontSize: 14),
+                  style: WatchTheme.label(fontSize: 15),
                 ),
               ),
               const SizedBox(width: 8),
               HardwareSegmentButton(
-                label: 'SYNC CTS',
+                label: 'Sync CTS',
                 icon: LucideIcons.clock,
                 selected: true,
                 onTap: ble.syncTimeNow,
@@ -264,17 +251,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
           Row(
             children: [
               Expanded(
-                child: _buildSubMetric('WATCH TIME', watchTimeStr),
+                child: _buildSubMetric('Watch Time', watchTimeStr),
               ),
               Expanded(
                 child: _buildSubMetric(
-                  'CLOCK ERROR',
+                  'Clock Error',
                   errStr,
                   valueColor: errColor,
                 ),
               ),
               Expanded(
-                child: _buildSubMetric('LAST CTS SYNC', sinceSyncStr),
+                child: _buildSubMetric('Last CTS Sync', sinceSyncStr),
               ),
             ],
           ),
@@ -283,7 +270,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  /// Ephemeral Watch Notification Test & Composer Tile.
+  /// Ephemeral Watch Notification Test Tile.
   Widget _buildTestNotificationTile(BuildContext context) {
     final listenerOk = ble.notifListenerGranted;
 
@@ -291,22 +278,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'NOTIFICATIONS',
-                  overflow: TextOverflow.ellipsis,
-                  style: WatchTheme.label(fontSize: 14),
-                ),
-              ),
-              const SizedBox(width: 8),
-              HardwareSegmentButton(
-                label: 'DISMISS',
-                icon: LucideIcons.x,
-                onTap: ble.dismissWatchNotification,
-              ),
-            ],
+          Text(
+            'Notifications',
+            style: WatchTheme.label(fontSize: 15),
           ),
           const SizedBox(height: 12),
           Container(
@@ -327,11 +301,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 Expanded(
                   child: Text(
                     listenerOk
-                        ? 'PHONE OS BRIDGE ACTIVE'
-                        : 'PHONE OS ACCESS OFF',
+                        ? 'Phone OS Bridge Active'
+                        : 'Phone OS Access Off',
                     overflow: TextOverflow.ellipsis,
                     style: WatchTheme.monoMicro(
-                      fontSize: 12.5,
+                      fontSize: 13,
                       fontWeight: FontWeight.w700,
                       color: listenerOk
                           ? WatchTheme.statusGreen
@@ -341,7 +315,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
                 if (!listenerOk)
                   HardwareSegmentButton(
-                    label: 'ENABLE',
+                    label: 'Enable',
                     padding: const EdgeInsets.symmetric(
                       horizontal: 8,
                       vertical: 5,
@@ -350,14 +324,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   )
                 else
                   HardwareSegmentButton(
-                    label: 'OS TEST',
+                    label: 'OS Test',
                     icon: LucideIcons.bell,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 9,
                       vertical: 6,
                     ),
                     onTap: () => ble.postAndroidSystemTestNotification(
-                      urgent: _customUrgent,
+                      urgent: false,
                     ),
                   ),
               ],
@@ -368,17 +342,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
             children: [
               Expanded(
                 child: HardwareSegmentButton(
-                  label: 'CALL',
-                  icon: LucideIcons.phoneCall,
+                  label: 'Test Call',
                   selected: true,
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 9,
+                    horizontal: 6,
+                    vertical: 10,
                   ),
                   onTap: () => ble.sendNotification(
                     urgent: true,
-                    source: 'PHONE CALL',
-                    title: 'ALICE SMITH',
+                    source: 'Phone Call',
+                    title: 'Alice Smith',
                     body:
                         'Incoming mobile call (+44 7700 900077). Press SW4 bottom-right on watch to dismiss.',
                   ),
@@ -387,16 +360,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: HardwareSegmentButton(
-                  label: 'SHORT',
-                  icon: LucideIcons.messageSquare,
+                  label: 'Test Short',
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 9,
+                    horizontal: 6,
+                    vertical: 10,
                   ),
                   onTap: () => ble.sendNotification(
                     urgent: false,
-                    source: 'MESSAGES',
-                    title: 'BOB JONES',
+                    source: 'Messages',
+                    title: 'Bob Jones',
                     body: 'On my way! See you outside in 5 minutes.',
                   ),
                 ),
@@ -404,16 +376,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: HardwareSegmentButton(
-                  label: 'LONG',
-                  icon: LucideIcons.alignLeft,
+                  label: 'Test Long',
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 9,
+                    horizontal: 6,
+                    vertical: 10,
                   ),
                   onTap: () => ble.sendNotification(
                     urgent: false,
-                    source: 'SIGNAL',
-                    title: 'HARDWARE TEAM',
+                    source: 'Signal',
+                    title: 'Hardware Team',
                     body:
                         'Rev13 field test checklist: 1. Verify BMM150 8-byte AUX burst compass heading. 2. Check LED2 time popup circle at (159, 114). 3. Scroll this long message using left/right buttons and dismiss with bottom-right.',
                   ),
@@ -421,109 +392,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ],
           ),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
-            child: Divider(height: 1),
-          ),
-          Row(
-            children: [
-              Expanded(
-                flex: 4,
-                child: _buildTextField('SOURCE', _srcCtrl),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                flex: 6,
-                child: _buildTextField('TITLE / SENDER', _titleCtrl),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          _buildTextField('MESSAGE BODY (SCROLLABLE ON WATCH)', _bodyCtrl,
-              maxLines: 2),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => setState(() => _customUrgent = !_customUrgent),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _buildToggleBox(_customUrgent,
-                        activeColor: WatchTheme.alertRed),
-                    const SizedBox(width: 8),
-                    Text(
-                      'URGENT (BUZZ)',
-                      style: WatchTheme.label(
-                        fontSize: 13,
-                        color: _customUrgent
-                            ? WatchTheme.alertRed
-                            : WatchTheme.textPrimary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Spacer(),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor:
-                      _customUrgent ? WatchTheme.alertRed : WatchTheme.plotBlue,
-                ),
-                onPressed: () => ble.sendNotification(
-                  urgent: _customUrgent,
-                  source: _srcCtrl.text,
-                  title: _titleCtrl.text,
-                  body: _bodyCtrl.text,
-                ),
-                icon: const Icon(LucideIcons.send, size: 16),
-                label: const Text('SEND TO WATCH'),
-              ),
-            ],
-          ),
         ],
       ),
-    );
-  }
-
-  Widget _buildTextField(
-    String label,
-    TextEditingController ctrl, {
-    int maxLines = 1,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: WatchTheme.label(fontSize: 12)),
-        const SizedBox(height: 4),
-        TextField(
-          controller: ctrl,
-          maxLines: maxLines,
-          style: WatchTheme.monoMicro(
-            fontSize: 14,
-            color: WatchTheme.textPrimary,
-          ),
-          decoration: InputDecoration(
-            isDense: true,
-            filled: true,
-            fillColor: WatchTheme.bg,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 10,
-              vertical: 9,
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(5),
-              borderSide: const BorderSide(color: WatchTheme.border, width: 1),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(5),
-              borderSide:
-                  const BorderSide(color: WatchTheme.plotBlue, width: 1.5),
-            ),
-          ),
-        ),
-      ],
     );
   }
 
@@ -583,33 +453,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'BATTERY & POWER',
-                  overflow: TextOverflow.ellipsis,
-                  style: WatchTheme.label(fontSize: 14),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: WatchTheme.surfaceSubtle,
-                  borderRadius: BorderRadius.circular(4),
-                  border: Border.all(color: WatchTheme.border, width: 1),
-                ),
-                child: Text(
-                  live?.chgStateLabel ?? 'NO DATA',
-                  style: WatchTheme.monoMicro(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: WatchTheme.textPrimary,
-                  ),
-                ),
-              ),
-            ],
+          Text(
+            'Battery & Power',
+            style: WatchTheme.label(fontSize: 15),
           ),
           const SizedBox(height: 12),
           Row(
@@ -667,15 +513,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
           Row(
             children: [
-              Expanded(child: _buildSubMetric('VOLTAGE', vbat)),
-              Expanded(child: _buildSubMetric('CURRENT', ibat)),
+              Expanded(child: _buildSubMetric('Voltage', vbat)),
+              Expanded(child: _buildSubMetric('Current', ibat)),
             ],
           ),
           const SizedBox(height: 12),
           Row(
             children: [
-              Expanded(child: _buildSubMetric('INST POWER', pwr)),
-              Expanded(child: _buildSubMetric('24H AVG DRAIN', avgDrain)),
+              Expanded(child: _buildSubMetric('Inst Power', pwr)),
+              Expanded(child: _buildSubMetric('24h Avg Drain', avgDrain)),
             ],
           ),
         ],
@@ -701,21 +547,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'WATCH SENSORS & FLASH STORAGE',
-            style: WatchTheme.label(fontSize: 14),
+            'Watch Sensors & Storage',
+            style: WatchTheme.label(fontSize: 15),
           ),
           const SizedBox(height: 12),
           Row(
             children: [
-              Expanded(child: _buildSubMetric('TEMP (SHT41)', temp)),
-              Expanded(child: _buildSubMetric('HUMIDITY', rh)),
+              Expanded(child: _buildSubMetric('Temperature', temp)),
+              Expanded(child: _buildSubMetric('Humidity', rh)),
             ],
           ),
           const SizedBox(height: 12),
           Row(
             children: [
-              Expanded(child: _buildSubMetric('STEPS TODAY', steps)),
-              Expanded(child: _buildSubMetric('BOOT / SEQ', bootSeq)),
+              Expanded(child: _buildSubMetric('Steps Today', steps)),
+              Expanded(child: _buildSubMetric('Boot / Seq', bootSeq)),
             ],
           ),
         ],
@@ -745,9 +591,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'FIND MY WATCH',
+                  'Find My Watch',
                   style: WatchTheme.label(
-                    fontSize: 14,
+                    fontSize: 15,
                     color: isRinging
                         ? WatchTheme.alertRed
                         : WatchTheme.textMuted,
@@ -812,7 +658,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     size: 18,
                   ),
                   label: Text(
-                    isRinging ? 'STOP WATCH ALARM' : 'RING WATCH',
+                    isRinging ? 'Stop Alarm' : 'Ring Watch',
                   ),
                 ),
               ),
@@ -824,7 +670,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   size: 18,
                   color: WatchTheme.textPrimary,
                 ),
-                label: const Text('5S LED'),
+                label: const Text('5s LED'),
               ),
             ],
           ),
@@ -842,8 +688,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'BLE SIGNAL STRENGTH (dBm)',
-          style: WatchTheme.label(fontSize: 13),
+          'BLE Signal Strength (dBm)',
+          style: WatchTheme.label(fontSize: 13.5),
         ),
         const SizedBox(height: 8),
         SizedBox(
@@ -904,7 +750,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         return Padding(
                           padding: const EdgeInsets.only(top: 6),
                           child: Text(
-                            samplesAgo <= 0 ? 'NOW' : '-$samplesAgo',
+                            samplesAgo <= 0 ? 'Now' : '-$samplesAgo',
                             style: WatchTheme.monoMicro(fontSize: 11.5),
                           ),
                         );
@@ -947,7 +793,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       children: [
         Text(
           label,
-          style: WatchTheme.label(fontSize: 13),
+          style: WatchTheme.label(fontSize: 13.5),
         ),
         const SizedBox(height: 4),
         Text(

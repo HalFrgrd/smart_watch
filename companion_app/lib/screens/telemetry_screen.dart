@@ -7,11 +7,11 @@ import '../services/hasio_ble_service.dart';
 import '../theme/app_theme.dart';
 
 enum TelemetrySpan {
-  h1('1H', Duration(hours: 1)),
-  h6('6H', Duration(hours: 6)),
-  h24('24H', Duration(hours: 24)),
-  d7('7D', Duration(days: 7)),
-  all('ALL', Duration(days: 3650));
+  h1('1h', Duration(hours: 1)),
+  h6('6h', Duration(hours: 6)),
+  h24('24h', Duration(hours: 24)),
+  d7('7d', Duration(days: 7)),
+  all('All', Duration(days: 3650));
 
   final String label;
   final Duration duration;
@@ -75,8 +75,8 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
           Expanded(
             child: Text(
               syncing
-                  ? 'SYNCING // +${widget.ble.syncReceivedThisRun} RECORDS'
-                  : '$totalCount RECORDS CACHED (/LFS/*.JSONL)',
+                  ? 'Syncing (+${widget.ble.syncReceivedThisRun} records)'
+                  : '$totalCount records cached (/lfs/*.jsonl)',
               overflow: TextOverflow.ellipsis,
               style: WatchTheme.monoMicro(
                 fontSize: 14,
@@ -87,14 +87,14 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
           ),
           if (totalCount == 0 && !widget.ble.isConnected) ...[
             HardwareSegmentButton(
-              label: 'DEMO',
+              label: 'Demo',
               icon: LucideIcons.cpu,
               onTap: widget.ble.loadDemoSampleData,
             ),
             const SizedBox(width: 6),
           ],
           HardwareSegmentButton(
-            label: syncing ? 'SYNCING' : 'SYNC',
+            label: syncing ? 'Syncing' : 'Sync',
             icon: LucideIcons.refreshCw,
             selected: !syncing,
             onTap: syncing ? null : () => widget.ble.syncLogsIncremental(),
@@ -113,7 +113,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
         child: Row(
           children: [
             HardwareSegmentButton(
-              label: 'CHARTS',
+              label: 'Charts',
               icon: LucideIcons.chartLine,
               selected: _subTab == 0,
               onTap: () => setState(() => _subTab = 0),
@@ -163,7 +163,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
               ),
               const SizedBox(height: 12),
               Text(
-                'NO TELEMETRY IN ${_span.label} WINDOW',
+                'No telemetry in ${_span.label} window',
                 style: WatchTheme.label(fontSize: 15),
               ),
               const SizedBox(height: 16),
@@ -174,8 +174,8 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
                 icon: const Icon(LucideIcons.download, size: 18),
                 label: Text(
                   widget.ble.isConnected
-                      ? 'SYNC ALL FROM WATCH'
-                      : 'LOAD SAMPLE TELEMETRY',
+                      ? 'Sync All from Watch'
+                      : 'Load Sample Telemetry',
                 ),
               ),
             ],
@@ -190,14 +190,14 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
     );
 
     final drainLabel = drain.avgCurrentUa > 0
-        ? 'AVG ${drain.avgCurrentUa.toStringAsFixed(0)} µA'
-        : 'NO SLOPE';
+        ? 'Avg ${drain.avgCurrentUa.toStringAsFixed(0)} µA'
+        : 'No slope';
 
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
         _buildChartTile(
-          title: 'BATTERY SoC (%) • $drainLabel',
+          title: 'Battery SoC (%) • $drainLabel',
           pts: pts,
           valueSelector: (r) => r.socPct?.toDouble(),
           unit: '%',
@@ -205,7 +205,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
         ),
         const SizedBox(height: 12),
         _buildChartTile(
-          title: 'BATTERY VOLTAGE (mV)',
+          title: 'Battery Voltage (mV)',
           pts: pts,
           valueSelector: (r) => r.vbatMv?.toDouble(),
           unit: 'mV',
@@ -213,7 +213,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
         ),
         const SizedBox(height: 12),
         _buildChartTile(
-          title: 'TEMPERATURE (°C • SHT41)',
+          title: 'Temperature (°C)',
           pts: pts,
           valueSelector: (r) => r.tempC,
           unit: '°C',
@@ -221,7 +221,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
         ),
         const SizedBox(height: 12),
         _buildChartTile(
-          title: 'RELATIVE HUMIDITY (%RH • SHT41)',
+          title: 'Relative Humidity (%RH)',
           pts: pts,
           valueSelector: (r) => r.rhPct,
           unit: '%',
@@ -229,7 +229,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
         ),
         const SizedBox(height: 12),
         _buildChartTile(
-          title: 'STEPS / MIN (TOTAL: $totalStepsInWindow)',
+          title: 'Steps / min (Total: $totalStepsInWindow)',
           pts: pts,
           valueSelector: (r) => r.stepsDelta?.toDouble(),
           unit: 'st',
@@ -292,7 +292,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
                 child: Text(
                   title,
                   overflow: TextOverflow.ellipsis,
-                  style: WatchTheme.label(fontSize: 14),
+                  style: WatchTheme.label(fontSize: 14.5),
                 ),
               ),
               const SizedBox(width: 8),
@@ -310,14 +310,14 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                '${spots.length} SAMPLES',
+                '${spots.length} samples',
                 style: WatchTheme.monoMicro(
                   fontSize: 12.5,
                   color: WatchTheme.textMuted,
                 ),
               ),
               Text(
-                'MIN ${rawMin.toStringAsFixed(decimals)} $unit  •  MAX ${rawMax.toStringAsFixed(decimals)} $unit',
+                'Min ${rawMin.toStringAsFixed(decimals)} $unit  •  Max ${rawMax.toStringAsFixed(decimals)} $unit',
                 style: WatchTheme.monoMicro(
                   fontSize: 12.5,
                   color: WatchTheme.textMuted,
@@ -423,7 +423,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
     if (reversed.isEmpty) {
       return Center(
         child: Text(
-          'NO CACHED JSONL RECORDS',
+          'No cached JSONL records',
           style: WatchTheme.label(fontSize: 15),
         ),
       );
@@ -444,7 +444,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
               Row(
                 children: [
                   Text(
-                    'BOOT #${r.bootId} • SEQ ${r.seq} • ${r.type.toUpperCase()}',
+                    'Boot #${r.bootId} • Seq ${r.seq} • ${r.type}',
                     style: WatchTheme.monoMicro(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w700,

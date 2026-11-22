@@ -25,12 +25,12 @@ class WatchTheme {
 
   static const List<FontFeature> tabular = [FontFeature.tabularFigures()];
 
-  /// Uppercase tracked field label (~30% larger: `14px`, `w600`).
+  /// Field / section label (`14px`, `w600`).
   static TextStyle label({Color color = textMuted, double fontSize = 14}) {
     return GoogleFonts.spaceGrotesk(
       fontSize: fontSize,
       fontWeight: FontWeight.w600,
-      letterSpacing: 1.0,
+      letterSpacing: 0.2,
       color: color,
       height: 1.25,
     );

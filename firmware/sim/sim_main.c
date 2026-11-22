@@ -325,7 +325,7 @@ static int run_headless_snap(const char *out_dir)
 	/* Render full-screen ephemeral notification popup with muted speaker in status bar */
 	feedback_mgr_toggle_sound();
 	notif_popup_show_wire(
-		"1:PHONE CALL|ALICE SMITH|"
+		"1:Phone Call|Alice Smith|"
 		"Hey! Are we still meeting at the lab at 15:30 to test the new watch "
 		"notifications, check the BMM150 compass calibration, and verify the "
 		"LED2 backlight time popup?");

@@ -83,13 +83,13 @@ void ui_draw_status_bar(const struct watch_ble_msg *ble,
 			    pwr->chg_state == WATCH_CHG_CV);
 
 		if (pwr->vbus_present) {
-			gfx_draw_usb_icon(62U, 4U, LPM_BLACK);
+			gfx_draw_usb_icon(62U, 5U, LPM_BLACK);
 			usb_drawn = true;
 		}
 	}
 
 	if (!feedback_mgr_get_sound_enabled()) {
-		draw_muted_speaker_icon(usb_drawn ? 81U : 64U, 6U);
+		draw_muted_speaker_icon(usb_drawn ? 85U : 64U, 6U);
 	}
 
 	/* 3. Right: Battery Voltage + SoC % + 22x11 Battery Icon */

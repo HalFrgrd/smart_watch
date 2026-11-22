@@ -76,5 +76,7 @@ void sensor_mgr_notify_date_changed(void);
 void sensor_mgr_log_partial_before_shutdown(void);
 void sensor_mgr_get_bmi_debug(struct sensor_bmi_debug_state *out);
 void sensor_mgr_get_env_history(uint16_t span_min, struct sensor_env_history *out);
+void sensor_mgr_reset_daily_steps(uint32_t new_steps);
+void sensor_mgr_rtt_diag(void);
 
 #endif /* SMARTWATCH_MANAGERS_SENSOR_MGR_H_ */

@@ -48,8 +48,9 @@ static void print_rtt_help(void)
 	printk("  beep / tune           : Play buzzer chirp or 'Morning Mood' startup tune\n");
 	printk("  dangerous_time_set YYYY-MM-DD HH:MM : Override clock & save to RRAM (may skew logs)\n");
 	printk("  btn <1..4> [long]     : Inject virtual button press (1=TR,2=TL,3=BL,4=BR)\n");
-	printk("  ls / tail             : List /lfs .jsonl files or print latest JSON log lines\n");
-	printk("  reboot                : Cold-reboot nRF54L15\n");
+	printk("  bmi [reset [N]]       : BMI270 register + step counter diag (or reset daily steps)\n");
+	printk("  ls / tail / logsteps  : List /lfs files, tail latest JSON, or dump step/boot history\n");
+	printk("  reboot                : Save state & cold-reboot nRF54L15\n");
 	printk("  help                  : Show this command list\n\n");
 }
 
@@ -98,8 +99,9 @@ static void print_rtt_status(void)
 	printk("  Firmware  : %s | built %s | up %llds\n",
 	       build_info_git_hash(), build_info_build_time(),
 	       (long long)(k_uptime_get() / 1000LL));
-	printk("  Sensors   : %.2f C, %.1f %%RH | BMM150=%s | StuckBtns=0x%02X\n",
+	printk("  Sensors   : %.2f C, %.1f %%RH | Steps=%u | BMM150=%s | StuckBtns=0x%02X\n",
 	       (double)sen.temp_c, (double)sen.rh_pct,
+	       (unsigned int)sen.steps,
 	       imu_mag_ll_has_bmm150() ? "OK" : "N/A",
 	       input_mgr_get_stuck_mask());
 	printk("  FlashLog  : %s | boot=#%u | files=%u/%u | %u/%u KB | log_%05u.jsonl (%u B) | seq=%u | ram=%uB\n\n",
@@ -197,14 +199,41 @@ static void handle_rtt_cmd(char *line)
 			printk("[BTN] Injected SW_%d %s press.\n", b,
 			       is_long ? "LONG" : "SHORT");
 		}
+	} else if (strcmp(line, "bmi") == 0 || strncmp(line, "bmi ", 4) == 0) {
+		const char *arg = line + 3;
+
+		while (*arg != '\0' && isspace((unsigned char)*arg)) {
+			arg++;
+		}
+		if (strncmp(arg, "reset", 5) == 0) {
+			const char *val_str = arg + 5;
+
+			while (*val_str != '\0' && isspace((unsigned char)*val_str)) {
+				val_str++;
+			}
+			uint32_t new_steps = (*val_str != '\0') ? (uint32_t)atoi(val_str) : 0U;
+
+			sensor_mgr_reset_daily_steps(new_steps);
+			printk("[BMI] Daily step total reset to %u (saved to RRAM).\n",
+			       (unsigned int)new_steps);
+		} else {
+			sensor_mgr_rtt_diag();
+		}
 	} else if (strcmp(line, "ls") == 0) {
 		flash_log_rtt_list_files();
-	} else if (strcmp(line, "tail") == 0) {
-		flash_log_rtt_tail(8U);
+	} else if (strcmp(line, "tail") == 0 || strncmp(line, "tail ", 5) == 0) {
+		int n = (strlen(line) > 5U) ? atoi(line + 5) : 8;
+
+		if (n < 1) {
+			n = 8;
+		} else if (n > 20) {
+			n = 20;
+		}
+		flash_log_rtt_tail((uint8_t)n);
+	} else if (strcmp(line, "logsteps") == 0) {
+		flash_log_rtt_dump_steps();
 	} else if (strcmp(line, "reboot") == 0) {
-		printk("Rebooting nRF54L15...\n");
-		k_msleep(50);
-		sys_reboot(SYS_REBOOT_COLD);
+		power_mgr_reboot();
 	} else {
 		printk("Unknown command '%s' (type 'help')\n", line);
 	}

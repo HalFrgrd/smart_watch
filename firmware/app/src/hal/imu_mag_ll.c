@@ -19,6 +19,7 @@
 #include <zephyr/device.h>
 #include <zephyr/drivers/i2c.h>
 #include <zephyr/sys/byteorder.h>
+#include <zephyr/sys/printk.h>
 #include <zephyr/sys/util.h>
 
 #define BMI270_I2C_ADDR         0x68U
@@ -29,9 +30,13 @@
 
 /* BMI270 Wearable Mode register addresses */
 #define BMI2_REG_INT_STATUS_0   0x1CU
+#define BMI2_REG_SC_OUT_0       0x1EU
+#define BMI2_REG_WR_GEST_ACT    0x20U
 #define BMI2_REG_INTERNAL_STAT  0x21U
 #define BMI2_REG_FEAT_PAGE      0x2FU
 #define BMI2_REG_FEATURES       0x30U
+#define BMI2_REG_ACC_CONF       0x40U
+#define BMI2_REG_ACC_RANGE      0x41U
 #define BMI2_REG_INT1_IO_CTRL   0x53U
 #define BMI2_REG_INT_LATCH      0x55U
 #define BMI2_REG_INT1_MAP_FEAT  0x56U
@@ -39,6 +44,8 @@
 #define BMI2_REG_INIT_ADDR_0    0x5BU
 #define BMI2_REG_INIT_ADDR_1    0x5CU
 #define BMI2_REG_INIT_DATA      0x5EU
+#define BMI2_REG_PWR_CONF       0x7CU
+#define BMI2_REG_PWR_CTRL       0x7DU
 #define BMI2_REG_CMD            0x7EU
 
 /* +/-4g -> 4 * 9.80665 / 32768 m/s^2/LSB; +/-2000 dps -> (2000/32768)*(pi/180) rad/s/LSB */
@@ -70,6 +77,7 @@ static struct bmm150_trim_regs bmm_trim;
 static bool bmm_present;
 static bool wearable_ready;
 static bool mag_streaming;
+static bool aps_enabled;
 static uint8_t saved_if_conf;
 
 static int aux_write_reg(uint8_t reg, uint8_t val)
@@ -364,8 +372,9 @@ int imu_mag_ll_enter_9dof_fast(bool enable_mag)
 
 	(void)k_mutex_lock(&imu_bus_mutex, K_FOREVER);
 
-	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x7CU, 0x02U); /* adv_power_save = 0 */
+	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_PWR_CONF, 0x02U); /* adv_power_save = 0 */
 	k_busy_wait(500U);
+	aps_enabled = false;
 
 	uint8_t pwr_ctrl = 0x0EU; /* Temp + Accel + Gyro ON */
 
@@ -425,16 +434,17 @@ int imu_mag_ll_enter_idle_low_power(void)
 	mag_streaming = false;
 
 	/*
-	 * Disable Aux + Gyro; keep Accel in low-power 50 Hz mode (~30 uA)
+	 * Disable Aux + Gyro; keep Accel in low-power 50 Hz norm_avg4 mode (~30 uA)
 	 * so Bosch Wearable DSP (Step Counter, Activity, Wrist Wake/Gestures)
-	 * remains continuously active!
+	 * remains continuously active with 4-sample averaging against desk vibrations.
 	 */
 	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x6BU, saved_if_conf);
-	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x40U, 0x17U); /* acc_filter_perf=0, 50Hz */
-	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x41U, 0x01U); /* +/-4g */
-	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x7DU, 0x04U); /* Accel ONLY */
-	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x7CU, 0x03U); /* adv_power_save = 1 */
+	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_ACC_CONF, 0x27U);  /* acc_filter_perf=0, bwp=avg4, 50Hz */
+	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_ACC_RANGE, 0x01U); /* +/-4g */
+	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_PWR_CTRL, 0x04U);  /* Accel ONLY */
+	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_PWR_CONF, 0x03U);  /* adv_power_save = 1 */
 	k_busy_wait(500U);
+	aps_enabled = true;
 
 	(void)k_mutex_unlock(&imu_bus_mutex);
 	return 0;
@@ -552,27 +562,150 @@ int imu_mag_ll_read_wearable_status(struct imu_wearable_status *out)
 	}
 
 	uint8_t int_stat = 0U;
-	uint8_t feat_out[8] = { 0 };
+	uint8_t internal_stat = 0U;
+	uint8_t feat_a[8] = { 0 };
+	uint8_t feat_b[8] = { 0 };
 
 	(void)k_mutex_lock(&imu_bus_mutex, K_FOREVER);
-	/* INT_STATUS_0 (0x1C) is clear-on-read; Page 0 stays parked at 0x30 */
+
+	bool restore_aps = aps_enabled;
+
+	/*
+	 * Official Bosch BMI270_SensorAPI requirement (`bmi270_get_feature_data` in bmi270.c):
+	 * Disable Advanced Power Save (`0x7C = 0x02`) and wait >= 450 us before accessing
+	 * the paged FEATURES (`0x30..0x3F`) window, then restore APS afterward.
+	 */
+	if (restore_aps) {
+		(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_PWR_CONF, 0x02U);
+		k_busy_wait(500U);
+	}
+
 	int ret = i2c_reg_read_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_INT_STATUS_0, &int_stat);
 
 	if (ret == 0) {
-		ret = i2c_burst_read(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_FEATURES,
-				     feat_out, sizeof(feat_out));
+		ret = i2c_reg_read_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_INTERNAL_STAT,
+					&internal_stat);
 	}
+	if (ret == 0) {
+		ret = i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_FEAT_PAGE, 0U);
+		k_busy_wait(10U);
+	}
+	if (ret == 0) {
+		ret = i2c_burst_read(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_FEATURES,
+				     feat_a, sizeof(feat_a));
+	}
+	if (ret == 0) {
+		ret = i2c_burst_read(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_FEATURES,
+				     feat_b, sizeof(feat_b));
+	}
+
+	if (restore_aps) {
+		(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_PWR_CONF, 0x03U);
+		k_busy_wait(500U);
+	}
+
 	(void)k_mutex_unlock(&imu_bus_mutex);
 
 	if (ret != 0) {
 		return ret;
 	}
+	if ((internal_stat & 0x0FU) != 0x01U) {
+		return -EIO;
+	}
+
+	uint32_t steps_a = sys_get_le32(&feat_a[0]);
+	uint32_t steps_b = sys_get_le32(&feat_b[0]);
+
+	if (steps_b < steps_a || (steps_b - steps_a) > 4U) {
+		return -EAGAIN;
+	}
 
 	out->int_status = int_stat;
-	out->steps = sys_get_le32(&feat_out[0]);
-	out->activity = (enum imu_activity)(feat_out[4] & 0x03U);
-	out->gesture = (feat_out[6] <= (uint8_t)IMU_GEST_FLICK_OUT)
-			       ? (enum imu_wrist_gesture)feat_out[6]
+	out->steps = steps_b;
+	out->activity = (enum imu_activity)(feat_b[4] & 0x03U);
+	out->gesture = (feat_b[6] <= (uint8_t)IMU_GEST_FLICK_OUT)
+			       ? (enum imu_wrist_gesture)feat_b[6]
 			       : IMU_GEST_UNKNOWN;
 	return 0;
+}
+
+void imu_mag_ll_rtt_diag(void)
+{
+	if (!device_is_ready(i2c_bus)) {
+		printk("[BMI] i2c20 not ready.\n");
+		return;
+	}
+
+	uint8_t int_stat = 0U, sc0 = 0U, sc1 = 0U, wr_ga = 0U, istat = 0U;
+	uint8_t fpage = 0U, acc_conf = 0U, acc_rng = 0U, pwr_conf = 0U, pwr_ctrl = 0U;
+	uint8_t feat_aps0[8] = { 0 };
+	uint32_t aps1_steps[8] = { 0 };
+	uint32_t aps0_steps[8] = { 0 };
+
+	(void)k_mutex_lock(&imu_bus_mutex, K_FOREVER);
+
+	/* 1. Sample 8 back-to-back reads with APS=1 (0 us gap after 0x1C, old behavior) */
+	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_PWR_CONF, 0x03U);
+	k_busy_wait(500U);
+	for (int i = 0; i < 8; i++) {
+		uint8_t dummy = 0U;
+		uint8_t f[8] = { 0 };
+
+		(void)i2c_reg_read_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_INT_STATUS_0, &dummy);
+		(void)i2c_burst_read(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_FEATURES, f, sizeof(f));
+		aps1_steps[i] = sys_get_le32(&f[0]);
+	}
+
+	/* 2. Disable APS (0x7C = 0x02), wait 500 us, and sample 8 reads + control regs */
+	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_PWR_CONF, 0x02U);
+	k_busy_wait(500U);
+
+	(void)i2c_reg_read_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_INT_STATUS_0, &int_stat);
+	(void)i2c_reg_read_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_SC_OUT_0, &sc0);
+	(void)i2c_reg_read_byte(i2c_bus, BMI270_I2C_ADDR, (uint8_t)(BMI2_REG_SC_OUT_0 + 1U), &sc1);
+	(void)i2c_reg_read_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_WR_GEST_ACT, &wr_ga);
+	(void)i2c_reg_read_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_INTERNAL_STAT, &istat);
+	(void)i2c_reg_read_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_FEAT_PAGE, &fpage);
+	(void)i2c_reg_read_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_ACC_CONF, &acc_conf);
+	(void)i2c_reg_read_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_ACC_RANGE, &acc_rng);
+	(void)i2c_reg_read_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_PWR_CONF, &pwr_conf);
+	(void)i2c_reg_read_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_PWR_CTRL, &pwr_ctrl);
+
+	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_FEAT_PAGE, 0U);
+	k_busy_wait(10U);
+	for (int i = 0; i < 8; i++) {
+		(void)i2c_burst_read(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_FEATURES,
+				     feat_aps0, sizeof(feat_aps0));
+		aps0_steps[i] = sys_get_le32(&feat_aps0[0]);
+	}
+
+	if (aps_enabled) {
+		(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_PWR_CONF, 0x03U);
+		k_busy_wait(500U);
+	}
+
+	(void)k_mutex_unlock(&imu_bus_mutex);
+
+	printk("\n--- BMI270 Wearable Hardware Register Diag ---\n");
+	printk("  INTERNAL_STAT(0x21)=0x%02X (init_ok=%u odr50_err=%u remap_err=%u)\n",
+	       istat, (unsigned int)(istat & 0x0FU),
+	       (unsigned int)((istat >> 6) & 1U), (unsigned int)((istat >> 5) & 1U));
+	printk("  ACC_CONF(0x40)=0x%02X | ACC_RANGE(0x41)=0x%02X | PWR_CTRL(0x7D)=0x%02X | aps_en=%u\n",
+	       acc_conf, acc_rng, pwr_ctrl, (unsigned int)aps_enabled);
+	printk("  SC_OUT_0_1(0x1E..1F)=%u | WR_GEST_ACT(0x20)=0x%02X | FEAT_PAGE(0x2F)=%u\n",
+	       (unsigned int)(((uint16_t)sc1 << 8) | sc0), wr_ga, fpage);
+	printk("  PAGE0[0x30..37]: steps=%u act=%u gest=%u\n",
+	       (unsigned int)sys_get_le32(&feat_aps0[0]),
+	       (unsigned int)(feat_aps0[4] & 0x03U),
+	       (unsigned int)feat_aps0[6]);
+	printk("  APS=1 burst [0..7]: %u %u %u %u %u %u %u %u\n",
+	       (unsigned int)aps1_steps[0], (unsigned int)aps1_steps[1],
+	       (unsigned int)aps1_steps[2], (unsigned int)aps1_steps[3],
+	       (unsigned int)aps1_steps[4], (unsigned int)aps1_steps[5],
+	       (unsigned int)aps1_steps[6], (unsigned int)aps1_steps[7]);
+	printk("  APS=0 burst [0..7]: %u %u %u %u %u %u %u %u\n",
+	       (unsigned int)aps0_steps[0], (unsigned int)aps0_steps[1],
+	       (unsigned int)aps0_steps[2], (unsigned int)aps0_steps[3],
+	       (unsigned int)aps0_steps[4], (unsigned int)aps0_steps[5],
+	       (unsigned int)aps0_steps[6], (unsigned int)aps0_steps[7]);
 }

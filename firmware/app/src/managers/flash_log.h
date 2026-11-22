@@ -57,5 +57,6 @@ size_t flash_log_load_recent_env(int16_t *temp_x10_out, uint8_t *rh_out, size_t 
 /* RTT developer helpers */
 void flash_log_rtt_list_files(void);
 void flash_log_rtt_tail(uint8_t max_lines);
+void flash_log_rtt_dump_steps(void);
 
 #endif /* SMARTWATCH_MANAGERS_FLASH_LOG_H_ */

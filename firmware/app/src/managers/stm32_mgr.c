@@ -48,8 +48,11 @@ static void stm32_irq_work_fn(struct k_work *work)
 		if ((now - last_checkpoint_ms) >= 1000LL) {
 			last_checkpoint_ms = now;
 			power_mgr_checkpoint_state();
+			int64_t elapsed_ms = k_uptime_get() - now;
+
 			(void)stm32_mgr_send_ack();
-			printk("[STM32] Pre-flash checkpoint saved (time + FG + /lfs) -> ACK sent.\n");
+			printk("[STM32] Pre-flash checkpoint saved in %lld ms (time + FG + /lfs) -> ACK sent.\n",
+			       (long long)elapsed_ms);
 		} else {
 			(void)stm32_mgr_send_ack();
 		}
@@ -64,8 +67,9 @@ static void stm32_int_isr(const struct device *port, struct gpio_callback *cb, u
 	ARG_UNUSED(cb);
 	ARG_UNUSED(pins);
 
-	power_mgr_notify_usb_irq();
+	/* Enqueue pre-flash SPI_A poll ahead of nPM1300 I2C telemetry work on k_sys_work_q */
 	(void)k_work_submit(&stm32_irq_work);
+	power_mgr_notify_usb_irq();
 }
 
 int stm32_mgr_init(void)

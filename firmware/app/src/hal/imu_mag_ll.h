@@ -61,5 +61,6 @@ int imu_mag_ll_enter_idle_low_power(void);
 int imu_mag_ll_read_9dof_screen(struct imu_9dof_sample *out);
 int imu_mag_ll_read_accel_screen(float *ax_ms2, float *ay_ms2, float *az_ms2);
 int imu_mag_ll_read_wearable_status(struct imu_wearable_status *out);
+void imu_mag_ll_rtt_diag(void);
 
 #endif /* SMARTWATCH_HAL_IMU_MAG_LL_H_ */

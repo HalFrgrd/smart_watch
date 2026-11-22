@@ -434,8 +434,11 @@ void power_mgr_get_snapshot(struct watch_power_msg *out)
 
 static void persist_state_before_shutdown(void)
 {
-	sensor_mgr_log_partial_before_shutdown();
-	(void)flash_log_flush();
+	/*
+	 * 1. Save wall-clock epoch and fuel-gauge state to internal RRAM first (< 1 ms)
+	 *    so exact UTC time and battery learning are guaranteed persisted even if an
+	 *    external debugger reset arrives before external LittleFS NOR erase finishes.
+	 */
 	time_mgr_save_now();
 	if (IS_ENABLED(CONFIG_SETTINGS) && fg_ready &&
 	    nrf_fuel_gauge_state_size <= sizeof(fg_state_buf)) {
@@ -446,6 +449,10 @@ static void persist_state_before_shutdown(void)
 		}
 		(void)k_mutex_unlock(&pwr_mutex);
 	}
+
+	/* 2. Save daily step total to RRAM + append partial sensor record & flush LittleFS */
+	sensor_mgr_log_partial_before_shutdown();
+	(void)flash_log_flush();
 }
 
 void power_mgr_checkpoint_state(void)

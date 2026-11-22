@@ -166,8 +166,9 @@ int time_mgr_init(void)
 		int64_t saved_sec = 0;
 		ssize_t len = settings_load_one(TIME_SETTINGS_KEY, &saved_sec, sizeof(saved_sec));
 
-		if (len == (ssize_t)sizeof(saved_sec) && saved_sec >= 1700000000LL) {
+		if (len == (ssize_t)sizeof(saved_sec) && saved_sec > DEFAULT_BOOT_EPOCH_SEC) {
 			base_epoch_ms = saved_sec * 1000LL;
+			cur_time_src = WATCH_TIME_SRC_RTC;
 		}
 
 		struct persisted_tz_info tz = { 0 };

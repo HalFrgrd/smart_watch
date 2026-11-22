@@ -26,6 +26,7 @@
 #include <zephyr/drivers/gpio.h>
 #include <zephyr/drivers/sensor.h>
 #include <zephyr/settings/settings.h>
+#include <zephyr/sys/printk.h>
 
 #define ENV_POLL_PERIOD_MS  60000U
 #define ENV_HIST_CAPACITY   1440U /* 24 hours @ 1 sample/min (4.3 KB RAM) */
@@ -211,9 +212,24 @@ static void process_bmi_wearable_update(bool publish_if_changed)
 
 	(void)k_mutex_lock(&sensor_mutex, K_FOREVER);
 
-	uint32_t delta_steps = (st.steps >= last_hw_steps) ? (st.steps - last_hw_steps) : st.steps;
+	/*
+	 * Strict monotonic hardware step counter guard:
+	 * BMI270's 32-bit step counter never decreases while powered (only reset at boot
+	 * inside imu_mag_ll_init()). If a transient read ever returns < last_hw_steps or
+	 * an unphysical single-interval jump (> 500 steps), ignore it rather than resetting
+	 * last_hw_steps and double-counting the accumulated hardware counter.
+	 */
+	uint32_t delta_steps = 0U;
 
-	last_hw_steps = st.steps;
+	if (st.steps >= last_hw_steps) {
+		uint32_t raw_delta = st.steps - last_hw_steps;
+
+		if (raw_delta <= 500U) {
+			delta_steps = raw_delta;
+			last_hw_steps = st.steps;
+		}
+	}
+
 	hw_steps_accum += delta_steps;
 	if (apply_step_delta_locked(today, delta_steps, &date_changed)) {
 		changed = true;
@@ -377,10 +393,47 @@ static void env_poll_work_fn(struct k_work *work)
 
 void sensor_mgr_log_partial_before_shutdown(void)
 {
-	fetch_sht41_once(false);
 	process_bmi_wearable_update(false);
-	append_sensor_flash_record(true);
 	save_daily_steps_if_needed(true);
+	append_sensor_flash_record(true);
+}
+
+void sensor_mgr_reset_daily_steps(uint32_t new_steps)
+{
+	uint32_t today = today_yyyymmdd();
+	struct watch_sensor_msg copy;
+
+	(void)k_mutex_lock(&sensor_mutex, K_FOREVER);
+	daily_steps_date = today;
+	daily_steps_total = new_steps;
+	latest_sensor.steps = new_steps;
+	bmi_dbg.steps = new_steps;
+	copy = latest_sensor;
+	(void)k_mutex_unlock(&sensor_mutex);
+
+	save_daily_steps_if_needed(true);
+	(void)zbus_chan_pub(&chan_sensor, &copy, K_MSEC(20));
+}
+
+void sensor_mgr_rtt_diag(void)
+{
+	uint32_t d_date, d_tot, l_hw, hw_acc, l_log, s_date, s_steps;
+
+	(void)k_mutex_lock(&sensor_mutex, K_FOREVER);
+	d_date  = daily_steps_date;
+	d_tot   = daily_steps_total;
+	l_hw    = last_hw_steps;
+	hw_acc  = hw_steps_accum;
+	l_log   = last_logged_steps;
+	s_date  = last_saved_daily_date;
+	s_steps = last_saved_daily_steps;
+	(void)k_mutex_unlock(&sensor_mutex);
+
+	imu_mag_ll_rtt_diag();
+	printk("  [SensorMgr] daily=%u (date=%u) | last_hw=%u | boot_accum=%u (logged=%u) | zms=%u (%u)\n\n",
+	       (unsigned int)d_tot, (unsigned int)d_date,
+	       (unsigned int)l_hw, (unsigned int)hw_acc, (unsigned int)l_log,
+	       (unsigned int)s_steps, (unsigned int)s_date);
 }
 
 void sensor_mgr_notify_date_changed(void)

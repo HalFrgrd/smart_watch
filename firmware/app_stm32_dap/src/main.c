@@ -586,9 +586,6 @@ int main(void)
 			if (!usb_stack_started) {
 				(void)setup_and_enable_usb();
 			}
-		} else if (smartwatch_dap_is_connected()) {
-			/* Never interrupt an active SWD programming/debug session */
-			vbus_absent_ticks = 0U;
 		} else {
 			if (++vbus_absent_ticks >= VBUS_ABSENT_SLEEP_TICKS) {
 				enter_battery_stop2_until_vbus();

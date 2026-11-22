@@ -16,6 +16,7 @@ enum watch_time_source {
 	WATCH_TIME_SRC_UNSET  = 0,
 	WATCH_TIME_SRC_MANUAL = 1,
 	WATCH_TIME_SRC_BLE    = 2,
+	WATCH_TIME_SRC_RTC    = 3,
 };
 
 int time_mgr_init(void);

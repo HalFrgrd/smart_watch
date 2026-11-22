@@ -62,6 +62,7 @@ static const char *time_src_str(uint8_t src)
 	switch (src & 0x03U) {
 	case WATCH_TIME_SRC_BLE:    return "BLE";
 	case WATCH_TIME_SRC_MANUAL: return "MANUAL";
+	case WATCH_TIME_SRC_RTC:    return "RTC";
 	case WATCH_TIME_SRC_UNSET:
 	default:                    return "UNSET";
 	}
@@ -204,7 +205,7 @@ static void discover_active_file_locked(void)
 	refresh_fs_statvfs_locked();
 }
 
-static int flush_ram_buffer_locked(void)
+static int flush_ram_buffer_locked(bool refresh_statvfs)
 {
 	if (!flog_ready || ram_used == 0U) {
 		return 0;
@@ -256,7 +257,9 @@ static int flush_ram_buffer_locked(void)
 	if (rotated_or_new) {
 		scan_dir_stats_locked(false);
 	}
-	refresh_fs_statvfs_locked();
+	if (refresh_statvfs) {
+		refresh_fs_statvfs_locked();
+	}
 	return 0;
 }
 
@@ -269,7 +272,7 @@ static int append_line_locked(const char *line, size_t len, bool *did_flush_out)
 		return -EINVAL;
 	}
 	if ((size_t)ram_used + len > RAM_BUF_BYTES) {
-		int rc = flush_ram_buffer_locked();
+		int rc = flush_ram_buffer_locked(true);
 
 		if (rc != 0) {
 			return rc;
@@ -440,7 +443,8 @@ int flash_log_append_time_anchor(uint32_t new_unix_ts, uint32_t prev_unix_ts, ui
 int flash_log_flush(void)
 {
 	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
-	int rc = flush_ram_buffer_locked();
+	/* Fast pre-flash/shutdown flush: skip full 16 MB fs_statvfs() block scan */
+	int rc = flush_ram_buffer_locked(false);
 
 	(void)k_mutex_unlock(&flog_mutex);
 	return rc;
@@ -636,7 +640,7 @@ void flash_log_rtt_tail(uint8_t max_lines)
 	}
 
 	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
-	(void)flush_ram_buffer_locked();
+	(void)flush_ram_buffer_locked(false);
 
 	char path[40];
 
@@ -673,4 +677,81 @@ void flash_log_rtt_tail(uint8_t max_lines)
 		printk("[FLOG] No log file (%s) yet.\n", path);
 	}
 	(void)k_mutex_unlock(&flog_mutex);
+}
+
+void flash_log_rtt_dump_steps(void)
+{
+	if (!flog_ready) {
+		printk("[FLOG] LittleFS not mounted.\n");
+		return;
+	}
+
+	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
+	(void)flush_ram_buffer_locked(false);
+
+	char path[40];
+
+	format_log_path(active_file_idx, path, sizeof(path));
+	struct fs_file_t f;
+
+	fs_file_t_init(&f);
+	if (fs_open(&f, path, FS_O_READ) != 0) {
+		printk("[FLOG] Could not open %s\n", path);
+		(void)k_mutex_unlock(&flog_mutex);
+		return;
+	}
+
+	printk("\n--- %s: boot / time_anchor / steps!=0 / boot-tail summary ---\n", path);
+
+	static char prev_sensor_line[256];
+	prev_sensor_line[0] = '\0';
+	size_t line_len = 0U;
+	uint32_t printed = 0U;
+
+	for (;;) {
+		ssize_t n = fs_read(&f, io_scratch, 512U);
+
+		if (n <= 0) {
+			break;
+		}
+		for (ssize_t i = 0; i < n; i++) {
+			char c = io_scratch[i];
+
+			if (c == '\n') {
+				line_scratch[line_len] = '\0';
+				bool is_boot = (strstr(line_scratch, "\"type\":\"boot\"") != NULL);
+				bool is_anchor = (strstr(line_scratch, "\"type\":\"time_anchor\"") != NULL);
+				bool has_nonzero_steps = (strstr(line_scratch, "\"type\":\"sensor\"") != NULL) &&
+							 (strstr(line_scratch, "\"steps\":0,") == NULL);
+
+				if (is_boot && prev_sensor_line[0] != '\0') {
+					printk("  [LAST-BEFORE-BOOT] %s\n", prev_sensor_line);
+					prev_sensor_line[0] = '\0';
+					if ((++printed % 6U) == 0U) {
+						k_msleep(8);
+					}
+				}
+				if (is_boot || is_anchor || has_nonzero_steps) {
+					printk("  %s\n", line_scratch);
+					if (has_nonzero_steps) {
+						prev_sensor_line[0] = '\0';
+					}
+					if ((++printed % 6U) == 0U) {
+						k_msleep(8);
+					}
+				} else if (strstr(line_scratch, "\"type\":\"sensor\"") != NULL) {
+					strncpy(prev_sensor_line, line_scratch,
+						sizeof(prev_sensor_line) - 1U);
+					prev_sensor_line[sizeof(prev_sensor_line) - 1U] = '\0';
+				}
+				line_len = 0U;
+			} else if (line_len < (sizeof(line_scratch) - 1U)) {
+				line_scratch[line_len++] = c;
+			}
+		}
+	}
+
+	(void)fs_close(&f);
+	(void)k_mutex_unlock(&flog_mutex);
+	printk("--- End of %s summary (%u lines) ---\n\n", path, (unsigned int)printed);
 }

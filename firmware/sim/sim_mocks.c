@@ -18,6 +18,7 @@
 #include "managers/power_mgr.h"
 #include "managers/sensor_mgr.h"
 #include "managers/time_mgr.h"
+#include "watch_apps/media_app.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -276,6 +277,11 @@ void ble_mgr_set_power_state(enum watch_power_state pwr_state)
 void ble_mgr_notify_battery_level(uint8_t soc_pct)
 {
 	(void)soc_pct;
+}
+
+void ble_mgr_send_media_cmd(const char *action)
+{
+	printf("[SIM][BLE] Media command -> Phone: %s\n", (action != NULL) ? action : "");
 }
 
 const char *ble_mgr_state_short_str(enum watch_ble_state state)
@@ -1168,6 +1174,7 @@ void sim_mocks_init(void)
 
 	time_mgr_get_now(&tm);
 	last_published_min = (int)tm.min;
+	media_app_load_demo_state();
 }
 
 void sim_mocks_tick(void)

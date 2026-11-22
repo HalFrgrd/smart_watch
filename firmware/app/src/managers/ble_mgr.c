@@ -23,6 +23,7 @@
 #include "managers/sensor_mgr.h"
 #include "managers/time_mgr.h"
 #include "ui/notif_popup.h"
+#include "watch_apps/media_app.h"
 
 #include <zephyr/zbus/zbus.h>
 
@@ -494,6 +495,13 @@ static ssize_t hasio_cmd_write_cb(struct bt_conn *conn, const struct bt_gatt_att
 		return BT_GATT_ERR(BT_ATT_ERR_INVALID_ATTRIBUTE_LEN);
 	}
 
+	/* Binary album cover art chunk: 'A','R','T', start_row, packed 3-bit pixels */
+	if (len >= (4U + MEDIA_ART_ROW_BYTES) && memcmp(buf, "ART", 3) == 0) {
+		media_app_handle_art_chunk((const uint8_t *)buf, len);
+		(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
+		return len;
+	}
+
 	char cmd[244];
 
 	memcpy(cmd, buf, len);
@@ -502,7 +510,7 @@ static ssize_t hasio_cmd_write_cb(struct bt_conn *conn, const struct bt_gatt_att
 	if (strncmp(cmd, "FIND", 4) == 0) {
 		enum watch_tune_id tune = WATCH_TUNE_MAX_4KHZ_LOUD;
 
-		if (cmd[4] == ':' && cmd[5] >= '0' && cmd[5] <= '5') {
+		if (cmd[4] == ':' && cmd[5] >= '0' && cmd[5] < ('0' + (int)WATCH_TUNE_COUNT)) {
 			tune = (enum watch_tune_id)(cmd[5] - '0');
 		}
 		printk("[BLE][HASIO] Starting Find My Watch (tune=%u)\n", (unsigned int)tune);
@@ -522,6 +530,9 @@ static ssize_t hasio_cmd_write_cb(struct bt_conn *conn, const struct bt_gatt_att
 		notif_popup_show_wire(cmd + 6);
 		(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
 		(void)k_work_reschedule(&hasio_telem_work, K_MSEC(20));
+	} else if (strncmp(cmd, "MEDIA:", 6) == 0) {
+		media_app_handle_wire_meta(cmd + 6);
+		(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
 	} else if (strncmp(cmd, "LIGHT", 5) == 0) {
 		feedback_mgr_trigger_backlight_5s();
 	} else if (strncmp(cmd, "SNAP", 4) == 0) {
@@ -1277,6 +1288,30 @@ void ble_mgr_notify_battery_level(uint8_t soc_pct)
 	if (controller_enabled) {
 		(void)bt_bas_set_battery_level(soc_pct);
 	}
+}
+
+void ble_mgr_send_media_cmd(const char *action)
+{
+	if (action == NULL || !hasio_log_notify_en) {
+		return;
+	}
+
+	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
+	struct bt_conn *conn = (active_conn != NULL) ? bt_conn_ref(active_conn) : NULL;
+
+	(void)k_mutex_unlock(&ble_mutex);
+
+	if (conn == NULL) {
+		return;
+	}
+
+	char msg[64];
+	int n = snprintf(msg, sizeof(msg), "{\"type\":\"media_cmd\",\"cmd\":\"%s\"}", action);
+
+	if (n > 0) {
+		(void)bt_gatt_notify(conn, &hasio_companion_svc.attrs[6], msg, (uint16_t)n);
+	}
+	bt_conn_unref(conn);
 }
 
 const char *ble_mgr_state_short_str(enum watch_ble_state state)

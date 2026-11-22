@@ -49,6 +49,7 @@ void ble_mgr_poll_rssi_now(void);
 
 void ble_mgr_set_power_state(enum watch_power_state pwr_state);
 void ble_mgr_notify_battery_level(uint8_t soc_pct);
+void ble_mgr_send_media_cmd(const char *action);
 
 const char *ble_mgr_state_short_str(enum watch_ble_state state);
 const char *ble_mgr_mode_str(enum watch_ble_mode mode);

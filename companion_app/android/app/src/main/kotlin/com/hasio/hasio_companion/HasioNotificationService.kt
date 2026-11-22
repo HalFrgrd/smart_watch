@@ -11,6 +11,7 @@ class HasioNotificationService : NotificationListenerService() {
         private val mainHandler = Handler(Looper.getMainLooper())
         var onSystemNotification: ((Map<String, Any>) -> Unit)? = null
         var onSystemCallEnded: (() -> Unit)? = null
+        var onMediaNotificationUpdated: (() -> Unit)? = null
         private var lastKey: String = ""
         private var lastTs: Long = 0L
 
@@ -25,11 +26,29 @@ class HasioNotificationService : NotificationListenerService() {
                 onSystemCallEnded?.invoke()
             }
         }
+
+        fun emitMediaUpdated() {
+            mainHandler.post {
+                onMediaNotificationUpdated?.invoke()
+            }
+        }
+    }
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        emitMediaUpdated()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null) return
         val n = sbn.notification ?: return
+        val extras = n.extras
+
+        // If this is a media transport notification, trigger media session refresh
+        if (extras != null && extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) {
+            emitMediaUpdated()
+            return
+        }
 
         // Ignore group summary headers
         if ((n.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
@@ -42,7 +61,7 @@ class HasioNotificationService : NotificationListenerService() {
         val isOngoing = (n.flags and Notification.FLAG_ONGOING_EVENT) != 0
         if (isOngoing && !isCallOrAlarm) return
 
-        val extras = n.extras ?: return
+        if (extras == null) return
         val rawTitle = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim() ?: ""
         val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim()
         val stdText = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim()

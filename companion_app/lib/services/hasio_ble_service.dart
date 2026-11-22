@@ -54,6 +54,9 @@ class HasioBleService extends ChangeNotifier {
   int _syncReceivedThisRun = 0;
   Timer? _syncWatchdog;
   HasioTune _selectedFindTune = HasioTune.maxLoud4k;
+  int _lastSentArtHash = 0;
+  int _artTxGeneration = 0;
+  String _lastMediaWire = '';
 
   HasioConnectionStage get stage => _stage;
   bool get isConnected => _stage == HasioConnectionStage.connected;
@@ -111,8 +114,98 @@ class HasioBleService extends ChangeNotifier {
       if (_forwardPhoneNotifs && isConnected) {
         await dismissWatchNotification();
       }
+    } else if (call.method == 'onMediaStateChanged') {
+      final map = call.arguments as Map<dynamic, dynamic>?;
+      if (map != null && isConnected) {
+        await _handleNativeMediaState(map);
+      }
     }
     return null;
+  }
+
+  Future<void> _handleNativeMediaState(Map<dynamic, dynamic> map) async {
+    if (_hasioCmdChar == null) return;
+    final playing = (map['playing'] as bool?) ?? false;
+    final volPct = (map['volPct'] as int?) ?? 50;
+    final posSec = (map['posSec'] as int?) ?? 0;
+    final durSec = (map['durSec'] as int?) ?? 0;
+    final app = ((map['app'] as String?) ?? 'Media').replaceAll('|', '/').trim();
+    final title = ((map['title'] as String?) ?? 'No Track Playing')
+        .replaceAll('|', '/')
+        .replaceAll('\n', ' ')
+        .trim();
+    final artist = ((map['artist'] as String?) ?? '')
+        .replaceAll('|', '/')
+        .replaceAll('\n', ' ')
+        .trim();
+    final forceArt = (map['forceArt'] as bool?) ?? false;
+    final artBytes = map['artBytes'] as Uint8List?;
+
+    var wire =
+        'MEDIA:${playing ? 1 : 0}:$volPct:$posSec:$durSec:$app|$title|$artist';
+    if (wire.length > 240) {
+      wire = wire.substring(0, 240);
+    }
+
+    if (wire != _lastMediaWire || forceArt) {
+      _lastMediaWire = wire;
+      try {
+        await _hasioCmdChar!.write(utf8.encode(wire), withoutResponse: true);
+        _log('MEDIA', 'Synced media -> [$app] "$title" — $artist (${playing ? "PLAY" : "PAUSE"}, vol $volPct%)');
+      } catch (e) {
+        _log('ERR', 'Media metadata write failed: $e');
+      }
+    }
+
+    if (artBytes != null && artBytes.length == 72 * 36) {
+      int hash = 0x811C9DC5;
+      for (final b in artBytes) {
+        hash ^= b;
+        hash = (hash * 0x01000193) & 0x7FFFFFFF;
+      }
+      if (forceArt || hash != _lastSentArtHash) {
+        _lastSentArtHash = hash;
+        unawaited(_streamAlbumArt72x72(artBytes));
+      }
+    }
+  }
+
+  Future<void> _streamAlbumArt72x72(Uint8List artBytes) async {
+    final char = _hasioCmdChar;
+    if (char == null) return;
+    final gen = ++_artTxGeneration;
+    const int rowBytes = 36;
+    const int rowsPerChunk = 6; // 6 * 36 = 216B + 4B header = 220B <= 243B ATT payload
+
+    try {
+      for (int startRow = 0; startRow < 72; startRow += rowsPerChunk) {
+        if (gen != _artTxGeneration || !isConnected || _hasioCmdChar == null) {
+          return;
+        }
+        final countRows = math.min(rowsPerChunk, 72 - startRow);
+        final sliceLen = countRows * rowBytes;
+        final srcOff = startRow * rowBytes;
+
+        final pkt = Uint8List(4 + sliceLen);
+        pkt[0] = 0x41; // 'A'
+        pkt[1] = 0x52; // 'R'
+        pkt[2] = 0x54; // 'T'
+        pkt[3] = startRow;
+        pkt.setRange(4, 4 + sliceLen, artBytes, srcOff);
+
+        await char.write(pkt, withoutResponse: true);
+      }
+      _log('MEDIA', 'Streamed 72x72 8-color dithered album art (2,592 B in 12 BLE chunks)');
+    } catch (e) {
+      _log('ERR', 'Album art BLE stream interrupted: $e');
+    }
+  }
+
+  Future<void> requestNativeMediaSync() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _notifChannel.invokeMethod('requestMediaSync');
+    } catch (_) {}
   }
 
   Future<void> refreshNotifListenerStatus() async {
@@ -377,6 +470,10 @@ class HasioBleService extends ChangeNotifier {
             _logRecords.where((r) => r.type == 'sensor').length;
         await syncLogsIncremental(fullResync: sensorCount < 5);
       }
+      // 4. Push current phone media session & dithered album art
+      _lastMediaWire = '';
+      _lastSentArtHash = 0;
+      await requestNativeMediaSync();
     } catch (e) {
       _log('ERR', 'GATT setup error: $e');
     }
@@ -417,6 +514,20 @@ class HasioBleService extends ChangeNotifier {
     if (bytes.isEmpty) return;
     final line = utf8.decode(bytes, allowMalformed: true).trim();
     if (line.isEmpty) return;
+
+    if (line.contains('"type":"media_cmd"')) {
+      try {
+        final j = jsonDecode(line) as Map<String, dynamic>;
+        final cmd = (j['cmd'] as String?) ?? 'SYNC';
+        _log('MEDIA', 'Watch media button command: $cmd');
+        if (defaultTargetPlatform == TargetPlatform.android) {
+          unawaited(_notifChannel.invokeMethod('handleWatchMediaCommand', {'cmd': cmd}));
+        }
+      } catch (e) {
+        _log('ERR', 'Media command parse error: $e');
+      }
+      return;
+    }
 
     if (line.contains('"type":"sync_done"')) {
       _syncWatchdog?.cancel();

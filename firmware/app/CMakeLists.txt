@@ -56,6 +56,7 @@ target_sources(app PRIVATE
 	src/watch_apps/watchface_app.c
 	src/watch_apps/cube_3d_app.c
 	src/watch_apps/tunes_app.c
+	src/watch_apps/media_app.c
 	src/watch_apps/settings_app.c
 	src/watch_apps/sensors_app.c
 )

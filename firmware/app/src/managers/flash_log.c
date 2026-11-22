@@ -601,6 +601,73 @@ size_t flash_log_load_recent_env(int16_t *temp_x10_out, uint8_t *rh_out, size_t 
 	return ring_cnt;
 }
 
+int flash_log_read_next_line(uint32_t file_idx, uint32_t *file_offset_inout,
+			     char *line_out, size_t line_cap, uint32_t *seq_out)
+{
+	if (!flog_ready || file_offset_inout == NULL || line_out == NULL || line_cap < 2U) {
+		return -EINVAL;
+	}
+
+	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
+
+	char path[40];
+
+	format_log_path(file_idx, path, sizeof(path));
+	struct fs_file_t f;
+
+	fs_file_t_init(&f);
+	if (fs_open(&f, path, FS_O_READ) != 0) {
+		(void)k_mutex_unlock(&flog_mutex);
+		return -ENOENT;
+	}
+
+	uint32_t cur_off = *file_offset_inout;
+
+	if (fs_seek(&f, (off_t)cur_off, FS_SEEK_SET) != 0) {
+		(void)fs_close(&f);
+		(void)k_mutex_unlock(&flog_mutex);
+		return 0;
+	}
+
+	ssize_t n = fs_read(&f, io_scratch, 256U);
+
+	(void)fs_close(&f);
+	(void)k_mutex_unlock(&flog_mutex);
+
+	if (n <= 0) {
+		return 0;
+	}
+
+	size_t len = 0U;
+	bool found_nl = false;
+
+	for (ssize_t i = 0; i < n; i++) {
+		char c = io_scratch[i];
+
+		cur_off++;
+		if (c == '\n') {
+			found_nl = true;
+			break;
+		}
+		if (c != '\r' && len < (line_cap - 1U)) {
+			line_out[len++] = c;
+		}
+	}
+	line_out[len] = '\0';
+	*file_offset_inout = cur_off;
+
+	if (len == 0U && !found_nl) {
+		return 0;
+	}
+
+	if (seq_out != NULL) {
+		const char *ps = strstr(line_out, "\"seq\":");
+
+		*seq_out = (ps != NULL) ? (uint32_t)strtoul(ps + 6, NULL, 10) : 0U;
+	}
+	return (int)len;
+}
+
 void flash_log_rtt_list_files(void)
 {
 	if (!flog_ready) {

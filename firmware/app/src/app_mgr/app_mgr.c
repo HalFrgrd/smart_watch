@@ -205,6 +205,13 @@ static void handle_zbus_message(const struct zbus_channel *chan,
 			smf_set_state(SMF_CTX(&smf_obj), &pwr_states[WATCH_POWER_ACTIVE]);
 		}
 
+		/* Pressing any physical button silences an active "Find My Watch" alarm */
+		if (msg->input.type == WATCH_INPUT_SHORT_PRESS &&
+		    feedback_mgr_is_finding_watch()) {
+			feedback_mgr_stop_find_my_watch();
+			return;
+		}
+
 		/* Give active screen/popup first refusal on input (e.g. modal pickers) */
 		if (active_app != NULL && active_app->on_input != NULL) {
 			if (active_app->on_input(&msg->input)) {

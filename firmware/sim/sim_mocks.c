@@ -687,6 +687,27 @@ void feedback_mgr_stop_melody(void)
 	sim_audio_stop();
 }
 
+static bool sim_finding_watch;
+
+void feedback_mgr_start_find_my_watch(enum watch_tune_id tune)
+{
+	sim_finding_watch = true;
+	feedback_mgr_trigger_backlight_5s();
+	sim_audio_play_tune(tune);
+}
+
+void feedback_mgr_stop_find_my_watch(void)
+{
+	sim_finding_watch = false;
+	sim_audio_stop();
+	feedback_mgr_backlight_off();
+}
+
+bool feedback_mgr_is_finding_watch(void)
+{
+	return sim_finding_watch;
+}
+
 /* =========================================================================
  * 7. Mock Sensor Manager (SHT41 + Interactive 9-Axis Synthetic IMU/Mag)
  * ========================================================================= */

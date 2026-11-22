@@ -54,6 +54,14 @@ void flash_log_refresh_stats(void);
 /* Reloads up to `max_samples` most recent valid Temp/RH points (oldest..newest) from `/lfs` */
 size_t flash_log_load_recent_env(int16_t *temp_x10_out, uint8_t *rh_out, size_t max_samples);
 
+/*
+ * Reads the next `\n`-terminated `.jsonl` record starting at `*file_offset_inout`
+ * from `/lfs/log_<file_idx>.jsonl` (without trailing `\n`), advancing `*file_offset_inout`.
+ * Returns line length (> 0) on success, 0 on EOF, or < 0 on error.
+ */
+int flash_log_read_next_line(uint32_t file_idx, uint32_t *file_offset_inout,
+			     char *line_out, size_t line_cap, uint32_t *seq_out);
+
 /* RTT developer helpers */
 void flash_log_rtt_list_files(void);
 void flash_log_rtt_tail(uint8_t max_lines);

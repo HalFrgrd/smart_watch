@@ -174,6 +174,14 @@ static int run_headless_snap(const char *out_dir)
 				printf("[SIM] Saved %s\n", path);
 			}
 			sim_mocks_toggle_usb();
+
+			/* Tap SW_1 Top-Right to trigger 10s sub-second (SS.T) readout */
+			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			cur_app->on_render(current_pwr_state());
+			snprintf(path, sizeof(path), "%s/00_clock_subsec.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+				printf("[SIM] Saved %s\n", path);
+			}
 		}
 
 		if (strcmp(cur_app->name, "Tunes") == 0 &&
@@ -242,7 +250,16 @@ static int run_headless_snap(const char *out_dir)
 			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
 				printf("[SIM] Saved %s\n", path);
 			}
-			/* Scroll down to Mode 3 (System Info) and snapshot */
+			/* Scroll down to Mode 3 (BLE Link Stats & RSSI Chart) and snapshot connected */
+			dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
+			sim_mocks_toggle_ble_connected();
+			cur_app->on_render(current_pwr_state());
+			snprintf(path, sizeof(path), "%s/03_sensors_ble.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+				printf("[SIM] Saved %s\n", path);
+			}
+			sim_mocks_toggle_ble_connected();
+			/* Scroll down to Mode 4 (System Info) and snapshot */
 			dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
 			cur_app->on_render(current_pwr_state());
 			snprintf(path, sizeof(path), "%s/03_sensors_sys.bmp", out_dir);

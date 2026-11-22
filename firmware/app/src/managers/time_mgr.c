@@ -30,6 +30,7 @@ static int64_t base_uptime_ms;
 static enum watch_time_source cur_time_src = WATCH_TIME_SRC_UNSET;
 static int8_t cur_tz_15m;   /* Default: 0 (UTC / UK GMT) */
 static uint8_t cur_dst_15m; /* Default: 0 (Standard Time) */
+static int64_t subsec_until_ms;
 
 static int16_t local_offset_min_locked(void)
 {
@@ -37,7 +38,9 @@ static int16_t local_offset_min_locked(void)
 }
 
 static void minute_tick_work_fn(struct k_work *work);
+static void subsec_tick_work_fn(struct k_work *work);
 static K_WORK_DELAYABLE_DEFINE(minute_tick_work, minute_tick_work_fn);
+static K_WORK_DELAYABLE_DEFINE(subsec_tick_work, subsec_tick_work_fn);
 
 static bool is_leap_year(uint16_t y)
 {
@@ -157,6 +160,33 @@ static void minute_tick_work_fn(struct k_work *work)
 	publish_now(true);
 }
 
+static void subsec_tick_work_fn(struct k_work *work)
+{
+	ARG_UNUSED(work);
+
+	(void)k_mutex_lock(&time_mutex, K_FOREVER);
+	int64_t now_up = k_uptime_get();
+	bool still_active = (subsec_until_ms > 0) && (now_up < subsec_until_ms);
+
+	if (still_active) {
+		int64_t ep_ms = current_epoch_ms_locked();
+		int64_t into_tenth_ms = ep_ms % 100LL;
+
+		if (into_tenth_ms < 0) {
+			into_tenth_ms += 100LL;
+		}
+		uint32_t wait_ms = (uint32_t)(100LL - into_tenth_ms) + 2U;
+
+		(void)k_work_reschedule(&subsec_tick_work, K_MSEC(wait_ms));
+	} else {
+		subsec_until_ms = 0;
+	}
+	(void)k_mutex_unlock(&time_mutex);
+
+	/* Publish chan_time so watchface updates 0.1s readout (or clears it on final tick) */
+	publish_now(false);
+}
+
 int time_mgr_init(void)
 {
 	(void)k_mutex_lock(&time_mutex, K_FOREVER);
@@ -192,18 +222,67 @@ int time_mgr_init(void)
 
 void time_mgr_get_now(struct watch_time_msg *out)
 {
+	time_mgr_get_now_precise(out, NULL);
+}
+
+void time_mgr_get_now_precise(struct watch_time_msg *out, uint8_t *tenth_out)
+{
 	if (out == NULL) {
 		return;
 	}
 
 	(void)k_mutex_lock(&time_mutex, K_FOREVER);
-	int64_t utc_s = current_epoch_ms_locked() / 1000LL;
-	int64_t local_s = utc_s + (int64_t)local_offset_min_locked() * 60LL;
+	int64_t utc_ms = current_epoch_ms_locked();
+	int64_t local_ms = utc_ms + (int64_t)local_offset_min_locked() * 60000LL;
 
 	(void)k_mutex_unlock(&time_mutex);
 
+	int64_t local_s = local_ms / 1000LL;
+	int64_t rem_ms = local_ms % 1000LL;
+
+	if (rem_ms < 0) {
+		rem_ms += 1000LL;
+		local_s -= 1LL;
+	}
+	if (tenth_out != NULL) {
+		*tenth_out = (uint8_t)(rem_ms / 100LL);
+	}
+
 	epoch_sec_to_calendar(local_s, out);
 	out->minute_boundary = false;
+}
+
+void time_mgr_trigger_subsec_10s(void)
+{
+	(void)k_mutex_lock(&time_mutex, K_FOREVER);
+	subsec_until_ms = k_uptime_get() + 10000LL;
+	int64_t ep_ms = current_epoch_ms_locked();
+	int64_t into_tenth_ms = ep_ms % 100LL;
+
+	if (into_tenth_ms < 0) {
+		into_tenth_ms += 100LL;
+	}
+	uint32_t wait_ms = (uint32_t)(100LL - into_tenth_ms) + 2U;
+
+	(void)k_work_reschedule(&subsec_tick_work, K_MSEC(wait_ms));
+	(void)k_mutex_unlock(&time_mutex);
+}
+
+void time_mgr_stop_subsec(void)
+{
+	(void)k_mutex_lock(&time_mutex, K_FOREVER);
+	subsec_until_ms = 0;
+	(void)k_work_cancel_delayable(&subsec_tick_work);
+	(void)k_mutex_unlock(&time_mutex);
+}
+
+bool time_mgr_is_subsec_active(void)
+{
+	(void)k_mutex_lock(&time_mutex, K_FOREVER);
+	bool active = (subsec_until_ms > 0) && (k_uptime_get() < subsec_until_ms);
+
+	(void)k_mutex_unlock(&time_mutex);
+	return active;
 }
 
 enum watch_time_source time_mgr_get_source(void)

@@ -167,6 +167,106 @@ void ble_mgr_get_snapshot(struct watch_ble_msg *out)
 	}
 }
 
+static bool sim_ble_fast_poll;
+static int64_t sim_last_ble_poll_ms;
+static int8_t sim_rssi_hist[BLE_RSSI_HIST_CAP];
+static uint8_t sim_rssi_hist_count;
+static uint32_t sim_rssi_step;
+
+static void sim_ble_seed_rssi_once(void)
+{
+	if (sim_rssi_hist_count > 0U) {
+		return;
+	}
+	for (uint8_t i = 0U; i < BLE_RSSI_HIST_CAP; i++) {
+		float ph = (float)i * 0.22f;
+		int r = (int)lroundf(-58.0f + 7.5f * sinf(ph) + 3.0f * cosf(ph * 2.3f));
+
+		sim_rssi_hist[i] = (int8_t)r;
+	}
+	sim_rssi_hist_count = BLE_RSSI_HIST_CAP;
+	sim_rssi_step = BLE_RSSI_HIST_CAP;
+}
+
+static void sim_ble_push_next_rssi(void)
+{
+	sim_ble_seed_rssi_once();
+	float ph = (float)sim_rssi_step * 0.22f;
+	int r = (int)lroundf(-58.0f + 7.5f * sinf(ph) + 3.0f * cosf(ph * 2.3f));
+
+	if (r > -30) {
+		r = -30;
+	}
+	if (r < -98) {
+		r = -98;
+	}
+	memmove(&sim_rssi_hist[0], &sim_rssi_hist[1], BLE_RSSI_HIST_CAP - 1U);
+	sim_rssi_hist[BLE_RSSI_HIST_CAP - 1U] = (int8_t)r;
+	sim_rssi_step++;
+}
+
+void ble_mgr_get_link_debug(uint16_t span_sec, struct ble_link_debug_state *out)
+{
+	if (out == NULL) {
+		return;
+	}
+	sim_ble_seed_rssi_once();
+	memset(out, 0, sizeof(*out));
+	if (span_sec == 0U) {
+		span_sec = 30U;
+	}
+	out->span_sec = span_sec;
+	/* Simulate 20 minutes (1200 s) of recorded BLE session so 30S/2M/10M fill 100% and 1H shows right-anchored trace */
+	const uint16_t sim_avail_sec = 1200U;
+	uint16_t cov = (sim_avail_sec < span_sec) ? sim_avail_sec : span_sec;
+
+	out->covered_sec = cov;
+	out->mode = sim_ble.mode;
+	out->state = sim_ble.state;
+	out->fast_gear = sim_ble.fast_gear;
+	out->tx_pwr_dbm = 8;
+	out->interval_1p25ms = sim_ble.fast_gear ? 12U : 36U;
+	out->latency = sim_ble.fast_gear ? 0U : 4U;
+	out->timeout_10ms = 400U;
+	out->conn_count = 3U;
+	out->conn_duration_s = sim_avail_sec + (uint32_t)(k_uptime_get() / 1000LL);
+	snprintf(out->peer_addr, sizeof(out->peer_addr), "E4:5F:01:9A:2C:11");
+	out->sample_period_ms = 500U;
+	out->hist_count = sim_rssi_hist_count;
+
+	int8_t lo = 127;
+	int8_t hi = -127;
+
+	for (uint8_t i = 0U; i < sim_rssi_hist_count; i++) {
+		int8_t v = sim_rssi_hist[i];
+
+		out->rssi_hist[i] = v;
+		if (v < lo) {
+			lo = v;
+		}
+		if (v > hi) {
+			hi = v;
+		}
+	}
+	out->min_rssi_dbm = lo;
+	out->max_rssi_dbm = hi;
+	out->cur_rssi_dbm = (sim_ble.state == WATCH_BLE_STATE_CONNECTED)
+		? out->rssi_hist[sim_rssi_hist_count - 1U]
+		: -127;
+}
+
+void ble_mgr_set_debug_fast_poll(bool enable)
+{
+	sim_ble_fast_poll = enable;
+	sim_last_ble_poll_ms = k_uptime_get();
+}
+
+void ble_mgr_poll_rssi_now(void)
+{
+	sim_ble_push_next_rssi();
+	emit_ble();
+}
+
 void ble_mgr_set_power_state(enum watch_power_state pwr_state)
 {
 	sim_ble.fast_gear = (pwr_state == WATCH_POWER_USB_DOCKED);
@@ -321,6 +421,8 @@ void sim_mocks_cycle_chg_state(void)
 static int64_t time_offset_sec;
 static int16_t sim_tz_min;
 static int last_published_min = -1;
+static int64_t sim_subsec_until_ms;
+static int64_t sim_last_subsec_pub_ms;
 
 int time_mgr_init(void)
 {
@@ -329,10 +431,18 @@ int time_mgr_init(void)
 
 void time_mgr_get_now(struct watch_time_msg *out)
 {
+	time_mgr_get_now_precise(out, NULL);
+}
+
+void time_mgr_get_now_precise(struct watch_time_msg *out, uint8_t *tenth_out)
+{
 	if (out == NULL) {
 		return;
 	}
-	time_t t = time(NULL) + (time_t)time_offset_sec + (time_t)sim_tz_min * 60;
+	struct timespec ts;
+
+	clock_gettime(CLOCK_REALTIME, &ts);
+	time_t t = ts.tv_sec + (time_t)time_offset_sec + (time_t)sim_tz_min * 60;
 	struct tm lt;
 
 	gmtime_r(&t, &lt);
@@ -344,6 +454,25 @@ void time_mgr_get_now(struct watch_time_msg *out)
 	out->min  = (uint8_t)lt.tm_min;
 	out->sec  = (uint8_t)lt.tm_sec;
 	out->minute_boundary = false;
+	if (tenth_out != NULL) {
+		*tenth_out = (uint8_t)((ts.tv_nsec / 100000000L) % 10L);
+	}
+}
+
+void time_mgr_trigger_subsec_10s(void)
+{
+	sim_subsec_until_ms = k_uptime_get() + 10000LL;
+	sim_last_subsec_pub_ms = k_uptime_get();
+}
+
+void time_mgr_stop_subsec(void)
+{
+	sim_subsec_until_ms = 0;
+}
+
+bool time_mgr_is_subsec_active(void)
+{
+	return (sim_subsec_until_ms > 0) && (k_uptime_get() < sim_subsec_until_ms);
 }
 
 static void emit_time(bool boundary)
@@ -825,10 +954,24 @@ void sim_mocks_init(void)
 void sim_mocks_tick(void)
 {
 	struct watch_time_msg tm;
+	int64_t now_ms = k_uptime_get();
 
 	time_mgr_get_now(&tm);
 	if ((int)tm.min != last_published_min) {
 		emit_time(true);
+	} else if (sim_subsec_until_ms > 0) {
+		if (now_ms >= sim_subsec_until_ms) {
+			sim_subsec_until_ms = 0;
+			emit_time(false);
+		} else if ((now_ms - sim_last_subsec_pub_ms) >= 100LL) {
+			sim_last_subsec_pub_ms = now_ms;
+			emit_time(false);
+		}
+	}
+	if (sim_ble_fast_poll && (now_ms - sim_last_ble_poll_ms) >= 500LL) {
+		sim_last_ble_poll_ms = now_ms;
+		sim_ble_push_next_rssi();
+		emit_ble();
 	}
 }
 

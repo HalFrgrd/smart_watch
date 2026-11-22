@@ -19,6 +19,7 @@
 #include "managers/ble_mgr.h"
 #include "managers/time_mgr.h"
 
+#include <stdio.h>
 #include <string.h>
 #include <zephyr/kernel.h>
 #include <zephyr/bluetooth/bluetooth.h>
@@ -53,8 +54,36 @@ static bool want_fast_gear;
 static enum watch_ble_mode target_mode = WATCH_BLE_MODE_ADV;
 static enum watch_ble_state cur_state = WATCH_BLE_STATE_OFF;
 
+/*
+ * Two-tier RSSI history buffers:
+ *   - fast_rssi_ring: 240 samples @ 0.5 s (covers 30S and 2M spans at full resolution)
+ *   - slow_rssi_ring: 720 samples @ 5.0 s (covers 10M and 1H spans across 3600 s)
+ */
+#define BLE_FAST_RING_CAP 240U
+#define BLE_SLOW_RING_CAP 720U
+
+static bool debug_fast_poll;
+static int8_t cur_rssi_dbm = -127;
+static uint16_t conn_interval_1p25ms;
+static uint16_t conn_latency;
+static uint16_t conn_timeout_10ms;
+static uint32_t conn_count_total;
+static int64_t conn_start_uptime_ms;
+static char last_peer_addr[18] = "NONE";
+
+static int8_t fast_rssi_ring[BLE_FAST_RING_CAP];
+static uint16_t fast_rssi_head;
+static uint16_t fast_rssi_count;
+
+static int8_t slow_rssi_ring[BLE_SLOW_RING_CAP];
+static uint16_t slow_rssi_head;
+static uint16_t slow_rssi_count;
+static int64_t last_slow_sample_ms;
+
 static void ble_apply_work_fn(struct k_work *work);
+static void ble_rssi_work_fn(struct k_work *work);
 static K_WORK_DELAYABLE_DEFINE(ble_apply_work, ble_apply_work_fn);
+static K_WORK_DELAYABLE_DEFINE(ble_rssi_work, ble_rssi_work_fn);
 
 /* =========================================================================
  * Standard Bluetooth SIG Current Time Service (0x1805 / 0x2A2B)
@@ -358,6 +387,149 @@ static int start_adv_with_gear(bool fast)
 	return err;
 }
 
+static void refresh_conn_info_locked(struct bt_conn *conn)
+{
+	struct bt_conn_info info;
+
+	if (conn == NULL || bt_conn_get_info(conn, &info) != 0) {
+		return;
+	}
+	conn_interval_1p25ms = (uint16_t)(info.le.interval_us / 1250U);
+	conn_latency = info.le.latency;
+	conn_timeout_10ms = info.le.timeout;
+	if (info.le.dst != NULL) {
+		const uint8_t *a = info.le.dst->a.val;
+
+		snprintf(last_peer_addr, sizeof(last_peer_addr),
+			 "%02X:%02X:%02X:%02X:%02X:%02X",
+			 a[5], a[4], a[3], a[2], a[1], a[0]);
+	}
+}
+
+static void push_rssi_sample_locked(int8_t rssi)
+{
+	fast_rssi_ring[fast_rssi_head] = rssi;
+	fast_rssi_head = (uint16_t)((fast_rssi_head + 1U) % BLE_FAST_RING_CAP);
+	if (fast_rssi_count < BLE_FAST_RING_CAP) {
+		fast_rssi_count++;
+	}
+
+	int64_t now_ms = k_uptime_get();
+
+	if (slow_rssi_count == 0U || (now_ms - last_slow_sample_ms) >= 5000LL) {
+		last_slow_sample_ms = now_ms;
+		slow_rssi_ring[slow_rssi_head] = rssi;
+		slow_rssi_head = (uint16_t)((slow_rssi_head + 1U) % BLE_SLOW_RING_CAP);
+		if (slow_rssi_count < BLE_SLOW_RING_CAP) {
+			slow_rssi_count++;
+		}
+	}
+}
+
+static bool read_conn_rssi_hci(struct bt_conn *conn, int8_t *rssi_out)
+{
+	uint16_t handle = 0U;
+
+	if (conn == NULL || bt_hci_get_conn_handle(conn, &handle) != 0) {
+		return false;
+	}
+
+	struct net_buf *buf = bt_hci_cmd_alloc(K_MSEC(50));
+
+	if (buf == NULL) {
+		return false;
+	}
+
+	struct bt_hci_cp_read_rssi *cp = net_buf_add(buf, sizeof(*cp));
+
+	cp->handle = sys_cpu_to_le16(handle);
+
+	struct net_buf *rsp = NULL;
+	int err = bt_hci_cmd_send_sync(BT_HCI_OP_READ_RSSI, buf, &rsp);
+
+	if (err != 0 || rsp == NULL) {
+		if (rsp != NULL) {
+			net_buf_unref(rsp);
+		}
+		return false;
+	}
+
+	bool ok = false;
+
+	if (rsp->len >= sizeof(struct bt_hci_rp_read_rssi)) {
+		const struct bt_hci_rp_read_rssi *rp =
+			(const struct bt_hci_rp_read_rssi *)rsp->data;
+
+		if (rp->status == 0U && rp->rssi <= 20 && rp->rssi >= -120) {
+			*rssi_out = rp->rssi;
+			ok = true;
+		}
+	}
+	net_buf_unref(rsp);
+	return ok;
+}
+
+static void ble_rssi_work_fn(struct k_work *work)
+{
+	ARG_UNUSED(work);
+
+	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
+	struct bt_conn *conn = (active_conn != NULL) ? bt_conn_ref(active_conn) : NULL;
+	bool fast_ui = debug_fast_poll;
+
+	(void)k_mutex_unlock(&ble_mutex);
+
+	if (conn != NULL) {
+		int8_t rssi = -127;
+		bool got_rssi = read_conn_rssi_hci(conn, &rssi);
+
+		(void)k_mutex_lock(&ble_mutex, K_FOREVER);
+		refresh_conn_info_locked(conn);
+		if (got_rssi) {
+			cur_rssi_dbm = rssi;
+			push_rssi_sample_locked(rssi);
+		} else if (cur_rssi_dbm > -120) {
+			/* Keep chart advancing at 2 Hz with last valid RSSI if HCI read is busy */
+			push_rssi_sample_locked(cur_rssi_dbm);
+		}
+		if (fast_ui) {
+			publish_ble_if_changed_locked(true);
+		}
+		(void)k_mutex_unlock(&ble_mutex);
+		bt_conn_unref(conn);
+
+		(void)k_work_reschedule(&ble_rssi_work, K_MSEC(fast_ui ? 500 : 2000));
+	} else {
+		(void)k_mutex_lock(&ble_mutex, K_FOREVER);
+		cur_rssi_dbm = -127;
+		if (fast_ui) {
+			publish_ble_if_changed_locked(true);
+		}
+		(void)k_mutex_unlock(&ble_mutex);
+		if (fast_ui) {
+			(void)k_work_reschedule(&ble_rssi_work, K_MSEC(500));
+		}
+	}
+}
+
+static void on_bt_le_param_updated(struct bt_conn *conn, uint16_t interval,
+				   uint16_t latency, uint16_t timeout)
+{
+	ARG_UNUSED(conn);
+
+	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
+	conn_interval_1p25ms = interval;
+	conn_latency = latency;
+	conn_timeout_10ms = timeout;
+	bool fast_ui = debug_fast_poll;
+
+	(void)k_mutex_unlock(&ble_mutex);
+
+	if (fast_ui) {
+		(void)zbus_chan_notify(&chan_ble, K_MSEC(10));
+	}
+}
+
 static void on_bt_connected(struct bt_conn *conn, uint8_t err)
 {
 	if (err != 0U) {
@@ -372,12 +544,18 @@ static void on_bt_connected(struct bt_conn *conn, uint8_t err)
 	active_conn = bt_conn_ref(conn);
 	adv_running = false;
 	cur_state = WATCH_BLE_STATE_CONNECTED;
+	conn_count_total++;
+	conn_start_uptime_ms = k_uptime_get();
+	refresh_conn_info_locked(conn);
 	bool fast = want_fast_gear;
 
 	publish_ble_if_changed_locked(false);
 	(void)k_mutex_unlock(&ble_mutex);
 
 	update_conn_gear(conn, fast);
+
+	/* Start periodic RSSI sampling while connected */
+	(void)k_work_reschedule(&ble_rssi_work, K_MSEC(100));
 
 	/* Query peer for Current Time Service (0x1805 / 0x2A2B) after link settles */
 	(void)k_work_reschedule(&cts_client_work, K_MSEC(400));
@@ -400,6 +578,13 @@ static void on_bt_disconnected(struct bt_conn *conn, uint8_t reason)
 		bt_conn_unref(active_conn);
 		active_conn = NULL;
 	}
+	cur_rssi_dbm = -127;
+	conn_interval_1p25ms = 0U;
+	conn_latency = 0U;
+	conn_timeout_10ms = 0U;
+	if (!debug_fast_poll) {
+		(void)k_work_cancel_delayable(&ble_rssi_work);
+	}
 	adv_running = false;
 	if (controller_enabled) {
 		cur_state = WATCH_BLE_STATE_ON;
@@ -416,6 +601,7 @@ static void on_bt_disconnected(struct bt_conn *conn, uint8_t reason)
 BT_CONN_CB_DEFINE(watch_bt_conn_cbs) = {
 	.connected = on_bt_connected,
 	.disconnected = on_bt_disconnected,
+	.le_param_updated = on_bt_le_param_updated,
 };
 
 static void ble_apply_work_fn(struct k_work *work)
@@ -582,6 +768,144 @@ void ble_mgr_get_snapshot(struct watch_ble_msg *out)
 	out->state = cur_state;
 	out->fast_gear = want_fast_gear;
 	(void)k_mutex_unlock(&ble_mutex);
+}
+
+void ble_mgr_get_link_debug(uint16_t span_sec, struct ble_link_debug_state *out)
+{
+	if (out == NULL) {
+		return;
+	}
+	memset(out, 0, sizeof(*out));
+	if (span_sec == 0U) {
+		span_sec = 30U;
+	}
+	out->span_sec = span_sec;
+
+	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
+	out->mode = target_mode;
+	out->state = cur_state;
+	out->fast_gear = want_fast_gear;
+#if defined(CONFIG_BT_CTLR_TX_PWR_DBM)
+	out->tx_pwr_dbm = (int8_t)CONFIG_BT_CTLR_TX_PWR_DBM;
+#else
+	out->tx_pwr_dbm = 8;
+#endif
+	out->cur_rssi_dbm = cur_rssi_dbm;
+	out->interval_1p25ms = conn_interval_1p25ms;
+	out->latency = conn_latency;
+	out->timeout_10ms = conn_timeout_10ms;
+	out->conn_count = conn_count_total;
+	if (cur_state == WATCH_BLE_STATE_CONNECTED && conn_start_uptime_ms > 0) {
+		int64_t dt_ms = k_uptime_get() - conn_start_uptime_ms;
+
+		out->conn_duration_s = (dt_ms > 0) ? (uint32_t)(dt_ms / 1000LL) : 0U;
+	} else {
+		out->conn_duration_s = 0U;
+	}
+	snprintf(out->peer_addr, sizeof(out->peer_addr), "%s", last_peer_addr);
+	out->sample_period_ms = debug_fast_poll ? 500U : 2000U;
+
+	/* Select fast (0.5 s/sample, up to 120 s) or slow (5 s/sample, up to 3600 s) ring */
+	const int8_t *ring;
+	uint16_t ring_cap;
+	uint16_t ring_head;
+	uint16_t ring_count;
+	uint16_t max_samples;
+	uint16_t cov_sec;
+
+	if (span_sec <= 120U) {
+		ring = fast_rssi_ring;
+		ring_cap = BLE_FAST_RING_CAP;
+		ring_head = fast_rssi_head;
+		ring_count = fast_rssi_count;
+		max_samples = (uint16_t)(span_sec * 2U);
+		if (max_samples > BLE_FAST_RING_CAP) {
+			max_samples = BLE_FAST_RING_CAP;
+		}
+		uint16_t use_n = (ring_count < max_samples) ? ring_count : max_samples;
+
+		cov_sec = (use_n + 1U) / 2U;
+	} else {
+		ring = slow_rssi_ring;
+		ring_cap = BLE_SLOW_RING_CAP;
+		ring_head = slow_rssi_head;
+		ring_count = slow_rssi_count;
+		max_samples = (uint16_t)(span_sec / 5U);
+		if (max_samples > BLE_SLOW_RING_CAP) {
+			max_samples = BLE_SLOW_RING_CAP;
+		}
+		uint16_t use_n = (ring_count < max_samples) ? ring_count : max_samples;
+
+		cov_sec = use_n * 5U;
+	}
+
+	uint16_t use_samples = (ring_count < max_samples) ? ring_count : max_samples;
+
+	if (cov_sec > span_sec) {
+		cov_sec = span_sec;
+	}
+	out->covered_sec = cov_sec;
+
+	if (use_samples == 0U) {
+		out->hist_count = 0U;
+		out->min_rssi_dbm = -127;
+		out->max_rssi_dbm = -127;
+	} else {
+		uint8_t out_pts = (use_samples <= BLE_RSSI_HIST_CAP)
+					  ? (uint8_t)use_samples
+					  : (uint8_t)BLE_RSSI_HIST_CAP;
+		uint16_t start_pos = (uint16_t)((ring_head + ring_cap - use_samples) % ring_cap);
+		int8_t lo = 127;
+		int8_t hi = -127;
+
+		for (uint8_t i = 0U; i < out_pts; i++) {
+			uint16_t src_off = (out_pts <= 1U)
+				? 0U
+				: (uint16_t)(((uint32_t)i * (uint32_t)(use_samples - 1U)) /
+					     (uint32_t)(out_pts - 1U));
+			uint16_t idx = (uint16_t)((start_pos + src_off) % ring_cap);
+			int8_t v = ring[idx];
+
+			/* Ensure the newest point on the right always reflects the latest 2 Hz RSSI */
+			if (i + 1U == out_pts && cur_rssi_dbm > -120) {
+				v = cur_rssi_dbm;
+			}
+			out->rssi_hist[i] = v;
+			if (v > -120) {
+				if (v < lo) {
+					lo = v;
+				}
+				if (v > hi) {
+					hi = v;
+				}
+			}
+		}
+		out->hist_count = out_pts;
+		out->min_rssi_dbm = (lo <= hi) ? lo : -127;
+		out->max_rssi_dbm = (lo <= hi) ? hi : -127;
+	}
+	(void)k_mutex_unlock(&ble_mutex);
+}
+
+void ble_mgr_set_debug_fast_poll(bool enable)
+{
+	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
+	bool changed = (debug_fast_poll != enable);
+	bool connected = (active_conn != NULL);
+
+	debug_fast_poll = enable;
+	(void)k_mutex_unlock(&ble_mutex);
+
+	if (enable) {
+		(void)k_work_reschedule(&ble_rssi_work, K_NO_WAIT);
+	} else if (changed && !connected) {
+		(void)k_work_cancel_delayable(&ble_rssi_work);
+	}
+}
+
+void ble_mgr_poll_rssi_now(void)
+{
+	(void)k_work_reschedule(&ble_rssi_work, K_NO_WAIT);
 }
 
 void ble_mgr_set_power_state(enum watch_power_state pwr_state)

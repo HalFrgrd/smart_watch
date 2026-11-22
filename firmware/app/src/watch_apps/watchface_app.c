@@ -7,6 +7,7 @@
 
 #include "app_mgr/watch_app.h"
 #include "managers/ble_mgr.h"
+#include "managers/feedback_mgr.h"
 #include "managers/power_mgr.h"
 #include "managers/sensor_mgr.h"
 #include "managers/time_mgr.h"
@@ -22,6 +23,7 @@ static struct watch_time_msg wf_time;
 static struct watch_ble_msg wf_ble;
 static struct watch_power_msg wf_pwr;
 static struct watch_sensor_msg wf_sensor;
+static bool wf_subsec_was_active;
 
 static void wf_on_enter(void)
 {
@@ -29,6 +31,26 @@ static void wf_on_enter(void)
 	ble_mgr_get_snapshot(&wf_ble);
 	power_mgr_get_snapshot(&wf_pwr);
 	sensor_mgr_get_snapshot(&wf_sensor);
+	wf_subsec_was_active = time_mgr_is_subsec_active();
+}
+
+static void wf_on_exit(void)
+{
+	time_mgr_stop_subsec();
+	wf_subsec_was_active = false;
+}
+
+static bool wf_on_input(const struct watch_input_msg *input)
+{
+	if (input != NULL &&
+	    input->type == WATCH_INPUT_SHORT_PRESS &&
+	    input->button == WATCH_BTN_SW1_TOP_RIGHT) {
+		feedback_mgr_click();
+		time_mgr_trigger_subsec_10s();
+		wf_subsec_was_active = true;
+		return true;
+	}
+	return false;
 }
 
 static bool wf_on_event(const struct watch_app_event *evt)
@@ -38,9 +60,13 @@ static bool wf_on_event(const struct watch_app_event *evt)
 		uint8_t prev_h = wf_time.hour;
 		uint8_t prev_m = wf_time.min;
 		uint8_t prev_d = wf_time.mday;
+		bool subsec_now = time_mgr_is_subsec_active();
+		bool subsec_redraw = subsec_now || wf_subsec_was_active;
 
+		wf_subsec_was_active = subsec_now;
 		wf_time = evt->data->time;
-		return evt->data->time.minute_boundary ||
+		return subsec_redraw ||
+		       evt->data->time.minute_boundary ||
 		       (wf_time.hour != prev_h) ||
 		       (wf_time.min != prev_m) ||
 		       (wf_time.mday != prev_d);
@@ -103,10 +129,22 @@ static void wf_on_render(enum watch_power_state pwr_state)
 	ui_draw_text_centered(32U, date_buf, LPM_BLACK, LPM_WHITE, 2U);
 
 	/* 3. Center Chunky Pebble-Style 44px Digital `HH:MM` (`y = 61..104`) */
-	ui_draw_clock_hhmm(61U, wf_time.hour, wf_time.min, LPM_BLACK);
+	if (time_mgr_is_subsec_active()) {
+		uint8_t tenth = 0U;
+		char subsec_buf[12];
 
-	/* 4. Bottom 3-Column Telemetry Strip (`y = 120..175`): TEMP | HUMID | STEPS */
-	gfx_fill_rect(6U, 120U, 164U, 2U, LPM_BLACK);
+		time_mgr_get_now_precise(&wf_time, &tenth);
+		ui_draw_clock_hhmm(61U, wf_time.hour, wf_time.min, LPM_BLACK);
+		snprintf(subsec_buf, sizeof(subsec_buf), "%02u.%uS",
+			 (unsigned int)(wf_time.sec % 60U),
+			 (unsigned int)(tenth % 10U));
+		ui_draw_text_centered(113U, subsec_buf, LPM_BLACK, LPM_WHITE, 1U);
+	} else {
+		ui_draw_clock_hhmm(61U, wf_time.hour, wf_time.min, LPM_BLACK);
+	}
+
+	/* 4. Bottom 3-Column Telemetry Strip (`y = 128..175`, lowered by 8px): TEMP | HUMID | STEPS */
+	gfx_fill_rect(6U, 128U, 164U, 2U, LPM_BLACK);
 
 	char temp_buf[12];
 	char rh_buf[12];
@@ -142,39 +180,39 @@ static void wf_on_render(enum watch_power_state pwr_state)
 	}
 
 	/* Column bounds: Col 0 [4..60] (56px), Col 1 [62..108] (46px), Col 2 [110..172] (62px) */
-	gfx_draw_vline(61U, 128U, 34U, LPM_BLACK);
-	gfx_draw_vline(109U, 128U, 34U, LPM_BLACK);
+	gfx_draw_vline(61U, 136U, 34U, LPM_BLACK);
+	gfx_draw_vline(109U, 136U, 34U, LPM_BLACK);
 
 	/* Row 1: Crisp 1x column labels */
 	uint16_t lw0 = ui_text_width("TEMP", 1U);
 	uint16_t lw1 = ui_text_width("HUMID", 1U);
 	uint16_t lw2 = ui_text_width("STEPS", 1U);
 
-	ui_draw_text((uint16_t)(4U + (56U - lw0) / 2U), 130U, "TEMP", LPM_RED, LPM_WHITE, 1U);
-	ui_draw_text((uint16_t)(62U + (46U - lw1) / 2U), 130U, "HUMID", LPM_BLUE, LPM_WHITE, 1U);
-	ui_draw_text((uint16_t)(110U + (62U - lw2) / 2U), 130U, "STEPS", LPM_BLACK, LPM_WHITE, 1U);
+	ui_draw_text((uint16_t)(4U + (56U - lw0) / 2U), 138U, "TEMP", LPM_RED, LPM_WHITE, 1U);
+	ui_draw_text((uint16_t)(62U + (46U - lw1) / 2U), 138U, "HUMID", LPM_BLUE, LPM_WHITE, 1U);
+	ui_draw_text((uint16_t)(110U + (62U - lw2) / 2U), 138U, "STEPS", LPM_BLACK, LPM_WHITE, 1U);
 
 	/* Row 2: Bold compact2x live telemetry values */
 	uint16_t vw0 = ui_text_width_compact2x(temp_buf);
 	uint16_t vw1 = ui_text_width_compact2x(rh_buf);
 	uint16_t vw2 = ui_text_width_compact2x(step_buf);
 
-	ui_draw_text_compact2x((uint16_t)(4U + (56U - vw0) / 2U), 144U,
+	ui_draw_text_compact2x((uint16_t)(4U + (56U - vw0) / 2U), 152U,
 			       temp_buf, LPM_BLACK, LPM_WHITE);
-	ui_draw_text_compact2x((uint16_t)(62U + (46U - vw1) / 2U), 144U,
+	ui_draw_text_compact2x((uint16_t)(62U + (46U - vw1) / 2U), 152U,
 			       rh_buf, LPM_BLACK, LPM_WHITE);
-	ui_draw_text_compact2x((uint16_t)(110U + (62U - vw2) / 2U), 144U,
+	ui_draw_text_compact2x((uint16_t)(110U + (62U - vw2) / 2U), 152U,
 			       step_buf, LPM_BLACK, LPM_WHITE);
 }
 
 WATCH_APP_DEFINE(app_00_watchface,
 	.name = "Clock",
-	.active_tick_ms = 0U, /* Strictly event-driven: 1/min on chan_time! */
+	.active_tick_ms = 0U, /* Strictly event-driven: 1/min on chan_time (10 Hz during 10s subsec tap) */
 	.inactivity_timeout_ms = 20000U,
 	.sensor_leases = WATCH_LEASE_ENV_SLOW,
 	.on_enter = wf_on_enter,
-	.on_exit = NULL,
+	.on_exit = wf_on_exit,
 	.on_event = wf_on_event,
-	.on_input = NULL,
+	.on_input = wf_on_input,
 	.on_render = wf_on_render,
 );

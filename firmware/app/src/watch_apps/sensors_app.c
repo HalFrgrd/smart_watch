@@ -17,6 +17,7 @@
 #include "app_mgr/watch_app.h"
 #include "build_info.h"
 #include "hal/lpm013m126a.h"
+#include "managers/ble_mgr.h"
 #include "managers/feedback_mgr.h"
 #include "managers/flash_log.h"
 #include "managers/power_mgr.h"
@@ -34,6 +35,7 @@ enum sensor_debug_mode {
 	SDBG_MODE_BMI_LOG = 0,
 	SDBG_MODE_ENV_GRAPHS,
 	SDBG_MODE_POWER,
+	SDBG_MODE_BLE,
 	SDBG_MODE_SYSTEM,
 	SDBG_MODE_COUNT
 };
@@ -52,9 +54,24 @@ static const struct env_span_cfg env_spans[] = {
 	{ 1440U, "24H", "-24H", "-12H" },
 };
 
+struct ble_span_cfg {
+	uint16_t span_sec;
+	const char *badge;
+	const char *left_lbl;
+	const char *mid_lbl;
+};
+
+static const struct ble_span_cfg ble_spans[] = {
+	{   30U, "30S", "-30S", "-15S" },
+	{  120U, "2M",  "-2M",  "-1M"  },
+	{  600U, "10M", "-10M", "-5M"  },
+	{ 3600U, "1H",  "-1H",  "-30M" },
+};
+
 /* Persisted in RAM across screen switches so returning restores exact view */
 static uint8_t cur_mode = (uint8_t)SDBG_MODE_BMI_LOG;
 static uint8_t env_span_idx = 1U; /* Default: 1H */
+static uint8_t ble_span_idx = 0U; /* Default: 30S */
 
 static const char *activity_str(enum imu_activity act)
 {
@@ -686,10 +703,296 @@ static void render_system_info(void)
 	ui_draw_text(12U, 150U, foot_buf, LPM_BLACK, LPM_WHITE, 1U);
 }
 
+static void draw_rssi_bars(uint16_t x, uint16_t y, int8_t rssi_dbm, bool connected)
+{
+	int bars = 0;
+	uint8_t bar_col = LPM_GREEN;
+
+	if (connected && rssi_dbm > -120) {
+		if (rssi_dbm >= -55) {
+			bars = 5;
+			bar_col = LPM_GREEN;
+		} else if (rssi_dbm >= -65) {
+			bars = 4;
+			bar_col = LPM_GREEN;
+		} else if (rssi_dbm >= -75) {
+			bars = 3;
+			bar_col = LPM_YELLOW;
+		} else if (rssi_dbm >= -85) {
+			bars = 2;
+			bar_col = LPM_YELLOW;
+		} else {
+			bars = 1;
+			bar_col = LPM_RED;
+		}
+	}
+
+	for (int i = 0; i < 5; i++) {
+		uint16_t bh = (uint16_t)(2 + i * 2);
+		uint16_t bx = (uint16_t)(x + i * 4);
+		uint16_t by = (uint16_t)(y + 10U - bh);
+
+		if (i < bars) {
+			gfx_fill_rect(bx, by, 3U, bh, bar_col);
+		} else {
+			gfx_draw_hline(bx, (uint16_t)(y + 9U), 3U, LPM_BLACK);
+		}
+	}
+}
+
+static void render_ble_debug(void)
+{
+	const struct ble_span_cfg *span = &ble_spans[ble_span_idx % ARRAY_SIZE(ble_spans)];
+	struct ble_link_debug_state bd;
+
+	ble_mgr_get_link_debug(span->span_sec, &bd);
+
+	bool connected = (bd.state == WATCH_BLE_STATE_CONNECTED);
+	uint8_t badge_bg = LPM_RED;
+	uint8_t badge_fg = LPM_WHITE;
+
+	if (bd.state == WATCH_BLE_STATE_CONNECTED) {
+		badge_bg = LPM_GREEN;
+		badge_fg = LPM_BLACK;
+	} else if (bd.state == WATCH_BLE_STATE_ADVERTISING) {
+		badge_bg = LPM_YELLOW;
+		badge_fg = LPM_BLACK;
+	} else if (bd.state == WATCH_BLE_STATE_ON) {
+		badge_bg = LPM_CYAN;
+		badge_fg = LPM_BLACK;
+	}
+
+	draw_header("BLE LINK", ble_mgr_state_short_str(bd.state), badge_bg, badge_fg);
+	draw_left_scrollbar();
+
+	/* Top Connection Telemetry Card (`x = 9..172`, `y = 21..83`, 164x62 px) */
+	gfx_draw_rect(9U, 21U, 164U, 62U, 1U, LPM_BLACK);
+
+	ui_draw_text(13U, 25U, "RSSI", LPM_BLACK, LPM_WHITE, 1U);
+	draw_rssi_bars(41U, 23U, bd.cur_rssi_dbm, connected);
+
+	char rssi_big[16];
+	uint8_t rssi_col = LPM_BLACK;
+
+	if (connected && bd.cur_rssi_dbm > -120) {
+		snprintf(rssi_big, sizeof(rssi_big), "%d", (int)bd.cur_rssi_dbm);
+		if (bd.cur_rssi_dbm < -80) {
+			rssi_col = LPM_RED;
+		}
+	} else {
+		snprintf(rssi_big, sizeof(rssi_big), "---");
+	}
+	ui_draw_text(13U, 36U, rssi_big, rssi_col, LPM_WHITE, 2U);
+	uint16_t rw_big = ui_text_width(rssi_big, 2U);
+
+	ui_draw_text((uint16_t)(15U + rw_big), 43U, "DBM", LPM_BLACK, LPM_WHITE, 1U);
+
+	/* Right side of card: TX Power + Connection Interval/Latency or Adv Gear */
+	char tx_str[20];
+	char int_str[24];
+	char lat_str[24];
+
+	snprintf(tx_str, sizeof(tx_str), "TX:%+dDBM %s",
+		 (int)bd.tx_pwr_dbm, bd.fast_gear ? "USB" : "LP");
+	ui_draw_text((uint16_t)(169U - ui_text_width(tx_str, 1U)), 25U,
+		     tx_str, LPM_BLUE, LPM_WHITE, 1U);
+
+	if (connected && bd.interval_1p25ms > 0U) {
+		uint32_t int_ms10 = ((uint32_t)bd.interval_1p25ms * 25U) / 2U;
+		uint32_t tmo_s10 = (uint32_t)bd.timeout_10ms / 10U;
+
+		snprintf(int_str, sizeof(int_str), "INT:%u.%uMS",
+			 (unsigned int)(int_ms10 / 10U), (unsigned int)(int_ms10 % 10U));
+		snprintf(lat_str, sizeof(lat_str), "LAT:%u TMO:%uS",
+			 (unsigned int)bd.latency, (unsigned int)(tmo_s10 / 10U));
+	} else if (bd.state == WATCH_BLE_STATE_ADVERTISING) {
+		snprintf(int_str, sizeof(int_str), "ADV:%s",
+			 bd.fast_gear ? "125MS" : "1000MS");
+		snprintf(lat_str, sizeof(lat_str), "CONNS:#%u",
+			 (unsigned int)bd.conn_count);
+	} else {
+		snprintf(int_str, sizeof(int_str), "MODE:%s",
+			 ble_mgr_mode_str(bd.mode));
+		snprintf(lat_str, sizeof(lat_str), "CONNS:#%u",
+			 (unsigned int)bd.conn_count);
+	}
+
+	ui_draw_text((uint16_t)(169U - ui_text_width(int_str, 1U)), 35U,
+		     int_str, LPM_BLACK, LPM_WHITE, 1U);
+	ui_draw_text((uint16_t)(169U - ui_text_width(lat_str, 1U)), 45U,
+		     lat_str, LPM_BLACK, LPM_WHITE, 1U);
+
+	gfx_draw_hline(10U, 55U, 162U, LPM_BLACK);
+
+	/* Peer MAC Address row (`y = 58`) */
+	ui_draw_text(13U, 58U, "PEER", LPM_BLACK, LPM_WHITE, 1U);
+	ui_draw_text((uint16_t)(169U - ui_text_width(bd.peer_addr, 1U)), 58U,
+		     bd.peer_addr, LPM_BLUE, LPM_WHITE, 1U);
+
+	/* Link session / duration row (`y = 70`) */
+	char sess_str[28];
+
+	if (connected) {
+		uint32_t m = bd.conn_duration_s / 60U;
+		uint32_t s = bd.conn_duration_s % 60U;
+
+		snprintf(sess_str, sizeof(sess_str), "CON #%u (%02uM %02uS)",
+			 (unsigned int)bd.conn_count, (unsigned int)m, (unsigned int)s);
+	} else {
+		snprintf(sess_str, sizeof(sess_str), "%s (CON #%u)",
+			 (bd.state == WATCH_BLE_STATE_ADVERTISING) ? "SCANNING" : "IDLE",
+			 (unsigned int)bd.conn_count);
+	}
+	ui_draw_text(13U, 70U, "LINK", LPM_BLACK, LPM_WHITE, 1U);
+	ui_draw_text((uint16_t)(169U - ui_text_width(sess_str, 1U)), 70U,
+		     sess_str, LPM_BLACK, LPM_WHITE, 1U);
+
+	/* --- Bottom Live Connection Strength Chart (`y = 85..173`) --- */
+	ui_draw_text(10U, 87U, "STRENGTH", LPM_BLUE, LPM_WHITE, 1U);
+
+	/* Yellow timescale badge (`30S`, `2M`, `10M`, `1H`) cycled via Top-Right SW_1 */
+	uint16_t sbw = (uint16_t)(ui_text_width(span->badge, 1U) + 6U);
+
+	gfx_fill_rect(63U, 85U, sbw, 11U, LPM_YELLOW);
+	gfx_draw_rect(63U, 85U, sbw, 11U, 1U, LPM_BLACK);
+	ui_draw_text(66U, 87U, span->badge, LPM_BLACK, LPM_YELLOW, 1U);
+
+	if (bd.hist_count > 0U && bd.min_rssi_dbm > -120) {
+		char rng_buf[24];
+
+		snprintf(rng_buf, sizeof(rng_buf), "%d..%dDBM",
+			 (int)bd.min_rssi_dbm, (int)bd.max_rssi_dbm);
+		ui_draw_text((uint16_t)(172U - ui_text_width(rng_buf, 1U)), 87U,
+			     rng_buf, LPM_BLACK, LPM_WHITE, 1U);
+	}
+
+	const uint16_t cx = 10U;
+	const uint16_t cy = 97U;
+	const uint16_t cw = 162U;
+	const uint16_t ch = 64U;
+
+	gfx_draw_rect(cx, cy, cw, ch, 1U, LPM_BLACK);
+
+	/* Dotted horizontal reference lines at 25%, 50%, 75% */
+	for (uint16_t g = 1U; g <= 3U; g++) {
+		uint16_t gy = (uint16_t)(cy + (ch * g) / 4U);
+
+		for (uint16_t dx = (uint16_t)(cx + 3U); dx < (uint16_t)(cx + cw - 2U); dx += 4U) {
+			lpm_fb_set_pixel(dx, gy, LPM_BLACK);
+		}
+	}
+
+	if (bd.hist_count == 0U || bd.min_rssi_dbm <= -120) {
+		const char *msg = connected ? "SAMPLING..." : "NO ACTIVE LINK";
+		uint16_t mw = ui_text_width(msg, 1U);
+
+		ui_draw_text((uint16_t)(cx + (cw - mw) / 2U),
+			     (uint16_t)(cy + ch / 2U - 3U),
+			     msg, LPM_BLACK, LPM_WHITE, 1U);
+	} else {
+		float lo = (float)bd.min_rssi_dbm;
+		float hi = (float)bd.max_rssi_dbm;
+
+		if ((hi - lo) < 16.0f) {
+			float mid = 0.5f * (lo + hi);
+
+			lo = mid - 8.0f;
+			hi = mid + 8.0f;
+		} else {
+			lo -= 2.0f;
+			hi += 2.0f;
+		}
+		if (hi > -20.0f) {
+			hi = -20.0f;
+		}
+		if (lo < -110.0f) {
+			lo = -110.0f;
+		}
+
+		int plot_x0    = (int)cx + 3;
+		int plot_w     = (int)cw - 6;
+		int plot_x_end = plot_x0 + plot_w;
+		int plot_y0    = (int)cy + 3;
+		int plot_h     = (int)ch - 6;
+
+		uint16_t eff_span = (span->span_sec > 0U) ? span->span_sec : 30U;
+		uint16_t cov = (bd.covered_sec > eff_span) ? eff_span : bd.covered_sec;
+
+		int prev_px = -1;
+		int prev_py = -1;
+
+		for (uint8_t i = 0U; i < bd.hist_count; i++) {
+			int8_t v = bd.rssi_hist[i];
+
+			if (v <= -120) {
+				prev_px = -1;
+				continue;
+			}
+
+			float norm = ((float)v - lo) / (hi - lo);
+
+			if (norm < 0.0f) {
+				norm = 0.0f;
+			}
+			if (norm > 1.0f) {
+				norm = 1.0f;
+			}
+
+			int px;
+
+			if (bd.hist_count <= 1U || cov == 0U) {
+				px = plot_x_end;
+			} else {
+				float age_sec = (float)cov *
+						(float)(bd.hist_count - 1U - i) /
+						(float)(bd.hist_count - 1U);
+				px = plot_x_end -
+				     (int)lroundf((age_sec / (float)eff_span) * (float)plot_w);
+				if (px < plot_x0) {
+					px = plot_x0;
+				}
+			}
+			int py = plot_y0 + plot_h - (int)lroundf(norm * (float)plot_h);
+
+			if (prev_px >= 0) {
+				lpm_fb_draw_line_thick((int16_t)prev_px, (int16_t)prev_py,
+						       (int16_t)px, (int16_t)py, LPM_BLUE);
+			}
+			prev_px = px;
+			prev_py = py;
+		}
+
+		if (prev_px >= 0) {
+			gfx_fill_rect((uint16_t)(prev_px - 1), (uint16_t)(prev_py - 1),
+				      3U, 3U, LPM_BLACK);
+		}
+	}
+
+	/* Bottom X-axis labels (`y = 163`) */
+	ui_draw_text(cx, 163U, span->left_lbl, LPM_BLACK, LPM_WHITE, 1U);
+	uint16_t mw = ui_text_width(span->mid_lbl, 1U);
+
+	ui_draw_text((uint16_t)(cx + (cw - mw) / 2U), 163U, span->mid_lbl, LPM_BLACK, LPM_WHITE, 1U);
+	uint16_t nw = ui_text_width("NOW", 1U);
+
+	ui_draw_text((uint16_t)(cx + cw - nw), 163U, "NOW", LPM_BLACK, LPM_WHITE, 1U);
+}
+
+static void sync_ble_fast_poll(void)
+{
+	ble_mgr_set_debug_fast_poll(cur_mode == (uint8_t)SDBG_MODE_BLE);
+}
+
 static void sensors_on_enter(void)
 {
 	sensor_mgr_poll_bmi_now();
 	power_mgr_request_immediate_publish();
+	sync_ble_fast_poll();
+}
+
+static void sensors_on_exit(void)
+{
+	ble_mgr_set_debug_fast_poll(false);
 }
 
 static void sensors_on_render(enum watch_power_state pwr_state)
@@ -704,6 +1007,8 @@ static void sensors_on_render(enum watch_power_state pwr_state)
 		render_env_graphs();
 	} else if (cur_mode == (uint8_t)SDBG_MODE_POWER) {
 		render_power_debug();
+	} else if (cur_mode == (uint8_t)SDBG_MODE_BLE) {
+		render_ble_debug();
 	} else {
 		render_system_info();
 	}
@@ -723,11 +1028,13 @@ static bool sensors_on_input(const struct watch_input_msg *in)
 			cur_mode = (cur_mode == 0U)
 					   ? (uint8_t)(SDBG_MODE_COUNT - 1U)
 					   : (uint8_t)(cur_mode - 1U);
+			sync_ble_fast_poll();
 			feedback_mgr_click();
 			return true;
 		}
 		if (in->button == WATCH_BTN_SW3_BOTTOM_LEFT) {
 			cur_mode = (uint8_t)((cur_mode + 1U) % (uint8_t)SDBG_MODE_COUNT);
+			sync_ble_fast_poll();
 			feedback_mgr_click();
 			return true;
 		}
@@ -740,6 +1047,12 @@ static bool sensors_on_input(const struct watch_input_msg *in)
 			}
 			if (cur_mode == (uint8_t)SDBG_MODE_POWER) {
 				power_mgr_request_immediate_publish();
+				feedback_mgr_click();
+				return true;
+			}
+			if (cur_mode == (uint8_t)SDBG_MODE_BLE) {
+				ble_span_idx = (uint8_t)((ble_span_idx + 1U) %
+							 ARRAY_SIZE(ble_spans));
 				feedback_mgr_click();
 				return true;
 			}
@@ -766,16 +1079,20 @@ static bool sensors_on_event(const struct watch_app_event *evt)
 	if (evt->kind == WATCH_EVT_TIME && cur_mode == (uint8_t)SDBG_MODE_SYSTEM) {
 		return true;
 	}
+	if (evt->kind == WATCH_EVT_BLE && cur_mode == (uint8_t)SDBG_MODE_BLE) {
+		return true;
+	}
 	return (evt->kind == WATCH_EVT_SENSOR || evt->kind == WATCH_EVT_POWER);
 }
 
 WATCH_APP_DEFINE(app_03_sensors,
-	.name           = "Sensors",
-	.sensor_leases  = WATCH_LEASE_ENV_SLOW,
-	.active_tick_ms = 0U,
-	.on_enter       = sensors_on_enter,
-	.on_exit        = NULL,
-	.on_render      = sensors_on_render,
-	.on_input       = sensors_on_input,
-	.on_event       = sensors_on_event,
+	.name                  = "Sensors",
+	.sensor_leases         = WATCH_LEASE_ENV_SLOW,
+	.active_tick_ms        = 0U,
+	.inactivity_timeout_ms = 120000U,
+	.on_enter              = sensors_on_enter,
+	.on_exit               = sensors_on_exit,
+	.on_render             = sensors_on_render,
+	.on_input              = sensors_on_input,
+	.on_event              = sensors_on_event,
 );

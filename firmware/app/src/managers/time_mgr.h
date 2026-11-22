@@ -21,6 +21,10 @@ enum watch_time_source {
 
 int time_mgr_init(void);
 void time_mgr_get_now(struct watch_time_msg *out);
+void time_mgr_get_now_precise(struct watch_time_msg *out, uint8_t *tenth_out);
+void time_mgr_trigger_subsec_10s(void);
+void time_mgr_stop_subsec(void);
+bool time_mgr_is_subsec_active(void);
 enum watch_time_source time_mgr_get_source(void);
 uint32_t time_mgr_get_unix_sec(void);
 int time_mgr_set_unix_sec(uint32_t unix_ts, enum watch_time_source src);

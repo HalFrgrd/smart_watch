@@ -62,12 +62,35 @@ static enum watch_ble_mode target_mode = WATCH_BLE_MODE_ADV;
 static enum watch_ble_state cur_state = WATCH_BLE_STATE_OFF;
 
 /*
- * Two-tier RSSI history buffers:
- *   - fast_rssi_ring: 240 samples @ 0.5 s (covers 30S and 2M spans at full resolution)
- *   - slow_rssi_ring: 720 samples @ 5.0 s (covers 10M and 1H spans across 3600 s)
+ * Four immutable fixed-cadence RSSI chart rings (61 points = 60 intervals each):
+ *   - Tier 0 (30S): 0.5 s/slot (30 s full width)
+ *   - Tier 1 (2M) : 2.0 s/slot (120 s full width, 4x bucket average)
+ *   - Tier 2 (10M): 10.0 s/slot (600 s full width, 20x bucket average)
+ *   - Tier 3 (1H) : 60.0 s/slot (3600 s full width, 120x bucket average)
+ *
+ * Once a slot is committed to a tier's ring, its value never changes; new commits
+ * translate existing points left by 1 slot (1/60 of chart width) and append on the right.
  */
-#define BLE_FAST_RING_CAP 240U
-#define BLE_SLOW_RING_CAP 720U
+#define BLE_CHART_PTS  61U
+#define BLE_TIER_COUNT 4U
+
+struct ble_rssi_tier {
+	uint32_t period_ms;
+	uint16_t slot_sec_x2; /* Slot width in 0.5 s units (1, 4, 20, 120) */
+	int8_t ring[BLE_CHART_PTS];
+	uint8_t head;
+	uint8_t count;
+	int32_t acc_sum;
+	uint16_t acc_count;
+	int64_t last_commit_ms;
+};
+
+static struct ble_rssi_tier rssi_tiers[BLE_TIER_COUNT] = {
+	[0] = { .period_ms =   500U, .slot_sec_x2 =   1U }, /* 30S */
+	[1] = { .period_ms =  2000U, .slot_sec_x2 =   4U }, /* 2M  */
+	[2] = { .period_ms = 10000U, .slot_sec_x2 =  20U }, /* 10M */
+	[3] = { .period_ms = 60000U, .slot_sec_x2 = 120U }, /* 1H  */
+};
 
 static bool debug_fast_poll;
 static int8_t cur_rssi_dbm = -127;
@@ -77,15 +100,6 @@ static uint16_t conn_timeout_10ms;
 static uint32_t conn_count_total;
 static int64_t conn_start_uptime_ms;
 static char last_peer_addr[18] = "NONE";
-
-static int8_t fast_rssi_ring[BLE_FAST_RING_CAP];
-static uint16_t fast_rssi_head;
-static uint16_t fast_rssi_count;
-
-static int8_t slow_rssi_ring[BLE_SLOW_RING_CAP];
-static uint16_t slow_rssi_head;
-static uint16_t slow_rssi_count;
-static int64_t last_slow_sample_ms;
 
 static void ble_apply_work_fn(struct k_work *work);
 static void ble_rssi_work_fn(struct k_work *work);
@@ -719,20 +733,30 @@ static void refresh_conn_info_locked(struct bt_conn *conn)
 
 static void push_rssi_sample_locked(int8_t rssi)
 {
-	fast_rssi_ring[fast_rssi_head] = rssi;
-	fast_rssi_head = (uint16_t)((fast_rssi_head + 1U) % BLE_FAST_RING_CAP);
-	if (fast_rssi_count < BLE_FAST_RING_CAP) {
-		fast_rssi_count++;
-	}
-
 	int64_t now_ms = k_uptime_get();
 
-	if (slow_rssi_count == 0U || (now_ms - last_slow_sample_ms) >= 5000LL) {
-		last_slow_sample_ms = now_ms;
-		slow_rssi_ring[slow_rssi_head] = rssi;
-		slow_rssi_head = (uint16_t)((slow_rssi_head + 1U) % BLE_SLOW_RING_CAP);
-		if (slow_rssi_count < BLE_SLOW_RING_CAP) {
-			slow_rssi_count++;
+	for (uint8_t t = 0U; t < BLE_TIER_COUNT; t++) {
+		struct ble_rssi_tier *tr = &rssi_tiers[t];
+
+		tr->acc_sum += (int32_t)rssi;
+		tr->acc_count++;
+
+		if (tr->count == 0U ||
+		    (now_ms - tr->last_commit_ms) >= (int64_t)tr->period_ms) {
+			int32_t avg = (tr->acc_sum >= 0)
+				? ((tr->acc_sum + (int32_t)(tr->acc_count / 2U)) /
+				   (int32_t)tr->acc_count)
+				: ((tr->acc_sum - (int32_t)(tr->acc_count / 2U)) /
+				   (int32_t)tr->acc_count);
+
+			tr->ring[tr->head] = (int8_t)CLAMP(avg, -120, 20);
+			tr->head = (uint8_t)((tr->head + 1U) % BLE_CHART_PTS);
+			if (tr->count < BLE_CHART_PTS) {
+				tr->count++;
+			}
+			tr->acc_sum = 0;
+			tr->acc_count = 0U;
+			tr->last_commit_ms = now_ms;
 		}
 	}
 }
@@ -1142,71 +1166,35 @@ void ble_mgr_get_link_debug(uint16_t span_sec, struct ble_link_debug_state *out)
 	snprintf(out->peer_addr, sizeof(out->peer_addr), "%s", last_peer_addr);
 	out->sample_period_ms = debug_fast_poll ? 500U : 2000U;
 
-	/* Select fast (0.5 s/sample, up to 120 s) or slow (5 s/sample, up to 3600 s) ring */
-	const int8_t *ring;
-	uint16_t ring_cap;
-	uint16_t ring_head;
-	uint16_t ring_count;
-	uint16_t max_samples;
-	uint16_t cov_sec;
+	const struct ble_rssi_tier *tr =
+		(span_sec <= 30U)  ? &rssi_tiers[0] :
+		(span_sec <= 120U) ? &rssi_tiers[1] :
+		(span_sec <= 600U) ? &rssi_tiers[2] :
+				     &rssi_tiers[3];
 
-	if (span_sec <= 120U) {
-		ring = fast_rssi_ring;
-		ring_cap = BLE_FAST_RING_CAP;
-		ring_head = fast_rssi_head;
-		ring_count = fast_rssi_count;
-		max_samples = (uint16_t)(span_sec * 2U);
-		if (max_samples > BLE_FAST_RING_CAP) {
-			max_samples = BLE_FAST_RING_CAP;
-		}
-		uint16_t use_n = (ring_count < max_samples) ? ring_count : max_samples;
-
-		cov_sec = (use_n + 1U) / 2U;
-	} else {
-		ring = slow_rssi_ring;
-		ring_cap = BLE_SLOW_RING_CAP;
-		ring_head = slow_rssi_head;
-		ring_count = slow_rssi_count;
-		max_samples = (uint16_t)(span_sec / 5U);
-		if (max_samples > BLE_SLOW_RING_CAP) {
-			max_samples = BLE_SLOW_RING_CAP;
-		}
-		uint16_t use_n = (ring_count < max_samples) ? ring_count : max_samples;
-
-		cov_sec = use_n * 5U;
-	}
-
-	uint16_t use_samples = (ring_count < max_samples) ? ring_count : max_samples;
+	uint8_t out_pts = tr->count;
+	uint16_t cov_sec = (out_pts > 1U)
+		? (uint16_t)(((uint32_t)(out_pts - 1U) * (uint32_t)tr->slot_sec_x2 + 1U) / 2U)
+		: 0U;
 
 	if (cov_sec > span_sec) {
 		cov_sec = span_sec;
 	}
 	out->covered_sec = cov_sec;
 
-	if (use_samples == 0U) {
+	if (out_pts == 0U) {
 		out->hist_count = 0U;
 		out->min_rssi_dbm = -127;
 		out->max_rssi_dbm = -127;
 	} else {
-		uint8_t out_pts = (use_samples <= BLE_RSSI_HIST_CAP)
-					  ? (uint8_t)use_samples
-					  : (uint8_t)BLE_RSSI_HIST_CAP;
-		uint16_t start_pos = (uint16_t)((ring_head + ring_cap - use_samples) % ring_cap);
+		uint8_t start_pos = (uint8_t)((tr->head + BLE_CHART_PTS - out_pts) % BLE_CHART_PTS);
 		int8_t lo = 127;
 		int8_t hi = -127;
 
 		for (uint8_t i = 0U; i < out_pts; i++) {
-			uint16_t src_off = (out_pts <= 1U)
-				? 0U
-				: (uint16_t)(((uint32_t)i * (uint32_t)(use_samples - 1U)) /
-					     (uint32_t)(out_pts - 1U));
-			uint16_t idx = (uint16_t)((start_pos + src_off) % ring_cap);
-			int8_t v = ring[idx];
+			uint8_t idx = (uint8_t)((start_pos + i) % BLE_CHART_PTS);
+			int8_t v = tr->ring[idx];
 
-			/* Ensure the newest point on the right always reflects the latest 2 Hz RSSI */
-			if (i + 1U == out_pts && cur_rssi_dbm > -120) {
-				v = cur_rssi_dbm;
-			}
 			out->rssi_hist[i] = v;
 			if (v > -120) {
 				if (v < lo) {

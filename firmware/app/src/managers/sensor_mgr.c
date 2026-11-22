@@ -70,6 +70,7 @@ static int16_t hist_temp_x10[ENV_HIST_CAPACITY];
 static uint8_t hist_rh[ENV_HIST_CAPACITY];
 static uint16_t hist_head;
 static uint16_t hist_count;
+static uint32_t hist_total_seq;
 
 /* Cumulative Daily Step Counter (persisted across reboots/flashes in ZMS `sw/steps_day`) */
 static bool sensor_mgr_ready;
@@ -336,6 +337,7 @@ static void fetch_sht41_once(bool publish)
 	if (hist_count < ENV_HIST_CAPACITY) {
 		hist_count++;
 	}
+	hist_total_seq++;
 
 	struct watch_sensor_msg copy = latest_sensor;
 
@@ -480,6 +482,7 @@ int sensor_mgr_init(void)
 
 	hist_head = (uint16_t)(restored % ENV_HIST_CAPACITY);
 	hist_count = (uint16_t)restored;
+	hist_total_seq = (uint32_t)restored;
 
 	daily_steps_date = today;
 	daily_steps_total = restored_steps ? saved.steps : 0U;
@@ -644,30 +647,61 @@ void sensor_mgr_get_env_history(uint16_t span_min, struct sensor_env_history *ou
 		return;
 	}
 
-	uint16_t max_take = (uint16_t)(out->span_min + 1U);
+	/*
+	 * Phase-locked fixed-width buckets:
+	 *   15M -> 1 min/slot (up to 16 pts = 15 intervals)
+	 *   1H  -> 1 min/slot (up to 61 pts = 60 intervals)
+	 *   6H  -> 6 min/slot (up to 61 pts = 60 intervals)
+	 *   24H -> 24 min/slot (up to 61 pts = 60 intervals)
+	 *
+	 * Buckets are locked to absolute sample sequence IDs (`seq / step_min`), so historical
+	 * bucket averages never change when a new sample arrives.
+	 */
+	uint16_t max_intervals = (out->span_min <= 15U) ? 15U : 60U;
+	uint16_t step_min = (out->span_min <= 60U) ? 1U : (uint16_t)(out->span_min / 60U);
+	uint16_t max_pts = (uint16_t)(max_intervals + 1U);
 
-	if (max_take > ENV_HIST_CAPACITY) {
-		max_take = ENV_HIST_CAPACITY;
-	}
-	uint16_t take = (avail < max_take) ? avail : max_take;
-	uint16_t pts  = (take <= SENSOR_ENV_HIST_MAX_PTS) ? take : SENSOR_ENV_HIST_MAX_PTS;
-
-	out->covered_min = (take > 1U) ? (uint16_t)(take - 1U) : 0U;
-
-	/* Oldest index in ring buffer among the last `take` samples */
-	uint16_t start = (uint16_t)((hist_head + ENV_HIST_CAPACITY - take) % ENV_HIST_CAPACITY);
+	uint32_t newest_seq = hist_total_seq - 1U;
+	uint32_t oldest_avail_seq = hist_total_seq - (uint32_t)avail;
+	uint32_t newest_bucket = newest_seq / (uint32_t)step_min;
+	uint32_t oldest_avail_bucket = oldest_avail_seq / (uint32_t)step_min;
+	uint32_t avail_buckets = newest_bucket - oldest_avail_bucket + 1U;
+	uint16_t pts = (avail_buckets < (uint32_t)max_pts)
+		? (uint16_t)avail_buckets
+		: max_pts;
+	uint32_t first_bucket = newest_bucket - (uint32_t)(pts - 1U);
 
 	float t_min = 999.0f, t_max = -999.0f;
 	float h_min = 999.0f, h_max = -999.0f;
 
 	for (uint16_t i = 0U; i < pts; i++) {
-		uint16_t rel = (pts <= 1U)
-				       ? 0U
-				       : (uint16_t)(((uint32_t)i * (uint32_t)(take - 1U)) /
-						    (uint32_t)(pts - 1U));
-		uint16_t idx = (uint16_t)((start + rel) % ENV_HIST_CAPACITY);
-		float tc = (float)hist_temp_x10[idx] * 0.1f;
-		float rh = (float)hist_rh[idx];
+		uint32_t b = first_bucket + (uint32_t)i;
+		uint32_t b_seq_start = b * (uint32_t)step_min;
+		uint32_t b_seq_end   = b_seq_start + (uint32_t)step_min - 1U;
+
+		if (b_seq_start < oldest_avail_seq) {
+			b_seq_start = oldest_avail_seq;
+		}
+		if (b_seq_end > newest_seq) {
+			b_seq_end = newest_seq;
+		}
+
+		int32_t t_sum = 0;
+		int32_t h_sum = 0;
+		uint16_t cnt = 0U;
+
+		for (uint32_t s = b_seq_start; s <= b_seq_end; s++) {
+			uint32_t back = newest_seq - s;
+			uint16_t idx = (uint16_t)((hist_head + ENV_HIST_CAPACITY - 1U -
+						   (uint16_t)back) % ENV_HIST_CAPACITY);
+
+			t_sum += (int32_t)hist_temp_x10[idx];
+			h_sum += (int32_t)hist_rh[idx];
+			cnt++;
+		}
+
+		float tc = (cnt > 0U) ? ((float)t_sum * 0.1f / (float)cnt) : 0.0f;
+		float rh = (cnt > 0U) ? ((float)h_sum / (float)cnt) : 0.0f;
 
 		out->temp_c[i] = tc;
 		out->rh_pct[i] = rh;
@@ -686,6 +720,7 @@ void sensor_mgr_get_env_history(uint16_t span_min, struct sensor_env_history *ou
 	}
 
 	out->count = pts;
+	out->covered_min = (pts > 1U) ? (uint16_t)((pts - 1U) * step_min) : 0U;
 	out->temp_min = t_min;
 	out->temp_max = t_max;
 	out->rh_min = h_min;

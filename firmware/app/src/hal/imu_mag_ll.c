@@ -117,7 +117,8 @@ static int aux_write_reg(uint8_t reg, uint8_t val)
 static int aux_read_block(uint8_t start_reg, uint8_t *dst, size_t len)
 {
 	size_t done = 0U;
-	int ret = i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x4CU, 0x83U);
+	/* 0x8F: aux_manual_en (BIT 7) | man_rd_burst=8B (bits 3:2 = 11b) | aux_rd_burst=8B (bits 1:0 = 11b) */
+	int ret = i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x4CU, 0x8FU);
 
 	if (ret != 0) {
 		return ret;
@@ -345,7 +346,7 @@ int imu_mag_ll_init(void)
 	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x6BU, saved_if_conf | BIT(5));
 	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x7DU, 0x05U); /* Accel + Aux ON */
 	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x4BU, (uint8_t)(BMM150_I2C_ADDR << 1));
-	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x4CU, 0x83U);
+	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x4CU, 0x8FU);
 	k_msleep(4);
 
 	/* Wake BMM150 briefly to verify Chip ID (0x32) and cache factory trim once at boot */
@@ -442,7 +443,7 @@ int imu_mag_ll_enter_9dof_fast(bool enable_mag)
 			(void)aux_write_reg(0x4CU, 0x38U); /* ODR = 30 Hz Normal */
 
 			/* Prime first 8-byte Aux read of BMM150 DATA (0x42..0x49) */
-			(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x4CU, 0x83U);
+			(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x4CU, 0x8FU);
 			(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x4DU, 0x42U);
 			k_msleep(12);
 			mag_streaming = true;

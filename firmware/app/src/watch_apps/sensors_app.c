@@ -284,7 +284,8 @@ static void draw_series_chart(uint16_t x, uint16_t y, uint16_t w, uint16_t h,
 		int plot_h     = (int)h - 6;
 
 		uint16_t eff_span = (span->span_min > 0U) ? span->span_min : 15U;
-		uint16_t cov = (covered_min > eff_span) ? eff_span : covered_min;
+		uint16_t max_intervals = (eff_span <= 15U) ? 15U : 60U;
+		(void)covered_min;
 
 		int prev_px = plot_x_end;
 		int prev_py = plot_y0 + plot_h / 2;
@@ -299,18 +300,13 @@ static void draw_series_chart(uint16_t x, uint16_t y, uint16_t w, uint16_t h,
 				norm = 1.0f;
 			}
 
-			int px;
+			uint16_t slots_ago = (uint16_t)(count - 1U - i);
+			int px = plot_x_end -
+				 (int)lroundf(((float)slots_ago / (float)max_intervals) *
+					      (float)plot_w);
 
-			if (count <= 1U || cov == 0U) {
-				px = plot_x_end;
-			} else {
-				float age_min = (float)cov * (float)(count - 1U - i) /
-						(float)(count - 1U);
-				px = plot_x_end -
-				     (int)lroundf((age_min / (float)eff_span) * (float)plot_w);
-				if (px < plot_x0) {
-					px = plot_x0;
-				}
+			if (px < plot_x0) {
+				px = plot_x0;
 			}
 			int py = plot_y0 + plot_h - (int)lroundf(norm * (float)plot_h);
 
@@ -926,9 +922,6 @@ static void render_ble_debug(void)
 		int plot_y0    = (int)cy + 3;
 		int plot_h     = (int)ch - 6;
 
-		uint16_t eff_span = (span->span_sec > 0U) ? span->span_sec : 30U;
-		uint16_t cov = (bd.covered_sec > eff_span) ? eff_span : bd.covered_sec;
-
 		int prev_px = -1;
 		int prev_py = -1;
 
@@ -949,19 +942,12 @@ static void render_ble_debug(void)
 				norm = 1.0f;
 			}
 
-			int px;
+			uint8_t slots_ago = (uint8_t)(bd.hist_count - 1U - i);
+			int px = plot_x_end -
+				 (int)lroundf(((float)slots_ago / 60.0f) * (float)plot_w);
 
-			if (bd.hist_count <= 1U || cov == 0U) {
-				px = plot_x_end;
-			} else {
-				float age_sec = (float)cov *
-						(float)(bd.hist_count - 1U - i) /
-						(float)(bd.hist_count - 1U);
-				px = plot_x_end -
-				     (int)lroundf((age_sec / (float)eff_span) * (float)plot_w);
-				if (px < plot_x0) {
-					px = plot_x0;
-				}
+			if (px < plot_x0) {
+				px = plot_x0;
 			}
 			int py = plot_y0 + plot_h - (int)lroundf(norm * (float)plot_h);
 
@@ -1358,9 +1344,7 @@ static void render_compass_debug(void)
 				       raw_m[1] * raw_m[1] +
 				       raw_m[2] * raw_m[2]);
 
-		if (raw_norm > 1.0f && raw_norm < 2500.0f) {
-			int ready_axes = 0;
-
+		if (raw_norm > 5.0f && raw_norm < 1200.0f) {
 			for (int k = 0; k < 3; k++) {
 				if (raw_m[k] < cmp_mag_min[k]) {
 					cmp_mag_min[k] = raw_m[k];
@@ -1368,13 +1352,15 @@ static void render_compass_debug(void)
 				if (raw_m[k] > cmp_mag_max[k]) {
 					cmp_mag_max[k] = raw_m[k];
 				}
-				/* Always subtract the live running midpoint to cancel battery/buzzer DC offset immediately */
-				cmp_mag_off[k] = 0.5f * (cmp_mag_min[k] + cmp_mag_max[k]);
-				if ((cmp_mag_max[k] - cmp_mag_min[k]) >= 10.0f) {
-					ready_axes++;
-				}
 			}
-			if (ready_axes >= 2) {
+			/* Lock hard-iron offset once X & Y have swept a >= 25 uT circle */
+			if ((cmp_mag_max[0] - cmp_mag_min[0]) >= 25.0f &&
+			    (cmp_mag_max[1] - cmp_mag_min[1]) >= 25.0f) {
+				cmp_mag_off[0] = 0.5f * (cmp_mag_min[0] + cmp_mag_max[0]);
+				cmp_mag_off[1] = 0.5f * (cmp_mag_min[1] + cmp_mag_max[1]);
+				if ((cmp_mag_max[2] - cmp_mag_min[2]) >= 25.0f) {
+					cmp_mag_off[2] = 0.5f * (cmp_mag_min[2] + cmp_mag_max[2]);
+				}
 				cmp_cal_ready = true;
 			}
 		}
@@ -1384,42 +1370,31 @@ static void render_compass_debug(void)
 		mz = raw_m[2] - cmp_mag_off[2];
 		field_ut = sqrtf(mx * mx + my * my + mz * mz);
 
-		/* Soft-iron span normalization on X/Y to remove elliptical battery shielding distortion */
-		float span_x = cmp_mag_max[0] - cmp_mag_min[0];
-		float span_y = cmp_mag_max[1] - cmp_mag_min[1];
+		/* 3D Tilt Compensation using BMI270 gravity vector */
 		float hx = mx;
 		float hy = my;
+		float anorm = sqrtf(ax * ax + ay * ay + az * az);
 
-		if (span_x >= 6.0f && span_y >= 6.0f) {
-			float avg_span = 0.5f * (span_x + span_y);
+		if (anorm > 3.0f && anorm < 18.0f) {
+			float ux = ax / anorm;
+			float uy = ay / anorm;
+			float uz = az / anorm;
 
-			hx = mx * (avg_span / span_x);
-			hy = my * (avg_span / span_y);
-		} else {
-			/* 3D Tilt Compensation using BMI270 gravity vector */
-			float anorm = sqrtf(ax * ax + ay * ay + az * az);
+			if (uz > -0.80f) {
+				float inv_1puz = 1.0f / (1.0f + uz);
 
-			if (anorm > 3.0f && anorm < 18.0f) {
-				float ux = ax / anorm;
-				float uy = ay / anorm;
-				float uz = az / anorm;
-
-				if (uz > -0.80f) {
-					float inv_1puz = 1.0f / (1.0f + uz);
-
-					hx = (1.0f - ux * ux * inv_1puz) * mx -
-					     (ux * uy * inv_1puz) * my -
-					     ux * mz;
-					hy = -(ux * uy * inv_1puz) * mx +
-					     (1.0f - uy * uy * inv_1puz) * my -
-					     uy * mz;
-				}
+				hx = (1.0f - ux * ux * inv_1puz) * mx -
+				     (ux * uy * inv_1puz) * my -
+				     ux * mz;
+				hy = -(ux * uy * inv_1puz) * mx +
+				     (1.0f - uy * uy * inv_1puz) * my -
+				     uy * mz;
 			}
 		}
 
 		float hnorm = sqrtf(hx * hx + hy * hy);
 
-		if (hnorm > 0.25f) {
+		if (hnorm > 1.0f) {
 			float nx = hx / hnorm;
 			float ny = hy / hnorm;
 
@@ -1428,8 +1403,8 @@ static void render_compass_debug(void)
 				cmp_dir_y = ny;
 				cmp_dir_seeded = true;
 			} else {
-				cmp_dir_x = 0.55f * cmp_dir_x + 0.45f * nx;
-				cmp_dir_y = 0.55f * cmp_dir_y + 0.45f * ny;
+				cmp_dir_x = 0.65f * cmp_dir_x + 0.35f * nx;
+				cmp_dir_y = 0.65f * cmp_dir_y + 0.35f * ny;
 				float dn = sqrtf(cmp_dir_x * cmp_dir_x + cmp_dir_y * cmp_dir_y);
 
 				if (dn > 1e-4f) {

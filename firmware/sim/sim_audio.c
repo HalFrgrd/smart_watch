@@ -23,7 +23,9 @@ static SDL_AudioDeviceID audio_dev;
 
 static bool audio_muted = true; /* Muted by default; click bezel speaker icon to unmute */
 static int64_t visual_pulse_until_ms;
+static enum watch_tune_id active_tune_id = WATCH_TUNE_MORNING_MOOD;
 static bool playing_melody;
+static bool paused_melody;
 static size_t mel_note_idx;
 static uint32_t cur_freq_hz;
 static uint32_t cur_samples_rem;
@@ -34,21 +36,25 @@ static float osc_phase;
 
 static void load_melody_note_locked(size_t idx)
 {
-	if (idx >= (sizeof(morning_mood_notes) / sizeof(morning_mood_notes[0]))) {
+	const struct watch_tune_def *t = &watch_tunes[active_tune_id];
+
+	if (idx >= t->note_count) {
 		playing_melody = false;
+		paused_melody = false;
 		cur_freq_hz = 0U;
 		cur_samples_rem = 0U;
 		cur_gap_samples = 0U;
 		return;
 	}
-	const struct melody_note *n = &morning_mood_notes[idx];
+	const struct melody_note *n = &t->notes[idx];
 	uint32_t dur_ms = n->dur_ms;
-	uint32_t tone_ms = (dur_ms > NOTE_GAP_MS) ? (dur_ms - NOTE_GAP_MS) : dur_ms;
+	uint32_t gap_ms = t->gap_ms;
+	uint32_t tone_ms = (dur_ms > gap_ms) ? (dur_ms - gap_ms) : dur_ms;
 
 	cur_freq_hz = n->freq_hz;
 	cur_samples_total = (tone_ms * SIM_AUDIO_RATE) / 1000U;
 	cur_samples_rem = cur_samples_total;
-	cur_gap_samples = (NOTE_GAP_MS * SIM_AUDIO_RATE) / 1000U;
+	cur_gap_samples = (gap_ms * SIM_AUDIO_RATE) / 1000U;
 	cur_duty = 0.20f;
 	osc_phase = 0.0f;
 }
@@ -61,6 +67,11 @@ static void sim_audio_callback(void *userdata, Uint8 *stream, int len)
 
 	for (int i = 0; i < n_samples; i++) {
 		float sample = 0.0f;
+
+		if (paused_melody) {
+			out[i] = 0;
+			continue;
+		}
 
 		if (cur_samples_rem > 0U) {
 			if (cur_freq_hz > 0U) {
@@ -155,29 +166,104 @@ void sim_audio_play_tone(uint16_t freq_hz, uint16_t dur_ms, float duty)
 
 void sim_audio_play_morning_mood(void)
 {
-	visual_pulse_until_ms = k_uptime_get() + 250LL;
-	if (audio_dev == 0) {
+	sim_audio_play_tune(WATCH_TUNE_MORNING_MOOD);
+}
+
+void sim_audio_play_tune(enum watch_tune_id tune)
+{
+	if ((unsigned int)tune >= (unsigned int)WATCH_TUNE_COUNT) {
 		return;
 	}
-	SDL_LockAudioDevice(audio_dev);
+	visual_pulse_until_ms = k_uptime_get() + 250LL;
+	if (audio_dev != 0) {
+		SDL_LockAudioDevice(audio_dev);
+	}
+	active_tune_id = tune;
 	playing_melody = true;
+	paused_melody = false;
 	mel_note_idx = 0U;
 	load_melody_note_locked(0U);
-	SDL_UnlockAudioDevice(audio_dev);
+	if (audio_dev != 0) {
+		SDL_UnlockAudioDevice(audio_dev);
+	}
+}
+
+void sim_audio_toggle_tune_play_pause(enum watch_tune_id tune)
+{
+	if ((unsigned int)tune >= (unsigned int)WATCH_TUNE_COUNT) {
+		return;
+	}
+	if (audio_dev != 0) {
+		SDL_LockAudioDevice(audio_dev);
+	}
+	if (playing_melody && !paused_melody && active_tune_id == tune) {
+		paused_melody = true;
+		if (audio_dev != 0) {
+			SDL_UnlockAudioDevice(audio_dev);
+		}
+		return;
+	}
+	if (playing_melody && paused_melody && active_tune_id == tune) {
+		paused_melody = false;
+		if (audio_dev != 0) {
+			SDL_UnlockAudioDevice(audio_dev);
+		}
+		return;
+	}
+	if (audio_dev != 0) {
+		SDL_UnlockAudioDevice(audio_dev);
+	}
+	sim_audio_play_tune(tune);
+}
+
+enum watch_tune_state sim_audio_get_tune_state(enum watch_tune_id *active_tune_out,
+					       uint8_t *progress_pct_out)
+{
+	if (audio_dev != 0) {
+		SDL_LockAudioDevice(audio_dev);
+	}
+	enum watch_tune_id tid = active_tune_id;
+	bool playing = playing_melody;
+	bool paused = paused_melody;
+	size_t idx = mel_note_idx;
+	if (audio_dev != 0) {
+		SDL_UnlockAudioDevice(audio_dev);
+	}
+
+	if (active_tune_out != NULL) {
+		*active_tune_out = tid;
+	}
+	if (!playing) {
+		if (progress_pct_out != NULL) {
+			*progress_pct_out = 0U;
+		}
+		return WATCH_TUNE_STATE_STOPPED;
+	}
+	if (progress_pct_out != NULL) {
+		size_t total = watch_tunes[tid].note_count;
+		size_t cur = (idx < total) ? idx : total;
+
+		*progress_pct_out = (total > 0U)
+			? (uint8_t)((cur * 100U) / total)
+			: 0U;
+	}
+	return paused ? WATCH_TUNE_STATE_PAUSED : WATCH_TUNE_STATE_PLAYING;
 }
 
 void sim_audio_stop(void)
 {
 	visual_pulse_until_ms = 0;
-	if (audio_dev == 0) {
-		return;
+	if (audio_dev != 0) {
+		SDL_LockAudioDevice(audio_dev);
 	}
-	SDL_LockAudioDevice(audio_dev);
 	playing_melody = false;
+	paused_melody = false;
 	cur_freq_hz = 0U;
 	cur_samples_rem = 0U;
 	cur_gap_samples = 0U;
-	SDL_UnlockAudioDevice(audio_dev);
+	if (audio_dev != 0) {
+		SDL_UnlockAudioDevice(audio_dev);
+	}
 }
 
 void sim_audio_toggle_mute(void)

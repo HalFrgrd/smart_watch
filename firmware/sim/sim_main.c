@@ -176,7 +176,20 @@ static int run_headless_snap(const char *out_dir)
 			sim_mocks_toggle_usb();
 		}
 
-		if (i == 2U && cur_app->on_input != NULL && cur_app->on_render != NULL) {
+		if (strcmp(cur_app->name, "Tunes") == 0 &&
+		    cur_app->on_input != NULL && cur_app->on_render != NULL) {
+			/* Scroll down to SANDSTORM, press SW_1 to start playback, and snap */
+			dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
+			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			cur_app->on_render(current_pwr_state());
+			snprintf(path, sizeof(path), "%s/02_tunes_playing.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+				printf("[SIM] Saved %s\n", path);
+			}
+		}
+
+		if (strcmp(cur_app->name, "Settings") == 0 &&
+		    cur_app->on_input != NULL && cur_app->on_render != NULL) {
 			/* Scroll 3x down to TZ, open TIMEZONE modal, step +1h (2x +30m), snap */
 			for (int k = 0; k < 3; k++) {
 				dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
@@ -205,7 +218,8 @@ static int run_headless_snap(const char *out_dir)
 			}
 		}
 
-		if (i == 3U && cur_app->on_input != NULL && cur_app->on_render != NULL) {
+		if (strcmp(cur_app->name, "Sensors") == 0 &&
+		    cur_app->on_input != NULL && cur_app->on_render != NULL) {
 			/* Scroll down to Mode 1 (Temp/RH Graphs) and snapshot */
 			dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
 			cur_app->on_render(current_pwr_state());

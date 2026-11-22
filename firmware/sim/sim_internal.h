@@ -14,6 +14,7 @@
 
 #include "app_mgr/watch_app.h"
 #include "events/watch_events.h"
+#include "managers/feedback_mgr.h"
 
 /* Framebuffer & screenshot helpers (`sim_fb.c`) */
 const uint8_t *sim_fb_raw_pixels(void); /* 176 * 176 palette indices (0..7) */
@@ -41,6 +42,10 @@ void sim_audio_init(void);
 void sim_audio_shutdown(void);
 void sim_audio_play_tone(uint16_t freq_hz, uint16_t dur_ms, float duty);
 void sim_audio_play_morning_mood(void);
+void sim_audio_play_tune(enum watch_tune_id tune);
+void sim_audio_toggle_tune_play_pause(enum watch_tune_id tune);
+enum watch_tune_state sim_audio_get_tune_state(enum watch_tune_id *active_tune_out,
+					       uint8_t *progress_pct_out);
 void sim_audio_stop(void);
 void sim_audio_toggle_mute(void);
 bool sim_audio_is_muted(void);

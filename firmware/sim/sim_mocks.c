@@ -12,6 +12,7 @@
 #include "build_info.h"
 #include "managers/ble_mgr.h"
 #include "managers/feedback_mgr.h"
+#include "managers/morning_mood_melody.h"
 #include "managers/flash_log.h"
 #include "managers/power_mgr.h"
 #include "managers/sensor_mgr.h"
@@ -526,6 +527,30 @@ void feedback_mgr_play_morning_mood(void)
 		printf("[SIM] Playing Grieg 'Morning Mood' (~10s)...\n");
 		sim_audio_play_morning_mood();
 	}
+}
+
+void feedback_mgr_play_tune(enum watch_tune_id tune)
+{
+	sim_audio_play_tune(tune);
+}
+
+void feedback_mgr_toggle_tune_play_pause(enum watch_tune_id tune)
+{
+	sim_audio_toggle_tune_play_pause(tune);
+}
+
+enum watch_tune_state feedback_mgr_get_tune_state(enum watch_tune_id *active_tune_out,
+						  uint8_t *progress_pct_out)
+{
+	return sim_audio_get_tune_state(active_tune_out, progress_pct_out);
+}
+
+const char *feedback_mgr_tune_title(enum watch_tune_id tune)
+{
+	if ((unsigned int)tune >= (unsigned int)WATCH_TUNE_COUNT) {
+		return "---";
+	}
+	return watch_tunes[tune].title;
 }
 
 void feedback_mgr_stop_melody(void)

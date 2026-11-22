@@ -46,9 +46,12 @@ static K_WORK_DELAYABLE_DEFINE(vcom_keepalive_work, vcom_keepalive_work_fn);
 static K_WORK_DELAYABLE_DEFINE(buzzer_off_work, buzzer_off_work_fn);
 static K_WORK_DELAYABLE_DEFINE(melody_step_work, melody_step_work_fn);
 
+static enum watch_tune_id active_tune_id = WATCH_TUNE_MORNING_MOOD;
 static size_t melody_idx;
 static bool melody_in_gap;
 static bool melody_playing;
+static bool melody_paused;
+static bool melody_force_play;
 
 static void level_to_rgb(enum watch_light_level lvl, uint8_t *r, uint8_t *g, uint8_t *b)
 {
@@ -102,29 +105,37 @@ static void melody_step_work_fn(struct k_work *work)
 {
 	ARG_UNUSED(work);
 
-	if (!melody_playing || !sound_enabled || !pwm_is_ready_dt(&buzzer_pwm)) {
-		feedback_mgr_stop_melody();
+	if (!melody_playing || melody_paused ||
+	    (!sound_enabled && !melody_force_play) ||
+	    !pwm_is_ready_dt(&buzzer_pwm)) {
+		if (!melody_paused) {
+			feedback_mgr_stop_melody();
+		}
 		return;
 	}
+
+	const struct watch_tune_def *t = &watch_tunes[active_tune_id];
+	uint16_t gap_ms = t->gap_ms;
 
 	if (melody_in_gap) {
 		melody_in_gap = false;
 		(void)pwm_set_dt(&buzzer_pwm, PWM_USEC(250), 0U);
 		melody_idx++;
-		if (melody_idx >= ARRAY_SIZE(morning_mood_notes)) {
+		if (melody_idx >= t->note_count) {
 			melody_playing = false;
+			melody_paused = false;
 			return;
 		}
-		(void)k_work_reschedule(&melody_step_work, K_MSEC(NOTE_GAP_MS));
+		(void)k_work_reschedule(&melody_step_work, K_MSEC(gap_ms));
 		return;
 	}
 
-	if (melody_idx >= ARRAY_SIZE(morning_mood_notes)) {
+	if (melody_idx >= t->note_count) {
 		feedback_mgr_stop_melody();
 		return;
 	}
 
-	const struct melody_note *n = &morning_mood_notes[melody_idx];
+	const struct melody_note *n = &t->notes[melody_idx];
 
 	if (n->freq_hz > 0U) {
 		uint32_t period_us = 1000000U / (uint32_t)n->freq_hz;
@@ -135,7 +146,7 @@ static void melody_step_work_fn(struct k_work *work)
 		(void)pwm_set_dt(&buzzer_pwm, PWM_USEC(250), 0U);
 	}
 
-	uint32_t tone_ms = (n->dur_ms > NOTE_GAP_MS) ? (n->dur_ms - NOTE_GAP_MS) : n->dur_ms;
+	uint32_t tone_ms = (n->dur_ms > gap_ms) ? (n->dur_ms - gap_ms) : n->dur_ms;
 
 	melody_in_gap = true;
 	(void)k_work_reschedule(&melody_step_work, K_MSEC(tone_ms));
@@ -272,17 +283,98 @@ void feedback_mgr_play_morning_mood(void)
 	if (!sound_enabled || !pwm_is_ready_dt(&buzzer_pwm)) {
 		return;
 	}
+	melody_force_play = false;
 	(void)k_work_cancel_delayable(&buzzer_off_work);
+	active_tune_id = WATCH_TUNE_MORNING_MOOD;
 	melody_idx = 0U;
 	melody_in_gap = false;
+	melody_paused = false;
 	melody_playing = true;
 	(void)k_work_reschedule(&melody_step_work, K_NO_WAIT);
+}
+
+void feedback_mgr_play_tune(enum watch_tune_id tune)
+{
+	if ((unsigned int)tune >= (unsigned int)WATCH_TUNE_COUNT ||
+	    !pwm_is_ready_dt(&buzzer_pwm)) {
+		return;
+	}
+	melody_force_play = true;
+	(void)k_work_cancel_delayable(&buzzer_off_work);
+	active_tune_id = tune;
+	melody_idx = 0U;
+	melody_in_gap = false;
+	melody_paused = false;
+	melody_playing = true;
+	(void)k_work_reschedule(&melody_step_work, K_NO_WAIT);
+}
+
+void feedback_mgr_toggle_tune_play_pause(enum watch_tune_id tune)
+{
+	if ((unsigned int)tune >= (unsigned int)WATCH_TUNE_COUNT ||
+	    !pwm_is_ready_dt(&buzzer_pwm)) {
+		return;
+	}
+
+	/* Same tune currently playing -> Pause at current note */
+	if (melody_playing && !melody_paused && active_tune_id == tune) {
+		melody_paused = true;
+		melody_in_gap = false;
+		(void)k_work_cancel_delayable(&melody_step_work);
+		(void)pwm_set_dt(&buzzer_pwm, PWM_USEC(250), 0U);
+		return;
+	}
+
+	/* Same tune currently paused -> Resume from paused note */
+	if (melody_playing && melody_paused && active_tune_id == tune) {
+		melody_paused = false;
+		melody_in_gap = false;
+		melody_force_play = true;
+		(void)k_work_reschedule(&melody_step_work, K_NO_WAIT);
+		return;
+	}
+
+	/* Different tune or currently stopped -> Start tune from beginning */
+	feedback_mgr_play_tune(tune);
+}
+
+enum watch_tune_state feedback_mgr_get_tune_state(enum watch_tune_id *active_tune_out,
+						  uint8_t *progress_pct_out)
+{
+	if (active_tune_out != NULL) {
+		*active_tune_out = active_tune_id;
+	}
+	if (!melody_playing) {
+		if (progress_pct_out != NULL) {
+			*progress_pct_out = 0U;
+		}
+		return WATCH_TUNE_STATE_STOPPED;
+	}
+	if (progress_pct_out != NULL) {
+		size_t total = watch_tunes[active_tune_id].note_count;
+		size_t cur = (melody_idx < total) ? melody_idx : total;
+
+		*progress_pct_out = (total > 0U)
+			? (uint8_t)((cur * 100U) / total)
+			: 0U;
+	}
+	return melody_paused ? WATCH_TUNE_STATE_PAUSED : WATCH_TUNE_STATE_PLAYING;
+}
+
+const char *feedback_mgr_tune_title(enum watch_tune_id tune)
+{
+	if ((unsigned int)tune >= (unsigned int)WATCH_TUNE_COUNT) {
+		return "---";
+	}
+	return watch_tunes[tune].title;
 }
 
 void feedback_mgr_stop_melody(void)
 {
 	melody_playing = false;
+	melody_paused = false;
 	melody_in_gap = false;
+	melody_force_play = false;
 	(void)k_work_cancel_delayable(&melody_step_work);
 	if (pwm_is_ready_dt(&buzzer_pwm)) {
 		(void)pwm_set_dt(&buzzer_pwm, PWM_USEC(250), 0U);

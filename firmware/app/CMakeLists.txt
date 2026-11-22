@@ -1,4 +1,7 @@
 cmake_minimum_required(VERSION 3.20.0)
+unset(CONFIG_MBEDTLS_CONFIG_FILE CACHE)
+unset(CONFIG_TF_PSA_CRYPTO_CONFIG_FILE CACHE)
+unset(CONFIG_TF_PSA_CRYPTO_USER_CONFIG_FILE CACHE)
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(smart_watch_os)
 
@@ -51,6 +54,7 @@ target_sources(app PRIVATE
 	src/app_mgr/app_mgr.c
 	src/watch_apps/watchface_app.c
 	src/watch_apps/cube_3d_app.c
+	src/watch_apps/tunes_app.c
 	src/watch_apps/settings_app.c
 	src/watch_apps/sensors_app.c
 )

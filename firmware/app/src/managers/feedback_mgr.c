@@ -148,6 +148,7 @@ static void backlight_off_work_fn(struct k_work *work)
 	backlight_active = false;
 	(void)ws2812_rev13_power_off();
 	(void)k_work_reschedule(&vcom_keepalive_work, K_MSEC(VCOM_IDLE_PERIOD_MS));
+	(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
 }
 
 static void vcom_keepalive_work_fn(struct k_work *work)
@@ -282,6 +283,7 @@ void feedback_mgr_trigger_backlight_5s(void)
 	apply_live_led_output();
 	if (!led_continuous_mode) {
 		(void)k_work_reschedule(&backlight_off_work, K_MSEC(BACKLIGHT_DURATION_MS));
+		(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
 	}
 }
 
@@ -294,11 +296,17 @@ void feedback_mgr_backlight_off(void)
 	backlight_active = false;
 	(void)ws2812_rev13_power_off();
 	(void)k_work_reschedule(&vcom_keepalive_work, K_MSEC(VCOM_IDLE_PERIOD_MS));
+	(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
 }
 
 bool feedback_mgr_is_backlight_on(void)
 {
 	return backlight_active;
+}
+
+bool feedback_mgr_is_backlight_popup_on(void)
+{
+	return backlight_active && !led_continuous_mode;
 }
 
 enum watch_light_level feedback_mgr_get_light_level(void)

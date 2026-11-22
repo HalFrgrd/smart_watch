@@ -15,4 +15,6 @@
 void ui_draw_status_bar(const struct watch_ble_msg *ble,
 			const struct watch_power_msg *pwr);
 
+void ui_draw_backlight_time_popup(void);
+
 #endif /* SMARTWATCH_UI_STATUS_BAR_H_ */

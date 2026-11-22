@@ -9,6 +9,8 @@
 #include "ui/gfx.h"
 #include "ui/fonts.h"
 #include "managers/ble_mgr.h"
+#include "managers/feedback_mgr.h"
+#include "managers/time_mgr.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -78,4 +80,66 @@ void ui_draw_status_bar(const struct watch_ble_msg *ble,
 
 	ui_draw_text(bat_x, 7U, bat_buf, LPM_BLACK, LPM_WHITE, 1U);
 	gfx_draw_battery_icon(150U, 5U, soc_int, charging);
+}
+
+void ui_draw_backlight_time_popup(void)
+{
+	if (!feedback_mgr_is_backlight_popup_on()) {
+		return;
+	}
+
+	/*
+	 * Bottom LED (LED2) hotspot on B.Cu watch face:
+	 *   ~2.0 mm in from right edge (176 - 15 = 161 px)
+	 *   ~7.0 mm up from bottom edge (176 - 54 = 122 px)
+	 */
+	const int16_t cx = 161;
+	const int16_t cy = 122;
+	const int16_t r_outer = 13;
+	const int16_t r_inner = 11;
+	const int32_t ro2 = (int32_t)r_outer * (int32_t)r_outer;
+	const int32_t ri2 = (int32_t)r_inner * (int32_t)r_inner;
+
+	for (int16_t dy = -r_outer; dy <= r_outer; dy++) {
+		int16_t py = (int16_t)(cy + dy);
+
+		if (py < 0 || py >= (int16_t)LPM_HEIGHT) {
+			continue;
+		}
+		int32_t dy2 = (int32_t)dy * (int32_t)dy;
+
+		for (int16_t dx = -r_outer; dx <= r_outer; dx++) {
+			int32_t d2 = (int32_t)dx * (int32_t)dx + dy2;
+
+			if (d2 <= ro2) {
+				int16_t px = (int16_t)(cx + dx);
+
+				if (px >= 0 && px < (int16_t)LPM_WIDTH) {
+					uint8_t col = (d2 <= ri2) ? LPM_WHITE : LPM_BLACK;
+
+					lpm_fb_set_pixel((uint16_t)px, (uint16_t)py, col);
+				}
+			}
+		}
+	}
+
+	struct watch_time_msg now;
+
+	time_mgr_get_now(&now);
+
+	char h0[2] = { (char)('0' + ((now.hour / 10U) % 10U)), '\0' };
+	char h1[2] = { (char)('0' + (now.hour % 10U)), '\0' };
+	char m0[2] = { (char)('0' + ((now.min / 10U) % 10U)), '\0' };
+	char m1[2] = { (char)('0' + (now.min % 10U)), '\0' };
+
+	/* Tightly cluster 5x7 digits (1 px horizontal & vertical gap) around (cx=161, cy=122) */
+	const uint16_t x_d0 = (uint16_t)(cx - 5);
+	const uint16_t x_d1 = (uint16_t)(cx + 1);
+	const uint16_t y_hr = (uint16_t)(cy - 7);
+	const uint16_t y_mn = (uint16_t)(cy + 1);
+
+	ui_draw_text(x_d0, y_hr, h0, LPM_BLACK, LPM_WHITE, 1U);
+	ui_draw_text(x_d1, y_hr, h1, LPM_BLACK, LPM_WHITE, 1U);
+	ui_draw_text(x_d0, y_mn, m0, LPM_BLACK, LPM_WHITE, 1U);
+	ui_draw_text(x_d1, y_mn, m1, LPM_BLACK, LPM_WHITE, 1U);
 }

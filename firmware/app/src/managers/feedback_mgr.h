@@ -55,6 +55,7 @@ int feedback_mgr_init(void);
 void feedback_mgr_trigger_backlight_5s(void);
 void feedback_mgr_backlight_off(void);
 bool feedback_mgr_is_backlight_on(void);
+bool feedback_mgr_is_backlight_popup_on(void);
 
 enum watch_light_level feedback_mgr_get_light_level(void);
 void feedback_mgr_cycle_light_level(void);

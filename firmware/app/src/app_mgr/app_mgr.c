@@ -21,6 +21,7 @@
 #include "managers/feedback_mgr.h"
 #include "managers/power_mgr.h"
 #include "managers/sensor_mgr.h"
+#include "ui/status_bar.h"
 
 #include <zephyr/kernel.h>
 #include <zephyr/smf.h>
@@ -51,6 +52,7 @@ static volatile int requested_screen_idx = -1;
 
 static bool needs_redraw = true;
 static bool force_full_flush = true;
+static bool last_bl_popup_on;
 static int64_t last_vcom_flip_ms;
 
 K_THREAD_STACK_DEFINE(ui_thread_stack, UI_THREAD_STACK_SIZE);
@@ -225,6 +227,7 @@ static void handle_zbus_message(const struct zbus_channel *chan,
 		    msg->input.type == WATCH_INPUT_LONG_PRESS) {
 			feedback_mgr_click();
 			feedback_mgr_trigger_backlight_5s();
+			needs_redraw = true;
 			return;
 		}
 
@@ -257,6 +260,10 @@ static void handle_zbus_message(const struct zbus_channel *chan,
 		return;
 	}
 
+	if (feedback_mgr_is_backlight_popup_on() != last_bl_popup_on) {
+		needs_redraw = true;
+	}
+
 	if (active_app != NULL && active_app->on_event != NULL) {
 		if (active_app->on_event(&evt)) {
 			needs_redraw = true;
@@ -271,6 +278,8 @@ static void render_and_flush_now(void)
 	}
 
 	active_app->on_render(smf_obj.state_id);
+	last_bl_popup_on = feedback_mgr_is_backlight_popup_on();
+	ui_draw_backlight_time_popup();
 
 	int64_t now_ms = k_uptime_get();
 	bool flip_vcom = false;

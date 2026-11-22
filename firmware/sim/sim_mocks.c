@@ -653,6 +653,14 @@ bool feedback_mgr_is_backlight_on(void)
 	return (sim_bl_until_ms > 0) && (k_uptime_get() < sim_bl_until_ms);
 }
 
+bool feedback_mgr_is_backlight_popup_on(void)
+{
+	if (sim_led_continuous) {
+		return false;
+	}
+	return (sim_bl_until_ms > 0) && (k_uptime_get() < sim_bl_until_ms);
+}
+
 enum watch_light_level feedback_mgr_get_light_level(void)
 {
 	return sim_light_lvl;

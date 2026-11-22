@@ -29,6 +29,7 @@
 #include "hal/lpm013m126a.h"
 #include "managers/feedback_mgr.h"
 #include "managers/power_mgr.h"
+#include "ui/status_bar.h"
 
 #include <zephyr/kernel.h>
 #include <SDL2/SDL.h>
@@ -182,6 +183,16 @@ static int run_headless_snap(const char *out_dir)
 			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
 				printf("[SIM] Saved %s\n", path);
 			}
+
+			/* Hold SW_2 Top-Left to trigger 5s backlight + LED2 time popup circle */
+			feedback_mgr_trigger_backlight_5s();
+			cur_app->on_render(current_pwr_state());
+			ui_draw_backlight_time_popup();
+			snprintf(path, sizeof(path), "%s/00_clock_backlight.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, true, 1) == 0) {
+				printf("[SIM] Saved %s\n", path);
+			}
+			feedback_mgr_backlight_off();
 		}
 
 		if (strcmp(cur_app->name, "Tunes") == 0 &&
@@ -589,6 +600,7 @@ int main(int argc, char **argv)
 
 		if ((continuous || dirty) && cur_app != NULL && cur_app->on_render != NULL) {
 			cur_app->on_render(current_pwr_state());
+			ui_draw_backlight_time_popup();
 			sim_fb_to_argb8888(argb, bl_on, (int)feedback_mgr_get_light_level());
 			SDL_UpdateTexture(tex, NULL, argb, (int)LPM_WIDTH * 4);
 			dirty = false;

@@ -1605,8 +1605,6 @@ static void sensors_on_render(enum watch_power_state pwr_state)
 	} else {
 		render_system_info();
 	}
-
-	(void)lpm013m126a_flush_dirty(false, NULL);
 }
 
 static bool sensors_on_input(const struct watch_input_msg *in)

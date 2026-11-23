@@ -380,14 +380,14 @@ static void hasio_telem_work_fn(struct k_work *work)
 		return;
 	}
 
-	int8_t rssi = -127;
-
-	if (read_conn_rssi_hci(conn, &rssi)) {
-		(void)k_mutex_lock(&ble_mutex, K_FOREVER);
-		cur_rssi_dbm = rssi;
-		refresh_conn_info_locked(conn);
-		(void)k_mutex_unlock(&ble_mutex);
-	}
+	/*
+	 * Use the cached cur_rssi_dbm updated by ble_rssi_work_fn rather than
+	 * issuing a redundant synchronous HCI Read RSSI command on every telemetry
+	 * notification.
+	 */
+	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
+	refresh_conn_info_locked(conn);
+	(void)k_mutex_unlock(&ble_mutex);
 
 	char json[220];
 	int n = format_hasio_live_telemetry(json, sizeof(json));

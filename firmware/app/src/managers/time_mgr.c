@@ -317,11 +317,13 @@ int64_t time_mgr_get_utc_epoch_ms(void)
 	return ep_ms;
 }
 
-int time_mgr_set_unix_sec(uint32_t unix_ts, enum watch_time_source src)
+int time_mgr_set_unix_ms(int64_t unix_ms, enum watch_time_source src)
 {
-	if (unix_ts < 1700000000U) {
+	if (unix_ms < 1700000000000LL) {
 		return -EINVAL;
 	}
+
+	uint32_t unix_ts = (uint32_t)(unix_ms / 1000LL);
 
 	(void)k_mutex_lock(&time_mutex, K_FOREVER);
 	uint32_t prev_ts = (cur_time_src == WATCH_TIME_SRC_UNSET)
@@ -329,7 +331,7 @@ int time_mgr_set_unix_sec(uint32_t unix_ts, enum watch_time_source src)
 				   : (uint32_t)(current_epoch_ms_locked() / 1000LL);
 
 	base_uptime_ms = k_uptime_get();
-	base_epoch_ms = (int64_t)unix_ts * 1000LL;
+	base_epoch_ms = unix_ms;
 	cur_time_src = src;
 	schedule_next_minute_locked();
 	(void)k_mutex_unlock(&time_mutex);
@@ -346,6 +348,11 @@ int time_mgr_set_unix_sec(uint32_t unix_ts, enum watch_time_source src)
 	sensor_mgr_notify_date_changed();
 	publish_now(true);
 	return 0;
+}
+
+int time_mgr_set_unix_sec(uint32_t unix_ts, enum watch_time_source src)
+{
+	return time_mgr_set_unix_ms((int64_t)unix_ts * 1000LL, src);
 }
 
 int16_t time_mgr_get_tz_offset_min(void)
@@ -425,12 +432,12 @@ int time_mgr_set_tz_offset_min(int16_t offset_min)
 	return time_mgr_set_local_time_info(q15, 0U);
 }
 
-int time_mgr_set_datetime_src(uint16_t year, uint8_t month, uint8_t mday,
-			      uint8_t hour, uint8_t min, uint8_t sec,
-			      enum watch_time_source src)
+int time_mgr_set_datetime_ms_src(uint16_t year, uint8_t month, uint8_t mday,
+				 uint8_t hour, uint8_t min, uint8_t sec,
+				 uint16_t msec, enum watch_time_source src)
 {
 	if (year < 2020U || year > 2099U || month < 1U || month > 12U ||
-	    hour > 23U || min > 59U || sec > 59U) {
+	    hour > 23U || min > 59U || sec > 59U || msec > 999U) {
 		return -EINVAL;
 	}
 	uint8_t max_d = days_in_month(year, month);
@@ -446,7 +453,14 @@ int time_mgr_set_datetime_src(uint16_t year, uint8_t month, uint8_t mday,
 	if (utc_s < 1700000000LL) {
 		return -EINVAL;
 	}
-	return time_mgr_set_unix_sec((uint32_t)utc_s, src);
+	return time_mgr_set_unix_ms(utc_s * 1000LL + (int64_t)msec, src);
+}
+
+int time_mgr_set_datetime_src(uint16_t year, uint8_t month, uint8_t mday,
+			      uint8_t hour, uint8_t min, uint8_t sec,
+			      enum watch_time_source src)
+{
+	return time_mgr_set_datetime_ms_src(year, month, mday, hour, min, sec, 0U, src);
 }
 
 int time_mgr_set_datetime(uint16_t year, uint8_t month, uint8_t mday,

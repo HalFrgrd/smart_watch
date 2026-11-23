@@ -126,14 +126,21 @@ static int apply_cts_payload(const uint8_t *data, uint16_t len)
 	uint8_t hour  = data[4];
 	uint8_t min   = data[5];
 	uint8_t sec   = data[6];
+	/* Optional byte 8 is CTS Fractions256 (1/256 s steps -> ~3.9 ms resolution) */
+	uint16_t msec = (len >= 9U) ? (uint16_t)(((uint32_t)data[8] * 1000U + 128U) / 256U) : 0U;
 
-	int err = time_mgr_set_datetime_src(year, month, mday, hour, min, sec, WATCH_TIME_SRC_BLE);
+	if (msec > 999U) {
+		msec = 999U;
+	}
+
+	int err = time_mgr_set_datetime_ms_src(year, month, mday, hour, min, sec, msec,
+					       WATCH_TIME_SRC_BLE);
 
 	if (err == 0) {
 		int16_t tz_m = time_mgr_get_tz_offset_min();
 
-		printk("[BLE][CTS] Synced local -> %04u-%02u-%02u %02u:%02u:%02u (tz=%+d min, utc=%u)\n",
-		       year, month, mday, hour, min, sec, (int)tz_m,
+		printk("[BLE][CTS] Synced local -> %04u-%02u-%02u %02u:%02u:%02u.%03u (tz=%+d min, utc=%u)\n",
+		       year, month, mday, hour, min, sec, msec, (int)tz_m,
 		       (unsigned int)time_mgr_get_unix_sec());
 	}
 	return err;
@@ -170,7 +177,9 @@ static ssize_t cts_read_cb(struct bt_conn *conn, const struct bt_gatt_attr *attr
 	cts[6] = tm.sec;
 	/* CTS day_of_week: 1=Mon..7=Sun (time_mgr wday: 0=Sun..6=Sat) */
 	cts[7] = (tm.wday == 0U) ? 7U : tm.wday;
-	cts[8] = 0U; /* fractions256 */
+	uint32_t rem_ms = (uint32_t)(time_mgr_get_utc_epoch_ms() % 1000LL);
+
+	cts[8] = (uint8_t)CLAMP((rem_ms * 256U) / 1000U, 0U, 255U); /* fractions256 */
 	cts[9] = 0U; /* adjust_reason */
 
 	return bt_gatt_attr_read(conn, attr, buf, len, offset, cts, sizeof(cts));

@@ -31,6 +31,7 @@ static enum watch_time_source cur_time_src = WATCH_TIME_SRC_UNSET;
 static int8_t cur_tz_15m;   /* Default: 0 (UTC / UK GMT) */
 static uint8_t cur_dst_15m; /* Default: 0 (Standard Time) */
 static int64_t subsec_until_ms;
+static int64_t last_saved_epoch_s;
 
 static int16_t local_offset_min_locked(void)
 {
@@ -118,8 +119,11 @@ static int64_t current_epoch_ms_locked(void)
 
 static void save_epoch_setting(int64_t epoch_s)
 {
-	if (IS_ENABLED(CONFIG_SETTINGS)) {
-		(void)settings_save_one(TIME_SETTINGS_KEY, &epoch_s, sizeof(epoch_s));
+	if (!IS_ENABLED(CONFIG_SETTINGS) || epoch_s == last_saved_epoch_s) {
+		return;
+	}
+	if (settings_save_one(TIME_SETTINGS_KEY, &epoch_s, sizeof(epoch_s)) == 0) {
+		last_saved_epoch_s = epoch_s;
 	}
 }
 
@@ -198,6 +202,7 @@ int time_mgr_init(void)
 
 		if (len == (ssize_t)sizeof(saved_sec) && saved_sec > DEFAULT_BOOT_EPOCH_SEC) {
 			base_epoch_ms = saved_sec * 1000LL;
+			last_saved_epoch_s = saved_sec;
 			cur_time_src = WATCH_TIME_SRC_RTC;
 		}
 

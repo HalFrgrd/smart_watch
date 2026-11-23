@@ -59,8 +59,9 @@ static bool needs_redraw = true;
 static bool force_full_flush = true;
 static bool last_bl_popup_on;
 static bool last_notif_on;
+static bool last_quiet_on;
 static int64_t last_vcom_flip_ms;
-static uint32_t last_chg_anim_frame;
+static uint32_t last_render_cyc;
 
 static bool is_power_charging(const struct watch_power_msg *pwr)
 {
@@ -288,7 +289,9 @@ static void handle_zbus_message(const struct zbus_channel *chan,
 	}
 
 	if (feedback_mgr_is_backlight_popup_on() != last_bl_popup_on ||
-	    notif_popup_is_active() != last_notif_on) {
+	    feedback_mgr_is_quiet_hours_active() != last_quiet_on ||
+	    notif_popup_is_active() != last_notif_on ||
+	    notif_popup_take_dirty()) {
 		needs_redraw = true;
 	}
 
@@ -299,27 +302,69 @@ static void handle_zbus_message(const struct zbus_channel *chan,
 	}
 }
 
+static uint32_t current_anim_period_us(void)
+{
+	uint32_t period_us = 0U;
+
+	if (notif_popup_needs_anim()) {
+		period_us = MIN_24FPS_PERIOD_US;
+	} else if (!notif_popup_is_active() &&
+		   active_app != NULL && active_app->active_tick_ms > 0U &&
+		   smf_obj.state_id != WATCH_POWER_WATCHFACE_IDLE) {
+		uint32_t tick_ms = active_app->active_tick_ms;
+
+		period_us = (tick_ms <= 20U) ? MIN_60FPS_PERIOD_US :
+			    (tick_ms == 33U) ? MIN_30FPS_PERIOD_US :
+					       (tick_ms * 1000U);
+	}
+
+	if (smf_obj.charging) {
+		uint32_t chg_us = CHG_ANIM_PERIOD_MS * 1000U;
+
+		if (period_us == 0U || chg_us < period_us) {
+			period_us = chg_us;
+		}
+	}
+	return period_us;
+}
+
+static void process_pending_screen_request(void)
+{
+	int req = requested_screen_idx;
+
+	if (req >= 0) {
+		requested_screen_idx = -1;
+		smf_obj.last_activity_ms = k_uptime_get();
+		if (smf_obj.state_id == WATCH_POWER_WATCHFACE_IDLE && !smf_obj.vbus_present) {
+			smf_set_state(SMF_CTX(&smf_obj), &pwr_states[WATCH_POWER_ACTIVE]);
+		}
+		switch_to_app((size_t)req);
+	}
+}
+
 static void render_and_flush_now(void)
 {
 	if (active_app == NULL || active_app->on_render == NULL) {
 		return;
 	}
 
+	last_render_cyc = k_cycle_get_32();
+
 	bool notif_on = notif_popup_is_active();
 
 	last_notif_on = notif_on;
+	(void)notif_popup_take_dirty();
 	if (notif_on) {
 		notif_popup_render();
 	} else {
 		active_app->on_render(smf_obj.state_id);
 	}
 	last_bl_popup_on = feedback_mgr_is_backlight_popup_on();
+	last_quiet_on = feedback_mgr_is_quiet_hours_active();
 	ui_draw_backlight_time_popup();
 
 	int64_t now_ms = k_uptime_get();
 	bool flip_vcom = false;
-
-	last_chg_anim_frame = (uint32_t)(now_ms / (int64_t)CHG_ANIM_PERIOD_MS);
 
 	if ((now_ms - last_vcom_flip_ms) >= 250) {
 		flip_vcom = true;
@@ -340,13 +385,16 @@ static k_timeout_t compute_event_sleep_timeout(void)
 	if (requested_screen_idx >= 0 || needs_redraw) {
 		return K_NO_WAIT;
 	}
-	if (notif_popup_needs_anim()) {
-		return K_NO_WAIT;
-	}
-	if (!notif_popup_is_active() &&
-	    active_app != NULL && active_app->active_tick_ms > 0U &&
-	    smf_obj.state_id != WATCH_POWER_WATCHFACE_IDLE) {
-		return K_NO_WAIT;
+
+	uint32_t anim_us = current_anim_period_us();
+
+	if (anim_us > 0U) {
+		uint32_t elapsed_us = k_cyc_to_us_floor32(k_cycle_get_32() - last_render_cyc);
+
+		if (elapsed_us >= anim_us) {
+			return K_NO_WAIT;
+		}
+		return K_USEC(anim_us - elapsed_us);
 	}
 
 	bool has_limit = false;
@@ -370,24 +418,6 @@ static k_timeout_t compute_event_sleep_timeout(void)
 
 		if (act_rem < min_wait_ms) {
 			min_wait_ms = act_rem;
-			has_limit = true;
-		}
-	}
-	if (smf_obj.charging) {
-		int64_t now_ms = k_uptime_get();
-		uint32_t chg_frame = (uint32_t)(now_ms / (int64_t)CHG_ANIM_PERIOD_MS);
-
-		if (chg_frame != last_chg_anim_frame) {
-			return K_NO_WAIT;
-		}
-		uint32_t into_ms = (uint32_t)(now_ms % (int64_t)CHG_ANIM_PERIOD_MS);
-		uint32_t chg_rem = (uint32_t)CHG_ANIM_PERIOD_MS - into_ms;
-
-		if (chg_rem == 0U) {
-			chg_rem = CHG_ANIM_PERIOD_MS;
-		}
-		if (chg_rem < min_wait_ms) {
-			min_wait_ms = chg_rem;
 			has_limit = true;
 		}
 	}
@@ -424,25 +454,14 @@ static void ui_app_thread_entry(void *p1, void *p2, void *p3)
 	render_and_flush_now();
 
 	while (1) {
-		uint32_t frame_start_cyc = k_cycle_get_32();
-
-		int req = requested_screen_idx;
-
-		if (req >= 0) {
-			requested_screen_idx = -1;
-			smf_obj.last_activity_ms = k_uptime_get();
-			if (smf_obj.state_id == WATCH_POWER_WATCHFACE_IDLE &&
-			    !smf_obj.vbus_present) {
-				smf_set_state(SMF_CTX(&smf_obj), &pwr_states[WATCH_POWER_ACTIVE]);
-			}
-			switch_to_app((size_t)req);
-		}
+		process_pending_screen_request();
 
 		const struct zbus_channel *chan = NULL;
 		union watch_zbus_msg_buf msg_buf;
 		k_timeout_t wait_to = compute_event_sleep_timeout();
+		bool got_msg = (zbus_sub_wait_msg(&ui_evt_sub, &chan, &msg_buf, wait_to) == 0);
 
-		if (zbus_sub_wait_msg(&ui_evt_sub, &chan, &msg_buf, wait_to) == 0) {
+		if (got_msg) {
 			handle_zbus_message(chan, &msg_buf);
 			/* Drain any burst of queued messages before rendering once */
 			while (zbus_sub_wait_msg(&ui_evt_sub, &chan, &msg_buf, K_NO_WAIT) == 0) {
@@ -450,59 +469,23 @@ static void ui_app_thread_entry(void *p1, void *p2, void *p3)
 			}
 		}
 
+		process_pending_screen_request();
 		(void)smf_run_state(SMF_CTX(&smf_obj));
 
 		if (notif_popup_is_active() != last_notif_on ||
-		    feedback_mgr_is_backlight_popup_on() != last_bl_popup_on) {
+		    notif_popup_take_dirty() ||
+		    feedback_mgr_is_backlight_popup_on() != last_bl_popup_on ||
+		    feedback_mgr_is_quiet_hours_active() != last_quiet_on) {
 			needs_redraw = true;
 		}
-		if (smf_obj.charging) {
-			uint32_t chg_frame =
-				(uint32_t)(k_uptime_get() / (int64_t)CHG_ANIM_PERIOD_MS);
 
-			if (chg_frame != last_chg_anim_frame) {
-				needs_redraw = true;
-			}
-		}
+		uint32_t anim_us = current_anim_period_us();
+		bool anim_due = (anim_us > 0U) &&
+				(!got_msg ||
+				 k_cyc_to_us_floor32(k_cycle_get_32() - last_render_cyc) >= anim_us);
 
-		bool notif_anim = notif_popup_needs_anim();
-		bool continuous_anim = (!notif_popup_is_active() &&
-					active_app != NULL &&
-					active_app->active_tick_ms > 0U &&
-					smf_obj.state_id != WATCH_POWER_WATCHFACE_IDLE);
-
-		if (notif_anim || continuous_anim || needs_redraw) {
+		if (needs_redraw || anim_due) {
 			render_and_flush_now();
-		}
-
-		/* Hardware-exact frame-period cap (60 FPS = 16.7ms, 30 FPS = 33.3ms, 24 FPS = 41.7ms) */
-		if (notif_anim || (continuous_anim && active_app->active_tick_ms <= 50U)) {
-			uint32_t target_period_us = notif_anim
-				? MIN_24FPS_PERIOD_US
-				: ((active_app->active_tick_ms <= 20U) ? MIN_60FPS_PERIOD_US :
-				   (active_app->active_tick_ms == 33U) ? MIN_30FPS_PERIOD_US :
-				   (active_app->active_tick_ms * 1000U));
-			uint32_t elapsed_us =
-				k_cyc_to_us_floor32(k_cycle_get_32() - frame_start_cyc);
-
-			if (elapsed_us < target_period_us) {
-				uint32_t rem_us = target_period_us - elapsed_us;
-
-				if (rem_us > 1500U) {
-					k_usleep((int32_t)(rem_us - 400U));
-				}
-				while (k_cyc_to_us_floor32(k_cycle_get_32() - frame_start_cyc) <
-				       target_period_us) {
-					k_busy_wait(20U);
-				}
-			}
-		} else if (continuous_anim) {
-			uint32_t tick_ms = active_app->active_tick_ms;
-
-			if (smf_obj.charging && tick_ms > CHG_ANIM_PERIOD_MS) {
-				tick_ms = CHG_ANIM_PERIOD_MS;
-			}
-			k_msleep((int32_t)tick_ms);
 		}
 	}
 }
@@ -576,5 +559,7 @@ void app_mgr_cycle_next_screen(void)
 	if (total_apps == 0U) {
 		return;
 	}
-	app_mgr_request_screen((active_idx + 1U) % total_apps);
+	int cur = (requested_screen_idx >= 0) ? requested_screen_idx : (int)active_idx;
+
+	app_mgr_request_screen(((size_t)cur + 1U) % total_apps);
 }

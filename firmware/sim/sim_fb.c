@@ -9,7 +9,6 @@
 #include "hal/lpm013m126a.h"
 #include "sim_internal.h"
 
-#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -304,51 +303,14 @@ void lpm_fb_draw_text_compact2x(uint16_t x, uint16_t y, const char *str, uint8_t
 	uint16_t cx = x;
 
 	while (*str != '\0') {
-		unsigned char uc = (unsigned char)*str++;
-
-		if (uc < 32U || uc > 126U) {
-			uc = '?';
-		}
-
-		uint8_t start_col = 0U;
-		uint8_t num_cols = 5U;
-
-		if (uc == ':' || uc == '.') {
-			start_col = 1U;
-			num_cols = 2U;
-		} else if (uc == ' ') {
-			start_col = 0U;
-			num_cols = 2U;
-		}
-
-		uint16_t adv = (uint16_t)(num_cols * 2U + ((num_cols == 5U) ? 1U : 2U));
+		char ch = *str++;
+		uint16_t adv = (ch == ':' || ch == '.' || ch == ' ') ? 6U : 11U;
 
 		if (cx + adv > LPM_WIDTH) {
 			break;
 		}
-
-		const uint8_t *glyph = font5x7[uc - 32U];
-
-		for (uint8_t ci = 0U; ci < num_cols; ci++) {
-			uint8_t bits = glyph[start_col + ci];
-
-			for (uint8_t row = 0U; row < 7U; row++) {
-				uint8_t c = ((bits >> row) & 1U) ? fg : bg;
-				uint16_t px0 = (uint16_t)(cx + ci * 2U);
-				uint16_t py0 = (uint16_t)(y + row * 2U);
-
-				lpm_fb_set_pixel(px0, py0, c);
-				lpm_fb_set_pixel((uint16_t)(px0 + 1U), py0, c);
-				lpm_fb_set_pixel(px0, (uint16_t)(py0 + 1U), c);
-				lpm_fb_set_pixel((uint16_t)(px0 + 1U), (uint16_t)(py0 + 1U), c);
-			}
-		}
-
-		for (uint16_t gx = (uint16_t)(cx + num_cols * 2U); gx < (uint16_t)(cx + adv); gx++) {
-			for (uint16_t gy = y; gy < (uint16_t)(y + 14U); gy++) {
-				lpm_fb_set_pixel(gx, gy, bg);
-			}
-		}
+		(void)lpm_fb_draw_char_compact2x_clipped((int16_t)cx, y, 0, (int16_t)LPM_WIDTH,
+							 ch, fg, bg);
 		cx = (uint16_t)(cx + adv);
 	}
 }
@@ -426,14 +388,8 @@ int lpm013m126a_flush_dirty(bool flip_vcom, int *out_dirty_lines)
 	return 0;
 }
 
-const uint8_t *sim_fb_raw_pixels(void)
+void sim_fb_to_argb8888(uint32_t *dst_argb, bool backlight_on)
 {
-	return &fb_px[0][0];
-}
-
-void sim_fb_to_argb8888(uint32_t *dst_argb, bool backlight_on, int light_level)
-{
-	(void)light_level;
 	const uint32_t *pal = backlight_on ? mip_palette_backlit : mip_palette_reflective;
 
 	for (uint16_t y = 0U; y < LPM_HEIGHT; y++) {
@@ -443,14 +399,14 @@ void sim_fb_to_argb8888(uint32_t *dst_argb, bool backlight_on, int light_level)
 	}
 }
 
-int sim_fb_save_bmp(const char *path, int scale, bool backlight_on, int light_level)
+int sim_fb_save_bmp(const char *path, int scale, bool backlight_on)
 {
 	if (scale < 1) {
 		scale = 1;
 	}
 	uint32_t argb[LPM_WIDTH * LPM_HEIGHT];
 
-	sim_fb_to_argb8888(argb, backlight_on, light_level);
+	sim_fb_to_argb8888(argb, backlight_on);
 
 	int w = (int)LPM_WIDTH * scale;
 	int h = (int)LPM_HEIGHT * scale;

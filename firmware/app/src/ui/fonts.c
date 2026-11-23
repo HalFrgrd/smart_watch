@@ -2,7 +2,7 @@
  * Copyright (c) 2026 SmartWatch Project
  * SPDX-License-Identifier: Apache-2.0
  *
- * MIP Typography & Beveled 52px Digital Watchface Numerals (`HH:MM`)
+ * MIP Typography & Chunky 44px Pebble-Style Digital Watchface Numerals (`HH:MM`)
  */
 
 #include "ui/fonts.h"
@@ -34,13 +34,7 @@ uint16_t ui_text_width_compact2x(const char *str)
 	uint16_t w = 0U;
 
 	while (*str != '\0') {
-		char ch = *str++;
-
-		if (ch == ':' || ch == '.' || ch == ' ') {
-			w = (uint16_t)(w + 6U);
-		} else {
-			w = (uint16_t)(w + 11U);
-		}
+		w = (uint16_t)(w + ui_char_advance_compact2x(*str++));
 	}
 	return (w > 0U) ? (uint16_t)(w - 1U) : 0U;
 }
@@ -212,13 +206,21 @@ static void draw_pebble_digit_32x44(uint16_t x, uint16_t y, uint8_t digit, uint8
 
 	for (uint16_t r = 0U; r < 11U; r++) {
 		uint8_t bits = rows[r];
+		uint16_t c = 0U;
 
-		for (uint16_t c = 0U; c < 8U; c++) {
-			if ((bits & (0x80U >> c)) != 0U) {
-				lpm_fb_fill_rect((uint16_t)(x + c * 4U),
-						 (uint16_t)(y + r * 4U),
-						 4U, 4U, fg);
+		while (c < 8U) {
+			if ((bits & (0x80U >> c)) == 0U) {
+				c++;
+				continue;
 			}
+			uint16_t c_start = c;
+
+			while (c < 8U && (bits & (0x80U >> c)) != 0U) {
+				c++;
+			}
+			lpm_fb_fill_rect((uint16_t)(x + c_start * 4U),
+					 (uint16_t)(y + r * 4U),
+					 (uint16_t)((c - c_start) * 4U), 4U, fg);
 		}
 	}
 }
@@ -240,10 +242,4 @@ void ui_draw_clock_hhmm(uint16_t y, uint8_t hour, uint8_t min, uint8_t fg)
 
 	draw_pebble_digit_32x44((uint16_t)(x0 + 87U), y, (uint8_t)((min / 10U) % 10U), fg);
 	draw_pebble_digit_32x44((uint16_t)(x0 + 124U), y, (uint8_t)(min % 10U), fg);
-}
-
-void ui_draw_pebble_two_digits(uint16_t x, uint16_t y, uint8_t val, uint8_t fg)
-{
-	draw_pebble_digit_32x44(x, y, (uint8_t)((val / 10U) % 10U), fg);
-	draw_pebble_digit_32x44((uint16_t)(x + 38U), y, (uint8_t)(val % 10U), fg);
 }

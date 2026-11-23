@@ -17,9 +17,8 @@
 #include "managers/feedback_mgr.h"
 
 /* Framebuffer & screenshot helpers (`sim_fb.c`) */
-const uint8_t *sim_fb_raw_pixels(void); /* 176 * 176 palette indices (0..7) */
-void sim_fb_to_argb8888(uint32_t *dst_argb, bool backlight_on, int light_level);
-int sim_fb_save_bmp(const char *path, int scale, bool backlight_on, int light_level);
+void sim_fb_to_argb8888(uint32_t *dst_argb, bool backlight_on);
+int sim_fb_save_bmp(const char *path, int scale, bool backlight_on);
 
 /* Registered watch apps (`sim_mocks.c`) */
 size_t sim_get_app_count(void);

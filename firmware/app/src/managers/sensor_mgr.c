@@ -43,7 +43,6 @@ static const struct gpio_dt_spec bmi_int_gpio =
 static struct gpio_callback bmi_int_cb;
 
 static K_MUTEX_DEFINE(sensor_mutex);
-static uint8_t ref_env;
 static uint8_t ref_imu_fast;
 static uint8_t ref_mag_fast;
 static bool hw_fast_active;
@@ -74,6 +73,7 @@ static uint32_t hist_total_seq;
 
 /* Cumulative Daily Step Counter (persisted across reboots/flashes in ZMS `sw/steps_day`) */
 static bool sensor_mgr_ready;
+static struct persisted_daily_steps cached_persisted_steps;
 static uint32_t daily_steps_date;
 static uint32_t daily_steps_total;
 static uint32_t last_hw_steps;
@@ -106,6 +106,16 @@ static void save_daily_steps_if_needed(bool force)
 	bool date_diff = (daily_steps_date != last_saved_daily_date);
 	bool steps_diff = (daily_steps_total != last_saved_daily_steps);
 
+	/*
+	 * Do not clobber a newer persisted calendar day's step total in ZMS while the
+	 * wall clock is still UNSET (default boot date prior to BLE CTS sync).
+	 */
+	if (time_mgr_get_source() == WATCH_TIME_SRC_UNSET &&
+	    cached_persisted_steps.yyyymmdd > daily_steps_date) {
+		(void)k_mutex_unlock(&sensor_mutex);
+		return;
+	}
+
 	if (force && (date_diff || steps_diff || last_saved_daily_date == 0U)) {
 		should_save = true;
 	} else if (date_diff) {
@@ -119,6 +129,7 @@ static void save_daily_steps_if_needed(bool force)
 	rec.yyyymmdd = daily_steps_date;
 	rec.steps = daily_steps_total;
 	if (should_save) {
+		cached_persisted_steps = rec;
 		last_saved_daily_date = daily_steps_date;
 		last_saved_daily_steps = daily_steps_total;
 		last_steps_save_ms = now_ms;
@@ -136,18 +147,12 @@ static bool apply_step_delta_locked(uint32_t today, uint32_t delta_steps, bool *
 	bool changed = false;
 
 	if (today != daily_steps_date) {
-		struct persisted_daily_steps saved = { 0 };
-		bool restored_today = false;
-
-		if (IS_ENABLED(CONFIG_SETTINGS) &&
-		    settings_load_one(STEPS_SETTINGS_KEY, &saved, sizeof(saved)) ==
-			    (ssize_t)sizeof(saved) &&
-		    saved.yyyymmdd == today) {
-			restored_today = true;
-		}
+		bool restored_today = (cached_persisted_steps.yyyymmdd == today);
 
 		daily_steps_date = today;
-		daily_steps_total = restored_today ? (saved.steps + delta_steps) : delta_steps;
+		daily_steps_total = restored_today
+					    ? (cached_persisted_steps.steps + delta_steps)
+					    : delta_steps;
 		changed = true;
 		if (date_changed_out != NULL) {
 			*date_changed_out = true;
@@ -408,6 +413,8 @@ void sensor_mgr_reset_daily_steps(uint32_t new_steps)
 	(void)k_mutex_lock(&sensor_mutex, K_FOREVER);
 	daily_steps_date = today;
 	daily_steps_total = new_steps;
+	cached_persisted_steps.yyyymmdd = today;
+	cached_persisted_steps.steps = new_steps;
 	latest_sensor.steps = new_steps;
 	bmi_dbg.steps = new_steps;
 	copy = latest_sensor;
@@ -467,13 +474,16 @@ int sensor_mgr_init(void)
 	int ret = imu_mag_ll_init();
 	uint32_t today = today_yyyymmdd();
 	struct persisted_daily_steps saved = { 0 };
+	bool have_saved = false;
 	bool restored_steps = false;
 
 	if (IS_ENABLED(CONFIG_SETTINGS) &&
 	    settings_load_one(STEPS_SETTINGS_KEY, &saved, sizeof(saved)) ==
-		    (ssize_t)sizeof(saved) &&
-	    saved.yyyymmdd == today) {
-		restored_steps = true;
+		    (ssize_t)sizeof(saved)) {
+		have_saved = true;
+		if (saved.yyyymmdd == today) {
+			restored_steps = true;
+		}
 	}
 
 	(void)k_mutex_lock(&sensor_mutex, K_FOREVER);
@@ -484,6 +494,7 @@ int sensor_mgr_init(void)
 	hist_count = (uint16_t)restored;
 	hist_total_seq = (uint32_t)restored;
 
+	cached_persisted_steps = have_saved ? saved : (struct persisted_daily_steps){ 0 };
 	daily_steps_date = today;
 	daily_steps_total = restored_steps ? saved.steps : 0U;
 	last_hw_steps = 0U;
@@ -521,13 +532,10 @@ int sensor_mgr_init(void)
 
 void sensor_mgr_acquire(uint32_t lease_mask)
 {
-	if (lease_mask == 0U) {
+	if ((lease_mask & (WATCH_LEASE_IMU_60HZ | WATCH_LEASE_MAG_30HZ)) == 0U) {
 		return;
 	}
 	(void)k_mutex_lock(&sensor_mutex, K_FOREVER);
-	if ((lease_mask & WATCH_LEASE_ENV_SLOW) != 0U && ref_env < UINT8_MAX) {
-		ref_env++;
-	}
 	if ((lease_mask & WATCH_LEASE_IMU_60HZ) != 0U && ref_imu_fast < UINT8_MAX) {
 		ref_imu_fast++;
 	}
@@ -540,13 +548,10 @@ void sensor_mgr_acquire(uint32_t lease_mask)
 
 void sensor_mgr_release(uint32_t lease_mask)
 {
-	if (lease_mask == 0U) {
+	if ((lease_mask & (WATCH_LEASE_IMU_60HZ | WATCH_LEASE_MAG_30HZ)) == 0U) {
 		return;
 	}
 	(void)k_mutex_lock(&sensor_mutex, K_FOREVER);
-	if ((lease_mask & WATCH_LEASE_ENV_SLOW) != 0U && ref_env > 0U) {
-		ref_env--;
-	}
 	if ((lease_mask & WATCH_LEASE_IMU_60HZ) != 0U && ref_imu_fast > 0U) {
 		ref_imu_fast--;
 	}
@@ -585,7 +590,7 @@ int sensor_mgr_read_9dof_fast(struct imu_9dof_sample *out)
 	return imu_mag_ll_read_9dof_screen(out);
 }
 
-static bool compass_fast_poll_active;
+static volatile bool compass_fast_poll_active;
 
 static void compass_poll_work_fn(struct k_work *work);
 static K_WORK_DELAYABLE_DEFINE(compass_poll_work, compass_poll_work_fn);

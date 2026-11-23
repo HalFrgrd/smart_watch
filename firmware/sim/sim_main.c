@@ -101,6 +101,13 @@ static void dispatch_button(enum watch_button_id btn, enum watch_input_type type
 		return;
 	}
 
+	/* Pressing any physical button silences an active "Find My Watch" alarm */
+	if (type == WATCH_INPUT_SHORT_PRESS && feedback_mgr_is_finding_watch()) {
+		feedback_mgr_stop_find_my_watch();
+		dirty = true;
+		return;
+	}
+
 	/* Give active screen/popup first refusal on input (mirrors app_mgr.c) */
 	if (cur_app != NULL && cur_app->on_input != NULL) {
 		if (cur_app->on_input(&msg)) {
@@ -167,7 +174,7 @@ static int run_headless_snap(const char *out_dir)
 
 		snprintf(path, sizeof(path), "%s/%02u_%s.bmp",
 			 out_dir, (unsigned int)i, safe_name);
-		if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+		if (sim_fb_save_bmp(path, 3, false) == 0) {
 			printf("[SIM] Saved %s\n", path);
 		} else {
 			fprintf(stderr, "[SIM][ERR] Failed to write %s\n", path);
@@ -178,7 +185,7 @@ static int run_headless_snap(const char *out_dir)
 			sim_mocks_toggle_usb();
 			cur_app->on_render(current_pwr_state());
 			snprintf(path, sizeof(path), "%s/00_clock_usb.bmp", out_dir);
-			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
 				printf("[SIM] Saved %s\n", path);
 			}
 			sim_mocks_toggle_usb();
@@ -187,7 +194,7 @@ static int run_headless_snap(const char *out_dir)
 			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
 			cur_app->on_render(current_pwr_state());
 			snprintf(path, sizeof(path), "%s/00_clock_subsec.bmp", out_dir);
-			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
 				printf("[SIM] Saved %s\n", path);
 			}
 
@@ -196,7 +203,7 @@ static int run_headless_snap(const char *out_dir)
 			cur_app->on_render(current_pwr_state());
 			ui_draw_backlight_time_popup();
 			snprintf(path, sizeof(path), "%s/00_clock_backlight.bmp", out_dir);
-			if (sim_fb_save_bmp(path, 3, true, 1) == 0) {
+			if (sim_fb_save_bmp(path, 3, true) == 0) {
 				printf("[SIM] Saved %s\n", path);
 			}
 			feedback_mgr_backlight_off();
@@ -208,7 +215,7 @@ static int run_headless_snap(const char *out_dir)
 			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
 			cur_app->on_render(current_pwr_state());
 			snprintf(path, sizeof(path), "%s/01_weather_60m.bmp", out_dir);
-			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
 				printf("[SIM] Saved %s\n", path);
 			}
 			/* Toggle back to 48h summary */
@@ -218,7 +225,7 @@ static int run_headless_snap(const char *out_dir)
 			dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
 			cur_app->on_render(current_pwr_state());
 			snprintf(path, sizeof(path), "%s/01_weather_radar.bmp", out_dir);
-			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
 				printf("[SIM] Saved %s\n", path);
 			}
 			/* Flip back to Stats mode */
@@ -232,7 +239,7 @@ static int run_headless_snap(const char *out_dir)
 			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
 			cur_app->on_render(current_pwr_state());
 			snprintf(path, sizeof(path), "%s/02_tunes_playing.bmp", out_dir);
-			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
 				printf("[SIM] Saved %s\n", path);
 			}
 		}
@@ -248,7 +255,7 @@ static int run_headless_snap(const char *out_dir)
 			dispatch_button(WATCH_BTN_SW2_TOP_LEFT, WATCH_INPUT_SHORT_PRESS);
 			cur_app->on_render(current_pwr_state());
 			snprintf(path, sizeof(path), "%s/02_settings_tz.bmp", out_dir);
-			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
 				printf("[SIM] Saved %s\n", path);
 			}
 			/* Confirm TZ, scroll 1x down to POWER OFF, snap list + open YES/NO popup */
@@ -256,13 +263,13 @@ static int run_headless_snap(const char *out_dir)
 			dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
 			cur_app->on_render(current_pwr_state());
 			snprintf(path, sizeof(path), "%s/02_settings_bottom.bmp", out_dir);
-			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
 				printf("[SIM] Saved %s\n", path);
 			}
 			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
 			cur_app->on_render(current_pwr_state());
 			snprintf(path, sizeof(path), "%s/02_settings_pwroff.bmp", out_dir);
-			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
 				printf("[SIM] Saved %s\n", path);
 			}
 		}
@@ -273,7 +280,7 @@ static int run_headless_snap(const char *out_dir)
 			dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
 			cur_app->on_render(current_pwr_state());
 			snprintf(path, sizeof(path), "%s/03_sensors_env.bmp", out_dir);
-			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
 				printf("[SIM] Saved %s\n", path);
 			}
 			/* Cycle X-axis span to 24H via Top-Right SW_1 and snapshot */
@@ -281,14 +288,14 @@ static int run_headless_snap(const char *out_dir)
 			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
 			cur_app->on_render(current_pwr_state());
 			snprintf(path, sizeof(path), "%s/03_sensors_env_24h.bmp", out_dir);
-			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
 				printf("[SIM] Saved %s\n", path);
 			}
 			/* Scroll down to Mode 2 (Power / Batt SoH) and snapshot */
 			dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
 			cur_app->on_render(current_pwr_state());
 			snprintf(path, sizeof(path), "%s/03_sensors_pwr.bmp", out_dir);
-			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
 				printf("[SIM] Saved %s\n", path);
 			}
 			/* Scroll down to Mode 3 (BLE Link Stats & RSSI Chart) and snapshot connected */
@@ -296,7 +303,7 @@ static int run_headless_snap(const char *out_dir)
 			sim_mocks_toggle_ble_connected();
 			cur_app->on_render(current_pwr_state());
 			snprintf(path, sizeof(path), "%s/03_sensors_ble.bmp", out_dir);
-			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
 				printf("[SIM] Saved %s\n", path);
 			}
 			sim_mocks_toggle_ble_connected();
@@ -305,7 +312,7 @@ static int run_headless_snap(const char *out_dir)
 			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
 			cur_app->on_render(current_pwr_state());
 			snprintf(path, sizeof(path), "%s/03_sensors_led.bmp", out_dir);
-			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
 				printf("[SIM] Saved %s\n", path);
 			}
 			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
@@ -313,7 +320,7 @@ static int run_headless_snap(const char *out_dir)
 			dispatch_button(WATCH_BTN_SW2_TOP_LEFT, WATCH_INPUT_SHORT_PRESS);
 			cur_app->on_render(current_pwr_state());
 			snprintf(path, sizeof(path), "%s/03_sensors_led_bri.bmp", out_dir);
-			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
 				printf("[SIM] Saved %s\n", path);
 			}
 			/* Unfocus back to PAGE mode and scroll down to Mode 5 (Buzzer Tuner) */
@@ -324,7 +331,7 @@ static int run_headless_snap(const char *out_dir)
 			dispatch_button(WATCH_BTN_SW2_TOP_LEFT, WATCH_INPUT_SHORT_PRESS);
 			cur_app->on_render(current_pwr_state());
 			snprintf(path, sizeof(path), "%s/03_sensors_buzzer.bmp", out_dir);
-			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
 				printf("[SIM] Saved %s\n", path);
 			}
 			/* Stop buzzer with SW_1 and scroll down to Mode 6 (Compass) */
@@ -332,14 +339,14 @@ static int run_headless_snap(const char *out_dir)
 			dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
 			cur_app->on_render(current_pwr_state());
 			snprintf(path, sizeof(path), "%s/03_sensors_compass.bmp", out_dir);
-			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
 				printf("[SIM] Saved %s\n", path);
 			}
 			/* Scroll down to Mode 7 (System Info) */
 			dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
 			cur_app->on_render(current_pwr_state());
 			snprintf(path, sizeof(path), "%s/03_sensors_sys.bmp", out_dir);
-			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
 				printf("[SIM] Saved %s\n", path);
 			}
 		}
@@ -357,7 +364,7 @@ static int run_headless_snap(const char *out_dir)
 		char path[256];
 
 		snprintf(path, sizeof(path), "%s/05_notif_popup.bmp", out_dir);
-		if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+		if (sim_fb_save_bmp(path, 3, false) == 0) {
 			printf("[SIM] Saved %s\n", path);
 		}
 	}
@@ -459,9 +466,7 @@ static void draw_speaker_icon(SDL_Renderer *ren, bool muted, bool active, int64_
 static int hit_test_bezel_btn(int mx, int my)
 {
 	for (int i = 0; i < 4; i++) {
-		const SDL_Rect *r = &btn_rects[i];
-
-		if (mx >= r->x && mx < (r->x + r->w) && my >= r->y && my < (r->y + r->h)) {
+		if (hit_test_rect(&btn_rects[i], mx, my)) {
 			return i;
 		}
 	}
@@ -523,6 +528,7 @@ int main(int argc, char **argv)
 	int mouse_btn_held = -1;
 	bool lcd_dragging = false;
 	bool prev_bl_state = false;
+	bool prev_notif_state = false;
 	int64_t last_render_ms = 0;
 	bool running = true;
 
@@ -554,8 +560,7 @@ int main(int argc, char **argv)
 				case SDLK_SPACE: sim_mocks_toggle_cube_autospin(); break;
 				case SDLK_p:
 					if (sim_fb_save_bmp("snapshot.bmp", 3,
-							    feedback_mgr_is_backlight_on(),
-							    (int)feedback_mgr_get_light_level()) == 0) {
+							    feedback_mgr_is_backlight_on()) == 0) {
 						printf("[SIM] Saved snapshot.bmp\n");
 					}
 					break;
@@ -640,9 +645,11 @@ int main(int argc, char **argv)
 		sim_mocks_tick();
 
 		bool bl_on = feedback_mgr_is_backlight_on();
+		bool notif_on = notif_popup_is_active();
 
-		if (bl_on != prev_bl_state) {
+		if (bl_on != prev_bl_state || notif_on != prev_notif_state) {
 			prev_bl_state = bl_on;
+			prev_notif_state = notif_on;
 			dirty = true;
 		}
 
@@ -657,6 +664,9 @@ int main(int argc, char **argv)
 			? cur_app->active_tick_ms
 			: 0U;
 
+		if (notif_popup_needs_anim() && (target_tick_ms == 0U || target_tick_ms > 42U)) {
+			target_tick_ms = 42U;
+		}
 		if (sim_charging && (target_tick_ms == 0U || target_tick_ms > 75U)) {
 			target_tick_ms = 75U;
 		}
@@ -664,13 +674,13 @@ int main(int argc, char **argv)
 			   ((now_ms - last_render_ms) >= (int64_t)target_tick_ms);
 
 		if ((due || dirty) && cur_app != NULL && cur_app->on_render != NULL) {
-			if (notif_popup_is_active()) {
+			if (notif_on) {
 				notif_popup_render();
 			} else {
 				cur_app->on_render(current_pwr_state());
 			}
 			ui_draw_backlight_time_popup();
-			sim_fb_to_argb8888(argb, bl_on, (int)feedback_mgr_get_light_level());
+			sim_fb_to_argb8888(argb, bl_on);
 			SDL_UpdateTexture(tex, NULL, argb, (int)LPM_WIDTH * 4);
 			last_render_ms = now_ms;
 			dirty = false;

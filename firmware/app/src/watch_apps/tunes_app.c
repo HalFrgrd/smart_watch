@@ -69,7 +69,7 @@ static bool tunes_on_event(const struct watch_app_event *evt)
 
 static bool tunes_on_input(const struct watch_input_msg *input)
 {
-	if (input->type != WATCH_INPUT_SHORT_PRESS) {
+	if (input == NULL || input->type != WATCH_INPUT_SHORT_PRESS) {
 		return false;
 	}
 
@@ -99,11 +99,9 @@ static bool tunes_on_input(const struct watch_input_msg *input)
 
 static void draw_play_icon(uint16_t x, uint16_t y, uint8_t color)
 {
-	/* Crisp right-pointing 7x9 play triangle */
+	/* Crisp right-pointing 5x9 play triangle */
 	for (uint16_t dy = 0U; dy < 9U; dy++) {
-		uint16_t w = (dy <= 4U) ? (uint16_t)(dy * 2U + 1U)
-					: (uint16_t)((8U - dy) * 2U + 1U);
-		uint16_t len = (w + 1U) / 2U;
+		uint16_t len = (dy <= 4U) ? (uint16_t)(dy + 1U) : (uint16_t)(9U - dy);
 
 		gfx_draw_hline(x, (uint16_t)(y + dy), len, color);
 	}

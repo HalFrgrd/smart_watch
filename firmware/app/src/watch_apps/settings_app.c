@@ -15,7 +15,6 @@
 #include "ui/status_bar.h"
 #include "ui/world_map_bitmap.h"
 
-#include <math.h>
 #include <stdio.h>
 #include <zephyr/sys/util.h>
 
@@ -165,6 +164,10 @@ static void step_tz_picker(int delta_idx)
 
 static bool settings_on_input(const struct watch_input_msg *input)
 {
+	if (input == NULL) {
+		return false;
+	}
+
 	/* Power-Off Confirmation Popup captures all 4 buttons while open */
 	if (picker_mode == PICKER_POWEROFF) {
 		if (input->type == WATCH_INPUT_SHORT_PRESS) {
@@ -549,7 +552,7 @@ static void settings_on_render(enum watch_power_state pwr_state)
 		}
 	}
 
-	/* Modal Popup Overlay (Power Off YES/NO or Hour/Min Picker) */
+	/* Modal Popup Overlay (Power Off YES/NO Confirmation) */
 	if (picker_mode == PICKER_POWEROFF) {
 		const uint16_t px = 18U;
 		const uint16_t py = 32U;

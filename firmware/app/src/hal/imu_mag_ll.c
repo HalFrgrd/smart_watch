@@ -146,6 +146,17 @@ static int aux_read_block(uint8_t start_reg, uint8_t *dst, size_t len)
 	return 0;
 }
 
+static void bmm150_load_trim_locked(void)
+{
+	if (aux_read_block(0x5DU, (uint8_t *)&bmm_trim, sizeof(bmm_trim)) == 0) {
+		bmm_trim.z4 = (int16_t)sys_le16_to_cpu((uint16_t)bmm_trim.z4);
+		bmm_trim.z2 = (int16_t)sys_le16_to_cpu((uint16_t)bmm_trim.z2);
+		bmm_trim.z1 = sys_le16_to_cpu(bmm_trim.z1);
+		bmm_trim.xyz1 = sys_le16_to_cpu(bmm_trim.xyz1);
+		bmm_trim.z3 = (int16_t)sys_le16_to_cpu((uint16_t)bmm_trim.z3);
+	}
+}
+
 static float bmm150_comp_xy_ut(const struct bmm150_trim_regs *t, int16_t xy, uint16_t rhall,
 			       bool is_x)
 {
@@ -357,13 +368,7 @@ int imu_mag_ll_init(void)
 	uint8_t bmm_id = 0U;
 
 	if (aux_read_block(0x40U, &bmm_id, 1U) == 0 && bmm_id == BMM150_CHIP_ID_VAL) {
-		if (aux_read_block(0x5DU, (uint8_t *)&bmm_trim, sizeof(bmm_trim)) == 0) {
-			bmm_trim.z4 = (int16_t)sys_le16_to_cpu((uint16_t)bmm_trim.z4);
-			bmm_trim.z2 = (int16_t)sys_le16_to_cpu((uint16_t)bmm_trim.z2);
-			bmm_trim.z1 = sys_le16_to_cpu(bmm_trim.z1);
-			bmm_trim.xyz1 = sys_le16_to_cpu(bmm_trim.xyz1);
-			bmm_trim.z3 = (int16_t)sys_le16_to_cpu((uint16_t)bmm_trim.z3);
-		}
+		bmm150_load_trim_locked();
 		bmm_present = true;
 		/* Park BMM150 in ~1 uA Suspend Mode (Power Control bit = 0) until leased! */
 		(void)aux_write_reg(0x4BU, 0x00U);
@@ -427,13 +432,8 @@ int imu_mag_ll_enter_9dof_fast(bool enable_mag)
 
 		if (aux_read_block(0x40U, &bmm_id, 1U) == 0 && bmm_id == BMM150_CHIP_ID_VAL) {
 			bmm_present = true;
-			if (bmm_trim.xyz1 == 0U &&
-			    aux_read_block(0x5DU, (uint8_t *)&bmm_trim, sizeof(bmm_trim)) == 0) {
-				bmm_trim.z4 = (int16_t)sys_le16_to_cpu((uint16_t)bmm_trim.z4);
-				bmm_trim.z2 = (int16_t)sys_le16_to_cpu((uint16_t)bmm_trim.z2);
-				bmm_trim.z1 = sys_le16_to_cpu(bmm_trim.z1);
-				bmm_trim.xyz1 = sys_le16_to_cpu(bmm_trim.xyz1);
-				bmm_trim.z3 = (int16_t)sys_le16_to_cpu((uint16_t)bmm_trim.z3);
+			if (bmm_trim.xyz1 == 0U) {
+				bmm150_load_trim_locked();
 			}
 		}
 
@@ -495,12 +495,18 @@ int imu_mag_ll_read_9dof_screen(struct imu_9dof_sample *out)
 	}
 
 	uint8_t raw[20];
+	bool with_mag;
+	int ret;
 
 	(void)k_mutex_lock(&imu_bus_mutex, K_FOREVER);
-	int ret = i2c_burst_read(i2c_bus, BMI270_I2C_ADDR, 0x04U, raw, sizeof(raw));
-
-	if (ret == 0 && mag_streaming) {
-		(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x4DU, 0x42U);
+	with_mag = mag_streaming && bmm_present;
+	if (with_mag) {
+		ret = i2c_burst_read(i2c_bus, BMI270_I2C_ADDR, 0x04U, raw, sizeof(raw));
+		if (ret == 0) {
+			(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x4DU, 0x42U);
+		}
+	} else {
+		ret = i2c_burst_read(i2c_bus, BMI270_I2C_ADDR, 0x0CU, &raw[8], 12U);
 	}
 	(void)k_mutex_unlock(&imu_bus_mutex);
 
@@ -530,7 +536,7 @@ int imu_mag_ll_read_9dof_screen(struct imu_9dof_sample *out)
 	out->gy_rads =  gy_s;
 	out->gz_rads = -gz_s;
 
-	if (mag_streaming && bmm_present) {
+	if (with_mag) {
 		int16_t rx = (int16_t)(((int16_t)(int8_t)raw[1] << 5) | (raw[0] >> 3));
 		int16_t ry = (int16_t)(((int16_t)(int8_t)raw[3] << 5) | (raw[2] >> 3));
 		int16_t rz = (int16_t)(((int16_t)(int8_t)raw[5] << 7) | (raw[4] >> 1));
@@ -559,38 +565,6 @@ int imu_mag_ll_read_9dof_screen(struct imu_9dof_sample *out)
 		out->mag_valid = false;
 	}
 
-	return 0;
-}
-
-int imu_mag_ll_read_accel_screen(float *ax_ms2, float *ay_ms2, float *az_ms2)
-{
-	if (!device_is_ready(i2c_bus)) {
-		return -ENODEV;
-	}
-
-	uint8_t raw[6];
-
-	(void)k_mutex_lock(&imu_bus_mutex, K_FOREVER);
-	int ret = i2c_burst_read(i2c_bus, BMI270_I2C_ADDR, 0x0CU, raw, sizeof(raw));
-
-	(void)k_mutex_unlock(&imu_bus_mutex);
-	if (ret != 0) {
-		return ret;
-	}
-
-	int16_t raw_ax = (int16_t)sys_get_le16(&raw[0]);
-	int16_t raw_ay = (int16_t)sys_get_le16(&raw[2]);
-	int16_t raw_az = (int16_t)sys_get_le16(&raw[4]);
-
-	if (ax_ms2 != NULL) {
-		*ax_ms2 = -(float)raw_ax * ACC_LSB_TO_MS2;
-	}
-	if (ay_ms2 != NULL) {
-		*ay_ms2 = (float)raw_ay * ACC_LSB_TO_MS2;
-	}
-	if (az_ms2 != NULL) {
-		*az_ms2 = -(float)raw_az * ACC_LSB_TO_MS2;
-	}
 	return 0;
 }
 
@@ -735,8 +709,8 @@ void imu_mag_ll_rtt_diag(void)
 	printk("  INTERNAL_STAT(0x21)=0x%02X (init_ok=%u odr50_err=%u remap_err=%u)\n",
 	       istat, (unsigned int)(istat & 0x0FU),
 	       (unsigned int)((istat >> 6) & 1U), (unsigned int)((istat >> 5) & 1U));
-	printk("  ACC_CONF(0x40)=0x%02X | ACC_RANGE(0x41)=0x%02X | PWR_CTRL(0x7D)=0x%02X | aps_en=%u\n",
-	       acc_conf, acc_rng, pwr_ctrl, (unsigned int)aps_enabled);
+	printk("  ACC_CONF(0x40)=0x%02X | ACC_RANGE(0x41)=0x%02X | PWR_CONF(0x7C)=0x%02X | PWR_CTRL(0x7D)=0x%02X | aps_en=%u\n",
+	       acc_conf, acc_rng, pwr_conf, pwr_ctrl, (unsigned int)aps_enabled);
 	printk("  SC_OUT_0_1(0x1E..1F)=%u | WR_GEST_ACT(0x20)=0x%02X | FEAT_PAGE(0x2F)=%u\n",
 	       (unsigned int)(((uint16_t)sc1 << 8) | sc0), wr_ga, fpage);
 	printk("  PAGE0[0x30..37]: steps=%u act=%u gest=%u\n",

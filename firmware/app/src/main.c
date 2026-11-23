@@ -42,7 +42,7 @@ static void print_rtt_help(void)
 {
 	printk("\n--- SmartWatch rev13 OS RTT Commands ---\n");
 	printk("  status                : Show Power, Fuel Gauge, BLE, Time & Screen\n");
-	printk("  next / screen [0..3]  : Cycle or jump to screen (0=Clock, 1=Cube, 2=Settings, 3=Sensors)\n");
+	printk("  next / screen [0..6]  : Cycle or jump to screen (Clock/Weather/Cube/Tunes/Media/Settings/Sensors)\n");
 	printk("  ble [adv|on|off]      : Cycle or set BLE mode\n");
 	printk("  bl                    : Trigger 5-second white cutout backlight\n");
 	printk("  beep / tune           : Play buzzer chirp or 'Morning Mood' startup tune\n");
@@ -211,7 +211,9 @@ static void handle_rtt_cmd(char *line)
 			while (*val_str != '\0' && isspace((unsigned char)*val_str)) {
 				val_str++;
 			}
-			uint32_t new_steps = (*val_str != '\0') ? (uint32_t)atoi(val_str) : 0U;
+			uint32_t new_steps = (*val_str != '\0')
+						     ? (uint32_t)strtoul(val_str, NULL, 10)
+						     : 0U;
 
 			sensor_mgr_reset_daily_steps(new_steps);
 			printk("[BMI] Daily step total reset to %u (saved to RRAM).\n",

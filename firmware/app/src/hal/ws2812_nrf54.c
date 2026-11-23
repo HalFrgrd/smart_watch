@@ -194,7 +194,8 @@ int ws2812_rev13_set_both(uint8_t r0, uint8_t g0, uint8_t b0,
 
 int ws2812_rev13_power_off(void)
 {
-	if (gpio_is_ready_dt(&led_gpio)) {
+	/* Only shift dark pixels if LDO2 is currently powered (avoid driving 3V DIN into 0V VDD) */
+	if (ws2812_rev13_is_powered() && gpio_is_ready_dt(&led_gpio)) {
 		ws2812_shift_raw_pixels(0U, 0U, 0U, 0U, 0U, 0U);
 	}
 

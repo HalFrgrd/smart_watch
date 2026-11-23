@@ -18,6 +18,7 @@
 #include "ui/gfx.h"
 
 #include <zephyr/kernel.h>
+#include <zephyr/sys/util.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -245,7 +246,6 @@ static void render_bmi_log(void)
 
 static void draw_series_chart(uint16_t x, uint16_t y, uint16_t w, uint16_t h,
 			      const float *vals, uint16_t count,
-			      uint16_t covered_min,
 			      float v_min, float v_max, float min_span,
 			      uint8_t line_col,
 			      const struct env_span_cfg *span)
@@ -285,7 +285,6 @@ static void draw_series_chart(uint16_t x, uint16_t y, uint16_t w, uint16_t h,
 
 		uint16_t eff_span = (span->span_min > 0U) ? span->span_min : 15U;
 		uint16_t max_intervals = (eff_span <= 15U) ? 15U : 60U;
-		(void)covered_min;
 
 		int prev_px = plot_x_end;
 		int prev_py = plot_y0 + plot_h / 2;
@@ -370,7 +369,7 @@ static void render_env_graphs(void)
 	}
 
 	draw_series_chart(10U, 32U, 162U, 50U,
-			  hist.temp_c, hist.count, hist.covered_min,
+			  hist.temp_c, hist.count,
 			  hist.temp_min, hist.temp_max, 2.0f,
 			  LPM_RED, span);
 
@@ -395,7 +394,7 @@ static void render_env_graphs(void)
 	}
 
 	draw_series_chart(10U, 107U, 162U, 50U,
-			  hist.rh_pct, hist.count, hist.covered_min,
+			  hist.rh_pct, hist.count,
 			  hist.rh_min, hist.rh_max, 10.0f,
 			  LPM_BLUE, span);
 }
@@ -911,9 +910,15 @@ static void render_ble_debug(void)
 		}
 		if (hi > -20.0f) {
 			hi = -20.0f;
+			if (lo > hi - 16.0f) {
+				lo = hi - 16.0f;
+			}
 		}
 		if (lo < -110.0f) {
 			lo = -110.0f;
+			if (hi < lo + 16.0f) {
+				hi = lo + 16.0f;
+			}
 		}
 
 		int plot_x0    = (int)cx + 3;
@@ -1293,26 +1298,7 @@ static void draw_circle_ring(int16_t cx, int16_t cy, int16_t r_outer, int16_t r_
 
 static void fill_circle_disc(int16_t cx, int16_t cy, int16_t r, uint8_t color)
 {
-	int32_t r2 = (int32_t)r * (int32_t)r;
-
-	for (int16_t dy = -r; dy <= r; dy++) {
-		int16_t py = (int16_t)(cy + dy);
-
-		if (py < 0 || py >= (int16_t)LPM_HEIGHT) {
-			continue;
-		}
-		int32_t dy2 = (int32_t)dy * (int32_t)dy;
-
-		for (int16_t dx = -r; dx <= r; dx++) {
-			if ((int32_t)dx * (int32_t)dx + dy2 <= r2) {
-				int16_t px = (int16_t)(cx + dx);
-
-				if (px >= 0 && px < (int16_t)LPM_WIDTH) {
-					lpm_fb_set_pixel((uint16_t)px, (uint16_t)py, color);
-				}
-			}
-		}
-	}
+	draw_circle_ring(cx, cy, r, 0, color);
 }
 
 static const char *cardinal_from_deg(int deg)
@@ -1340,11 +1326,11 @@ static void render_compass_debug(void)
 		az = s.az_ms2;
 
 		float raw_m[3] = { s.mx_ut, s.my_ut, s.mz_ut };
-		float raw_norm = sqrtf(raw_m[0] * raw_m[0] +
-				       raw_m[1] * raw_m[1] +
-				       raw_m[2] * raw_m[2]);
+		float raw_norm_sq = raw_m[0] * raw_m[0] +
+				    raw_m[1] * raw_m[1] +
+				    raw_m[2] * raw_m[2];
 
-		if (raw_norm > 5.0f && raw_norm < 1200.0f) {
+		if (raw_norm_sq > 25.0f && raw_norm_sq < 1440000.0f) {
 			for (int k = 0; k < 3; k++) {
 				if (raw_m[k] < cmp_mag_min[k]) {
 					cmp_mag_min[k] = raw_m[k];
@@ -1732,13 +1718,21 @@ static bool sensors_on_event(const struct watch_app_event *evt)
 	if (evt == NULL) {
 		return false;
 	}
-	if (evt->kind == WATCH_EVT_TIME && cur_mode == (uint8_t)SDBG_MODE_SYSTEM) {
-		return true;
+	switch (evt->kind) {
+	case WATCH_EVT_TIME:
+		return (cur_mode == (uint8_t)SDBG_MODE_SYSTEM);
+	case WATCH_EVT_BLE:
+		return (cur_mode == (uint8_t)SDBG_MODE_BLE);
+	case WATCH_EVT_POWER:
+		return (cur_mode == (uint8_t)SDBG_MODE_POWER);
+	case WATCH_EVT_SENSOR:
+		return (cur_mode == (uint8_t)SDBG_MODE_BMI_LOG ||
+			cur_mode == (uint8_t)SDBG_MODE_ENV_GRAPHS ||
+			cur_mode == (uint8_t)SDBG_MODE_COMPASS ||
+			cur_mode == (uint8_t)SDBG_MODE_SYSTEM);
+	default:
+		return false;
 	}
-	if (evt->kind == WATCH_EVT_BLE && cur_mode == (uint8_t)SDBG_MODE_BLE) {
-		return true;
-	}
-	return (evt->kind == WATCH_EVT_SENSOR || evt->kind == WATCH_EVT_POWER);
 }
 
 WATCH_APP_DEFINE(app_03_sensors,

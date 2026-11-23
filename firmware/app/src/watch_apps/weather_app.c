@@ -101,6 +101,19 @@ void weather_app_clear(void)
 	memset(wt_radar_packed, 0x00, sizeof(wt_radar_packed));
 }
 
+static bool parse_next_long(const char **p, char delim, long *out)
+{
+	char *endp = NULL;
+	long v = strtol(*p, &endp, 10);
+
+	if (endp == *p || *endp != delim) {
+		return false;
+	}
+	*p = endp + 1;
+	*out = v;
+	return true;
+}
+
 void weather_app_handle_wire_meta(const char *payload)
 {
 	if (payload == NULL || payload[0] == '\0') {
@@ -113,40 +126,20 @@ void weather_app_handle_wire_meta(const char *payload)
 	 *   icon|place|summary_24h[|summary_60m[|hi60_x10:lo60_x10:rain60_pct:wind60_kmh]]
 	 */
 	const char *p = payload;
+	long t10, f10, hi24, lo24, rain24, wind24;
+
+	if (!parse_next_long(&p, ':', &t10) ||
+	    !parse_next_long(&p, ':', &f10) ||
+	    !parse_next_long(&p, ':', &hi24) ||
+	    !parse_next_long(&p, ':', &lo24) ||
+	    !parse_next_long(&p, ':', &rain24) ||
+	    !parse_next_long(&p, ':', &wind24)) {
+		return;
+	}
+
 	char *endp = NULL;
-
-	long t10 = strtol(p, &endp, 10);
-
-	if (endp == p || *endp != ':') {
-		return;
-	}
-	p = endp + 1;
-	long f10 = strtol(p, &endp, 10);
-	if (endp == p || *endp != ':') {
-		return;
-	}
-	p = endp + 1;
-	long hi24 = strtol(p, &endp, 10);
-	if (endp == p || *endp != ':') {
-		return;
-	}
-	p = endp + 1;
-	long lo24 = strtol(p, &endp, 10);
-	if (endp == p || *endp != ':') {
-		return;
-	}
-	p = endp + 1;
-	long rain24 = strtol(p, &endp, 10);
-	if (endp == p || *endp != ':') {
-		return;
-	}
-	p = endp + 1;
-	long wind24 = strtol(p, &endp, 10);
-	if (endp == p || *endp != ':') {
-		return;
-	}
-	p = endp + 1;
 	unsigned long f_unix = strtoul(p, &endp, 10);
+
 	if (endp == p || *endp != ':') {
 		return;
 	}
@@ -187,28 +180,19 @@ void weather_app_handle_wire_meta(const char *payload)
 
 			/* Parse optional 60m numeric stats: hi60_x10:lo60_x10:rain60_pct:wind60_kmh */
 			const char *q = sep4 + 1;
+			long hi60, lo60, r60;
 			char *qend = NULL;
-			long hi60 = strtol(q, &qend, 10);
 
-			if (qend != q && *qend == ':') {
-				q = qend + 1;
-				long lo60 = strtol(q, &qend, 10);
+			if (parse_next_long(&q, ':', &hi60) &&
+			    parse_next_long(&q, ':', &lo60) &&
+			    parse_next_long(&q, ':', &r60)) {
+				long w60 = strtol(q, &qend, 10);
 
-				if (qend != q && *qend == ':') {
-					q = qend + 1;
-					long r60 = strtol(q, &qend, 10);
-
-					if (qend != q && *qend == ':') {
-						q = qend + 1;
-						long w60 = strtol(q, &qend, 10);
-
-						if (qend != q) {
-							wt_hi_60m_x10 = (int16_t)CLAMP(hi60, -999, 999);
-							wt_lo_60m_x10 = (int16_t)CLAMP(lo60, -999, 999);
-							wt_rain_60m_pct = (uint8_t)CLAMP(r60, 0, 100);
-							wt_wind_60m_kmh = (uint16_t)CLAMP(w60, 0, 999);
-						}
-					}
+				if (qend != q && (*qend == '\0' || *qend == '|')) {
+					wt_hi_60m_x10 = (int16_t)CLAMP(hi60, -999, 999);
+					wt_lo_60m_x10 = (int16_t)CLAMP(lo60, -999, 999);
+					wt_rain_60m_pct = (uint8_t)CLAMP(r60, 0, 100);
+					wt_wind_60m_kmh = (uint16_t)CLAMP(w60, 0, 999);
 				}
 			}
 		} else {
@@ -267,6 +251,9 @@ void weather_app_load_demo_radar(const uint8_t *packed_4bpp, size_t len, uint32_
 	}
 	memcpy(wt_radar_packed, packed_4bpp, sizeof(wt_radar_packed));
 	wt_radar_unix_s = fetch_unix_s;
+	if (wt_rx_uptime_ms == 0) {
+		wt_rx_uptime_ms = k_uptime_get();
+	}
 	wt_radar_valid = true;
 }
 
@@ -278,13 +265,18 @@ static void draw_filled_circle(int16_t cx, int16_t cy, int16_t r, uint8_t col)
 	int32_t r2 = (int32_t)r * (int32_t)r;
 
 	for (int16_t dy = -r; dy <= r; dy++) {
-		for (int16_t dx = -r; dx <= r; dx++) {
-			if ((int32_t)dx * dx + (int32_t)dy * dy <= r2) {
-				int16_t px = (int16_t)(cx + dx);
-				int16_t py = (int16_t)(cy + dy);
+		int16_t py = (int16_t)(cy + dy);
 
-				if (px >= 0 && px < (int16_t)LPM_WIDTH &&
-				    py >= 0 && py < (int16_t)LPM_HEIGHT) {
+		if (py < 0 || py >= (int16_t)LPM_HEIGHT) {
+			continue;
+		}
+		int32_t dy2 = (int32_t)dy * (int32_t)dy;
+
+		for (int16_t dx = -r; dx <= r; dx++) {
+			if ((int32_t)dx * (int32_t)dx + dy2 <= r2) {
+				int16_t px = (int16_t)(cx + dx);
+
+				if (px >= 0 && px < (int16_t)LPM_WIDTH) {
 					lpm_fb_set_pixel((uint16_t)px, (uint16_t)py, col);
 				}
 			}
@@ -667,13 +659,10 @@ static void render_stats_view(void)
 	gfx_fill_rect(144U, 4U, 26U, 13U, hz_bg);
 	ui_draw_text(149U, 7U, hz_lbl, LPM_WHITE, hz_bg, 1U);
 
-	char place_clip[sizeof(wt_place)];
+	char place_clip[24];
 	const char *place_src = (wt_place[0] != '\0') ? wt_place : "Local Weather";
 
-	snprintf(place_clip, sizeof(place_clip), "%s", place_src);
-	if (strlen(place_clip) > 22U) {
-		place_clip[22] = '\0';
-	}
+	snprintf(place_clip, sizeof(place_clip), "%.22s", place_src);
 	ui_draw_text(8U, 6U, place_clip, LPM_BLACK, LPM_WHITE, 1U);
 
 	char age_buf[24];
@@ -737,8 +726,9 @@ static void render_stats_view(void)
 
 	snprintf(rain_buf, sizeof(rain_buf), "%u%%", (unsigned int)active_rain);
 	uint16_t vw0 = ui_text_width_compact2x(rain_buf);
+	uint16_t rx0 = (vw0 < 52U) ? (uint16_t)(6U + (52U - vw0) / 2U) : 6U;
 
-	ui_draw_text_compact2x((uint16_t)(6U + (52U - vw0) / 2U), 154U,
+	ui_draw_text_compact2x(rx0, 154U,
 			       rain_buf,
 			       (active_rain >= 40U) ? LPM_BLUE : LPM_BLACK, LPM_WHITE);
 
@@ -758,9 +748,9 @@ static void render_stats_view(void)
 				       hilo_buf, LPM_BLACK, LPM_WHITE);
 	} else {
 		uint16_t sw1 = ui_text_width(hilo_buf, 1U);
+		uint16_t hx1 = (sw1 < 55U) ? (uint16_t)(60U + (55U - sw1) / 2U) : 60U;
 
-		ui_draw_text((uint16_t)(60U + (55U - sw1) / 2U), 158U,
-			     hilo_buf, LPM_BLACK, LPM_WHITE, 1U);
+		ui_draw_text(hx1, 158U, hilo_buf, LPM_BLACK, LPM_WHITE, 1U);
 	}
 
 	/* Column 3 (`x = 117..170`, w = 53): WIND */
@@ -771,9 +761,9 @@ static void render_stats_view(void)
 
 	snprintf(wind_buf, sizeof(wind_buf), "%u", (unsigned int)active_wind);
 	uint16_t vw2 = ui_text_width_compact2x(wind_buf);
+	uint16_t wx2 = (vw2 < 53U) ? (uint16_t)(117U + (53U - vw2) / 2U) : 117U;
 
-	ui_draw_text_compact2x((uint16_t)(117U + (53U - vw2) / 2U), 154U,
-			       wind_buf, LPM_BLACK, LPM_WHITE);
+	ui_draw_text_compact2x(wx2, 154U, wind_buf, LPM_BLACK, LPM_WHITE);
 }
 
 /* =========================================================================
@@ -860,6 +850,13 @@ static bool weather_on_event(const struct watch_app_event *evt)
 	switch (evt->kind) {
 	case WATCH_EVT_BLE:
 		wt_ble = evt->data->ble;
+		if (wt_ble.state == WATCH_BLE_STATE_CONNECTED &&
+		    (!wt_meta_valid || !wt_radar_valid) && !wt_sync_requested) {
+			wt_sync_requested = true;
+			wt_sync_req_ms = k_uptime_get();
+			ble_mgr_send_weather_cmd("SYNC");
+			return true;
+		}
 		return false;
 	case WATCH_EVT_TIME:
 		/* Refresh age counter every minute */

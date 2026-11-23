@@ -81,12 +81,9 @@ static bool wf_on_event(const struct watch_app_event *evt)
 	case WATCH_EVT_POWER: {
 		int old_soc = (int)roundf(wf_pwr.soc_pct);
 		int new_soc = (int)roundf(evt->data->power.soc_pct);
-		int old_mv  = (int)roundf(wf_pwr.vbat_v * 100.0f);
-		int new_mv  = (int)roundf(evt->data->power.vbat_v * 100.0f);
 		bool changed = (wf_pwr.vbus_present != evt->data->power.vbus_present) ||
 			       (wf_pwr.chg_state != evt->data->power.chg_state) ||
-			       (old_soc != new_soc) ||
-			       (old_mv != new_mv);
+			       (old_soc != new_soc);
 
 		wf_pwr = evt->data->power;
 		return changed;
@@ -107,6 +104,24 @@ static bool wf_on_event(const struct watch_app_event *evt)
 	default:
 		return false;
 	}
+}
+
+static void draw_col_label_1x(uint16_t col_x, uint16_t col_w, uint16_t y,
+			      const char *str, uint8_t fg)
+{
+	uint16_t w = ui_text_width(str, 1U);
+	uint16_t x = (w < col_w) ? (uint16_t)(col_x + (col_w - w) / 2U) : col_x;
+
+	ui_draw_text(x, y, str, fg, LPM_WHITE, 1U);
+}
+
+static void draw_col_val_c2x(uint16_t col_x, uint16_t col_w, uint16_t y,
+			     const char *str, uint8_t fg)
+{
+	uint16_t w = ui_text_width_compact2x(str);
+	uint16_t x = (w < col_w) ? (uint16_t)(col_x + (col_w - w) / 2U) : col_x;
+
+	ui_draw_text_compact2x(x, y, str, fg, LPM_WHITE);
 }
 
 static void wf_on_render(enum watch_power_state pwr_state)
@@ -184,25 +199,14 @@ static void wf_on_render(enum watch_power_state pwr_state)
 	gfx_draw_vline(109U, 136U, 34U, LPM_BLACK);
 
 	/* Row 1: Crisp 1x column labels */
-	uint16_t lw0 = ui_text_width("TEMP", 1U);
-	uint16_t lw1 = ui_text_width("HUMID", 1U);
-	uint16_t lw2 = ui_text_width("STEPS", 1U);
-
-	ui_draw_text((uint16_t)(4U + (56U - lw0) / 2U), 138U, "TEMP", LPM_RED, LPM_WHITE, 1U);
-	ui_draw_text((uint16_t)(62U + (46U - lw1) / 2U), 138U, "HUMID", LPM_BLUE, LPM_WHITE, 1U);
-	ui_draw_text((uint16_t)(110U + (62U - lw2) / 2U), 138U, "STEPS", LPM_BLACK, LPM_WHITE, 1U);
+	draw_col_label_1x(4U,   56U, 138U, "TEMP",  LPM_RED);
+	draw_col_label_1x(62U,  46U, 138U, "HUMID", LPM_BLUE);
+	draw_col_label_1x(110U, 62U, 138U, "STEPS", LPM_BLACK);
 
 	/* Row 2: Bold compact2x live telemetry values */
-	uint16_t vw0 = ui_text_width_compact2x(temp_buf);
-	uint16_t vw1 = ui_text_width_compact2x(rh_buf);
-	uint16_t vw2 = ui_text_width_compact2x(step_buf);
-
-	ui_draw_text_compact2x((uint16_t)(4U + (56U - vw0) / 2U), 152U,
-			       temp_buf, LPM_BLACK, LPM_WHITE);
-	ui_draw_text_compact2x((uint16_t)(62U + (46U - vw1) / 2U), 152U,
-			       rh_buf, LPM_BLACK, LPM_WHITE);
-	ui_draw_text_compact2x((uint16_t)(110U + (62U - vw2) / 2U), 152U,
-			       step_buf, LPM_BLACK, LPM_WHITE);
+	draw_col_val_c2x(4U,   56U, 152U, temp_buf, LPM_BLACK);
+	draw_col_val_c2x(62U,  46U, 152U, rh_buf,   LPM_BLACK);
+	draw_col_val_c2x(110U, 62U, 152U, step_buf, LPM_BLACK);
 }
 
 WATCH_APP_DEFINE(app_00_watchface,

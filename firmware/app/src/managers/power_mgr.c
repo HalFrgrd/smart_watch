@@ -74,7 +74,7 @@ static bool prev_vbus_known;
 static bool prev_vbus_state;
 static uint16_t saved_cycle_count;
 static float saved_soh_pct = -100.0f;
-static bool force_next_pub;
+static atomic_t force_next_pub;
 
 static enum watch_power_state cur_pwr_state = WATCH_POWER_WATCHFACE_IDLE;
 static struct watch_power_msg latest_pwr = {
@@ -195,11 +195,15 @@ static uint32_t next_poll_delay_ms(bool vbus_present)
 
 static void sample_and_update(bool force_publish)
 {
+	bool forced_req = atomic_cas(&force_next_pub, 1, 0);
 	bool vbus = false;
 	float vbat_v = 0.0f, ibat_a = 0.0f, temp_c = 25.0f;
 	int32_t raw_chg = 0;
 
 	if (read_npm1300_telemetry(&vbus, &vbat_v, &ibat_a, &temp_c, &raw_chg) != 0) {
+		if (forced_req) {
+			(void)atomic_set(&force_next_pub, 1);
+		}
 		return;
 	}
 
@@ -292,13 +296,12 @@ static void sample_and_update(bool force_publish)
 	latest_pwr.ttf_min      = ttf_min;
 
 	struct watch_power_msg pub_copy = latest_pwr;
-	bool do_pub = force_publish || force_next_pub || vbus_changed ||
+	bool do_pub = force_publish || forced_req || vbus_changed ||
 		      chg_changed || soc_int_changed;
 
-	force_next_pub = false;
 	(void)k_mutex_unlock(&pwr_mutex);
 
-	if (soc_int_changed || force_publish) {
+	if (soc_int_changed || force_publish || forced_req) {
 		ble_mgr_notify_battery_level((uint8_t)CLAMP(new_soc_int, 0, 100));
 	}
 	if (do_pub) {
@@ -412,13 +415,13 @@ void power_mgr_set_power_state(enum watch_power_state state)
 
 void power_mgr_notify_usb_irq(void)
 {
-	force_next_pub = true;
+	(void)atomic_set(&force_next_pub, 1);
 	(void)k_work_reschedule(&power_poll_work, K_MSEC(15));
 }
 
 void power_mgr_request_immediate_publish(void)
 {
-	force_next_pub = true;
+	(void)atomic_set(&force_next_pub, 1);
 	(void)k_work_reschedule(&power_poll_work, K_NO_WAIT);
 }
 
@@ -463,6 +466,7 @@ void power_mgr_checkpoint_state(void)
 void power_mgr_enter_ship_mode(void)
 {
 	printk("[PWR] Entering nPM1300 Ship Mode (Power Off)...\n");
+	(void)k_work_cancel_delayable(&power_poll_work);
 	feedback_mgr_stop_melody();
 	feedback_mgr_backlight_off();
 	persist_state_before_shutdown();
@@ -490,6 +494,7 @@ void power_mgr_enter_ship_mode(void)
 void power_mgr_reboot(void)
 {
 	printk("[PWR] Saving state & cold-rebooting nRF54L15...\n");
+	(void)k_work_cancel_delayable(&power_poll_work);
 	feedback_mgr_stop_melody();
 	feedback_mgr_backlight_off();
 	persist_state_before_shutdown();

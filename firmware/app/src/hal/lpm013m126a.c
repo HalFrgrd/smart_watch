@@ -75,6 +75,40 @@ uint16_t lpm_get_rotation(void)
 	return rot_deg_cw;
 }
 
+static inline void fb_set_phys_px(uint16_t px, uint16_t py, uint8_t c)
+{
+	uint8_t *slot = &fb[py][px >> 1U];
+
+	if ((px & 1U) == 0U) {
+		*slot = (uint8_t)((*slot & 0x0FU) | (c << 4U));
+	} else {
+		*slot = (uint8_t)((*slot & 0xF0U) | c);
+	}
+}
+
+static inline void fb_fill_phys_rect(uint16_t px0, uint16_t py0,
+				     uint16_t px1, uint16_t py1, uint8_t c)
+{
+	uint8_t packed = (uint8_t)((c << 4U) | c);
+
+	for (uint16_t py = py0; py < py1; py++) {
+		uint16_t x0 = px0;
+		uint16_t x1 = px1;
+
+		if ((x0 & 1U) != 0U) {
+			fb[py][x0 >> 1U] = (uint8_t)((fb[py][x0 >> 1U] & 0xF0U) | c);
+			x0++;
+		}
+		if (x0 < x1 && (x1 & 1U) != 0U) {
+			x1--;
+			fb[py][x1 >> 1U] = (uint8_t)((fb[py][x1 >> 1U] & 0x0FU) | (c << 4U));
+		}
+		if (x0 < x1) {
+			memset(&fb[py][x0 >> 1U], packed, (size_t)((x1 - x0) >> 1U));
+		}
+	}
+}
+
 static inline void fb_set_px(uint16_t lx, uint16_t ly, uint8_t color)
 {
 	if (lx >= LPM_WIDTH || ly >= LPM_HEIGHT) {
@@ -102,14 +136,7 @@ static inline void fb_set_px(uint16_t lx, uint16_t ly, uint8_t color)
 		break;
 	}
 
-	uint8_t c = color & 0x07U;
-	uint8_t *slot = &fb[y][x >> 1];
-
-	if ((x & 1U) == 0U) {
-		*slot = (uint8_t)((*slot & 0x0FU) | (c << 4));
-	} else {
-		*slot = (uint8_t)((*slot & 0xF0U) | c);
-	}
+	fb_set_phys_px(x, y, color & 0x07U);
 }
 
 void lpm_fb_set_pixel(uint16_t x, uint16_t y, uint8_t color)
@@ -120,18 +147,48 @@ void lpm_fb_set_pixel(uint16_t x, uint16_t y, uint8_t color)
 void lpm_fb_clear(uint8_t color)
 {
 	uint8_t c = color & 0x07U;
-	uint8_t packed = (uint8_t)((c << 4) | c);
+	uint8_t packed = (uint8_t)((c << 4U) | c);
 
 	memset(fb, packed, sizeof(fb));
 }
 
 void lpm_fb_fill_rect(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint8_t color)
 {
-	for (uint16_t row = y; row < (uint16_t)(y + h) && row < LPM_HEIGHT; row++) {
-		for (uint16_t col = x; col < (uint16_t)(x + w) && col < LPM_WIDTH; col++) {
-			fb_set_px(col, row, color);
-		}
+	if (x >= LPM_WIDTH || y >= LPM_HEIGHT || w == 0U || h == 0U) {
+		return;
 	}
+	uint16_t lx1 = (w > (uint16_t)(LPM_WIDTH - x)) ? LPM_WIDTH : (uint16_t)(x + w);
+	uint16_t ly1 = (h > (uint16_t)(LPM_HEIGHT - y)) ? LPM_HEIGHT : (uint16_t)(y + h);
+	uint16_t px0, py0, px1, py1;
+
+	switch (rot_deg_cw) {
+	case 90U:
+		px0 = (uint16_t)(LPM_WIDTH - ly1);
+		px1 = (uint16_t)(LPM_WIDTH - y);
+		py0 = x;
+		py1 = lx1;
+		break;
+	case 180U:
+		px0 = (uint16_t)(LPM_WIDTH - lx1);
+		px1 = (uint16_t)(LPM_WIDTH - x);
+		py0 = (uint16_t)(LPM_HEIGHT - ly1);
+		py1 = (uint16_t)(LPM_HEIGHT - y);
+		break;
+	case 270U:
+		px0 = y;
+		px1 = ly1;
+		py0 = (uint16_t)(LPM_HEIGHT - lx1);
+		py1 = (uint16_t)(LPM_HEIGHT - x);
+		break;
+	default:
+		px0 = x;
+		px1 = lx1;
+		py0 = y;
+		py1 = ly1;
+		break;
+	}
+
+	fb_fill_phys_rect(px0, py0, px1, py1, color & 0x07U);
 }
 
 void lpm_fb_draw_line_thick(int16_t x0, int16_t y0, int16_t x1, int16_t y1, uint8_t color)
@@ -245,8 +302,9 @@ void lpm_fb_fill_quad(int16_t x0, int16_t y0, int16_t x1, int16_t y1,
 		if (xmax >= (int32_t)LPM_WIDTH) {
 			xmax = (int32_t)LPM_WIDTH - 1;
 		}
-		for (int32_t x = xmin; x <= xmax; x++) {
-			fb_set_px((uint16_t)x, (uint16_t)y, color);
+		if (xmin <= xmax) {
+			lpm_fb_fill_rect((uint16_t)xmin, (uint16_t)y,
+					 (uint16_t)(xmax - xmin + 1), 1U, color);
 		}
 	}
 }
@@ -361,15 +419,16 @@ static void draw_char(uint16_t x, uint16_t y, char ch, uint8_t fg, uint8_t bg, u
 
 	for (uint8_t col = 0U; col < 6U; col++) {
 		uint8_t bits = (col < 5U) ? glyph[col] : 0x00U;
+		uint16_t px = (uint16_t)(x + col * scale);
 
 		for (uint8_t row = 0U; row < 8U; row++) {
 			uint8_t c = ((bits >> row) & 1U) ? fg : bg;
+			uint16_t py = (uint16_t)(y + row * scale);
 
-			for (uint8_t sy = 0U; sy < scale; sy++) {
-				for (uint8_t sx = 0U; sx < scale; sx++) {
-					fb_set_px((uint16_t)(x + col * scale + sx),
-						  (uint16_t)(y + row * scale + sy), c);
-				}
+			if (scale == 1U) {
+				fb_set_px(px, py, c);
+			} else {
+				lpm_fb_fill_rect(px, py, scale, scale, c);
 			}
 		}
 	}
@@ -391,64 +450,8 @@ void lpm_fb_draw_text(uint16_t x, uint16_t y, const char *str, uint8_t fg, uint8
 	}
 }
 
-void lpm_fb_draw_text_compact2x(uint16_t x, uint16_t y, const char *str, uint8_t fg, uint8_t bg)
-{
-	uint16_t cx = x;
-
-	while (*str != '\0') {
-		unsigned char uc = (unsigned char)*str++;
-
-		if (uc < 32U || uc > 126U) {
-			uc = '?';
-		}
-
-		uint8_t start_col = 0U;
-		uint8_t num_cols = 5U;
-
-		if (uc == ':' || uc == '.') {
-			start_col = 1U;
-			num_cols = 2U;
-		} else if (uc == ' ') {
-			start_col = 0U;
-			num_cols = 2U;
-		}
-
-		uint16_t adv = (uint16_t)(num_cols * 2U + ((num_cols == 5U) ? 1U : 2U));
-
-		if (cx + adv > LPM_WIDTH) {
-			break;
-		}
-
-		const uint8_t *glyph = font5x7[uc - 32U];
-
-		for (uint8_t ci = 0U; ci < num_cols; ci++) {
-			uint8_t bits = glyph[start_col + ci];
-
-			for (uint8_t row = 0U; row < 7U; row++) {
-				uint8_t c = ((bits >> row) & 1U) ? fg : bg;
-				uint16_t px0 = (uint16_t)(cx + ci * 2U);
-				uint16_t py0 = (uint16_t)(y + row * 2U);
-
-				fb_set_px(px0, py0, c);
-				fb_set_px((uint16_t)(px0 + 1U), py0, c);
-				fb_set_px(px0, (uint16_t)(py0 + 1U), c);
-				fb_set_px((uint16_t)(px0 + 1U), (uint16_t)(py0 + 1U), c);
-			}
-		}
-
-		for (uint16_t gx = (uint16_t)(cx + num_cols * 2U); gx < (uint16_t)(cx + adv); gx++) {
-			for (uint16_t gy = y; gy < (uint16_t)(y + 14U); gy++) {
-				fb_set_px(gx, gy, bg);
-			}
-		}
-
-		cx = (uint16_t)(cx + adv);
-	}
-}
-
-uint16_t lpm_fb_draw_char_compact2x_clipped(int16_t x, uint16_t y,
-					    int16_t clip_x0, int16_t clip_x1,
-					    char ch, uint8_t fg, uint8_t bg)
+static uint16_t compact2x_glyph_metrics(char ch, const uint8_t **glyph_out,
+					uint8_t *start_col_out, uint8_t *num_cols_out)
 {
 	unsigned char uc = (unsigned char)ch;
 
@@ -467,27 +470,63 @@ uint16_t lpm_fb_draw_char_compact2x_clipped(int16_t x, uint16_t y,
 		num_cols = 2U;
 	}
 
-	uint16_t adv = (uint16_t)(num_cols * 2U + ((num_cols == 5U) ? 1U : 2U));
+	*glyph_out = font5x7[uc - 32U];
+	*start_col_out = start_col;
+	*num_cols_out = num_cols;
+	return (uint16_t)(num_cols * 2U + ((num_cols == 5U) ? 1U : 2U));
+}
+
+void lpm_fb_draw_text_compact2x(uint16_t x, uint16_t y, const char *str, uint8_t fg, uint8_t bg)
+{
+	uint16_t cx = x;
+
+	while (*str != '\0') {
+		const uint8_t *glyph;
+		uint8_t start_col, num_cols;
+		char ch = *str++;
+		uint16_t adv = compact2x_glyph_metrics(ch, &glyph, &start_col, &num_cols);
+
+		if (cx + adv > LPM_WIDTH) {
+			break;
+		}
+		(void)lpm_fb_draw_char_compact2x_clipped((int16_t)cx, y, 0, (int16_t)LPM_WIDTH,
+							 ch, fg, bg);
+		cx = (uint16_t)(cx + adv);
+	}
+}
+
+uint16_t lpm_fb_draw_char_compact2x_clipped(int16_t x, uint16_t y,
+					    int16_t clip_x0, int16_t clip_x1,
+					    char ch, uint8_t fg, uint8_t bg)
+{
+	const uint8_t *glyph;
+	uint8_t start_col, num_cols;
+	uint16_t adv = compact2x_glyph_metrics(ch, &glyph, &start_col, &num_cols);
 
 	if (x + (int16_t)adv <= clip_x0 || x >= clip_x1) {
 		return adv;
 	}
 
-	const uint8_t *glyph = font5x7[uc - 32U];
-
 	for (uint8_t ci = 0U; ci < num_cols; ci++) {
 		uint8_t bits = glyph[start_col + ci];
 		int16_t px0 = (int16_t)(x + (int16_t)ci * 2);
+		bool vis0 = (px0 >= clip_x0 && px0 < clip_x1);
+		bool vis1 = ((px0 + 1) >= clip_x0 && (px0 + 1) < clip_x1);
+
+		if (!vis0 && !vis1) {
+			continue;
+		}
 
 		for (uint8_t row = 0U; row < 7U; row++) {
 			uint8_t c = ((bits >> row) & 1U) ? fg : bg;
 			uint16_t py0 = (uint16_t)(y + row * 2U);
 
-			if (px0 >= clip_x0 && px0 < clip_x1) {
+			if (vis0 && vis1) {
+				lpm_fb_fill_rect((uint16_t)px0, py0, 2U, 2U, c);
+			} else if (vis0) {
 				fb_set_px((uint16_t)px0, py0, c);
 				fb_set_px((uint16_t)px0, (uint16_t)(py0 + 1U), c);
-			}
-			if ((px0 + 1) >= clip_x0 && (px0 + 1) < clip_x1) {
+			} else {
 				fb_set_px((uint16_t)(px0 + 1), py0, c);
 				fb_set_px((uint16_t)(px0 + 1), (uint16_t)(py0 + 1U), c);
 			}
@@ -496,9 +535,7 @@ uint16_t lpm_fb_draw_char_compact2x_clipped(int16_t x, uint16_t y,
 
 	for (int16_t gx = (int16_t)(x + (int16_t)num_cols * 2); gx < (int16_t)(x + (int16_t)adv); gx++) {
 		if (gx >= clip_x0 && gx < clip_x1) {
-			for (uint16_t gy = y; gy < (uint16_t)(y + 14U); gy++) {
-				fb_set_px((uint16_t)gx, gy, bg);
-			}
+			lpm_fb_fill_rect((uint16_t)gx, y, 1U, 14U, bg);
 		}
 	}
 

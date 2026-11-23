@@ -45,7 +45,8 @@ static const struct {
 /* Persistent AHRS + hard-iron calibration state across visits */
 static float qw = 1.0f, qx = 0.0f, qy = 0.0f, qz = 0.0f;
 static float int_ex, int_ey, int_ez;
-static float yaw_zero_rad;
+static float yaw_zero_cz = 1.0f;
+static float yaw_zero_sz;
 static bool quat_seeded;
 static bool request_yaw_zero;
 static bool use_mag = true;
@@ -119,27 +120,19 @@ static void format_acc_axis(char *dst, size_t cap, float v)
 
 static void format_mag_axis(char *dst, size_t cap, float v)
 {
-	int iv = (int)roundf(v);
+	if (!isfinite(v)) {
+		v = 0.0f;
+	}
+	int iv = CLAMP((int)roundf(v), -999, 999);
+	char sign = (iv < 0) ? '-' : '+';
+	int av = (iv < 0) ? -iv : iv;
 
-	iv = CLAMP(iv, -999, 999);
-	if (iv >= 0) {
-		if (iv >= 100) {
-			snprintf(dst, cap, "+%3d", iv);
-		} else if (iv >= 10) {
-			snprintf(dst, cap, " +%2d", iv);
-		} else {
-			snprintf(dst, cap, "  +%d", iv);
-		}
+	if (av >= 100) {
+		snprintf(dst, cap, "%c%3d", sign, av);
+	} else if (av >= 10) {
+		snprintf(dst, cap, " %c%2d", sign, av);
 	} else {
-		int av = -iv;
-
-		if (av >= 100) {
-			snprintf(dst, cap, "-%3d", av);
-		} else if (av >= 10) {
-			snprintf(dst, cap, " -%2d", av);
-		} else {
-			snprintf(dst, cap, "  -%d", av);
-		}
+		snprintf(dst, cap, "  %c%d", sign, av);
 	}
 }
 
@@ -158,6 +151,9 @@ static void cube_on_enter(void)
 
 static bool cube_on_input(const struct watch_input_msg *input)
 {
+	if (input == NULL) {
+		return false;
+	}
 	if (input->type == WATCH_INPUT_SHORT_PRESS) {
 		if (input->button == WATCH_BTN_SW1_TOP_RIGHT) {
 			use_mag = !use_mag;
@@ -198,11 +194,11 @@ static void cube_on_render(enum watch_power_state pwr_state)
 
 		if (has_mag) {
 			float m_scr[3] = { s.mx_ut, s.my_ut, s.mz_ut };
-			float m_mag = sqrtf(m_scr[0] * m_scr[0] +
-					    m_scr[1] * m_scr[1] +
-					    m_scr[2] * m_scr[2]);
+			float m_norm_sq = m_scr[0] * m_scr[0] +
+					  m_scr[1] * m_scr[1] +
+					  m_scr[2] * m_scr[2];
 
-			if (m_mag > 5.0f && m_mag < 1200.0f) {
+			if (m_norm_sq > 25.0f && m_norm_sq < 1440000.0f) {
 				int axes_ready = 0;
 
 				for (int k = 0; k < 3; k++) {
@@ -243,18 +239,18 @@ static void cube_on_render(enum watch_power_state pwr_state)
 		float ex = 0.0f, ey = 0.0f, ez = 0.0f;
 		float anorm = sqrtf(ax * ax + ay * ay + az * az);
 
+		float r20 = 2.0f * (qx * qz - qw * qy);
+		float r21 = 2.0f * (qy * qz + qw * qx);
+		float r22 = 1.0f - 2.0f * (qx * qx + qy * qy);
+
 		if (anorm > 4.9f && anorm < 15.7f) {
 			float axn = ax / anorm;
 			float ayn = ay / anorm;
 			float azn = az / anorm;
 
-			float vx = 2.0f * (qx * qz - qw * qy);
-			float vy = 2.0f * (qy * qz + qw * qx);
-			float vz = qw * qw - qx * qx - qy * qy + qz * qz;
-
-			ex += (ayn * vz - azn * vy) * 2.5f;
-			ey += (azn * vx - axn * vz) * 2.5f;
-			ez += (axn * vy - ayn * vx) * 2.5f;
+			ex += (ayn * r22 - azn * r21) * 2.5f;
+			ey += (azn * r20 - axn * r22) * 2.5f;
+			ez += (axn * r21 - ayn * r20) * 2.5f;
 		}
 
 		if (use_mag && has_mag && mag_cal_ready) {
@@ -271,9 +267,6 @@ static void cube_on_render(enum watch_power_state pwr_state)
 				float r10 = 2.0f * (qx * qy + qw * qz);
 				float r11 = 1.0f - 2.0f * (qx * qx + qz * qz);
 				float r12 = 2.0f * (qy * qz - qw * qx);
-				float r20 = 2.0f * (qx * qz - qw * qy);
-				float r21 = 2.0f * (qy * qz + qw * qx);
-				float r22 = 1.0f - 2.0f * (qx * qx + qy * qy);
 
 				float hx = r00 * mxn + r01 * myn + r02 * mzn;
 				float hy = r10 * mxn + r11 * myn + r12 * mzn;
@@ -321,14 +314,15 @@ static void cube_on_render(enum watch_power_state pwr_state)
 	if (request_yaw_zero) {
 		float y_wx = 2.0f * (qx * qy - qw * qz);
 		float y_wy = 1.0f - 2.0f * (qx * qx + qz * qz);
+		float half_yz = -0.5f * atan2f(-y_wx, y_wy);
 
-		yaw_zero_rad = atan2f(-y_wx, y_wy);
+		yaw_zero_cz = cosf(half_yz);
+		yaw_zero_sz = sinf(half_yz);
 		request_yaw_zero = false;
 	}
 
-	float half_yz = -0.5f * yaw_zero_rad;
-	float cz = cosf(half_yz);
-	float sz = sinf(half_yz);
+	float cz = yaw_zero_cz;
+	float sz = yaw_zero_sz;
 	float eqw = cz * qw - sz * qz;
 	float eqx = cz * qx - sz * qy;
 	float eqy = cz * qy + sz * qx;

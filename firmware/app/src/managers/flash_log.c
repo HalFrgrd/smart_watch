@@ -498,7 +498,7 @@ void flash_log_refresh_stats(void)
 	(void)k_mutex_unlock(&flog_mutex);
 }
 
-static void parse_jsonl_file_env(const char *path,
+static void parse_jsonl_file_env(const char *path, uint32_t tail_max_bytes,
 				 int16_t *temp_x10_ring, uint8_t *rh_ring,
 				 size_t cap, size_t *head, size_t *count)
 {
@@ -509,10 +509,23 @@ static void parse_jsonl_file_env(const char *path,
 		return;
 	}
 
+	bool skip_first_partial = false;
+
+	if (tail_max_bytes > 0U && fs_seek(&f, 0, FS_SEEK_END) == 0) {
+		off_t fsz = fs_tell(&f);
+
+		if (fsz > (off_t)tail_max_bytes) {
+			(void)fs_seek(&f, fsz - (off_t)tail_max_bytes, FS_SEEK_SET);
+			skip_first_partial = true;
+		} else {
+			(void)fs_seek(&f, 0, FS_SEEK_SET);
+		}
+	}
+
 	size_t line_len = 0U;
 
 	for (;;) {
-		ssize_t n = fs_read(&f, io_scratch, 512U);
+		ssize_t n = fs_read(&f, io_scratch, sizeof(io_scratch) - 1U);
 
 		if (n <= 0) {
 			break;
@@ -521,6 +534,11 @@ static void parse_jsonl_file_env(const char *path,
 			char c = io_scratch[i];
 
 			if (c == '\n') {
+				if (skip_first_partial) {
+					skip_first_partial = false;
+					line_len = 0U;
+					continue;
+				}
 				line_scratch[line_len] = '\0';
 				const char *pt = strstr(line_scratch, "\"temp_c\":");
 				const char *ph = strstr(line_scratch, "\"rh_pct\":");
@@ -559,15 +577,19 @@ size_t flash_log_load_recent_env(int16_t *temp_x10_out, uint8_t *rh_out, size_t 
 	size_t ring_head = 0U;
 	size_t ring_cnt = 0U;
 	char path[40];
+	uint32_t max_window_bytes = (uint32_t)max_samples * 220U;
 
-	/* Read previous file (if any) then active file so chronological order is preserved */
-	if (active_file_idx > 0U) {
+	/* Read previous file tail (if needed) then active file so chronological order is preserved */
+	if (active_file_idx > 0U && active_file_bytes < max_window_bytes) {
+		uint32_t prev_tail = max_window_bytes - active_file_bytes;
+
 		format_log_path(active_file_idx - 1U, path, sizeof(path));
-		parse_jsonl_file_env(path, temp_x10_out, rh_out, max_samples,
+		parse_jsonl_file_env(path, prev_tail, temp_x10_out, rh_out, max_samples,
 				     &ring_head, &ring_cnt);
 	}
 	format_log_path(active_file_idx, path, sizeof(path));
-	parse_jsonl_file_env(path, temp_x10_out, rh_out, max_samples, &ring_head, &ring_cnt);
+	parse_jsonl_file_env(path, max_window_bytes, temp_x10_out, rh_out, max_samples,
+			     &ring_head, &ring_cnt);
 
 	(void)k_mutex_unlock(&flog_mutex);
 
@@ -692,9 +714,12 @@ void flash_log_find_sync_start(uint32_t min_seq, uint32_t *file_idx_out,
 	 *    Each JSONL record is ~130..185 bytes; allow 220 bytes/record + 16 records margin.
 	 */
 	uint32_t needed = next_seq - min_seq;
-	uint32_t lookback = (needed + 16U) * 220U;
+	uint64_t lookback64 = (uint64_t)(needed + 16U) * 220ULL;
+	uint32_t lookback = (lookback64 > (uint64_t)UINT32_MAX)
+				    ? UINT32_MAX
+				    : (uint32_t)lookback64;
 
-	if (active_file_bytes > lookback) {
+	if ((uint64_t)active_file_bytes > lookback64) {
 		uint32_t guess_off = active_file_bytes - lookback;
 
 		if (refill_read_cache_locked(active_file_idx, guess_off) > 0) {
@@ -726,9 +751,10 @@ void flash_log_find_sync_start(uint32_t min_seq, uint32_t *file_idx_out,
 					const char *ps = strstr(tmp, "\"seq\":");
 
 					if (ps != NULL) {
+						char *endp = NULL;
 						uint32_t found_seq =
-							(uint32_t)strtoul(ps + 6, NULL, 10);
-						if (found_seq > 0U && found_seq <= min_seq) {
+							(uint32_t)strtoul(ps + 6, &endp, 10);
+						if (endp != (ps + 6) && found_seq <= min_seq) {
 							*file_idx_out = active_file_idx;
 							*file_offset_out = guess_off + nl_pos;
 							(void)k_mutex_unlock(&flog_mutex);
@@ -924,7 +950,7 @@ void flash_log_rtt_dump_steps(void)
 	uint32_t printed = 0U;
 
 	for (;;) {
-		ssize_t n = fs_read(&f, io_scratch, 512U);
+		ssize_t n = fs_read(&f, io_scratch, sizeof(io_scratch) - 1U);
 
 		if (n <= 0) {
 			break;
@@ -934,7 +960,8 @@ void flash_log_rtt_dump_steps(void)
 
 			if (c == '\n') {
 				line_scratch[line_len] = '\0';
-				bool is_boot = (strstr(line_scratch, "\"type\":\"boot\"") != NULL);
+				bool is_boot = (strstr(line_scratch, "\"type\":\"meta\"") != NULL) ||
+					       (strstr(line_scratch, "\"type\":\"boot\"") != NULL);
 				bool is_anchor = (strstr(line_scratch, "\"type\":\"time_anchor\"") != NULL);
 				bool has_nonzero_steps = (strstr(line_scratch, "\"type\":\"sensor\"") != NULL) &&
 							 (strstr(line_scratch, "\"steps\":0,") == NULL);

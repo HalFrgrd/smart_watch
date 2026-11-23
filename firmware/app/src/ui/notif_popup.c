@@ -61,6 +61,7 @@
 
 static bool notif_active;
 static bool notif_urgent;
+static bool notif_dirty;
 static int64_t notif_expire_ms;
 static int64_t notif_shown_ms;
 static char notif_source[48];
@@ -84,7 +85,7 @@ static uint16_t glyph_advance_px(char ch)
 	if (is_inline_icon(c)) {
 		return ICON_GLYPH_ADV_PX;
 	}
-	return (ch == ':' || ch == '.' || ch == ' ') ? 6U : 11U;
+	return ui_char_advance_compact2x(ch);
 }
 
 static uint16_t measure_rich_text_px(const char *str)
@@ -155,7 +156,7 @@ static void draw_color_circle(int16_t x, uint16_t y, int16_t clip_x0, int16_t cl
 }
 
 static void draw_bitmap_12x12(int16_t x, uint16_t y, int16_t clip_x0, int16_t clip_x1,
-			      const char *const rows[12])
+			      const char rows[12][13])
 {
 	const uint16_t y0 = (uint16_t)(y + 1U);
 
@@ -238,7 +239,7 @@ static uint16_t draw_inline_icon_clipped(int16_t x, uint16_t y,
 		draw_color_circle(x, y, clip_x0, clip_x1, LPM_BLUE);
 		break;
 	case ICON_HEART: {
-		static const char *const heart[12] = {
+		static const char heart[12][13] = {
 			"............",
 			"..KKK..KKK..",
 			".KRRRK.KRRK.",
@@ -256,7 +257,7 @@ static uint16_t draw_inline_icon_clipped(int16_t x, uint16_t y,
 		break;
 	}
 	case ICON_SMILE: {
-		static const char *const smile[12] = {
+		static const char smile[12][13] = {
 			"...KKKKKK...",
 			"..KYYYYYYK..",
 			".KYYYYYYYYK.",
@@ -274,7 +275,7 @@ static uint16_t draw_inline_icon_clipped(int16_t x, uint16_t y,
 		break;
 	}
 	case ICON_THUMBS_UP: {
-		static const char *const thumb[12] = {
+		static const char thumb[12][13] = {
 			"......KK....",
 			".....KYYK...",
 			".....KYYK...",
@@ -292,7 +293,7 @@ static uint16_t draw_inline_icon_clipped(int16_t x, uint16_t y,
 		break;
 	}
 	case ICON_FLAME: {
-		static const char *const flame[12] = {
+		static const char flame[12][13] = {
 			".....KK.....",
 			"....KRRK....",
 			"....KRRRK...",
@@ -310,7 +311,7 @@ static uint16_t draw_inline_icon_clipped(int16_t x, uint16_t y,
 		break;
 	}
 	case ICON_STAR: {
-		static const char *const star[12] = {
+		static const char star[12][13] = {
 			".....KK.....",
 			"....KYYK....",
 			"....KYYK....",
@@ -328,7 +329,7 @@ static uint16_t draw_inline_icon_clipped(int16_t x, uint16_t y,
 		break;
 	}
 	case ICON_CHECK: {
-		static const char *const chk[12] = {
+		static const char chk[12][13] = {
 			"KKKKKKKKKKKK",
 			"KGGGGGGGGGGK",
 			"KGGGGGGGGWGK",
@@ -346,7 +347,7 @@ static uint16_t draw_inline_icon_clipped(int16_t x, uint16_t y,
 		break;
 	}
 	case ICON_CROSS: {
-		static const char *const crs[12] = {
+		static const char crs[12][13] = {
 			"............",
 			".KK......KK.",
 			"KRRK....KRRK",
@@ -544,6 +545,12 @@ void notif_popup_show_ex(bool urgent, bool silent, const char *source,
 		? title
 		: "Alert";
 
+	/* If replacing an active urgent alarm with a non-urgent or silent alert, stop buzzer */
+	if (notif_active && notif_urgent && (!urgent || silent) &&
+	    feedback_mgr_is_finding_watch()) {
+		feedback_mgr_stop_melody();
+	}
+
 	copy_clean_text(notif_source, sizeof(notif_source), src_str, strlen(src_str), false);
 	copy_clean_text(notif_title, sizeof(notif_title), ttl_str, strlen(ttl_str), false);
 	notif_source_px = measure_rich_text_px(notif_source);
@@ -552,6 +559,7 @@ void notif_popup_show_ex(bool urgent, bool silent, const char *source,
 
 	notif_urgent = urgent;
 	notif_active = true;
+	notif_dirty = true;
 	notif_shown_ms = k_uptime_get();
 	notif_expire_ms = urgent ? 0 : (notif_shown_ms + (int64_t)NOTIF_AUTODISMISS_MS);
 
@@ -577,16 +585,15 @@ void notif_popup_show_wire(const char *payload)
 		return;
 	}
 
-	uint8_t flags = (payload[0] >= '0' && payload[0] <= '3')
-		? (uint8_t)(payload[0] - '0')
-		: 0U;
-	bool urgent = (flags & 0x01U) != 0U;
-	bool silent = ((flags & 0x02U) != 0U) || feedback_mgr_is_quiet_hours_active();
+	uint8_t flags = 0U;
 	const char *p = payload;
 
-	if (p[0] != '\0' && p[1] == ':') {
+	if (p[0] >= '0' && p[0] <= '3' && p[1] == ':') {
+		flags = (uint8_t)(p[0] - '0');
 		p += 2;
 	}
+	bool urgent = (flags & 0x01U) != 0U;
+	bool silent = ((flags & 0x02U) != 0U) || feedback_mgr_is_quiet_hours_active();
 
 	char src[48] = "Notification";
 	char ttl[64] = "Message";
@@ -633,6 +640,7 @@ void notif_popup_dismiss(void)
 	}
 	notif_active = false;
 	notif_urgent = false;
+	notif_dirty = true;
 	notif_expire_ms = 0;
 	if (feedback_mgr_is_finding_watch()) {
 		feedback_mgr_stop_melody();
@@ -646,10 +654,19 @@ bool notif_popup_is_active(void)
 	}
 	if (notif_expire_ms > 0 && k_uptime_get() >= notif_expire_ms) {
 		notif_active = false;
+		notif_urgent = false;
 		notif_expire_ms = 0;
 		return false;
 	}
 	return true;
+}
+
+bool notif_popup_take_dirty(void)
+{
+	bool d = notif_dirty;
+
+	notif_dirty = false;
+	return d;
 }
 
 bool notif_popup_needs_anim(void)
@@ -756,25 +773,11 @@ void notif_popup_render(void)
 	draw_marquee_line(47U, notif_title, notif_title_px, LPM_BLACK, LPM_WHITE);
 	gfx_fill_rect(0U, 64U, LPM_WIDTH, 2U, LPM_BLACK);
 
-	/* 4. Left-Edge Vertical Scrollbar (x = 2..5, y = 69..168, matches Settings/Sensors) */
+	/* 4. Left-Edge Vertical Scrollbar (x = 2..5, y = 69..168, shared primitive) */
 	if (notif_line_count > NOTIF_VISIBLE_LINES) {
-		const uint16_t sb_x = 2U;
-		const uint16_t sb_y = 69U;
-		const uint16_t sb_w = 4U;
-		const uint16_t sb_h = 99U;
+		uint16_t steps = (uint16_t)(notif_line_count - NOTIF_VISIBLE_LINES + 1U);
 
-		gfx_draw_rect(sb_x, sb_y, sb_w, sb_h, 1U, LPM_BLACK);
-
-		uint16_t thumb_h = (uint16_t)((sb_h * NOTIF_VISIBLE_LINES) / notif_line_count);
-
-		if (thumb_h < 12U) {
-			thumb_h = 12U;
-		}
-		uint8_t max_top = (uint8_t)(notif_line_count - NOTIF_VISIBLE_LINES);
-		uint16_t travel = (uint16_t)(sb_h - thumb_h);
-		uint16_t thumb_y = (uint16_t)(sb_y + ((uint32_t)travel * notif_scroll_top) / max_top);
-
-		gfx_fill_rect(sb_x, thumb_y, sb_w, thumb_h, LPM_BLACK);
+		gfx_draw_scrollbar(2U, 69U, 99U, notif_scroll_top, steps);
 	}
 
 	/* 5. Word-Wrapped Scrollable Body (6 visible lines at x = 10..168, y = 69..168) */

@@ -78,13 +78,6 @@ static void set_art_px(uint16_t x, uint16_t y, uint8_t col)
 	}
 }
 
-static uint8_t get_art_px(uint16_t x, uint16_t y)
-{
-	uint8_t b = md_art_packed[y][x >> 1U];
-
-	return ((x & 1U) == 0U) ? (uint8_t)(b & 0x07U) : (uint8_t)((b >> 4U) & 0x07U);
-}
-
 /* Generate an 8-color Bayer-dithered synthwave sunset / vinyl album cover for default/sim preview */
 static void generate_default_album_art(void)
 {
@@ -171,6 +164,25 @@ static void copy_clean_str(char *dst, size_t cap, const char *src, size_t len)
 	dst[j] = '\0';
 }
 
+static bool parse_next_u32_clamped(const char **p, uint32_t max_val, uint32_t *out)
+{
+	char *endp = NULL;
+	long v = strtol(*p, &endp, 10);
+
+	if (endp == *p || *endp != ':') {
+		return false;
+	}
+	*p = endp + 1;
+	if (v <= 0L) {
+		*out = 0U;
+	} else if ((unsigned long)v > (unsigned long)max_val) {
+		*out = max_val;
+	} else {
+		*out = (uint32_t)v;
+	}
+	return true;
+}
+
 void media_app_handle_wire_meta(const char *payload)
 {
 	if (payload == NULL || payload[0] == '\0') {
@@ -178,29 +190,17 @@ void media_app_handle_wire_meta(const char *payload)
 	}
 
 	/* Format: "<play 0|1>:<vol 0..100>:<pos_s>:<dur_s>:<app>|<title>|<artist>" */
-	char *endp = NULL;
-	unsigned long play_v = strtoul(payload, &endp, 10);
+	const char *p = payload;
+	uint32_t play_v, vol_v, pos_v, dur_v;
 
-	if (endp == NULL || *endp != ':') {
-		return;
-	}
-	unsigned long vol_v = strtoul(endp + 1, &endp, 10);
-
-	if (endp == NULL || *endp != ':') {
-		return;
-	}
-	unsigned long pos_v = strtoul(endp + 1, &endp, 10);
-
-	if (endp == NULL || *endp != ':') {
-		return;
-	}
-	unsigned long dur_v = strtoul(endp + 1, &endp, 10);
-
-	if (endp == NULL || *endp != ':') {
+	if (!parse_next_u32_clamped(&p, 1U, &play_v) ||
+	    !parse_next_u32_clamped(&p, 100U, &vol_v) ||
+	    !parse_next_u32_clamped(&p, 359999U, &pos_v) ||
+	    !parse_next_u32_clamped(&p, 359999U, &dur_v)) {
 		return;
 	}
 
-	const char *rest = endp + 1;
+	const char *rest = p;
 	const char *s1 = strchr(rest, '|');
 
 	char new_app[sizeof(md_app)] = "";
@@ -235,10 +235,10 @@ void media_app_handle_wire_meta(const char *payload)
 	snprintf(md_app, sizeof(md_app), "%s", new_app);
 	snprintf(md_title, sizeof(md_title), "%s", new_title);
 	snprintf(md_artist, sizeof(md_artist), "%s", new_artist);
-	md_playing = (play_v != 0UL);
-	md_vol_pct = (uint8_t)CLAMP(vol_v, 0UL, 100UL);
-	md_pos_sec = (uint32_t)pos_v;
-	md_dur_sec = (uint32_t)dur_v;
+	md_playing = (play_v != 0U);
+	md_vol_pct = (uint8_t)vol_v;
+	md_pos_sec = pos_v;
+	md_dur_sec = dur_v;
 	md_last_pos_ms = k_uptime_get();
 	md_meta_valid = true;
 }
@@ -249,7 +249,14 @@ void media_app_handle_art_chunk(const uint8_t *data, size_t len)
 	if (data == NULL || len < (4U + MEDIA_ART_ROW_BYTES)) {
 		return;
 	}
+	if (data[0] != 'A' || data[1] != 'R' || data[2] != 'T') {
+		return;
+	}
 	uint8_t start_row = data[3];
+
+	if (start_row >= MEDIA_ART_H) {
+		return;
+	}
 	const uint8_t *src = data + 4;
 	size_t rem = len - 4U;
 
@@ -274,10 +281,6 @@ static void media_on_enter(void)
 #endif
 	md_last_pos_ms = k_uptime_get();
 	ble_mgr_send_media_cmd("SYNC");
-}
-
-static void media_on_exit(void)
-{
 }
 
 static bool media_on_event(const struct watch_app_event *evt)
@@ -479,9 +482,16 @@ static void media_on_render(enum watch_power_state pwr_state)
 		      1U, LPM_BLACK);
 	if (md_meta_valid && md_art_valid) {
 		for (uint16_t ry = 0U; ry < MEDIA_ART_H; ry++) {
-			for (uint16_t rx = 0U; rx < MEDIA_ART_W; rx++) {
-				lpm_fb_set_pixel((uint16_t)(6U + rx), (uint16_t)(31U + ry),
-						 get_art_px(rx, ry));
+			const uint8_t *row = md_art_packed[ry];
+			uint16_t py = (uint16_t)(31U + ry);
+
+			for (uint16_t xb = 0U; xb < MEDIA_ART_ROW_BYTES; xb++) {
+				uint8_t b = row[xb];
+
+				lpm_fb_set_pixel((uint16_t)(6U + xb * 2U), py,
+						 (uint8_t)(b & 0x07U));
+				lpm_fb_set_pixel((uint16_t)(7U + xb * 2U), py,
+						 (uint8_t)((b >> 4U) & 0x07U));
 			}
 		}
 	}
@@ -571,7 +581,7 @@ WATCH_APP_DEFINE(app_01c_media,
 	.inactivity_timeout_ms = 60000U,
 	.sensor_leases = WATCH_LEASE_NONE,
 	.on_enter = media_on_enter,
-	.on_exit = media_on_exit,
+	.on_exit = NULL,
 	.on_event = media_on_event,
 	.on_input = media_on_input,
 	.on_render = media_on_render,

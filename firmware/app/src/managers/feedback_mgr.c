@@ -120,6 +120,8 @@ static bool melody_playing;
 static bool melody_paused;
 static bool melody_force_play;
 static bool melody_find_mode;
+static bool buzzer_dbg_active;
+static uint16_t buzzer_dbg_freq_hz = 4000U;
 
 static void compute_scaled_led_rgb(uint8_t *r0, uint8_t *g0, uint8_t *b0,
 				   uint8_t *r1, uint8_t *g1, uint8_t *b1)
@@ -252,7 +254,7 @@ static void melody_step_timer_fn(struct k_timer *timer)
 
 static void play_tone_async(uint32_t period_usec, uint32_t pulse_usec, uint32_t duration_ms)
 {
-	if (!sound_enabled || melody_playing || !pwm_is_ready_dt(&buzzer_pwm)) {
+	if (!sound_enabled || melody_playing || buzzer_dbg_active || !pwm_is_ready_dt(&buzzer_pwm)) {
 		return;
 	}
 	if (pwm_set_dt(&buzzer_pwm, PWM_USEC(period_usec), PWM_USEC(pulse_usec)) == 0) {
@@ -271,10 +273,15 @@ int feedback_mgr_init(void)
 	sound_enabled = true;
 
 	if (IS_ENABLED(CONFIG_SETTINGS)) {
+		uint8_t snd_en = 1U;
 		uint8_t l_lvl = (uint8_t)WATCH_LIGHT_MED;
 		uint8_t c_idx = 0U;
 		uint8_t b_idx = 9U;
 
+		if (settings_load_one(SOUND_SETTINGS_KEY, &snd_en, sizeof(snd_en)) ==
+		    (ssize_t)sizeof(snd_en)) {
+			sound_enabled = (snd_en != 0U);
+		}
 		if (settings_load_one(LIGHT_SETTINGS_KEY, &l_lvl, sizeof(l_lvl)) ==
 		    (ssize_t)sizeof(l_lvl) && l_lvl < (uint8_t)WATCH_LIGHT_COUNT) {
 			light_level = (enum watch_light_level)l_lvl;
@@ -536,37 +543,36 @@ void feedback_mgr_chirp(void)
 	play_tone_async(250U, 100U, 32U);
 }
 
-void feedback_mgr_play_morning_mood(void)
-{
-	if (!sound_enabled || !pwm_is_ready_dt(&buzzer_pwm)) {
-		return;
-	}
-	melody_find_mode = false;
-	melody_force_play = false;
-	k_timer_stop(&buzzer_off_timer);
-	active_tune_id = WATCH_TUNE_MORNING_MOOD;
-	melody_idx = 0U;
-	melody_in_gap = false;
-	melody_paused = false;
-	melody_playing = true;
-	melody_step_timer_fn(&melody_step_timer);
-}
-
-void feedback_mgr_play_tune(enum watch_tune_id tune)
+static void start_melody(enum watch_tune_id tune, bool force_play, bool find_mode)
 {
 	if ((unsigned int)tune >= (unsigned int)WATCH_TUNE_COUNT ||
 	    !pwm_is_ready_dt(&buzzer_pwm)) {
 		return;
 	}
-	melody_find_mode = false;
-	melody_force_play = true;
+	if (!force_play && !sound_enabled) {
+		return;
+	}
+	k_timer_stop(&melody_step_timer);
 	k_timer_stop(&buzzer_off_timer);
+	buzzer_dbg_active = false;
 	active_tune_id = tune;
 	melody_idx = 0U;
 	melody_in_gap = false;
 	melody_paused = false;
+	melody_force_play = force_play;
+	melody_find_mode = find_mode;
 	melody_playing = true;
 	melody_step_timer_fn(&melody_step_timer);
+}
+
+void feedback_mgr_play_morning_mood(void)
+{
+	start_melody(WATCH_TUNE_MORNING_MOOD, false, false);
+}
+
+void feedback_mgr_play_tune(enum watch_tune_id tune)
+{
+	start_melody(tune, true, false);
 }
 
 void feedback_mgr_toggle_tune_play_pause(enum watch_tune_id tune)
@@ -633,12 +639,12 @@ void feedback_mgr_stop_melody(void)
 {
 	bool was_playing = melody_playing;
 
+	k_timer_stop(&melody_step_timer);
 	melody_playing = false;
 	melody_paused = false;
 	melody_in_gap = false;
 	melody_force_play = false;
 	melody_find_mode = false;
-	k_timer_stop(&melody_step_timer);
 	if (was_playing && pwm_is_ready_dt(&buzzer_pwm)) {
 		(void)pwm_set_dt(&buzzer_pwm, PWM_USEC(250), 0U);
 	}
@@ -652,32 +658,14 @@ void feedback_mgr_start_find_my_watch(enum watch_tune_id tune)
 	if (!pwm_is_ready_dt(&buzzer_pwm)) {
 		return;
 	}
-	k_timer_stop(&buzzer_off_timer);
-	active_tune_id = tune;
-	melody_idx = 0U;
-	melody_in_gap = false;
-	melody_paused = false;
-	melody_force_play = true;
-	melody_find_mode = true;
-	melody_playing = true;
 	feedback_mgr_trigger_backlight_5s();
-	melody_step_timer_fn(&melody_step_timer);
+	start_melody(tune, true, true);
 }
 
 void feedback_mgr_start_urgent_notif(void)
 {
-	if (!sound_enabled || !pwm_is_ready_dt(&buzzer_pwm)) {
-		return;
-	}
-	k_timer_stop(&buzzer_off_timer);
-	active_tune_id = WATCH_TUNE_MAX_4KHZ_LOUD;
-	melody_idx = 0U;
-	melody_in_gap = false;
-	melody_paused = false;
-	melody_force_play = false; /* Respects sound_enabled (mute) setting; no backlight */
-	melody_find_mode = true;
-	melody_playing = true;
-	melody_step_timer_fn(&melody_step_timer);
+	/* Respects sound_enabled (mute) setting; no backlight */
+	start_melody(WATCH_TUNE_MAX_4KHZ_LOUD, false, true);
 }
 
 void feedback_mgr_stop_find_my_watch(void)
@@ -694,9 +682,6 @@ bool feedback_mgr_is_finding_watch(void)
 /* =========================================================================
  * Interactive Buzzer Frequency Tuner (1000..8000 Hz in 25 Hz steps, 50% duty)
  * ========================================================================= */
-static bool buzzer_dbg_active;
-static uint16_t buzzer_dbg_freq_hz = 4000U;
-
 static void apply_buzzer_dbg_pwm(void)
 {
 	if (!pwm_is_ready_dt(&buzzer_pwm)) {

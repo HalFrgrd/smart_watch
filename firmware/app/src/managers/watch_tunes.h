@@ -59,8 +59,6 @@ struct watch_tune_def {
 #define NOTE_D8      4699U
 #define NOTE_E8      5274U
 
-#define NOTE_GAP_MS  22U
-
 /* =========================================================================
  * 0. Edvard Grieg — "Morning Mood" (Peer Gynt, Op. 46 No. 1)
  * ========================================================================= */

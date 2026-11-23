@@ -171,9 +171,11 @@ void ble_mgr_get_snapshot(struct watch_ble_msg *out)
 	}
 }
 
+#define SIM_BLE_CHART_PTS 61U /* 60 intervals matching ble_mgr.c */
+
 static bool sim_ble_fast_poll;
 static int64_t sim_last_ble_poll_ms;
-static int8_t sim_rssi_hist[BLE_RSSI_HIST_CAP];
+static int8_t sim_rssi_hist[SIM_BLE_CHART_PTS];
 static uint8_t sim_rssi_hist_count;
 static uint32_t sim_rssi_step;
 
@@ -182,14 +184,14 @@ static void sim_ble_seed_rssi_once(void)
 	if (sim_rssi_hist_count > 0U) {
 		return;
 	}
-	for (uint8_t i = 0U; i < BLE_RSSI_HIST_CAP; i++) {
+	for (uint8_t i = 0U; i < SIM_BLE_CHART_PTS; i++) {
 		float ph = (float)i * 0.22f;
 		int r = (int)lroundf(-58.0f + 7.5f * sinf(ph) + 3.0f * cosf(ph * 2.3f));
 
 		sim_rssi_hist[i] = (int8_t)r;
 	}
-	sim_rssi_hist_count = BLE_RSSI_HIST_CAP;
-	sim_rssi_step = BLE_RSSI_HIST_CAP;
+	sim_rssi_hist_count = SIM_BLE_CHART_PTS;
+	sim_rssi_step = SIM_BLE_CHART_PTS;
 }
 
 static void sim_ble_push_next_rssi(void)
@@ -204,8 +206,8 @@ static void sim_ble_push_next_rssi(void)
 	if (r < -98) {
 		r = -98;
 	}
-	memmove(&sim_rssi_hist[0], &sim_rssi_hist[1], BLE_RSSI_HIST_CAP - 1U);
-	sim_rssi_hist[BLE_RSSI_HIST_CAP - 1U] = (int8_t)r;
+	memmove(&sim_rssi_hist[0], &sim_rssi_hist[1], SIM_BLE_CHART_PTS - 1U);
+	sim_rssi_hist[SIM_BLE_CHART_PTS - 1U] = (int8_t)r;
 	sim_rssi_step++;
 }
 
@@ -747,13 +749,11 @@ void feedback_mgr_step_led_color(int delta)
 
 void feedback_mgr_step_led_brightness(int delta)
 {
-	int next = (int)sim_led_bri_idx + delta;
+	int count = (int)WATCH_LED_BRI_STEPS;
+	int next = ((int)sim_led_bri_idx + delta) % count;
 
 	if (next < 0) {
-		next = 0;
-	}
-	if (next >= (int)WATCH_LED_BRI_STEPS) {
-		next = (int)WATCH_LED_BRI_STEPS - 1;
+		next += count;
 	}
 	sim_led_bri_idx = (uint8_t)next;
 }
@@ -795,7 +795,18 @@ void feedback_mgr_get_quiet_hours(bool *enabled_out, uint16_t *start_min_out,
 
 bool feedback_mgr_is_quiet_hours_active(void)
 {
-	return sim_quiet_en;
+	if (!sim_quiet_en || sim_quiet_start_min == sim_quiet_end_min) {
+		return false;
+	}
+	struct watch_time_msg tm;
+
+	time_mgr_get_now(&tm);
+	uint16_t now_min = (uint16_t)tm.hour * 60U + (uint16_t)tm.min;
+
+	if (sim_quiet_start_min < sim_quiet_end_min) {
+		return (now_min >= sim_quiet_start_min) && (now_min < sim_quiet_end_min);
+	}
+	return (now_min >= sim_quiet_start_min) || (now_min < sim_quiet_end_min);
 }
 
 static bool sim_buzzer_dbg_active;
@@ -815,11 +826,10 @@ void feedback_mgr_get_buzzer_debug_state(struct watch_buzzer_debug_state *out)
 
 void feedback_mgr_toggle_buzzer_debug(void)
 {
+	sim_audio_stop();
 	sim_buzzer_dbg_active = !sim_buzzer_dbg_active;
 	if (sim_buzzer_dbg_active) {
 		sim_audio_play_tone(sim_buzzer_dbg_freq_hz, 300U, 0.50f);
-	} else {
-		sim_audio_stop();
 	}
 }
 
@@ -1062,22 +1072,20 @@ void sensor_mgr_get_env_history(uint16_t span_min, struct sensor_env_history *ou
 	/* Simulate 8 hours of recorded history so 15M/1H/6H fill 100% and 24H shows partial right-anchored trace */
 	const uint16_t sim_avail_min = 480U;
 	uint16_t cov = (sim_avail_min < out->span_min) ? sim_avail_min : out->span_min;
+	uint16_t max_intervals = (out->span_min <= 15U) ? 15U : 60U;
+	uint16_t step_min = (out->span_min <= 60U) ? 1U : (uint16_t)(out->span_min / 60U);
+	uint16_t pts = (uint16_t)(cov / step_min) + 1U;
 
-	out->covered_min = cov;
-
-	uint16_t pts = ((cov + 1U) < SENSOR_ENV_HIST_MAX_PTS)
-			       ? (uint16_t)(cov + 1U)
-			       : SENSOR_ENV_HIST_MAX_PTS;
-	if (pts < 12U) {
-		pts = 12U;
+	if (pts > (uint16_t)(max_intervals + 1U)) {
+		pts = (uint16_t)(max_intervals + 1U);
 	}
 
 	float t_min = 999.0f, t_max = -999.0f;
 	float h_min = 999.0f, h_max = -999.0f;
 
 	for (uint16_t i = 0U; i < pts; i++) {
-		/* Minutes ago from now (oldest = cov, newest = 0) */
-		float age_min = (float)cov * (1.0f - (float)i / (float)(pts - 1U));
+		/* Minutes ago from now (oldest = (pts - 1) * step_min, newest = 0) */
+		float age_min = (float)((uint16_t)(pts - 1U - i) * step_min);
 		float phase_day = (age_min / 1440.0f) * 6.2831853f;
 		float phase_hr  = (age_min / 60.0f) * 6.2831853f;
 
@@ -1100,6 +1108,7 @@ void sensor_mgr_get_env_history(uint16_t span_min, struct sensor_env_history *ou
 	}
 
 	out->count = pts;
+	out->covered_min = (pts > 1U) ? (uint16_t)((pts - 1U) * step_min) : 0U;
 	out->temp_min = t_min;
 	out->temp_max = t_max;
 	out->rh_min = h_min;

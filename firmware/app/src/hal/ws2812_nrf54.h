@@ -5,10 +5,10 @@
  * Cycle-exact 128 MHz Cortex-M33 WS2812B HAL Driver for SmartWatch rev13
  * (LED2 -> LED1 on P2.07, switched 3V0_PERIPH_SECONDARY on nPM1300 LDO2).
  *
- * Thermal safety: On rev13, LED2 & LED1 are reverse-mounted in PCB cutouts
- * with no copper plane behind them. Channel values are hardware-clamped to
- * WS2812_THERMAL_MAX_CH (<= 20/255, < 5 mW max) and LDO2 is powered off via
- * ws2812_rev13_power_off() whenever idle (0.00 mW).
+ * Power & thermal discipline: On rev13, LED2 & LED1 are reverse-mounted in PCB
+ * cutouts with switched 3.0V power on nPM1300 LDO2. Channel values are clamped
+ * to WS2812_THERMAL_MAX_CH (scaled by feedback_mgr brightness preset) and LDO2
+ * is completely powered off via ws2812_rev13_power_off() whenever idle (0.00 mW).
  */
 
 #ifndef SMARTWATCH_HAL_WS2812_NRF54_H_

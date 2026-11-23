@@ -32,6 +32,9 @@ void notif_popup_dismiss(void);
 /* Query whether an ephemeral notification is currently active (handles 30s timeout) */
 bool notif_popup_is_active(void);
 
+/* Consume and clear pending redraw flag set when a new notification arrives */
+bool notif_popup_take_dirty(void);
+
 /* True when an active notification has a long title/source requiring 24 FPS marquee scroll */
 bool notif_popup_needs_anim(void);
 

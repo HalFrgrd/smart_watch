@@ -35,14 +35,17 @@ void gfx_draw_rect(uint16_t x, uint16_t y, uint16_t w, uint16_t h,
 	if (w == 0U || h == 0U || thickness == 0U) {
 		return;
 	}
+	if (thickness * 2U >= w || thickness * 2U >= h) {
+		lpm_fb_fill_rect(x, y, w, h, color);
+		return;
+	}
+	uint16_t side_h = (uint16_t)(h - 2U * thickness);
+
 	lpm_fb_fill_rect(x, y, w, thickness, color);
-	if (h > thickness) {
-		lpm_fb_fill_rect(x, (uint16_t)(y + h - thickness), w, thickness, color);
-	}
-	lpm_fb_fill_rect(x, y, thickness, h, color);
-	if (w > thickness) {
-		lpm_fb_fill_rect((uint16_t)(x + w - thickness), y, thickness, h, color);
-	}
+	lpm_fb_fill_rect(x, (uint16_t)(y + h - thickness), w, thickness, color);
+	lpm_fb_fill_rect(x, (uint16_t)(y + thickness), thickness, side_h, color);
+	lpm_fb_fill_rect((uint16_t)(x + w - thickness), (uint16_t)(y + thickness),
+			 thickness, side_h, color);
 }
 
 void gfx_fill_chamfer_box(uint16_t x, uint16_t y, uint16_t w, uint16_t h,
@@ -157,32 +160,32 @@ void gfx_draw_battery_icon(uint16_t x, uint16_t y, int soc_pct, bool charging)
 	}
 }
 
-/* 21x12 px horizontal USB trident icon */
+/* 21x12 px horizontal USB trident icon (21 MSB-aligned bits per row) */
 void gfx_draw_usb_icon(uint16_t x, uint16_t y, uint8_t color)
 {
-	static const uint8_t bitmap[12 * 3] = {
-		0x00, 0x04, 0x00, /* Row 00: .............#....... */
-		0x00, 0x7E, 0x00, /* Row 01: .........######...... */
-		0x00, 0x84, 0x00, /* Row 02: ........#....#....... */
-		0x71, 0x00, 0x20, /* Row 03: .###...#..........#.. */
-		0xFA, 0x00, 0x30, /* Row 04: #####.#...........##. */
-		0xFF, 0xFF, 0xF8, /* Row 05: ##################### */
-		0xF8, 0x40, 0x30, /* Row 06: #####....#........##. */
-		0x70, 0x20, 0x20, /* Row 07: .###......#.......#.. */
-		0x00, 0x11, 0x00, /* Row 08: ...........#...#..... */
-		0x00, 0x0F, 0x80, /* Row 09: ............#####.... */
-		0x00, 0x01, 0x00, /* Row 10: ...............#..... */
-		0x00, 0x00, 0x00  /* Row 11: ..................... */
+	static const uint32_t rows[12] = {
+		0x000400U, /* Row 00: .............#....... */
+		0x007E00U, /* Row 01: .........######...... */
+		0x008400U, /* Row 02: ........#....#....... */
+		0x710020U, /* Row 03: .###...#..........#.. */
+		0xFA0030U, /* Row 04: #####.#...........##. */
+		0xFFFFF8U, /* Row 05: ##################### */
+		0xF84030U, /* Row 06: #####....#........##. */
+		0x702020U, /* Row 07: .###......#.......#.. */
+		0x001100U, /* Row 08: ...........#...#..... */
+		0x000F80U, /* Row 09: ............#####.... */
+		0x000100U, /* Row 10: ...............#..... */
+		0x000000U, /* Row 11: ..................... */
 	};
 
 	for (uint16_t r = 0U; r < 12U; r++) {
-		const uint8_t *row_bytes = &bitmap[r * 3U];
+		uint32_t bits = rows[r];
 
+		if (bits == 0U) {
+			continue;
+		}
 		for (uint16_t c = 0U; c < 21U; c++) {
-			uint8_t byte = row_bytes[c >> 3U];
-			uint8_t mask = (uint8_t)(0x80U >> (c & 7U));
-
-			if ((byte & mask) != 0U) {
+			if ((bits & (0x800000U >> c)) != 0U) {
 				lpm_fb_set_pixel((uint16_t)(x + c), (uint16_t)(y + r), color);
 			}
 		}

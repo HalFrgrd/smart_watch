@@ -271,6 +271,7 @@ static bool hasio_telem_notify_en;
 static bool hasio_log_notify_en;
 static bool log_sync_active;
 static bool log_sync_needs_init;
+static bool pairing_pin_popup_active;
 static uint32_t log_sync_min_seq;
 static uint32_t log_sync_file_idx;
 static uint32_t log_sync_file_offset;
@@ -282,6 +283,14 @@ static void refresh_conn_info_locked(struct bt_conn *conn);
 static bool read_conn_rssi_hci(struct bt_conn *conn, int8_t *rssi_out);
 static K_WORK_DELAYABLE_DEFINE(hasio_telem_work, hasio_telem_work_fn);
 static K_WORK_DELAYABLE_DEFINE(hasio_log_sync_work, hasio_log_sync_work_fn);
+
+static uint16_t clamp_snprintf_len(int n, size_t cap)
+{
+	if (n <= 0 || cap == 0U) {
+		return 0U;
+	}
+	return ((size_t)n < cap) ? (uint16_t)n : (uint16_t)(cap - 1U);
+}
 
 static int format_hasio_live_telemetry(char *buf, size_t cap)
 {
@@ -312,19 +321,21 @@ static int format_hasio_live_telemetry(char *buf, size_t cap)
 	int64_t ep_ms = time_mgr_get_utc_epoch_ms();
 	int tz_min = (int)time_mgr_get_tz_offset_min();
 
-	return snprintf(buf, cap,
-			"{\"v\":%d,\"i\":%d,\"soc\":%d,\"soh\":%d,\"chg\":%u,\"usb\":%u,"
-			"\"tte\":%d,\"ttf\":%d,\"t\":%d,\"rh\":%d,\"st\":%u,"
-			"\"rssi\":%d,\"int\":%u,\"lat\":%u,\"boot\":%u,\"up\":%u,"
-			"\"seq\":%u,\"kb\":%u,\"find\":%u,\"ep\":%lld,\"tz\":%d}",
-			vbat_mv, ibat_ua, soc_10, soh_10,
-			(unsigned int)pwr.chg_state, pwr.vbus_present ? 1U : 0U,
-			(int)pwr.tte_min, (int)pwr.ttf_min,
-			t_100, rh_10, (unsigned int)sns.steps,
-			rssi, (unsigned int)int_ms, (unsigned int)lat,
-			(unsigned int)fl.boot_id, (unsigned int)up_s,
-			(unsigned int)fl.next_seq, (unsigned int)fl.fs_used_kb,
-			finding ? 1U : 0U, (long long)ep_ms, tz_min);
+	int n = snprintf(buf, cap,
+			 "{\"v\":%d,\"i\":%d,\"soc\":%d,\"soh\":%d,\"chg\":%u,\"usb\":%u,"
+			 "\"tte\":%d,\"ttf\":%d,\"t\":%d,\"rh\":%d,\"st\":%u,"
+			 "\"rssi\":%d,\"int\":%u,\"lat\":%u,\"boot\":%u,\"up\":%u,"
+			 "\"seq\":%u,\"kb\":%u,\"find\":%u,\"ep\":%lld,\"tz\":%d}",
+			 vbat_mv, ibat_ua, soc_10, soh_10,
+			 (unsigned int)pwr.chg_state, pwr.vbus_present ? 1U : 0U,
+			 (int)pwr.tte_min, (int)pwr.ttf_min,
+			 t_100, rh_10, (unsigned int)sns.steps,
+			 rssi, (unsigned int)int_ms, (unsigned int)lat,
+			 (unsigned int)fl.boot_id, (unsigned int)up_s,
+			 (unsigned int)fl.next_seq, (unsigned int)fl.fs_used_kb,
+			 finding ? 1U : 0U, (long long)ep_ms, tz_min);
+
+	return (int)clamp_snprintf_len(n, cap);
 }
 
 static ssize_t hasio_telem_read_cb(struct bt_conn *conn, const struct bt_gatt_attr *attr,
@@ -333,17 +344,19 @@ static ssize_t hasio_telem_read_cb(struct bt_conn *conn, const struct bt_gatt_at
 	char json[220];
 	int n = format_hasio_live_telemetry(json, sizeof(json));
 
-	if (n < 0) {
-		n = 0;
-	}
 	return bt_gatt_attr_read(conn, attr, buf, len, offset, json, (uint16_t)n);
 }
 
 static void hasio_telem_ccc_changed(const struct bt_gatt_attr *attr, uint16_t value)
 {
 	ARG_UNUSED(attr);
+	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
 	hasio_telem_notify_en = (value == BT_GATT_CCC_NOTIFY);
-	if (hasio_telem_notify_en) {
+	bool en = hasio_telem_notify_en;
+
+	(void)k_mutex_unlock(&ble_mutex);
+
+	if (en) {
 		(void)k_work_reschedule(&hasio_telem_work, K_MSEC(50));
 	} else {
 		(void)k_work_cancel_delayable(&hasio_telem_work);
@@ -353,10 +366,17 @@ static void hasio_telem_ccc_changed(const struct bt_gatt_attr *attr, uint16_t va
 static void hasio_log_ccc_changed(const struct bt_gatt_attr *attr, uint16_t value)
 {
 	ARG_UNUSED(attr);
+	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
 	hasio_log_notify_en = (value == BT_GATT_CCC_NOTIFY);
 	if (!hasio_log_notify_en) {
 		log_sync_active = false;
 		log_sync_needs_init = false;
+	}
+	bool en = hasio_log_notify_en;
+
+	(void)k_mutex_unlock(&ble_mutex);
+
+	if (!en) {
 		(void)k_work_cancel_delayable(&hasio_log_sync_work);
 	}
 }
@@ -384,41 +404,45 @@ BT_GATT_SERVICE_DEFINE(hasio_companion_svc,
 		    BT_GATT_PERM_READ_AUTHEN | BT_GATT_PERM_WRITE_AUTHEN),
 );
 
+#define HASIO_ATTR_TELEM (&hasio_companion_svc.attrs[1])
+#define HASIO_ATTR_LOG   (&hasio_companion_svc.attrs[6])
+
 static void hasio_telem_work_fn(struct k_work *work)
 {
 	ARG_UNUSED(work);
 
 	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
 	struct bt_conn *conn = (active_conn != NULL) ? bt_conn_ref(active_conn) : NULL;
+	bool notify_en = hasio_telem_notify_en;
 
+	if (conn != NULL && notify_en) {
+		refresh_conn_info_locked(conn);
+	}
 	(void)k_mutex_unlock(&ble_mutex);
 
-	if (conn == NULL || !hasio_telem_notify_en) {
+	if (conn == NULL || !notify_en) {
 		if (conn != NULL) {
 			bt_conn_unref(conn);
 		}
 		return;
 	}
 
-	/*
-	 * Use the cached cur_rssi_dbm updated by ble_rssi_work_fn rather than
-	 * issuing a redundant synchronous HCI Read RSSI command on every telemetry
-	 * notification.
-	 */
-	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
-	refresh_conn_info_locked(conn);
-	(void)k_mutex_unlock(&ble_mutex);
-
 	char json[220];
 	int n = format_hasio_live_telemetry(json, sizeof(json));
 
 	if (n > 0) {
-		(void)bt_gatt_notify(conn, &hasio_companion_svc.attrs[1], json, (uint16_t)n);
+		(void)bt_gatt_notify(conn, HASIO_ATTR_TELEM, json, (uint16_t)n);
 	}
 	bt_conn_unref(conn);
 
-	if (hasio_telem_notify_en) {
-		if (!debug_fast_poll) {
+	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
+	bool still_en = hasio_telem_notify_en;
+	bool fast_poll = debug_fast_poll;
+
+	(void)k_mutex_unlock(&ble_mutex);
+
+	if (still_en) {
+		if (!fast_poll) {
 			/* Refresh cached RSSI once per minute alongside the 60s telemetry tick */
 			(void)k_work_reschedule(&ble_rssi_work, K_MSEC(50));
 		}
@@ -432,39 +456,47 @@ static void hasio_log_sync_work_fn(struct k_work *work)
 
 	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
 	struct bt_conn *conn = (active_conn != NULL) ? bt_conn_ref(active_conn) : NULL;
+	bool can_sync = (conn != NULL && hasio_log_notify_en && log_sync_active);
+	bool needs_init = log_sync_needs_init;
+	uint32_t min_seq = log_sync_min_seq;
 
-	(void)k_mutex_unlock(&ble_mutex);
-
-	if (conn == NULL || !hasio_log_notify_en || !log_sync_active) {
+	if (!can_sync) {
 		log_sync_active = false;
 		log_sync_needs_init = false;
+	} else if (needs_init) {
+		log_sync_needs_init = false;
+		log_sync_sent_count = 0U;
+	}
+	(void)k_mutex_unlock(&ble_mutex);
+
+	if (!can_sync) {
 		if (conn != NULL) {
 			bt_conn_unref(conn);
 		}
 		return;
 	}
 
-	if (log_sync_needs_init) {
-		log_sync_needs_init = false;
+	if (needs_init) {
 		(void)flash_log_flush();
-		flash_log_find_sync_start(log_sync_min_seq,
+		flash_log_find_sync_start(min_seq,
 					  &log_sync_file_idx,
 					  &log_sync_file_offset);
 		struct flash_log_info fl_start;
 
 		flash_log_get_info(&fl_start);
 		char start_msg[96];
-		int sn = snprintf(start_msg, sizeof(start_msg),
-				  "{\"type\":\"sync_start\",\"min_seq\":%u,\"next_seq\":%u,\"boot\":%u}",
-				  (unsigned int)log_sync_min_seq,
-				  (unsigned int)fl_start.next_seq,
-				  (unsigned int)fl_start.boot_id);
-		if (sn > 0) {
-			(void)bt_gatt_notify(conn, &hasio_companion_svc.attrs[6],
-					     start_msg, (uint16_t)sn);
+		uint16_t sn = clamp_snprintf_len(
+			snprintf(start_msg, sizeof(start_msg),
+				 "{\"type\":\"sync_start\",\"min_seq\":%u,\"next_seq\":%u,\"boot\":%u}",
+				 (unsigned int)min_seq,
+				 (unsigned int)fl_start.next_seq,
+				 (unsigned int)fl_start.boot_id),
+			sizeof(start_msg));
+		if (sn > 0U) {
+			(void)bt_gatt_notify(conn, HASIO_ATTR_LOG, start_msg, sn);
 		}
 		printk("[BLE][HASIO] Starting log sync from seq >= %u (file=%u, off=%u)\n",
-		       (unsigned int)log_sync_min_seq,
+		       (unsigned int)min_seq,
 		       (unsigned int)log_sync_file_idx,
 		       (unsigned int)log_sync_file_offset);
 	}
@@ -493,31 +525,34 @@ static void hasio_log_sync_work_fn(struct k_work *work)
 
 			/* Reached EOF on active log file -> send sync_done summary */
 			char eof_msg[96];
-			int en = snprintf(eof_msg, sizeof(eof_msg),
-					  "{\"type\":\"sync_done\",\"sent\":%u,\"next_seq\":%u,\"boot\":%u}",
-					  (unsigned int)log_sync_sent_count,
-					  (unsigned int)fl.next_seq,
-					  (unsigned int)fl.boot_id);
+			uint16_t en = clamp_snprintf_len(
+				snprintf(eof_msg, sizeof(eof_msg),
+					 "{\"type\":\"sync_done\",\"sent\":%u,\"next_seq\":%u,\"boot\":%u}",
+					 (unsigned int)log_sync_sent_count,
+					 (unsigned int)fl.next_seq,
+					 (unsigned int)fl.boot_id),
+				sizeof(eof_msg));
 
-			if (en > 0) {
-				int eof_err = bt_gatt_notify(conn, &hasio_companion_svc.attrs[6],
-							     eof_msg, (uint16_t)en);
+			if (en > 0U) {
+				int eof_err = bt_gatt_notify(conn, HASIO_ATTR_LOG, eof_msg, en);
+
 				if (eof_err == -ENOMEM || eof_err == -EAGAIN) {
 					/* TX queue full; retry sending sync_done on next tick */
 					break;
 				}
 			}
+			(void)k_mutex_lock(&ble_mutex, K_FOREVER);
 			log_sync_active = false;
+			(void)k_mutex_unlock(&ble_mutex);
 			bt_conn_unref(conn);
 			return;
 		}
 
-		if (seq < log_sync_min_seq) {
+		if (seq < min_seq) {
 			continue;
 		}
 
-		int err = bt_gatt_notify(conn, &hasio_companion_svc.attrs[6],
-					 line, (uint16_t)len);
+		int err = bt_gatt_notify(conn, HASIO_ATTR_LOG, line, (uint16_t)len);
 
 		if (err == -ENOMEM || err == -EAGAIN) {
 			/* Rewind file offset and retry on next work tick */
@@ -529,9 +564,40 @@ static void hasio_log_sync_work_fn(struct k_work *work)
 	}
 
 	bt_conn_unref(conn);
-	if (log_sync_active) {
+	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
+	bool still_active = log_sync_active && hasio_log_notify_en;
+
+	(void)k_mutex_unlock(&ble_mutex);
+	if (still_active) {
 		(void)k_work_reschedule(&hasio_log_sync_work, K_MSEC(15));
 	}
+}
+
+static bool parse_quiet_hours_args(const char *s, bool *en_out,
+				   uint16_t *start_out, uint16_t *end_out)
+{
+	char *endp = NULL;
+	unsigned long en = strtoul(s, &endp, 10);
+
+	if (endp == s || *endp != ':') {
+		return false;
+	}
+	const char *p2 = endp + 1;
+	unsigned long s_min = strtoul(p2, &endp, 10);
+
+	if (endp == p2 || *endp != ':') {
+		return false;
+	}
+	const char *p3 = endp + 1;
+	unsigned long e_min = strtoul(p3, &endp, 10);
+
+	if (endp == p3 || s_min >= 1440UL || e_min >= 1440UL) {
+		return false;
+	}
+	*en_out = (en != 0UL);
+	*start_out = (uint16_t)s_min;
+	*end_out = (uint16_t)e_min;
+	return true;
 }
 
 static ssize_t hasio_cmd_write_cb(struct bt_conn *conn, const struct bt_gatt_attr *attr,
@@ -561,11 +627,15 @@ static ssize_t hasio_cmd_write_cb(struct bt_conn *conn, const struct bt_gatt_att
 	}
 
 	char cmd[244];
+	size_t cmd_len = len;
 
 	memcpy(cmd, buf, len);
-	cmd[len] = '\0';
+	while (cmd_len > 0U && (cmd[cmd_len - 1U] == '\r' || cmd[cmd_len - 1U] == '\n')) {
+		cmd_len--;
+	}
+	cmd[cmd_len] = '\0';
 
-	if (strncmp(cmd, "FIND", 4) == 0) {
+	if (strncmp(cmd, "FIND", 4) == 0 && (cmd[4] == '\0' || cmd[4] == ':')) {
 		enum watch_tune_id tune = WATCH_TUNE_MAX_4KHZ_LOUD;
 
 		if (cmd[4] == ':' && cmd[5] >= '0' && cmd[5] < ('0' + (int)WATCH_TUNE_COUNT)) {
@@ -574,37 +644,39 @@ static ssize_t hasio_cmd_write_cb(struct bt_conn *conn, const struct bt_gatt_att
 		printk("[BLE][HASIO] Starting Find My Watch (tune=%u)\n", (unsigned int)tune);
 		feedback_mgr_start_find_my_watch(tune);
 		(void)k_work_reschedule(&hasio_telem_work, K_MSEC(20));
-	} else if (strncmp(cmd, "STOP", 4) == 0) {
+	} else if (strcmp(cmd, "STOP") == 0) {
 		printk("[BLE][HASIO] Stopping Find My Watch / melody\n");
 		feedback_mgr_stop_find_my_watch();
 		(void)k_work_reschedule(&hasio_telem_work, K_MSEC(20));
-	} else if (strncmp(cmd, "NOTIF_CLEAR", 11) == 0) {
+	} else if (strcmp(cmd, "NOTIF_CLEAR") == 0) {
 		printk("[BLE][HASIO] Dismissing ephemeral notification\n");
+		pairing_pin_popup_active = false;
 		notif_popup_dismiss();
 		(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
 		(void)k_work_reschedule(&hasio_telem_work, K_MSEC(20));
 	} else if (strncmp(cmd, "NOTIF:", 6) == 0) {
 		printk("[BLE][HASIO] Notification: %s\n", cmd + 6);
+		pairing_pin_popup_active = false;
 		notif_popup_show_wire(cmd + 6);
 		(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
 		(void)k_work_reschedule(&hasio_telem_work, K_MSEC(20));
 	} else if (strncmp(cmd, "QUIET:", 6) == 0) {
-		unsigned int en = 0U;
-		unsigned int s_min = 22U * 60U;
-		unsigned int e_min = 7U * 60U;
+		bool en = false;
+		uint16_t s_min = 22U * 60U;
+		uint16_t e_min = 7U * 60U;
 
-		if (sscanf(cmd + 6, "%u:%u:%u", &en, &s_min, &e_min) == 3 &&
-		    s_min < 1440U && e_min < 1440U) {
-			feedback_mgr_set_quiet_hours(en != 0U, (uint16_t)s_min, (uint16_t)e_min);
+		if (parse_quiet_hours_args(cmd + 6, &en, &s_min, &e_min)) {
+			feedback_mgr_set_quiet_hours(en, s_min, e_min);
 			printk("[BLE][HASIO] Quiet hours -> %s (%02u:%02u - %02u:%02u)\n",
-			       en ? "ON" : "OFF", s_min / 60U, s_min % 60U,
-			       e_min / 60U, e_min % 60U);
+			       en ? "ON" : "OFF",
+			       (unsigned int)(s_min / 60U), (unsigned int)(s_min % 60U),
+			       (unsigned int)(e_min / 60U), (unsigned int)(e_min % 60U));
 			(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
 		}
-	} else if (strncmp(cmd, "MEDIA_CLEAR", 11) == 0) {
+	} else if (strcmp(cmd, "MEDIA_CLEAR") == 0) {
 		media_app_clear();
 		(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
-	} else if (strncmp(cmd, "ART_CLEAR", 9) == 0) {
+	} else if (strcmp(cmd, "ART_CLEAR") == 0) {
 		media_app_clear_art();
 		(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
 	} else if (strncmp(cmd, "MEDIA:", 6) == 0) {
@@ -613,23 +685,25 @@ static ssize_t hasio_cmd_write_cb(struct bt_conn *conn, const struct bt_gatt_att
 	} else if (strncmp(cmd, "WEATHER:", 8) == 0) {
 		weather_app_handle_wire_meta(cmd + 8);
 		(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
-	} else if (strncmp(cmd, "LIGHT", 5) == 0) {
+	} else if (strcmp(cmd, "LIGHT") == 0) {
 		feedback_mgr_trigger_backlight_5s();
-	} else if (strncmp(cmd, "SNAP", 4) == 0) {
+	} else if (strcmp(cmd, "SNAP") == 0) {
 		(void)k_work_reschedule(&hasio_telem_work, K_MSEC(10));
-	} else if (strncmp(cmd, "UNPAIR", 6) == 0) {
+	} else if (strcmp(cmd, "UNPAIR") == 0) {
 		printk("[BLE][SMP] Unpair requested by companion app; clearing bonds\n");
 		(void)bt_unpair(BT_ID_DEFAULT, NULL);
-	} else if (strncmp(cmd, "SYNC", 4) == 0) {
+	} else if (strncmp(cmd, "SYNC", 4) == 0 && (cmd[4] == '\0' || cmd[4] == ':')) {
 		uint32_t min_seq = 0U;
 
 		if (cmd[4] == ':') {
 			min_seq = (uint32_t)strtoul(cmd + 5, NULL, 10);
 		}
+		(void)k_mutex_lock(&ble_mutex, K_FOREVER);
 		log_sync_min_seq = min_seq;
 		log_sync_sent_count = 0U;
 		log_sync_needs_init = true;
 		log_sync_active = true;
+		(void)k_mutex_unlock(&ble_mutex);
 		(void)k_work_reschedule(&hasio_log_sync_work, K_MSEC(5));
 	}
 
@@ -644,6 +718,7 @@ static struct bt_uuid_16 lti_disc_uuid = BT_UUID_INIT_16(BT_UUID_GATT_LTI_VAL);
 static struct bt_uuid_16 cts_disc_uuid = BT_UUID_INIT_16(BT_UUID_CTS_CURRENT_TIME_VAL);
 static struct bt_gatt_discover_params cts_disc_params;
 static struct bt_gatt_read_params cts_read_params;
+static bool cts_client_busy;
 
 static uint8_t cts_client_read_cb(struct bt_conn *conn, uint8_t err,
 				  struct bt_gatt_read_params *params,
@@ -652,6 +727,7 @@ static uint8_t cts_client_read_cb(struct bt_conn *conn, uint8_t err,
 	ARG_UNUSED(conn);
 	ARG_UNUSED(params);
 
+	cts_client_busy = false;
 	if (err == 0U && data != NULL && length >= 7U) {
 		(void)apply_cts_payload((const uint8_t *)data, length);
 	}
@@ -664,6 +740,7 @@ static uint8_t cts_client_discover_cb(struct bt_conn *conn, const struct bt_gatt
 	ARG_UNUSED(params);
 
 	if (attr == NULL) {
+		cts_client_busy = false;
 		return BT_GATT_ITER_STOP;
 	}
 
@@ -674,7 +751,9 @@ static uint8_t cts_client_discover_cb(struct bt_conn *conn, const struct bt_gatt
 	cts_read_params.handle_count = 1U;
 	cts_read_params.single.handle = val_handle;
 	cts_read_params.single.offset = 0U;
-	(void)bt_gatt_read(conn, &cts_read_params);
+	if (bt_gatt_read(conn, &cts_read_params) != 0) {
+		cts_client_busy = false;
+	}
 	return BT_GATT_ITER_STOP;
 }
 
@@ -686,7 +765,9 @@ static void start_discover_current_time(struct bt_conn *conn)
 	cts_disc_params.start_handle = BT_ATT_FIRST_ATTRIBUTE_HANDLE;
 	cts_disc_params.end_handle = BT_ATT_LAST_ATTRIBUTE_HANDLE;
 	cts_disc_params.type = BT_GATT_DISCOVER_CHARACTERISTIC;
-	(void)bt_gatt_discover(conn, &cts_disc_params);
+	if (bt_gatt_discover(conn, &cts_disc_params) != 0) {
+		cts_client_busy = false;
+	}
 }
 
 static uint8_t lti_client_read_cb(struct bt_conn *conn, uint8_t err,
@@ -731,8 +812,12 @@ static void cts_client_work_fn(struct k_work *work)
 	ARG_UNUSED(work);
 
 	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
-	struct bt_conn *conn = (active_conn != NULL) ? bt_conn_ref(active_conn) : NULL;
-
+	struct bt_conn *conn = (active_conn != NULL && !cts_client_busy)
+		? bt_conn_ref(active_conn)
+		: NULL;
+	if (conn != NULL) {
+		cts_client_busy = true;
+	}
 	(void)k_mutex_unlock(&ble_mutex);
 
 	if (conn == NULL) {
@@ -990,6 +1075,7 @@ static void on_bt_connected(struct bt_conn *conn, uint8_t err)
 	conn_start_uptime_ms = k_uptime_get();
 	refresh_conn_info_locked(conn);
 	bool fast = want_fast_gear;
+	enum watch_ble_mode mode = target_mode;
 
 	publish_ble_if_changed_locked(false);
 	(void)k_mutex_unlock(&ble_mutex);
@@ -1003,12 +1089,10 @@ static void on_bt_connected(struct bt_conn *conn, uint8_t err)
 	(void)k_work_reschedule(&cts_client_work, K_MSEC(2500));
 
 	/* If user switched mode to ON or OFF right as connection completed, apply cleanly */
-	if (target_mode != WATCH_BLE_MODE_ADV) {
+	if (mode != WATCH_BLE_MODE_ADV) {
 		(void)k_work_reschedule(&ble_apply_work, K_MSEC(20));
 	}
 }
-
-static bool pairing_pin_popup_active;
 
 static void dismiss_pairing_pin_popup_if_active(void)
 {
@@ -1065,6 +1149,8 @@ static void on_bt_disconnected(struct bt_conn *conn, uint8_t reason)
 	ARG_UNUSED(reason);
 
 	(void)k_work_cancel_delayable(&cts_client_work);
+	(void)k_work_cancel_delayable(&hasio_telem_work);
+	(void)k_work_cancel_delayable(&hasio_log_sync_work);
 	dismiss_pairing_pin_popup_if_active();
 	media_app_clear();
 
@@ -1073,6 +1159,11 @@ static void on_bt_disconnected(struct bt_conn *conn, uint8_t reason)
 		bt_conn_unref(active_conn);
 		active_conn = NULL;
 	}
+	hasio_telem_notify_en = false;
+	hasio_log_notify_en = false;
+	log_sync_active = false;
+	log_sync_needs_init = false;
+	cts_client_busy = false;
 	cur_rssi_dbm = -127;
 	conn_interval_1p25ms = 0U;
 	conn_latency = 0U;
@@ -1426,19 +1517,25 @@ void ble_mgr_notify_battery_level(uint8_t soc_pct)
 	if (soc_pct > 100U) {
 		soc_pct = 100U;
 	}
-	if (controller_enabled) {
+	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
+	bool en = controller_enabled;
+
+	(void)k_mutex_unlock(&ble_mutex);
+	if (en) {
 		(void)bt_bas_set_battery_level(soc_pct);
 	}
 }
 
-void ble_mgr_send_media_cmd(const char *action)
+static void send_hasio_app_cmd(const char *type, const char *action)
 {
-	if (action == NULL || !hasio_log_notify_en) {
+	if (action == NULL) {
 		return;
 	}
 
 	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
-	struct bt_conn *conn = (active_conn != NULL) ? bt_conn_ref(active_conn) : NULL;
+	struct bt_conn *conn = (active_conn != NULL && hasio_log_notify_en)
+		? bt_conn_ref(active_conn)
+		: NULL;
 
 	(void)k_mutex_unlock(&ble_mutex);
 
@@ -1447,36 +1544,24 @@ void ble_mgr_send_media_cmd(const char *action)
 	}
 
 	char msg[64];
-	int n = snprintf(msg, sizeof(msg), "{\"type\":\"media_cmd\",\"cmd\":\"%s\"}", action);
+	uint16_t len = clamp_snprintf_len(
+		snprintf(msg, sizeof(msg), "{\"type\":\"%s\",\"cmd\":\"%s\"}", type, action),
+		sizeof(msg));
 
-	if (n > 0) {
-		(void)bt_gatt_notify(conn, &hasio_companion_svc.attrs[6], msg, (uint16_t)n);
+	if (len > 0U) {
+		(void)bt_gatt_notify(conn, HASIO_ATTR_LOG, msg, len);
 	}
 	bt_conn_unref(conn);
 }
 
+void ble_mgr_send_media_cmd(const char *action)
+{
+	send_hasio_app_cmd("media_cmd", action);
+}
+
 void ble_mgr_send_weather_cmd(const char *action)
 {
-	if (action == NULL || !hasio_log_notify_en) {
-		return;
-	}
-
-	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
-	struct bt_conn *conn = (active_conn != NULL) ? bt_conn_ref(active_conn) : NULL;
-
-	(void)k_mutex_unlock(&ble_mutex);
-
-	if (conn == NULL) {
-		return;
-	}
-
-	char msg[64];
-	int n = snprintf(msg, sizeof(msg), "{\"type\":\"weather_cmd\",\"cmd\":\"%s\"}", action);
-
-	if (n > 0) {
-		(void)bt_gatt_notify(conn, &hasio_companion_svc.attrs[6], msg, (uint16_t)n);
-	}
-	bt_conn_unref(conn);
+	send_hasio_app_cmd("weather_cmd", action);
 }
 
 const char *ble_mgr_state_short_str(enum watch_ble_state state)

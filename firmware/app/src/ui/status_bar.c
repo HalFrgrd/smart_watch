@@ -8,7 +8,6 @@
 #include "ui/status_bar.h"
 #include "ui/gfx.h"
 #include "ui/fonts.h"
-#include "managers/ble_mgr.h"
 #include "managers/feedback_mgr.h"
 #include "managers/time_mgr.h"
 
@@ -34,19 +33,19 @@ static void draw_muted_speaker_icon(uint16_t x, uint16_t y)
 static void draw_quiet_moon_icon(uint16_t x, uint16_t y)
 {
 	/* Crisp 9x12 outlined crescent moon (matches status bar pill/battery style) */
-	static const char *const rows[12] = {
-		"...KKKKKK",
-		"..KYYYK..",
-		".KYYYK...",
-		"KYYYK....",
-		"KYYYK....",
-		"KYYYK....",
-		"KYYYK....",
-		"KYYYK....",
-		"KYYYK....",
-		".KYYYK...",
-		"..KYYYK..",
-		"...KKKKKK",
+	static const char rows[12][9] = {
+		{ '.', '.', '.', 'K', 'K', 'K', 'K', 'K', 'K' },
+		{ '.', '.', 'K', 'Y', 'Y', 'Y', 'K', '.', '.' },
+		{ '.', 'K', 'Y', 'Y', 'Y', 'K', '.', '.', '.' },
+		{ 'K', 'Y', 'Y', 'Y', 'K', '.', '.', '.', '.' },
+		{ 'K', 'Y', 'Y', 'Y', 'K', '.', '.', '.', '.' },
+		{ 'K', 'Y', 'Y', 'Y', 'K', '.', '.', '.', '.' },
+		{ 'K', 'Y', 'Y', 'Y', 'K', '.', '.', '.', '.' },
+		{ 'K', 'Y', 'Y', 'Y', 'K', '.', '.', '.', '.' },
+		{ 'K', 'Y', 'Y', 'Y', 'K', '.', '.', '.', '.' },
+		{ '.', 'K', 'Y', 'Y', 'Y', 'K', '.', '.', '.' },
+		{ '.', '.', 'K', 'Y', 'Y', 'Y', 'K', '.', '.' },
+		{ '.', '.', '.', 'K', 'K', 'K', 'K', 'K', 'K' },
 	};
 
 	for (uint16_t r = 0U; r < 12U; r++) {
@@ -70,7 +69,7 @@ void ui_draw_status_bar(const struct watch_ble_msg *ble,
 	gfx_fill_rect(0U, 22U, LPM_WIDTH, 2U, LPM_BLACK);
 
 	/* 1. Left: BLE Status Pill (`BLE:OFF`, `BLE:ON`, `BLE:ADV`, `BLE:CON`) */
-	uint8_t ble_fill = LPM_WHITE;
+	uint8_t ble_fill = LPM_RED;
 	const char *ble_label = "BLE:OFF";
 
 	if (ble != NULL) {
@@ -89,8 +88,6 @@ void ui_draw_status_bar(const struct watch_ble_msg *ble,
 			break;
 		case WATCH_BLE_STATE_OFF:
 		default:
-			ble_fill = LPM_RED;
-			ble_label = "BLE:OFF";
 			break;
 		}
 	}
@@ -99,7 +96,7 @@ void ui_draw_status_bar(const struct watch_ble_msg *ble,
 	gfx_fill_chamfer_box(10U, 3U, 50U, 15U, ble_fill, LPM_BLACK);
 	ui_draw_text(14U, 7U, ble_label, LPM_BLACK, ble_fill, 1U);
 
-	/* 2. Center: USB Trident Icon when VBUS is present + Muted Speaker Icon when Sound OFF */
+	/* 2. Center: USB Trident Icon when VBUS is present + Muted Speaker / Quiet Moon */
 	int soc_int = 50;
 	bool charging = false;
 	bool usb_drawn = false;
@@ -174,19 +171,18 @@ void ui_draw_backlight_time_popup(void)
 
 	time_mgr_get_now(&now);
 
-	char h0[2] = { (char)('0' + ((now.hour / 10U) % 10U)), '\0' };
-	char h1[2] = { (char)('0' + (now.hour % 10U)), '\0' };
-	char m0[2] = { (char)('0' + ((now.min / 10U) % 10U)), '\0' };
-	char m1[2] = { (char)('0' + (now.min % 10U)), '\0' };
+	char hh[3] = {
+		(char)('0' + ((now.hour / 10U) % 10U)),
+		(char)('0' + (now.hour % 10U)),
+		'\0'
+	};
+	char mm[3] = {
+		(char)('0' + ((now.min / 10U) % 10U)),
+		(char)('0' + (now.min % 10U)),
+		'\0'
+	};
 
-	/* Tightly cluster 5x7 digits (1 px horizontal & vertical gap) around (cx=161, cy=122) */
-	const uint16_t x_d0 = (uint16_t)(cx - 5);
-	const uint16_t x_d1 = (uint16_t)(cx + 1);
-	const uint16_t y_hr = (uint16_t)(cy - 7);
-	const uint16_t y_mn = (uint16_t)(cy + 1);
-
-	ui_draw_text(x_d0, y_hr, h0, LPM_BLACK, LPM_WHITE, 1U);
-	ui_draw_text(x_d1, y_hr, h1, LPM_BLACK, LPM_WHITE, 1U);
-	ui_draw_text(x_d0, y_mn, m0, LPM_BLACK, LPM_WHITE, 1U);
-	ui_draw_text(x_d1, y_mn, m1, LPM_BLACK, LPM_WHITE, 1U);
+	/* Tightly cluster 5x7 digits (1 px horizontal & vertical gap) around (cx=160, cy=117) */
+	ui_draw_text((uint16_t)(cx - 5), (uint16_t)(cy - 7), hh, LPM_BLACK, LPM_WHITE, 1U);
+	ui_draw_text((uint16_t)(cx - 5), (uint16_t)(cy + 1), mm, LPM_BLACK, LPM_WHITE, 1U);
 }

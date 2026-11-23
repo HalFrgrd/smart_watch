@@ -63,7 +63,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Widget _buildConnectionCard(BuildContext context, HasioLiveTelemetry? live) {
     final (stageLabel, stageColor) = switch (ble.stage) {
-      HasioConnectionStage.connected => ('Connected', WatchTheme.statusGreen),
+      HasioConnectionStage.connected => ble.isBonding
+          ? ('Pairing — Enter 6-digit PIN from watch...', WatchTheme.accentAmber)
+          : ble.isEncryptedBond
+              ? ('Connected · Encrypted (AES-128)', WatchTheme.statusGreen)
+              : ('Connected', WatchTheme.statusGreen),
       HasioConnectionStage.autoReconnecting => (
         'Auto-reconnecting...',
         WatchTheme.accentAmber,
@@ -109,7 +113,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     : Icons.bluetooth_disabled,
               ),
             ),
-            title: const Text('SW-rev13'),
+            title: const Text(HasioUuids.watchDeviceName),
             subtitle: Text(
               stageLabel,
               style: TextStyle(
@@ -174,16 +178,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
+  String _formatAgo(DateTime now, DateTime past) {
+    final sec = now.difference(past).inSeconds.clamp(0, 9999999);
+    if (sec < 60) {
+      return '${sec}s ago';
+    } else if (sec < 3600) {
+      return '${sec ~/ 60}m ${sec % 60}s ago';
+    } else {
+      final min = sec ~/ 60;
+      return '${min ~/ 60}h ${min % 60}m ago';
+    }
+  }
+
   Widget _buildClockCtsSyncCard(
     BuildContext context,
     HasioLiveTelemetry? live,
   ) {
     final now = DateTime.now();
     final hasEpoch = live != null && live.watchUtcEpochMs > 0;
-    final watchDt = hasEpoch ? live.watchLocalTimeAt(now) : null;
-    final watchTimeStr = watchDt != null
-        ? DateFormat('HH:mm:ss').format(watchDt)
-        : '--:--:--';
+    final lastHeardStr = hasEpoch ? _formatAgo(now, live.timestamp) : '--';
 
     String errStr = '--';
     Color errColor = WatchTheme.textPrimary;
@@ -200,17 +213,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       }
     }
 
-    String sinceSyncStr = 'Not synced';
-    if (ble.lastCtsSync != null) {
-      final diff = now.difference(ble.lastCtsSync!);
-      if (diff.inSeconds < 60) {
-        sinceSyncStr = '${diff.inSeconds}s ago';
-      } else if (diff.inMinutes < 60) {
-        sinceSyncStr = '${diff.inMinutes}m ${diff.inSeconds % 60}s ago';
-      } else {
-        sinceSyncStr = '${diff.inHours}h ${diff.inMinutes % 60}m ago';
-      }
-    }
+    final sinceSyncStr = ble.lastCtsSync != null
+        ? _formatAgo(now, ble.lastCtsSync!)
+        : 'Not synced';
 
     return SettingsGroupCard(
       child: Column(
@@ -239,11 +244,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: Row(
               children: [
                 Expanded(
-                  child: _buildSubMetric('Watch Time', watchTimeStr),
+                  child: _buildSubMetric('Last Heard', lastHeardStr),
                 ),
                 Expanded(
                   child: _buildSubMetric(
-                    'Clock Error',
+                    'Last Clock Error',
                     errStr,
                     valueColor: errColor,
                   ),

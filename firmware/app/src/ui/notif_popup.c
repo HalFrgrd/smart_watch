@@ -204,6 +204,16 @@ void notif_popup_show_wire(const char *payload)
 	notif_popup_show(urgent, src, ttl, bdy);
 }
 
+void notif_popup_show_pairing_pin(uint32_t passkey)
+{
+	char pin_title[24];
+
+	snprintf(pin_title, sizeof(pin_title), "PIN: %06u", (unsigned int)(passkey % 1000000U));
+	notif_popup_show(false, "Bluetooth Pairing", pin_title,
+			 "Enter this 6-digit PIN on your phone to pair and encrypt.");
+	notif_expire_ms = k_uptime_get() + 45000LL;
+}
+
 void notif_popup_dismiss(void)
 {
 	if (!notif_active) {

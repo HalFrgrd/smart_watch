@@ -44,6 +44,7 @@
 #include <zephyr/sys/util.h>
 
 #define BLE_MODE_SETTINGS_KEY "sw/ble_mode"
+#define BLE_SMP_L3_MIGRATED_KEY "sw/smp_l3_v1"
 
 static const struct bt_data ad_packets[] = {
 	BT_DATA_BYTES(BT_DATA_FLAGS, (BT_LE_AD_GENERAL | BT_LE_AD_NO_BREDR)),
@@ -236,11 +237,11 @@ BT_GATT_SERVICE_DEFINE(watch_cts_svc,
 	BT_GATT_PRIMARY_SERVICE(BT_UUID_CTS),
 	BT_GATT_CHARACTERISTIC(BT_UUID_CTS_CURRENT_TIME,
 			       BT_GATT_CHRC_READ | BT_GATT_CHRC_WRITE,
-			       BT_GATT_PERM_READ | BT_GATT_PERM_WRITE,
+			       BT_GATT_PERM_READ | BT_GATT_PERM_WRITE_AUTHEN,
 			       cts_read_cb, cts_write_cb, NULL),
 	BT_GATT_CHARACTERISTIC(BT_UUID_DECLARE_16(BT_UUID_GATT_LTI_VAL),
 			       BT_GATT_CHRC_READ | BT_GATT_CHRC_WRITE,
-			       BT_GATT_PERM_READ | BT_GATT_PERM_WRITE,
+			       BT_GATT_PERM_READ | BT_GATT_PERM_WRITE_AUTHEN,
 			       lti_read_cb, lti_write_cb, NULL),
 );
 
@@ -366,18 +367,20 @@ BT_GATT_SERVICE_DEFINE(hasio_companion_svc,
 	BT_GATT_PRIMARY_SERVICE(&hasio_svc_uuid),
 	BT_GATT_CHARACTERISTIC(&hasio_telem_uuid.uuid,
 			       BT_GATT_CHRC_READ | BT_GATT_CHRC_NOTIFY,
-			       BT_GATT_PERM_READ,
+			       BT_GATT_PERM_READ_AUTHEN,
 			       hasio_telem_read_cb, NULL, NULL),
-	BT_GATT_CCC(hasio_telem_ccc_changed, BT_GATT_PERM_READ | BT_GATT_PERM_WRITE),
+	BT_GATT_CCC(hasio_telem_ccc_changed,
+		    BT_GATT_PERM_READ_AUTHEN | BT_GATT_PERM_WRITE_AUTHEN),
 	BT_GATT_CHARACTERISTIC(&hasio_cmd_uuid.uuid,
 			       BT_GATT_CHRC_WRITE | BT_GATT_CHRC_WRITE_WITHOUT_RESP,
-			       BT_GATT_PERM_WRITE,
+			       BT_GATT_PERM_WRITE_AUTHEN,
 			       NULL, hasio_cmd_write_cb, NULL),
 	BT_GATT_CHARACTERISTIC(&hasio_log_uuid.uuid,
 			       BT_GATT_CHRC_NOTIFY,
 			       BT_GATT_PERM_NONE,
 			       NULL, NULL, NULL),
-	BT_GATT_CCC(hasio_log_ccc_changed, BT_GATT_PERM_READ | BT_GATT_PERM_WRITE),
+	BT_GATT_CCC(hasio_log_ccc_changed,
+		    BT_GATT_PERM_READ_AUTHEN | BT_GATT_PERM_WRITE_AUTHEN),
 );
 
 static void hasio_telem_work_fn(struct k_work *work)
@@ -952,7 +955,7 @@ static void on_bt_connected(struct bt_conn *conn, uint8_t err)
 
 	update_conn_gear(conn, fast);
 
-	/* Start periodic RSSI sampling while connected */
+	/* Take initial RSSI sample on connect */
 	(void)k_work_reschedule(&ble_rssi_work, K_MSEC(100));
 
 	/* Fallback GATT Client CTS discovery if peer doesn't push 0x2A2B within 2.5s */
@@ -964,12 +967,64 @@ static void on_bt_connected(struct bt_conn *conn, uint8_t err)
 	}
 }
 
+static bool pairing_pin_popup_active;
+
+static void dismiss_pairing_pin_popup_if_active(void)
+{
+	if (pairing_pin_popup_active) {
+		pairing_pin_popup_active = false;
+		notif_popup_dismiss();
+		(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
+	}
+}
+
+static void on_auth_passkey_display(struct bt_conn *conn, unsigned int passkey)
+{
+	ARG_UNUSED(conn);
+	printk("[BLE][SMP] Passkey display -> %06u\n", passkey);
+	pairing_pin_popup_active = true;
+	notif_popup_show_pairing_pin((uint32_t)passkey);
+	(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
+}
+
+static void on_auth_cancel(struct bt_conn *conn)
+{
+	ARG_UNUSED(conn);
+	printk("[BLE][SMP] Pairing cancelled\n");
+	dismiss_pairing_pin_popup_if_active();
+}
+
+static void on_pairing_complete(struct bt_conn *conn, bool bonded)
+{
+	ARG_UNUSED(conn);
+	printk("[BLE][SMP] Pairing complete (bonded=%u)\n", bonded ? 1U : 0U);
+	dismiss_pairing_pin_popup_if_active();
+}
+
+static void on_pairing_failed(struct bt_conn *conn, enum bt_security_err reason)
+{
+	ARG_UNUSED(conn);
+	printk("[BLE][SMP] Pairing failed (reason=%d)\n", (int)reason);
+	dismiss_pairing_pin_popup_if_active();
+}
+
+static struct bt_conn_auth_cb watch_auth_cbs = {
+	.passkey_display = on_auth_passkey_display,
+	.cancel = on_auth_cancel,
+};
+
+static struct bt_conn_auth_info_cb watch_auth_info_cbs = {
+	.pairing_complete = on_pairing_complete,
+	.pairing_failed = on_pairing_failed,
+};
+
 static void on_bt_disconnected(struct bt_conn *conn, uint8_t reason)
 {
 	ARG_UNUSED(conn);
 	ARG_UNUSED(reason);
 
 	(void)k_work_cancel_delayable(&cts_client_work);
+	dismiss_pairing_pin_popup_if_active();
 	media_app_clear();
 
 	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
@@ -1000,21 +1055,22 @@ static void on_bt_disconnected(struct bt_conn *conn, uint8_t reason)
 static void on_bt_security_changed(struct bt_conn *conn, bt_security_t level,
 				   enum bt_security_err err)
 {
-	if (err == BT_SECURITY_ERR_PIN_OR_KEY_MISSING) {
+	if (err == BT_SECURITY_ERR_PIN_OR_KEY_MISSING ||
+	    err == BT_SECURITY_ERR_AUTH_REQUIREMENT) {
 		const bt_addr_le_t *dst = bt_conn_get_dst(conn);
 
 		if (dst != NULL) {
-			printk("[BLE][SMP] Peer key missing; clearing stale bond and re-pairing\n");
+			printk("[BLE][SMP] Key missing or unauthenticated (%d); clearing bond and requesting L3 PIN pairing\n",
+			       (int)err);
 			(void)bt_unpair(BT_ID_DEFAULT, dst);
-			(void)bt_conn_set_security(conn, BT_SECURITY_L2);
+			(void)bt_conn_set_security(conn, BT_SECURITY_L3);
 		}
 		return;
 	}
 
 	if (err == BT_SECURITY_ERR_SUCCESS && level >= BT_SECURITY_L2) {
-		printk("[BLE][SMP] Link encrypted (L%u); refreshing CTS sync\n",
-		       (unsigned int)level);
-		(void)k_work_reschedule(&cts_client_work, K_MSEC(200));
+		dismiss_pairing_pin_popup_if_active();
+		printk("[BLE][SMP] Link encrypted (L%u)\n", (unsigned int)level);
 	}
 }
 
@@ -1070,6 +1126,16 @@ static void ble_apply_work_fn(struct k_work *work)
 		if (IS_ENABLED(CONFIG_BT_SETTINGS) && !bt_settings_loaded) {
 			(void)settings_load_subtree("bt");
 			bt_settings_loaded = true;
+
+			uint8_t l3_mig = 0U;
+
+			if (settings_load_one(BLE_SMP_L3_MIGRATED_KEY, &l3_mig, sizeof(l3_mig)) !=
+			    (ssize_t)sizeof(l3_mig) || l3_mig != 1U) {
+				printk("[BLE][SMP] Clearing pre-L3 unauthenticated bonds to enforce 6-digit PIN pairing\n");
+				(void)bt_unpair(BT_ID_DEFAULT, NULL);
+				l3_mig = 1U;
+				(void)settings_save_one(BLE_SMP_L3_MIGRATED_KEY, &l3_mig, sizeof(l3_mig));
+			}
 		}
 	}
 
@@ -1119,6 +1185,9 @@ static void ble_apply_work_fn(struct k_work *work)
 
 int ble_mgr_init(void)
 {
+	(void)bt_conn_auth_cb_register(&watch_auth_cbs);
+	(void)bt_conn_auth_info_cb_register(&watch_auth_info_cbs);
+
 	if (IS_ENABLED(CONFIG_SETTINGS)) {
 		uint8_t saved_mode = (uint8_t)WATCH_BLE_MODE_ADV;
 

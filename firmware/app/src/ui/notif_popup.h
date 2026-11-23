@@ -21,6 +21,9 @@ void notif_popup_show(bool urgent, const char *source,
 /* Parse wire payload: "<urgency>:<source>|<title>|<body>" */
 void notif_popup_show_wire(const char *payload);
 
+/* Display 6-digit Bluetooth SMP passkey PIN during authenticated pairing */
+void notif_popup_show_pairing_pin(uint32_t passkey);
+
 /* Dismiss active notification and stop any active urgent buzzer alert */
 void notif_popup_dismiss(void);
 

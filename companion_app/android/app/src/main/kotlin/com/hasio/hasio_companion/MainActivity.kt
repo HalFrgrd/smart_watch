@@ -81,7 +81,7 @@ class MainActivity : FlutterActivity() {
                     val urgent = call.argument<Boolean>("urgent") ?: false
                     val title = call.argument<String>("title") ?: "System Test Alert"
                     val body = call.argument<String>("body")
-                        ?: "This is a real Android OS notification intercepted and sent to SW-rev13."
+                        ?: "This is a real Android OS notification intercepted and sent to Hasio Rev13 Alpha."
                     postSystemNotification(urgent, title, body)
                     result.success(true)
                 }

@@ -1,7 +1,8 @@
 import 'dart:convert';
 
 class HasioUuids {
-  static const String watchDeviceName = 'SW-rev13';
+  static const String watchDeviceName = 'Hasio Rev13 Alpha';
+  static const String legacyWatchDeviceName = 'SW-rev13';
 
   // Standard Bluetooth SIG Services
   static const String ctsService = '1805';

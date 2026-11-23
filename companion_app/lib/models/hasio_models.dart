@@ -238,3 +238,49 @@ class HasioInstalledApp {
     this.isSystem = false,
   });
 }
+
+class HasioGattCharInfo {
+  final String name;
+  final String uuidDisplay;
+  final String propertiesLabel;
+
+  const HasioGattCharInfo({
+    required this.name,
+    required this.uuidDisplay,
+    required this.propertiesLabel,
+  });
+}
+
+class HasioGattServiceInfo {
+  final String name;
+  final String uuidDisplay;
+  final bool isPrimary;
+  final List<HasioGattCharInfo> characteristics;
+
+  const HasioGattServiceInfo({
+    required this.name,
+    required this.uuidDisplay,
+    this.isPrimary = true,
+    required this.characteristics,
+  });
+}
+
+class HasioSentNotification {
+  final DateTime timestamp;
+  final bool urgent;
+  final bool silent;
+  final String source;
+  final String title;
+  final String body;
+  final String? packageName;
+
+  const HasioSentNotification({
+    required this.timestamp,
+    required this.urgent,
+    required this.silent,
+    required this.source,
+    required this.title,
+    required this.body,
+    this.packageName,
+  });
+}

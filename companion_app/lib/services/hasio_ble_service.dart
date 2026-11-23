@@ -66,6 +66,7 @@ class HasioBleService extends ChangeNotifier {
   final List<HasioLogRecord> _logRecords = [];
   final Set<String> _logDedupKeys = {};
   final List<HasioDebugLogEntry> _debugLogs = [];
+  final List<HasioSentNotification> _sentNotifications = [];
 
   bool _syncInProgress = false;
   bool _syncSuccessHold = false;
@@ -97,6 +98,7 @@ class HasioBleService extends ChangeNotifier {
   int _sessionConnectCount = 0;
   int? _negotiatedMtu;
   List<String> _discoveredServiceNames = [];
+  List<HasioGattServiceInfo> _discoveredServices = [];
   int _periodicSyncMinutes = 15; // 15, 30, 60, or 0 (manual only)
   bool _connectInFlight = false;
   bool _gattSetupInFlight = false;
@@ -123,6 +125,8 @@ class HasioBleService extends ChangeNotifier {
   int? get negotiatedMtu => _negotiatedMtu;
   List<String> get discoveredServiceNames =>
       List.unmodifiable(_discoveredServiceNames);
+  List<HasioGattServiceInfo> get discoveredServices =>
+      List.unmodifiable(_discoveredServices);
   int get periodicSyncMinutes => _periodicSyncMinutes;
   String? get savedMacAddress => _device?.remoteId.str ?? _savedDeviceId;
   HasioLiveTelemetry? get live => _live;
@@ -152,6 +156,25 @@ class HasioBleService extends ChangeNotifier {
   List<int> get rssiHistory => List.unmodifiable(_rssiHistory);
   List<HasioLogRecord> get logRecords => List.unmodifiable(_logRecords);
   List<HasioDebugLogEntry> get debugLogs => List.unmodifiable(_debugLogs);
+
+  static const Duration _notifHistoryMaxAge = Duration(minutes: 30);
+
+  void _pruneOldSentNotifications() {
+    final cutoff = DateTime.now().subtract(_notifHistoryMaxAge);
+    _sentNotifications.removeWhere((n) => n.timestamp.isBefore(cutoff));
+  }
+
+  List<HasioSentNotification> get recentSentNotifications {
+    final cutoff = DateTime.now().subtract(_notifHistoryMaxAge);
+    return List.unmodifiable(
+      _sentNotifications.where((n) => !n.timestamp.isBefore(cutoff)),
+    );
+  }
+
+  void clearSentNotifications() {
+    _sentNotifications.clear();
+    notifyListeners();
+  }
   bool get syncInProgress => _syncInProgress;
   bool get syncSuccessHold => _syncSuccessHold;
   bool get showSyncBanner => _syncInProgress || _syncSuccessHold;
@@ -307,6 +330,7 @@ class HasioBleService extends ChangeNotifier {
           source: source,
           title: title,
           body: body,
+          packageName: pkg.isNotEmpty ? pkg : null,
         );
       }
     } else if (call.method == 'onSystemCallEnded') {
@@ -421,7 +445,7 @@ class HasioBleService extends ChangeNotifier {
 
         await char.write(pkt, withoutResponse: true);
       }
-      _log('MEDIA', 'Streamed 72x72 8-color dithered album art (2,592 B in 12 BLE chunks)');
+      _log('MEDIA', 'Streamed 72x72 8-colour dithered album art (2,592 B in 12 BLE chunks)');
     } catch (e) {
       _log('ERR', 'Album art BLE stream interrupted: $e');
     }
@@ -826,15 +850,9 @@ class HasioBleService extends ChangeNotifier {
 
       final services = await device.discoverServices();
       _log('BLE', 'Discovered ${services.length} GATT services');
-      _discoveredServiceNames = services.map((s) {
-        final u = s.uuid.str.toLowerCase();
-        if (u == HasioUuids.hasioService) return 'Hasio Companion';
-        if (u.contains(HasioUuids.ctsService)) return 'Current Time (0x1805)';
-        if (u.contains(HasioUuids.basService)) return 'Battery (0x180F)';
-        if (u.contains('1800')) return 'Generic Access (0x1800)';
-        if (u.contains('1801')) return 'Generic Attribute (0x1801)';
-        return u.toUpperCase();
-      }).toList();
+      _discoveredServices = services.map(_buildGattServiceInfo).toList();
+      _discoveredServiceNames =
+          _discoveredServices.map((s) => s.name).toList();
 
       _ctsTimeChar = null;
       _ctsLtiChar = null;
@@ -1452,12 +1470,25 @@ class HasioBleService extends ChangeNotifier {
     return sb.toString().trim();
   }
 
+  Future<void> resendNotification(HasioSentNotification item) async {
+    await sendNotification(
+      urgent: item.urgent,
+      source: item.source,
+      title: item.title,
+      body: item.body,
+      packageName: item.packageName,
+      recordHistory: false,
+    );
+  }
+
   Future<void> sendNotification({
     required bool urgent,
     required String source,
     required String title,
     required String body,
     bool? silent,
+    String? packageName,
+    bool recordHistory = true,
   }) async {
     final cleanSrc = _encodeWatchText(source, keepNewlines: false);
     final cleanTitle = _encodeWatchText(title, keepNewlines: false);
@@ -1469,10 +1500,102 @@ class HasioBleService extends ChangeNotifier {
       wire = wire.substring(0, 240);
     }
     await sendHasioCommand(wire);
+    if (recordHistory) {
+      _pruneOldSentNotifications();
+      _sentNotifications.insert(
+        0,
+        HasioSentNotification(
+          timestamp: DateTime.now(),
+          urgent: urgent,
+          silent: isSilent,
+          source: source,
+          title: title,
+          body: body,
+          packageName: packageName,
+        ),
+      );
+      notifyListeners();
+    }
   }
 
   Future<void> dismissWatchNotification() async {
     await sendHasioCommand('NOTIF_CLEAR');
+  }
+
+  static String _formatGattUuid(String raw) {
+    final lower = raw.toLowerCase();
+    if (lower.length == 4) {
+      return '0x${lower.toUpperCase()}';
+    }
+    if (lower.startsWith('0000') &&
+        lower.endsWith('-0000-1000-8000-00805f9b34fb') &&
+        lower.length == 36) {
+      return '0x${lower.substring(4, 8).toUpperCase()}';
+    }
+    return lower.toUpperCase();
+  }
+
+  static String _resolveGattServiceName(String rawUuid) {
+    final u = rawUuid.toLowerCase();
+    if (u == HasioUuids.hasioService) return 'Hasio Companion Service';
+    final short = _formatGattUuid(u);
+    return switch (short) {
+      '0x1800' => 'Generic Access',
+      '0x1801' => 'Generic Attribute',
+      '0x1805' => 'Current Time Service',
+      '0x180F' => 'Battery Service',
+      '0x180A' => 'Device Information',
+      '0x1802' => 'Immediate Alert',
+      _ => 'Unknown Service',
+    };
+  }
+
+  static String _resolveGattCharName(String rawUuid) {
+    final u = rawUuid.toLowerCase();
+    if (u == HasioUuids.hasioTelemetryChar) return 'Live Telemetry';
+    if (u == HasioUuids.hasioCommandChar) return 'Hasio Command';
+    if (u == HasioUuids.hasioLogStreamChar) return 'Log Sync Stream';
+    final short = _formatGattUuid(u);
+    return switch (short) {
+      '0x2A00' => 'Device Name',
+      '0x2A01' => 'Appearance',
+      '0x2A04' => 'Peripheral Preferred Connection Parameters',
+      '0x2A05' => 'Service Changed',
+      '0x2A0F' => 'Local Time Information',
+      '0x2A19' => 'Battery Level',
+      '0x2A2B' => 'Current Time',
+      '0x2B29' => 'Client Supported Features',
+      '0x2B2A' => 'Database Hash',
+      '0x2B3A' => 'Server Supported Features',
+      _ => 'Unknown Characteristic',
+    };
+  }
+
+  static HasioGattServiceInfo _buildGattServiceInfo(BluetoothService svc) {
+    final rawUuid = svc.uuid.str;
+    final chars = svc.characteristics.map((c) {
+      final p = c.properties;
+      final props = <String>[];
+      if (p.broadcast) props.add('BROADCAST');
+      if (p.read) props.add('READ');
+      if (p.writeWithoutResponse) props.add('WRITE NO RESPONSE');
+      if (p.write) props.add('WRITE');
+      if (p.notify) props.add('NOTIFY');
+      if (p.indicate) props.add('INDICATE');
+      if (p.authenticatedSignedWrites) props.add('SIGNED WRITE');
+      return HasioGattCharInfo(
+        name: _resolveGattCharName(c.uuid.str),
+        uuidDisplay: _formatGattUuid(c.uuid.str),
+        propertiesLabel: props.isEmpty ? 'NONE' : props.join(', '),
+      );
+    }).toList();
+
+    return HasioGattServiceInfo(
+      name: _resolveGattServiceName(rawUuid),
+      uuidDisplay: _formatGattUuid(rawUuid),
+      isPrimary: svc.isPrimary,
+      characteristics: chars,
+    );
   }
 
   void _reschedulePeriodicSyncTimer() {
@@ -1531,6 +1654,7 @@ class HasioBleService extends ChangeNotifier {
     _bondState = BluetoothBondState.none;
     _negotiatedMtu = null;
     _discoveredServiceNames = [];
+    _discoveredServices = [];
     _rssiHistory.clear();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_prefKeyLastDeviceId);

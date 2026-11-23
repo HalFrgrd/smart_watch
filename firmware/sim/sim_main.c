@@ -204,6 +204,16 @@ static int run_headless_snap(const char *out_dir)
 
 		if (strcmp(cur_app->name, "Weather") == 0 &&
 		    cur_app->on_input != NULL && cur_app->on_render != NULL) {
+			/* Press SW_1 Top-Right to toggle to 60-min forecast summary */
+			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			cur_app->on_render(current_pwr_state());
+			snprintf(path, sizeof(path), "%s/01_weather_60m.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+				printf("[SIM] Saved %s\n", path);
+			}
+			/* Toggle back to 48h summary */
+			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
+
 			/* Press SW_3 Bottom-Left to switch vertically to Dark Rain Radar mode */
 			dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
 			cur_app->on_render(current_pwr_state());

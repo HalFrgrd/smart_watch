@@ -40,9 +40,10 @@ class _ConnectionSettingsScreenState extends State<ConnectionSettingsScreen> {
     if (s < 3600) return '${s ~/ 60}m ${s % 60}s';
     final h = s ~/ 3600;
     final m = (s % 3600) ~/ 60;
-    if (h < 24) return '${h}h ${m}m';
+    final remS = s % 60;
+    if (h < 24) return '${h}h ${m}m ${remS}s';
     final d = h ~/ 24;
-    return '${d}d ${h % 24}h';
+    return '${d}d ${h % 24}h ${m}m ${remS}s';
   }
 
   Color _rssiColor(int? rssi) {
@@ -51,6 +52,58 @@ class _ConnectionSettingsScreenState extends State<ConnectionSettingsScreen> {
     if (rssi >= -72) return WatchTheme.plotBlue;
     if (rssi >= -84) return WatchTheme.accentAmber;
     return WatchTheme.alertRed;
+  }
+
+  Future<void> _showConnectionParamsInfo() async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Connection Parameters'),
+        content: const SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Connection Interval (ms)',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              SizedBox(height: 2),
+              Text(
+                'How often the phone and watch radios wake to exchange BLE packets. Shorter intervals give faster response and higher sync speed; longer intervals save battery.',
+                style: TextStyle(fontSize: 13.5, color: WatchTheme.textMuted),
+              ),
+              SizedBox(height: 12),
+              Text(
+                'Peripheral Latency',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              SizedBox(height: 2),
+              Text(
+                'How many consecutive connection events the watch is allowed to skip when it has no data to send. A latency of 14 lets the watch sleep through 14 out of 15 intervals while idle (~0.7–0.9 s wakeup period).',
+                style: TextStyle(fontSize: 13.5, color: WatchTheme.textMuted),
+              ),
+              SizedBox(height: 12),
+              Text(
+                'Power Gear',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              SizedBox(height: 2),
+              Text(
+                'Fast Gear (USB Docked) requests 15–30 ms with latency 0 for maximum speed while charging. Low-Power Gear (Battery) switches to 45–60 ms with latency 14 and a 6 s timeout to extend battery life.',
+                style: TextStyle(fontSize: 13.5, color: WatchTheme.textMuted),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          FilledButton.tonal(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Got it'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _confirmForgetWatch() async {
@@ -87,16 +140,154 @@ class _ConnectionSettingsScreenState extends State<ConnectionSettingsScreen> {
     }
   }
 
+  Widget _buildGattServiceTile(HasioGattServiceInfo svc) {
+    return Theme(
+      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+      child: ExpansionTile(
+        tilePadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 2),
+        childrenPadding: const EdgeInsets.fromLTRB(28, 0, 18, 12),
+        title: Text(
+          svc.name,
+          style: const TextStyle(
+            fontSize: 15.5,
+            fontWeight: FontWeight.w600,
+            color: WatchTheme.textPrimary,
+          ),
+        ),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text.rich(
+                TextSpan(
+                  children: [
+                    const TextSpan(
+                      text: 'UUID: ',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: WatchTheme.textDim,
+                      ),
+                    ),
+                    TextSpan(
+                      text: svc.uuidDisplay,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                        color: WatchTheme.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 1),
+              Text(
+                svc.isPrimary ? 'PRIMARY SERVICE' : 'SECONDARY SERVICE',
+                style: const TextStyle(
+                  fontSize: 11,
+                  letterSpacing: 0.4,
+                  fontWeight: FontWeight.w500,
+                  color: WatchTheme.textDim,
+                ),
+              ),
+            ],
+          ),
+        ),
+        children: [
+          if (svc.characteristics.isEmpty)
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'No characteristics',
+                style: TextStyle(fontSize: 12.5, color: WatchTheme.textMuted),
+              ),
+            )
+          else
+            for (int i = 0; i < svc.characteristics.length; i++) ...[
+              if (i > 0)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Divider(height: 1),
+                ),
+              _buildGattCharItem(svc.characteristics[i]),
+            ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGattCharItem(HasioGattCharInfo ch) {
+    return SizedBox(
+      width: double.infinity,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            ch.name,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: WatchTheme.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text.rich(
+            TextSpan(
+              children: [
+                const TextSpan(
+                  text: 'UUID: ',
+                  style: TextStyle(fontSize: 12, color: WatchTheme.textDim),
+                ),
+                TextSpan(
+                  text: ch.uuidDisplay,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: WatchTheme.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 1),
+          Text.rich(
+            TextSpan(
+              children: [
+                const TextSpan(
+                  text: 'Properties: ',
+                  style: TextStyle(fontSize: 12, color: WatchTheme.textDim),
+                ),
+                TextSpan(
+                  text: ch.propertiesLabel,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: WatchTheme.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: ble,
       builder: (context, _) {
+        final now = DateTime.now();
         final live = ble.live;
         final mac = ble.savedMacAddress ?? 'Not paired yet';
         final rssi = ble.currentRssiDbm;
         final rssiStats = ble.rssiSessionStats;
         final quality = ble.rssiQualityLabel;
+        final gattServices = ble.discoveredServices;
 
         final securityTitle = ble.isBonding
             ? 'Pairing in progress...'
@@ -112,9 +303,7 @@ class _ConnectionSettingsScreenState extends State<ConnectionSettingsScreen> {
                 : 'Pair with a 6-digit PIN to encrypt notifications & logs';
 
         final linkUptimeStr = (ble.isConnected && ble.lastConnectedAt != null)
-            ? _formatDuration(
-                DateTime.now().difference(ble.lastConnectedAt!).inSeconds,
-              )
+            ? _formatDuration(now.difference(ble.lastConnectedAt!).inSeconds)
             : '--';
 
         final connIntStr = (live != null && live.connIntervalMs > 0)
@@ -136,8 +325,14 @@ class _ConnectionSettingsScreenState extends State<ConnectionSettingsScreen> {
             ? 'Min ${rssiStats.min} · Avg ${rssiStats.avg} · Max ${rssiStats.max} dBm'
             : 'Sampling locally at 1 Hz (zero watch wakeups)';
 
-        final watchUptimeStr = live != null
-            ? 'Boot #${live.bootId} · Up ${_formatDuration(live.uptimeSec)}'
+        final watchUptimeSec = live != null
+            ? live.uptimeSec +
+                (ble.isConnected
+                    ? now.difference(live.timestamp).inSeconds.clamp(0, 3600)
+                    : 0)
+            : null;
+        final watchUptimeStr = (live != null && watchUptimeSec != null)
+            ? 'Boot #${live.bootId} · Up ${_formatDuration(watchUptimeSec)}'
             : '--';
         final flashStr = live != null
             ? '${live.fsUsedKb} KB used · Next seq ${live.nextSeq}'
@@ -152,17 +347,17 @@ class _ConnectionSettingsScreenState extends State<ConnectionSettingsScreen> {
               SettingsGroupCard(
                 child: Column(
                   children: [
-                    ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
+                    const ListTile(
+                      contentPadding: EdgeInsets.symmetric(
                         horizontal: 18,
                         vertical: 2,
                       ),
-                      leading: const Icon(
+                      leading: Icon(
                         Icons.watch_outlined,
                         color: WatchTheme.plotBlue,
                       ),
-                      title: const Text('Device Name'),
-                      subtitle: const Text(HasioUuids.watchDeviceName),
+                      title: Text('Device Name'),
+                      subtitle: Text(HasioUuids.watchDeviceName),
                     ),
                     const Divider(indent: 18, endIndent: 18),
                     ListTile(
@@ -209,50 +404,10 @@ class _ConnectionSettingsScreenState extends State<ConnectionSettingsScreen> {
                       title: Text(securityTitle),
                       subtitle: Text(securitySub),
                     ),
-                    const Divider(indent: 18, endIndent: 18),
-                    ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 2,
-                      ),
-                      leading: const Icon(
-                        Icons.lock_reset_outlined,
-                        color: WatchTheme.plotBlue,
-                      ),
-                      title: const Text('Re-Pair with 6-Digit PIN'),
-                      subtitle: const Text(
-                        'Clear saved bond & display a new 6-digit PIN on watch',
-                      ),
-                      trailing: OutlinedButton(
-                        onPressed: ble.isConnected ? ble.rePairWithPin : null,
-                        child: const Text('Re-Pair'),
-                      ),
-                    ),
-                    if (ble.savedMacAddress != null) ...[
-                      const Divider(indent: 18, endIndent: 18),
-                      ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 18,
-                          vertical: 2,
-                        ),
-                        leading: const Icon(
-                          Icons.link_off_outlined,
-                          color: WatchTheme.alertRed,
-                        ),
-                        title: const Text(
-                          'Forget Watch',
-                          style: TextStyle(color: WatchTheme.alertRed),
-                        ),
-                        subtitle: const Text(
-                          'Remove saved address and Bluetooth bond',
-                        ),
-                        onTap: _confirmForgetWatch,
-                      ),
-                    ],
                   ],
                 ),
               ),
-              const SettingsSectionHeader('Connection Behavior'),
+              const SettingsSectionHeader('Connection Behaviour'),
               SettingsGroupCard(
                 child: Column(
                   children: [
@@ -345,6 +500,15 @@ class _ConnectionSettingsScreenState extends State<ConnectionSettingsScreen> {
                       title: const Text('Connection Parameters'),
                       subtitle: Text('$connIntStr\n$powerGearStr'),
                       isThreeLine: true,
+                      trailing: IconButton(
+                        tooltip: 'About connection parameters',
+                        icon: const Icon(
+                          Icons.info_outline,
+                          size: 20,
+                          color: WatchTheme.plotBlue,
+                        ),
+                        onPressed: _showConnectionParamsInfo,
+                      ),
                     ),
                     const Divider(indent: 18, endIndent: 18),
                     ListTile(
@@ -381,50 +545,30 @@ class _ConnectionSettingsScreenState extends State<ConnectionSettingsScreen> {
                       ),
                       trailing: Text(
                         linkUptimeStr,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
+                        style: WatchTheme.monoValue(
+                          fontSize: 14.5,
                           color: WatchTheme.textPrimary,
                         ),
                       ),
                     ),
-                    if (ble.discoveredServiceNames.isNotEmpty) ...[
-                      const Divider(indent: 18, endIndent: 18),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Discovered GATT Services (${ble.discoveredServiceNames.length})',
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w500,
-                                color: WatchTheme.textPrimary,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: ble.discoveredServiceNames
-                                  .map(
-                                    (s) => Chip(
-                                      label: Text(
-                                        s,
-                                        style: const TextStyle(fontSize: 12),
-                                      ),
-                                      visualDensity: VisualDensity.compact,
-                                    ),
-                                  )
-                                  .toList(),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
                   ],
                 ),
               ),
+              if (gattServices.isNotEmpty) ...[
+                SettingsSectionHeader(
+                  'GATT Services (${gattServices.length})',
+                ),
+                SettingsGroupCard(
+                  child: Column(
+                    children: [
+                      for (int i = 0; i < gattServices.length; i++) ...[
+                        if (i > 0) const Divider(indent: 18, endIndent: 18),
+                        _buildGattServiceTile(gattServices[i]),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
               const SettingsSectionHeader('Watch System'),
               SettingsGroupCard(
                 child: Column(
@@ -439,7 +583,13 @@ class _ConnectionSettingsScreenState extends State<ConnectionSettingsScreen> {
                         color: WatchTheme.textMuted,
                       ),
                       title: const Text('Watch Boot & Uptime'),
-                      subtitle: Text(watchUptimeStr),
+                      subtitle: Text(
+                        watchUptimeStr,
+                        style: WatchTheme.monoMicro(
+                          fontSize: 13.5,
+                          color: WatchTheme.textMuted,
+                        ),
+                      ),
                     ),
                     const Divider(indent: 18, endIndent: 18),
                     ListTile(
@@ -454,6 +604,52 @@ class _ConnectionSettingsScreenState extends State<ConnectionSettingsScreen> {
                       title: const Text('Flash Log Storage'),
                       subtitle: Text(flashStr),
                     ),
+                  ],
+                ),
+              ),
+              const SettingsSectionHeader('Pairing & Reset'),
+              SettingsGroupCard(
+                child: Column(
+                  children: [
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 2,
+                      ),
+                      leading: const Icon(
+                        Icons.lock_reset_outlined,
+                        color: WatchTheme.plotBlue,
+                      ),
+                      title: const Text('Re-Pair with 6-Digit PIN'),
+                      subtitle: const Text(
+                        'Clear saved bond & display a new 6-digit PIN on watch',
+                      ),
+                      trailing: OutlinedButton(
+                        onPressed: ble.isConnected ? ble.rePairWithPin : null,
+                        child: const Text('Re-Pair'),
+                      ),
+                    ),
+                    if (ble.savedMacAddress != null) ...[
+                      const Divider(indent: 18, endIndent: 18),
+                      ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 2,
+                        ),
+                        leading: const Icon(
+                          Icons.link_off_outlined,
+                          color: WatchTheme.alertRed,
+                        ),
+                        title: const Text(
+                          'Forget Watch',
+                          style: TextStyle(color: WatchTheme.alertRed),
+                        ),
+                        subtitle: const Text(
+                          'Remove saved address and Bluetooth bond',
+                        ),
+                        onTap: _confirmForgetWatch,
+                      ),
+                    ],
                   ],
                 ),
               ),

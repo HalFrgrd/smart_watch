@@ -786,12 +786,12 @@ static void update_conn_gear(struct bt_conn *conn, bool fast)
 		return;
 	}
 
-	/* USB_DOCKED: 15..30 ms, 0 latency; Battery: 45..75 ms, latency 4 */
+	/* USB_DOCKED: 15..30 ms, latency 0, 4 s timeout; Battery (Android): 45..60 ms, latency 14, 6 s timeout */
 	struct bt_le_conn_param param = {
 		.interval_min = fast ? 12U : 36U,
-		.interval_max = fast ? 24U : 60U,
-		.latency      = fast ? 0U  : 4U,
-		.timeout      = 400U,
+		.interval_max = fast ? 24U : 48U,
+		.latency      = fast ? 0U  : 14U,
+		.timeout      = fast ? 400U : 600U,
 	};
 
 	(void)bt_conn_le_param_update(conn, &param);

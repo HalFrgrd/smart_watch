@@ -7,7 +7,8 @@
  * Physical Button Controls:
  *   - SW_2 (Top-Left) short press     : Previous sub-mode (Stats <-> Radar)
  *   - SW_3 (Bottom-Left) short press  : Next sub-mode (Stats <-> Radar)
- *   - SW_1 (Top-Right) short press    : Request live weather + radar refresh from phone
+ *   - SW_1 (Top-Right) short press    : Toggle 48H / 60M summary (Stats), or refresh (Radar/Empty)
+ *   - SW_1 (Top-Right) long press     : Request live weather + radar refresh from phone
  *   - SW_4 (Bottom-Right) short press : Next Screen (global)
  */
 
@@ -32,10 +33,16 @@ enum weather_view_mode {
 	WEATHER_MODE_COUNT = 2,
 };
 
+enum weather_summary_horizon {
+	WEATHER_HORIZON_48H = 0,
+	WEATHER_HORIZON_60M = 1,
+};
+
 static struct watch_ble_msg wt_ble;
 
 /* Persisted across screen visits in RAM */
 static uint8_t cur_mode = (uint8_t)WEATHER_MODE_STATS;
+static uint8_t cur_horizon = (uint8_t)WEATHER_HORIZON_48H;
 static bool wt_meta_valid;
 static bool wt_radar_valid;
 static bool wt_sync_requested;
@@ -51,7 +58,8 @@ static uint32_t wt_fetch_unix_s;
 static int64_t wt_rx_uptime_ms;
 static char wt_icon[24];
 static char wt_place[28];
-static char wt_summary[140];
+static char wt_summary_48h[112];
+static char wt_summary_60m[96];
 
 /* 176 x 176 @ 4 bpp = 15,488 bytes (full-screen dark radar) */
 static uint8_t wt_radar_packed[WEATHER_RADAR_H][WEATHER_RADAR_ROW_BYTES];
@@ -84,7 +92,8 @@ void weather_app_clear(void)
 	wt_sync_requested = false;
 	wt_icon[0] = '\0';
 	wt_place[0] = '\0';
-	wt_summary[0] = '\0';
+	wt_summary_48h[0] = '\0';
+	wt_summary_60m[0] = '\0';
 	memset(wt_radar_packed, 0x00, sizeof(wt_radar_packed));
 }
 
@@ -94,7 +103,7 @@ void weather_app_handle_wire_meta(const char *payload)
 		return;
 	}
 
-	/* Format: temp_x10:feels_x10:hi_x10:lo_x10:rain_pct:wind_kmh:fetch_unix_s:icon|place|summary */
+	/* Format: temp_x10:feels_x10:hi_x10:lo_x10:rain_pct:wind_kmh:fetch_unix_s:icon|place|summary_48h[|summary_60m] */
 	const char *p = payload;
 	char *endp = NULL;
 
@@ -141,6 +150,7 @@ void weather_app_handle_wire_meta(const char *payload)
 	if (sep1 == NULL || sep2 == NULL) {
 		return;
 	}
+	const char *sep3 = strchr(sep2 + 1, '|');
 
 	wt_temp_x10 = (int16_t)CLAMP(t10, -999, 999);
 	wt_feels_x10 = (int16_t)CLAMP(f10, -999, 999);
@@ -153,7 +163,16 @@ void weather_app_handle_wire_meta(const char *payload)
 
 	copy_clean_ascii(wt_icon, sizeof(wt_icon), p, (size_t)(sep1 - p));
 	copy_clean_ascii(wt_place, sizeof(wt_place), sep1 + 1, (size_t)(sep2 - (sep1 + 1)));
-	copy_clean_ascii(wt_summary, sizeof(wt_summary), sep2 + 1, strlen(sep2 + 1));
+	if (sep3 != NULL) {
+		copy_clean_ascii(wt_summary_48h, sizeof(wt_summary_48h),
+				 sep2 + 1, (size_t)(sep3 - (sep2 + 1)));
+		copy_clean_ascii(wt_summary_60m, sizeof(wt_summary_60m),
+				 sep3 + 1, strlen(sep3 + 1));
+	} else {
+		copy_clean_ascii(wt_summary_48h, sizeof(wt_summary_48h),
+				 sep2 + 1, strlen(sep2 + 1));
+		wt_summary_60m[0] = '\0';
+	}
 
 	wt_meta_valid = true;
 	wt_sync_requested = false;
@@ -593,13 +612,20 @@ static void render_stats_view(void)
 		return;
 	}
 
-	/* 1. Location (`y = 6`) + Clear Data Age (`y = 17`) */
+	/* 1. Location (`y = 6`), Horizon Pill (`SW_1` top-right), and Data Age (`y = 17`) */
+	const bool is_60m = (cur_horizon == (uint8_t)WEATHER_HORIZON_60M);
+	const char *hz_lbl = is_60m ? "60M" : "48H";
+	uint8_t hz_bg = is_60m ? LPM_BLUE : LPM_BLACK;
+
+	gfx_fill_rect(144U, 4U, 26U, 13U, hz_bg);
+	ui_draw_text(149U, 7U, hz_lbl, LPM_WHITE, hz_bg, 1U);
+
 	char place_clip[sizeof(wt_place)];
 	const char *place_src = (wt_place[0] != '\0') ? wt_place : "Local Weather";
 
 	snprintf(place_clip, sizeof(place_clip), "%s", place_src);
-	if (strlen(place_clip) > 26U) {
-		place_clip[26] = '\0';
+	if (strlen(place_clip) > 22U) {
+		place_clip[22] = '\0';
 	}
 	ui_draw_text(8U, 6U, place_clip, LPM_BLACK, LPM_WHITE, 1U);
 
@@ -629,10 +655,20 @@ static void render_stats_view(void)
 
 	draw_weather_icon(126U, 26U, wt_icon);
 
-	/* 3. Middle Band (`y = 67..135`): Large Plain-English Forecast Summary */
+	/* 3. Middle Band (`y = 67..135`): Large Plain-English Forecast Summary (48H or 60M) */
 	gfx_fill_rect(6U, 66U, 164U, 1U, LPM_BLACK);
-	draw_wrapped_summary(6U, 69U, 134U, 164U,
-			     (wt_summary[0] != '\0') ? wt_summary : "No summary available.");
+	const char *summary_txt;
+
+	if (is_60m) {
+		summary_txt = (wt_summary_60m[0] != '\0')
+			? wt_summary_60m
+			: ((wt_summary_48h[0] != '\0') ? wt_summary_48h : "No 60m summary.");
+	} else {
+		summary_txt = (wt_summary_48h[0] != '\0')
+			? wt_summary_48h
+			: ((wt_summary_60m[0] != '\0') ? wt_summary_60m : "No summary available.");
+	}
+	draw_wrapped_summary(6U, 69U, 134U, 164U, summary_txt);
 
 	/* 4. Bottom Band (`y = 137..171`): 3 Weather Stat Columns (`RAIN` | `HI/LO` | `KM/H`) */
 	gfx_fill_rect(6U, 136U, 164U, 1U, LPM_BLACK);
@@ -783,7 +819,20 @@ static bool weather_on_event(const struct watch_app_event *evt)
 
 static bool weather_on_input(const struct watch_input_msg *in)
 {
-	if (in == NULL || in->type != WATCH_INPUT_SHORT_PRESS) {
+	if (in == NULL) {
+		return false;
+	}
+
+	/* SW_1 (Top-Right) long press: trigger live weather + radar refresh from phone */
+	if (in->button == WATCH_BTN_SW1_TOP_RIGHT && in->type == WATCH_INPUT_LONG_PRESS) {
+		wt_sync_requested = true;
+		wt_sync_req_ms = k_uptime_get();
+		ble_mgr_send_weather_cmd("SYNC");
+		feedback_mgr_click();
+		return true;
+	}
+
+	if (in->type != WATCH_INPUT_SHORT_PRESS) {
 		return false;
 	}
 
@@ -800,9 +849,17 @@ static bool weather_on_input(const struct watch_input_msg *in)
 		return true;
 	}
 	if (in->button == WATCH_BTN_SW1_TOP_RIGHT) {
-		wt_sync_requested = true;
-		wt_sync_req_ms = k_uptime_get();
-		ble_mgr_send_weather_cmd("SYNC");
+		if (cur_mode == (uint8_t)WEATHER_MODE_STATS && wt_meta_valid) {
+			/* Toggle between 24/48h and 60-min forecast summary */
+			cur_horizon = (cur_horizon == (uint8_t)WEATHER_HORIZON_48H)
+				? (uint8_t)WEATHER_HORIZON_60M
+				: (uint8_t)WEATHER_HORIZON_48H;
+		} else {
+			/* In Radar mode or empty state, tap SW_1 to request a live refresh */
+			wt_sync_requested = true;
+			wt_sync_req_ms = k_uptime_get();
+			ble_mgr_send_weather_cmd("SYNC");
+		}
 		feedback_mgr_click();
 		return true;
 	}

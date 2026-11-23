@@ -18,6 +18,7 @@ class HasioWeatherForecast {
   final int humidityPct;
   final String currentCondition;
   final String daySummary;
+  final String minutelySummary;
   final String icon;
   final double lat;
   final double lon;
@@ -35,6 +36,7 @@ class HasioWeatherForecast {
     required this.humidityPct,
     required this.currentCondition,
     required this.daySummary,
+    this.minutelySummary = '',
     required this.icon,
     required this.lat,
     required this.lon,
@@ -53,6 +55,7 @@ class HasioWeatherForecast {
         'humidityPct': humidityPct,
         'currentCondition': currentCondition,
         'daySummary': daySummary,
+        'minutelySummary': minutelySummary,
         'icon': icon,
         'lat': lat,
         'lon': lon,
@@ -72,6 +75,7 @@ class HasioWeatherForecast {
       humidityPct: (j['humidityPct'] as num?)?.toInt() ?? 0,
       currentCondition: (j['currentCondition'] as String?) ?? '',
       daySummary: (j['daySummary'] as String?) ?? '',
+      minutelySummary: (j['minutelySummary'] as String?) ?? '',
       icon: (j['icon'] as String?) ?? '',
       lat: (j['lat'] as num?)?.toDouble() ?? 0.0,
       lon: (j['lon'] as num?)?.toDouble() ?? 0.0,
@@ -590,6 +594,8 @@ class HasioWeatherService extends ChangeNotifier {
         .clamp(0, 100);
 
     final curSummary = ((cur['summary'] as String?) ?? '').trim();
+    final minutely = (j['minutely'] as Map<String, dynamic>?) ?? const {};
+    final minutelySummary = ((minutely['summary'] as String?) ?? '').trim();
     final hourlySummary = ((hourly['summary'] as String?) ?? '').trim();
     final todaySummary = ((today['summary'] as String?) ?? '').trim();
     final daySummary = hourlySummary.isNotEmpty
@@ -608,6 +614,7 @@ class HasioWeatherService extends ChangeNotifier {
       humidityPct: humPct,
       currentCondition: curSummary,
       daySummary: daySummary,
+      minutelySummary: minutelySummary.isNotEmpty ? minutelySummary : curSummary,
       icon: icon,
       lat: lat,
       lon: lon,
@@ -820,18 +827,27 @@ class HasioWeatherService extends ChangeNotifier {
       return t.length > maxLen ? t.substring(0, maxLen) : t;
     }
 
-    final icon = clean(f.icon, 22);
+    final icon = clean(f.icon, 20);
     final place = clean(
       f.placeName.isNotEmpty
           ? f.placeName
           : '${f.lat.toStringAsFixed(2)}, ${f.lon.toStringAsFixed(2)}',
-      24,
+      22,
     );
-    final summary = clean(
+    final header = 'WEATHER:$t10:$f10:$hi10:$lo10:$rain:$wind:$unixS:$icon|$place|';
+    // Keep total BLE write <= 240 bytes with both 48h and 60m summaries intact
+    final avail = math.max(40, 240 - header.length - 1);
+    final max48h = math.min(84, (avail * 55) ~/ 100);
+    final summary48h = clean(
       f.daySummary.isNotEmpty ? f.daySummary : f.currentCondition,
-      128,
+      max48h,
     );
-    return 'WEATHER:$t10:$f10:$hi10:$lo10:$rain:$wind:$unixS:$icon|$place|$summary';
+    final max60m = math.max(16, avail - summary48h.length);
+    final summary60m = clean(
+      f.minutelySummary.isNotEmpty ? f.minutelySummary : f.currentCondition,
+      max60m,
+    );
+    return '$header$summary48h|$summary60m';
   }
 
   /// Logs sanitized forecast + quantized watch radar payload to Android logcat (no API keys).

@@ -8,6 +8,7 @@ import '../services/hasio_ble_service.dart';
 import '../services/hasio_weather_service.dart';
 import '../theme/app_theme.dart';
 import 'connection_settings_screen.dart';
+import 'notification_history_screen.dart';
 import 'notification_settings_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -340,10 +341,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   : 'Grant notification access in Android Settings',
             ),
             trailing: listenerOk
-                ? FilledButton.tonal(
-                    onPressed: () =>
-                        ble.postAndroidSystemTestNotification(urgent: false),
-                    child: const Text('OS Test'),
+                ? FilledButton.tonalIcon(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => NotificationHistoryScreen(ble: ble),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.history, size: 18),
+                    label: Text(
+                      ble.recentSentNotifications.isNotEmpty
+                          ? 'History (${ble.recentSentNotifications.length})'
+                          : 'History',
+                    ),
                   )
                 : FilledButton(
                     onPressed: ble.openNotifListenerSettings,
@@ -588,16 +599,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ),
           if (f != null) ...[
-            if (f.daySummary.isNotEmpty)
+            if (f.minutelySummary.isNotEmpty || f.daySummary.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
-                child: Text(
-                  f.daySummary,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    color: WatchTheme.textPrimary,
-                    height: 1.35,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (f.minutelySummary.isNotEmpty)
+                      Text(
+                        'Next 60m: ${f.minutelySummary}',
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w500,
+                          color: WatchTheme.plotBlue,
+                          height: 1.35,
+                        ),
+                      ),
+                    if (f.minutelySummary.isNotEmpty && f.daySummary.isNotEmpty)
+                      const SizedBox(height: 4),
+                    if (f.daySummary.isNotEmpty)
+                      Text(
+                        '24/48h: ${f.daySummary}',
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: WatchTheme.textPrimary,
+                          height: 1.35,
+                        ),
+                      ),
+                  ],
                 ),
               ),
             const Divider(indent: 18, endIndent: 18),

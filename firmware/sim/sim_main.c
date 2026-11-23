@@ -500,6 +500,7 @@ int main(int argc, char **argv)
 	int mouse_btn_held = -1;
 	bool lcd_dragging = false;
 	bool prev_bl_state = false;
+	int64_t last_render_ms = 0;
 	bool running = true;
 
 	while (running) {
@@ -629,9 +630,17 @@ int main(int argc, char **argv)
 				    (sim_pwr.chg_state == WATCH_CHG_TRICKLE ||
 				     sim_pwr.chg_state == WATCH_CHG_CC ||
 				     sim_pwr.chg_state == WATCH_CHG_CV);
-		bool continuous = (cur_app != NULL && cur_app->active_tick_ms > 0U) || sim_charging;
+		uint32_t target_tick_ms = (cur_app != NULL && cur_app->active_tick_ms > 0U)
+			? cur_app->active_tick_ms
+			: 0U;
 
-		if ((continuous || dirty) && cur_app != NULL && cur_app->on_render != NULL) {
+		if (sim_charging && (target_tick_ms == 0U || target_tick_ms > 75U)) {
+			target_tick_ms = 75U;
+		}
+		bool due = (target_tick_ms > 0U) &&
+			   ((now_ms - last_render_ms) >= (int64_t)target_tick_ms);
+
+		if ((due || dirty) && cur_app != NULL && cur_app->on_render != NULL) {
 			if (notif_popup_is_active()) {
 				notif_popup_render();
 			} else {
@@ -640,6 +649,7 @@ int main(int argc, char **argv)
 			ui_draw_backlight_time_popup();
 			sim_fb_to_argb8888(argb, bl_on, (int)feedback_mgr_get_light_level());
 			SDL_UpdateTexture(tex, NULL, argb, (int)LPM_WIDTH * 4);
+			last_render_ms = now_ms;
 			dirty = false;
 		}
 

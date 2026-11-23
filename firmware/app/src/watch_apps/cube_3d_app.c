@@ -2,7 +2,7 @@
  * Copyright (c) 2026 SmartWatch Project
  * SPDX-License-Identifier: Apache-2.0
  *
- * Real-Time 60 FPS 9-Axis Colored 3D Cube (`BMI270` + `BMM150`)
+ * Real-Time 30 FPS 9-Axis Colored 3D Cube (`BMI270` + `BMM150`)
  *
  * Acquires `WATCH_LEASE_IMU_60HZ | WATCH_LEASE_MAG_30HZ` on entry and releases
  * both sensors back into ultra-low-power sleep automatically on exit.
@@ -233,7 +233,7 @@ static void cube_on_render(enum watch_power_state pwr_state)
 
 	prev_imu_cyc = now_cyc;
 	if (dt <= 0.0f || dt > 0.2f) {
-		dt = 0.0167f;
+		dt = 0.0333f;
 	}
 
 	if (!quat_seeded) {
@@ -475,7 +475,7 @@ static void cube_on_render(enum watch_power_state pwr_state)
 
 WATCH_APP_DEFINE(app_01_cube_3d,
 	.name = "3D Cube",
-	.active_tick_ms = 16U, /* 60.0 FPS hardware-paced dirty-line EasyDMA */
+	.active_tick_ms = 33U, /* 30.0 FPS hardware-paced dirty-line EasyDMA */
 	.inactivity_timeout_ms = 60000U,
 	.sensor_leases = WATCH_LEASE_IMU_60HZ | WATCH_LEASE_MAG_30HZ,
 	.on_enter = cube_on_enter,

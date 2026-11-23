@@ -45,6 +45,7 @@ class HasioBleService extends ChangeNotifier {
   StreamSubscription<List<int>>? _logSub;
 
   HasioLiveTelemetry? _live;
+  int? _curRssiDbm;
   final List<int> _rssiHistory = [];
   final List<HasioLogRecord> _logRecords = [];
   final Set<String> _logDedupKeys = {};
@@ -54,6 +55,7 @@ class HasioBleService extends ChangeNotifier {
   int _syncReceivedThisRun = 0;
   Timer? _syncWatchdog;
   Timer? _periodicSyncTimer;
+  Timer? _rssiPollTimer;
   HasioTune _selectedFindTune = HasioTune.maxLoud4k;
   int _lastSentArtHash = 0;
   int _artTxGeneration = 0;
@@ -76,6 +78,7 @@ class HasioBleService extends ChangeNotifier {
   String get deviceLabel => _device?.remoteId.str ?? _savedDeviceId ?? 'SW-rev13';
   DateTime? get lastCtsSync => _lastCtsSync;
   HasioLiveTelemetry? get live => _live;
+  int? get currentRssiDbm => _curRssiDbm ?? _live?.rssiDbm;
   List<int> get rssiHistory => List.unmodifiable(_rssiHistory);
   List<HasioLogRecord> get logRecords => List.unmodifiable(_logRecords);
   List<HasioDebugLogEntry> get debugLogs => List.unmodifiable(_debugLogs);
@@ -453,6 +456,9 @@ class HasioBleService extends ChangeNotifier {
 
         _periodicSyncTimer?.cancel();
         _periodicSyncTimer = null;
+        _rssiPollTimer?.cancel();
+        _rssiPollTimer = null;
+        _curRssiDbm = null;
         await _telemSub?.cancel();
         _telemSub = null;
         await _logSub?.cancel();
@@ -538,6 +544,9 @@ class HasioBleService extends ChangeNotifier {
     _connectInFlight = false;
     _periodicSyncTimer?.cancel();
     _periodicSyncTimer = null;
+    _rssiPollTimer?.cancel();
+    _rssiPollTimer = null;
+    _curRssiDbm = null;
     await _scanSub?.cancel();
     _scanSub = null;
     try {
@@ -630,7 +639,24 @@ class HasioBleService extends ChangeNotifier {
       _lastSentArtHash = 0;
       await requestNativeMediaSync();
 
-      // 5. Periodic 15-minute auto-sync (CTS clock + incremental flash logs) while connected
+      // 5. Local 1 Hz phone-side RSSI polling (HCI_Read_RSSI on phone controller, zero watch wakeups)
+      _rssiPollTimer?.cancel();
+      _rssiPollTimer = Timer.periodic(const Duration(seconds: 1), (_) async {
+        if (!isConnected || _device == null) return;
+        try {
+          final rssi = await _device!.readRssi();
+          if (rssi > -120 && rssi <= 20) {
+            _curRssiDbm = rssi;
+            _rssiHistory.add(rssi);
+            if (_rssiHistory.length > 64) {
+              _rssiHistory.removeAt(0);
+            }
+            notifyListeners();
+          }
+        } catch (_) {}
+      });
+
+      // 6. Periodic 15-minute auto-sync (CTS clock + incremental flash logs) while connected
       _periodicSyncTimer?.cancel();
       _periodicSyncTimer = Timer.periodic(const Duration(minutes: 15), (_) async {
         if (!isConnected) return;
@@ -653,11 +679,9 @@ class HasioBleService extends ChangeNotifier {
       final str = utf8.decode(bytes, allowMalformed: true).trim();
       final j = jsonDecode(str) as Map<String, dynamic>;
       _live = HasioLiveTelemetry.fromJson(j);
-      if (_live!.rssiDbm > -120) {
+      if (_live!.rssiDbm > -120 && _rssiHistory.isEmpty) {
+        _curRssiDbm = _live!.rssiDbm;
         _rssiHistory.add(_live!.rssiDbm);
-        if (_rssiHistory.length > 64) {
-          _rssiHistory.removeAt(0);
-        }
       }
       notifyListeners();
     } catch (e) {

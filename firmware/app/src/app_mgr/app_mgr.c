@@ -33,6 +33,7 @@
 #define UI_THREAD_STACK_SIZE 4096
 #define UI_THREAD_PRIORITY   5
 #define MIN_60FPS_PERIOD_US  16667U
+#define MIN_30FPS_PERIOD_US  33333U
 #define CHG_ANIM_PERIOD_MS   75U
 
 ZBUS_MSG_SUBSCRIBER_DEFINE(ui_evt_sub);
@@ -469,19 +470,23 @@ static void ui_app_thread_entry(void *p1, void *p2, void *p3)
 			render_and_flush_now();
 		}
 
-		/* Hardware-exact 60.0 FPS cap (16,667 us min frame period) for continuous apps */
-		if (continuous_anim && active_app->active_tick_ms <= 20U) {
+		/* Hardware-exact frame-period cap (e.g. 60.0 FPS = 16,667 us, 30.0 FPS = 33,333 us) */
+		if (continuous_anim && active_app->active_tick_ms <= 50U) {
+			uint32_t target_period_us =
+				(active_app->active_tick_ms <= 20U) ? MIN_60FPS_PERIOD_US :
+				(active_app->active_tick_ms == 33U) ? MIN_30FPS_PERIOD_US :
+				(active_app->active_tick_ms * 1000U);
 			uint32_t elapsed_us =
 				k_cyc_to_us_floor32(k_cycle_get_32() - frame_start_cyc);
 
-			if (elapsed_us < MIN_60FPS_PERIOD_US) {
-				uint32_t rem_us = MIN_60FPS_PERIOD_US - elapsed_us;
+			if (elapsed_us < target_period_us) {
+				uint32_t rem_us = target_period_us - elapsed_us;
 
 				if (rem_us > 1500U) {
 					k_usleep((int32_t)(rem_us - 400U));
 				}
 				while (k_cyc_to_us_floor32(k_cycle_get_32() - frame_start_cyc) <
-				       MIN_60FPS_PERIOD_US) {
+				       target_period_us) {
 					k_busy_wait(20U);
 				}
 			}

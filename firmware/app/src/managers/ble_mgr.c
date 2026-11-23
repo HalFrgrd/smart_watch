@@ -414,7 +414,11 @@ static void hasio_telem_work_fn(struct k_work *work)
 	bt_conn_unref(conn);
 
 	if (hasio_telem_notify_en) {
-		(void)k_work_reschedule(&hasio_telem_work, K_MSEC(1500));
+		if (!debug_fast_poll) {
+			/* Refresh cached RSSI once per minute alongside the 60s telemetry tick */
+			(void)k_work_reschedule(&ble_rssi_work, K_MSEC(50));
+		}
+		(void)k_work_reschedule(&hasio_telem_work, K_SECONDS(60));
 	}
 }
 
@@ -889,7 +893,10 @@ static void ble_rssi_work_fn(struct k_work *work)
 		(void)k_mutex_unlock(&ble_mutex);
 		bt_conn_unref(conn);
 
-		(void)k_work_reschedule(&ble_rssi_work, K_MSEC(fast_ui ? 500 : 2000));
+		/* Only poll RSSI continuously (2 Hz) when viewing the on-watch BLE debug screen */
+		if (fast_ui) {
+			(void)k_work_reschedule(&ble_rssi_work, K_MSEC(500));
+		}
 	} else {
 		(void)k_mutex_lock(&ble_mutex, K_FOREVER);
 		cur_rssi_dbm = -127;
@@ -1273,14 +1280,13 @@ void ble_mgr_set_debug_fast_poll(bool enable)
 {
 	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
 	bool changed = (debug_fast_poll != enable);
-	bool connected = (active_conn != NULL);
 
 	debug_fast_poll = enable;
 	(void)k_mutex_unlock(&ble_mutex);
 
 	if (enable) {
 		(void)k_work_reschedule(&ble_rssi_work, K_NO_WAIT);
-	} else if (changed && !connected) {
+	} else if (changed) {
 		(void)k_work_cancel_delayable(&ble_rssi_work);
 	}
 }

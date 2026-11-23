@@ -79,8 +79,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
     };
 
-    final rssiVal = (live != null && live.rssiDbm > -120)
-        ? '${live.rssiDbm} dBm'
+    final rssiDbm = ble.currentRssiDbm;
+    final rssiVal = (ble.isConnected && rssiDbm != null && rssiDbm > -120)
+        ? '$rssiDbm dBm'
         : '-- dBm';
     final intervalVal = (live != null && live.connIntervalMs > 0)
         ? '${live.connIntervalMs} ms'

@@ -709,7 +709,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             Text(
                               '${activeRain ? "Rain" : "Dry"} • $timeStampLabel',
                               style: WatchTheme.monoMicro(
-                                fontSize: 12,
+                                fontSize: 13,
                                 color: isLatest
                                     ? WatchTheme.textMuted
                                     : WatchTheme.plotBlue,
@@ -786,7 +786,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                       ? _formatAgo(now, activeTime)
                                       : ''),
                               style: WatchTheme.monoMicro(
-                                fontSize: 12,
+                                fontSize: 13,
                                 color: WatchTheme.textMuted,
                               ),
                               overflow: TextOverflow.ellipsis,
@@ -904,7 +904,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             subtitle: Text(
               weather.maskedPirateWeatherKey,
               style: WatchTheme.monoMicro(
-                fontSize: 13,
+                fontSize: 13.5,
                 color: weather.hasPirateWeatherKey
                     ? WatchTheme.textMuted
                     : WatchTheme.textDim,
@@ -931,7 +931,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             subtitle: Text(
               weather.maskedRainbowAiKey,
               style: WatchTheme.monoMicro(
-                fontSize: 13,
+                fontSize: 13.5,
                 color: weather.hasRainbowAiKey
                     ? WatchTheme.textMuted
                     : WatchTheme.textDim,
@@ -1010,7 +1010,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     Text(
                       runtimeStr,
                       style: WatchTheme.monoMicro(
-                        fontSize: 13,
+                        fontSize: 13.5,
                         color: WatchTheme.textMuted,
                       ),
                     ),

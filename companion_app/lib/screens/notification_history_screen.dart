@@ -193,7 +193,7 @@ class _NotificationHistoryScreenState extends State<NotificationHistoryScreen> {
                 Text(
                   metaParts.join(' · '),
                   style: const TextStyle(
-                    fontSize: 12,
+                    fontSize: 12.5,
                     color: WatchTheme.textDim,
                   ),
                 ),

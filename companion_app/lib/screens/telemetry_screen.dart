@@ -322,14 +322,14 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
               Text(
                 '${spots.length} samples',
                 style: WatchTheme.monoMicro(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   color: WatchTheme.textMuted,
                 ),
               ),
               Text(
                 'Min ${rawMin.toStringAsFixed(decimals)} $unit  •  Max ${rawMax.toStringAsFixed(decimals)} $unit',
                 style: WatchTheme.monoMicro(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   color: WatchTheme.textMuted,
                 ),
               ),
@@ -588,7 +588,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
                   Text(
                     ts,
                     style: WatchTheme.monoMicro(
-                      fontSize: 12.5,
+                      fontSize: 13,
                       color: WatchTheme.textMuted,
                     ),
                   ),

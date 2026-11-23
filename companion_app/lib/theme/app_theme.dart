@@ -140,6 +140,12 @@ class WatchTheme {
           fontWeight: FontWeight.w400,
           color: textMuted,
         ),
+        leadingAndTrailingTextStyle: TextStyle(
+          fontSize: 14.5,
+          fontWeight: FontWeight.w600,
+          color: textPrimary,
+          fontFeatures: tabular,
+        ),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: surface,

@@ -165,14 +165,14 @@ class _ConnectionSettingsScreenState extends State<ConnectionSettingsScreen> {
                     const TextSpan(
                       text: 'UUID: ',
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 13.5,
                         color: WatchTheme.textDim,
                       ),
                     ),
                     TextSpan(
                       text: svc.uuidDisplay,
                       style: const TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 13.5,
                         fontWeight: FontWeight.w500,
                         color: WatchTheme.textPrimary,
                       ),
@@ -186,7 +186,7 @@ class _ConnectionSettingsScreenState extends State<ConnectionSettingsScreen> {
               Text(
                 svc.isPrimary ? 'PRIMARY SERVICE' : 'SECONDARY SERVICE',
                 style: const TextStyle(
-                  fontSize: 11,
+                  fontSize: 12,
                   letterSpacing: 0.4,
                   fontWeight: FontWeight.w500,
                   color: WatchTheme.textDim,
@@ -201,7 +201,7 @@ class _ConnectionSettingsScreenState extends State<ConnectionSettingsScreen> {
               alignment: Alignment.centerLeft,
               child: Text(
                 'No characteristics',
-                style: TextStyle(fontSize: 12.5, color: WatchTheme.textMuted),
+                style: TextStyle(fontSize: 13.5, color: WatchTheme.textMuted),
               ),
             )
           else
@@ -227,7 +227,7 @@ class _ConnectionSettingsScreenState extends State<ConnectionSettingsScreen> {
           Text(
             ch.name,
             style: const TextStyle(
-              fontSize: 14,
+              fontSize: 14.5,
               fontWeight: FontWeight.w600,
               color: WatchTheme.textPrimary,
             ),
@@ -238,12 +238,12 @@ class _ConnectionSettingsScreenState extends State<ConnectionSettingsScreen> {
               children: [
                 const TextSpan(
                   text: 'UUID: ',
-                  style: TextStyle(fontSize: 12, color: WatchTheme.textDim),
+                  style: TextStyle(fontSize: 13, color: WatchTheme.textDim),
                 ),
                 TextSpan(
                   text: ch.uuidDisplay,
                   style: const TextStyle(
-                    fontSize: 12,
+                    fontSize: 13,
                     color: WatchTheme.textPrimary,
                   ),
                 ),
@@ -258,12 +258,12 @@ class _ConnectionSettingsScreenState extends State<ConnectionSettingsScreen> {
               children: [
                 const TextSpan(
                   text: 'Properties: ',
-                  style: TextStyle(fontSize: 12, color: WatchTheme.textDim),
+                  style: TextStyle(fontSize: 13, color: WatchTheme.textDim),
                 ),
                 TextSpan(
                   text: ch.propertiesLabel,
                   style: const TextStyle(
-                    fontSize: 12,
+                    fontSize: 13,
                     fontWeight: FontWeight.w500,
                     color: WatchTheme.textPrimary,
                   ),
@@ -374,7 +374,8 @@ class _ConnectionSettingsScreenState extends State<ConnectionSettingsScreen> {
                       trailing: ble.savedMacAddress != null
                           ? IconButton(
                               tooltip: 'Copy MAC address',
-                              icon: const Icon(Icons.copy_outlined, size: 19),
+                              visualDensity: VisualDensity.compact,
+                              icon: const Icon(Icons.copy_outlined, size: 22),
                               onPressed: () {
                                 Clipboard.setData(ClipboardData(text: mac));
                                 ScaffoldMessenger.of(context).showSnackBar(
@@ -436,7 +437,7 @@ class _ConnectionSettingsScreenState extends State<ConnectionSettingsScreen> {
                           const Text(
                             'Periodic Auto-Sync (Time & Logs)',
                             style: TextStyle(
-                              fontSize: 15,
+                              fontSize: 16,
                               fontWeight: FontWeight.w500,
                               color: WatchTheme.textPrimary,
                             ),
@@ -445,7 +446,7 @@ class _ConnectionSettingsScreenState extends State<ConnectionSettingsScreen> {
                           const Text(
                             'Automatically sync watch clock and flash logs while connected',
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 13.5,
                               color: WatchTheme.textMuted,
                             ),
                           ),
@@ -502,9 +503,10 @@ class _ConnectionSettingsScreenState extends State<ConnectionSettingsScreen> {
                       isThreeLine: true,
                       trailing: IconButton(
                         tooltip: 'About connection parameters',
+                        visualDensity: VisualDensity.compact,
                         icon: const Icon(
                           Icons.info_outline,
-                          size: 20,
+                          size: 24,
                           color: WatchTheme.plotBlue,
                         ),
                         onPressed: _showConnectionParamsInfo,
@@ -523,8 +525,8 @@ class _ConnectionSettingsScreenState extends State<ConnectionSettingsScreen> {
                       title: const Text('Negotiated ATT MTU'),
                       trailing: Text(
                         mtuStr,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
+                        style: WatchTheme.monoValue(
+                          fontSize: 14.5,
                           color: WatchTheme.textPrimary,
                         ),
                       ),

@@ -297,7 +297,7 @@ class _NotificationSettingsScreenState
                                 ? 'Scanning installed apps...'
                                 : '$enabledCount of ${allApps.length} apps enabled · New apps disabled by default',
                             style: const TextStyle(
-                              fontSize: 13,
+                              fontSize: 13.5,
                               color: WatchTheme.textMuted,
                             ),
                           ),
@@ -473,7 +473,7 @@ class _NotificationSettingsScreenState
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                fontSize: 12,
+                fontSize: 12.5,
                 color: WatchTheme.textMuted,
               ),
             ),

@@ -127,7 +127,7 @@ class _HasioCompanionAppState extends State<HasioCompanionApp> {
                         Text(
                           statusText,
                           style: TextStyle(
-                            fontSize: 12.5,
+                            fontSize: 13,
                             fontWeight: FontWeight.w600,
                             color: statusColor,
                           ),
@@ -175,7 +175,7 @@ class _HasioCompanionAppState extends State<HasioCompanionApp> {
                                 child: Text(
                                   widget.ble.syncProgressLabel,
                                   style: TextStyle(
-                                    fontSize: 13,
+                                    fontSize: 13.5,
                                     fontWeight: FontWeight.w600,
                                     color: widget.ble.syncSuccessHold
                                         ? WatchTheme.statusGreen

@@ -183,6 +183,15 @@ class MainActivity : FlutterActivity() {
                     HasioWeatherAlarmScheduler.releaseWakeLock()
                     result.success(true)
                 }
+                "getTileCacheDir" -> {
+                    try {
+                        val dir = java.io.File(filesDir, "osm_tile_cache")
+                        if (!dir.exists()) dir.mkdirs()
+                        result.success(dir.absolutePath)
+                    } catch (e: Exception) {
+                        result.error("CACHE_DIR_ERR", e.message, null)
+                    }
+                }
                 "composeRadarFrame" -> {
                     @Suppress("UNCHECKED_CAST")
                     val args = call.arguments as? Map<String, Any?>

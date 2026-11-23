@@ -170,6 +170,8 @@ class HasioWeatherService extends ChangeNotifier {
   static const List<int> scheduledHours = [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22];
   static const Duration radarHistoryWindow = Duration(hours: 24);
   static const int maxRadarHistoryFrames = 60;
+  static const Duration mapTileCacheTtl = Duration(days: 30);
+  static const int maxCachedMapTiles = 64;
 
   static const int radarWidth = 176;
   static const int radarHeight = 176;
@@ -201,8 +203,9 @@ class HasioWeatherService extends ChangeNotifier {
   bool _locationWhenInUse = false;
   bool _locationAlways = false;
 
-  // In-memory cache of OpenStreetMap basemap PNGs keyed by "osm/z/x/y"
+  // In-memory + persistent disk cache of OpenStreetMap basemap PNGs keyed by "osm/z/x/y"
   final Map<String, Uint8List> _mapTileCache = {};
+  Directory? _tileCacheDir;
 
   HasioWeatherService({this.onLog});
 
@@ -325,6 +328,14 @@ class HasioWeatherService extends ChangeNotifier {
                 '';
       } catch (e) {
         _log('Keystore read note: $e', isErr: true);
+      }
+      try {
+        final cachePath = await _channel.invokeMethod<String>('getTileCacheDir');
+        if (cachePath != null && cachePath.isNotEmpty) {
+          _tileCacheDir = Directory(cachePath);
+        }
+      } catch (e) {
+        _log('Tile cache dir note: $e', isErr: true);
       }
     }
 
@@ -861,6 +872,71 @@ class HasioWeatherService extends ChangeNotifier {
     return floored.millisecondsSinceEpoch ~/ 1000;
   }
 
+  File? _tileCacheFileFor(String mapKey) {
+    final dir = _tileCacheDir;
+    if (dir == null) return null;
+    final safeName = mapKey.replaceAll('/', '_');
+    return File('${dir.path}/$safeName.png');
+  }
+
+  Future<Uint8List?> _readCachedMapTile(String mapKey) async {
+    final mem = _mapTileCache[mapKey];
+    if (mem != null && mem.isNotEmpty) return mem;
+    final file = _tileCacheFileFor(mapKey);
+    if (file == null) return null;
+    try {
+      if (!await file.exists()) return null;
+      final stat = await file.stat();
+      if (DateTime.now().difference(stat.modified) > mapTileCacheTtl) {
+        unawaited(file.delete().catchError((_) => file));
+        return null;
+      }
+      final bytes = await file.readAsBytes();
+      if (bytes.isEmpty) return null;
+      _mapTileCache[mapKey] = bytes;
+      return bytes;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _writeCachedMapTile(String mapKey, Uint8List bytes) async {
+    _mapTileCache[mapKey] = bytes;
+    final dir = _tileCacheDir;
+    final file = _tileCacheFileFor(mapKey);
+    if (dir == null || file == null) return;
+    try {
+      if (!await dir.exists()) {
+        await dir.create(recursive: true);
+      }
+      await file.writeAsBytes(bytes, flush: true);
+      await _pruneDiskTileCache(dir);
+    } catch (_) {}
+  }
+
+  Future<void> _pruneDiskTileCache(Directory dir) async {
+    try {
+      final entries = <({File file, DateTime modified})>[];
+      final now = DateTime.now();
+      await for (final ent in dir.list()) {
+        if (ent is! File) continue;
+        final st = await ent.stat();
+        if (now.difference(st.modified) > mapTileCacheTtl) {
+          await ent.delete();
+        } else {
+          entries.add((file: ent, modified: st.modified));
+        }
+      }
+      if (entries.length > maxCachedMapTiles) {
+        entries.sort((a, b) => a.modified.compareTo(b.modified));
+        final toDelete = entries.length - maxCachedMapTiles;
+        for (int i = 0; i < toDelete; i++) {
+          await entries[i].file.delete();
+        }
+      }
+    } catch (_) {}
+  }
+
   Future<void> _fetchAndComposeRadar(double lat, double lon) async {
     final snapTs = await _resolveRainbowSnapshotTs();
     final nowUtcSec = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
@@ -889,14 +965,17 @@ class HasioWeatherService extends ChangeNotifier {
     final mapTiles = <Map<String, dynamic>>[];
     final nowTiles = <Map<String, dynamic>>[];
     final fcstTiles = <Map<String, dynamic>>[];
+    int mapCacheHits = 0;
 
     await Future.wait(coords.map((c) async {
       final (tx, wrappedTx, ty) = c;
 
-      // 1. OpenStreetMap lossless PNG basemap (free, crisp river/estuary + fine A-road web, cached)
+      // 1. OpenStreetMap lossless PNG basemap (memory + 30-day persistent disk cache)
       final mapKey = 'osm/$radarZoom/$wrappedTx/$ty';
-      Uint8List? mapBytes = _mapTileCache[mapKey];
-      if (mapBytes == null) {
+      Uint8List? mapBytes = await _readCachedMapTile(mapKey);
+      if (mapBytes != null) {
+        mapCacheHits++;
+      } else {
         final mapUri = Uri.https(
           'tile.openstreetmap.org',
           '/$radarZoom/$wrappedTx/$ty.png',
@@ -904,7 +983,7 @@ class HasioWeatherService extends ChangeNotifier {
         try {
           mapBytes = await _httpGetBytes(mapUri);
           if (mapBytes != null) {
-            _mapTileCache[mapKey] = mapBytes;
+            await _writeCachedMapTile(mapKey, mapBytes);
           }
         } catch (e) {
           _log('Basemap $mapKey warning: $e');
@@ -1000,7 +1079,7 @@ class HasioWeatherService extends ChangeNotifier {
       );
     } catch (_) {}
 
-    _log('Rainbow.ai radar OK: z$radarZoom (${mapTiles.length} map / ${nowTiles.length} now / ${fcstTiles.length} +30m tiles), '
+    _log('Rainbow.ai radar OK: z$radarZoom (${mapTiles.length} map [$mapCacheHits cached] / ${nowTiles.length} now / ${fcstTiles.length} +30m tiles), '
         'rain px now=$_rainNowPixels +30m=$_rainFcstPixels');
   }
 

@@ -1,5 +1,5 @@
 {
-  description = "Hasio Companion App (Flutter Android + Linux Desktop + iOS)";
+  description = "Hasio Companion App (Flutter Android)";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
@@ -36,25 +36,6 @@
           jdk17
           androidSdk
           android-tools
-          pkg-config
-          gtk3
-          glib
-          pcre2
-          util-linux
-          libselinux
-          libsepol
-          libthai
-          libdatrie
-          xorg.libXdmcp
-          xorg.libXtst
-          lerc
-          libxkbcommon
-          libepoxy
-          at-spi2-core
-          dbus
-          cmake
-          ninja
-          clang
         ];
 
         ANDROID_HOME = "${androidSdk}/libexec/android-sdk";
@@ -63,7 +44,7 @@
 
         shellHook = ''
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-          echo "Hasio Companion Flutter environment ready (flutter + adb + Android SDK 34)."
+          echo "Hasio Companion Flutter Android environment ready (flutter + adb + Android SDK)."
         '';
       };
     };

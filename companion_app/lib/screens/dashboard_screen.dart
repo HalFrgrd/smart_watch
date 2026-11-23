@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../models/hasio_models.dart';
 import '../services/hasio_ble_service.dart';
 import '../theme/app_theme.dart';
@@ -44,28 +43,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final discharge24h = ble.computeDischargeStats(const Duration(hours: 24));
 
     return ListView(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       children: [
-        _buildConnectionTile(context, live),
-        const SizedBox(height: 12),
-        _buildClockCtsSyncTile(context, live),
-        const SizedBox(height: 12),
-        _buildTestNotificationTile(context),
-        const SizedBox(height: 12),
-        _buildBatteryPowerTile(context, live, discharge24h),
-        const SizedBox(height: 12),
-        _buildLiveSensorsTile(context, live),
-        const SizedBox(height: 12),
-        _buildTransducerTile(context, live),
+        const SettingsSectionHeader('Bluetooth & Connection'),
+        _buildConnectionCard(context, live),
+        const SettingsSectionHeader('Time Sync'),
+        _buildClockCtsSyncCard(context, live),
+        const SettingsSectionHeader('Notifications'),
+        _buildNotificationsCard(context),
+        const SettingsSectionHeader('Battery & Power'),
+        _buildBatteryPowerCard(context, live, discharge24h),
+        const SettingsSectionHeader('Sensors & Storage'),
+        _buildLiveSensorsCard(context, live),
+        const SettingsSectionHeader('Find My Watch'),
+        _buildTransducerCard(context, live),
       ],
     );
   }
 
-  Widget _buildConnectionTile(BuildContext context, HasioLiveTelemetry? live) {
-    final (stageLabel, dotColor) = switch (ble.stage) {
+  Widget _buildConnectionCard(BuildContext context, HasioLiveTelemetry? live) {
+    final (stageLabel, stageColor) = switch (ble.stage) {
       HasioConnectionStage.connected => ('Connected', WatchTheme.statusGreen),
       HasioConnectionStage.autoReconnecting => (
-        'Auto-reconnecting',
+        'Auto-reconnecting...',
         WatchTheme.accentAmber,
       ),
       HasioConnectionStage.scanning => ('Scanning...', WatchTheme.accentAmber),
@@ -82,112 +82,93 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final rssiVal = (live != null && live.rssiDbm > -120)
         ? '${live.rssiDbm} dBm'
         : '-- dBm';
+    final intervalVal = (live != null && live.connIntervalMs > 0)
+        ? '${live.connIntervalMs} ms'
+        : '-- ms';
 
-    return FlatTile(
+    return SettingsGroupCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              HardwareStatusDot(color: dotColor, size: 10),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Hasio SW-rev13',
-                      overflow: TextOverflow.ellipsis,
-                      style: WatchTheme.sans(
-                        fontSize: 17.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      stageLabel,
-                      overflow: TextOverflow.ellipsis,
-                      style: WatchTheme.monoMicro(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: dotColor,
-                      ),
-                    ),
-                  ],
-                ),
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 18,
+              vertical: 6,
+            ),
+            leading: CircleAvatar(
+              backgroundColor: ble.isConnected
+                  ? const Color(0xFFD3E3FD)
+                  : WatchTheme.surfaceSubtle,
+              foregroundColor: ble.isConnected
+                  ? WatchTheme.plotBlue
+                  : WatchTheme.textMuted,
+              child: Icon(
+                ble.isConnected
+                    ? Icons.bluetooth_connected
+                    : Icons.bluetooth_disabled,
               ),
-              const SizedBox(width: 8),
-              HardwareSegmentButton(
-                label: ble.isConnected ? 'Disconnect' : 'Connect',
-                icon: ble.isConnected
-                    ? LucideIcons.bluetoothOff
-                    : LucideIcons.radio,
-                selected: !ble.isConnected,
-                onTap: ble.isConnected
-                    ? ble.disconnect
-                    : ble.startScanOrAutoConnect,
+            ),
+            title: const Text('SW-rev13'),
+            subtitle: Text(
+              stageLabel,
+              style: TextStyle(
+                color: stageColor,
+                fontWeight: FontWeight.w500,
               ),
-            ],
+            ),
+            trailing: ble.isConnected
+                ? OutlinedButton(
+                    onPressed: ble.disconnect,
+                    child: const Text('Disconnect'),
+                  )
+                : FilledButton(
+                    onPressed: ble.startScanOrAutoConnect,
+                    child: const Text('Connect'),
+                  ),
           ),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 14),
-            child: Divider(height: 1),
-          ),
-          Row(
-            children: [
-              Expanded(
-                flex: 5,
-                child: _buildSubMetric('MAC Address', ble.deviceLabel),
-              ),
-              Expanded(
-                flex: 3,
-                child: _buildSubMetric('RSSI', rssiVal),
-              ),
-              Expanded(
-                flex: 3,
-                child: _buildSubMetric(
-                  'Interval',
-                  live != null && live.connIntervalMs > 0
-                      ? '${live.connIntervalMs} ms'
-                      : '-- ms',
-                ),
-              ),
-            ],
-          ),
-          if (ble.rssiHistory.length >= 2) ...[
-            const SizedBox(height: 14),
-            _buildInlineRssiChart(context),
-          ],
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
-            child: Divider(height: 1),
-          ),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => ble.setAutoReconnect(!ble.autoReconnect),
+          const Divider(indent: 18, endIndent: 18),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Expanded(
-                  child: Text(
-                    'Auto-reconnect in background',
-                    style: WatchTheme.label(
-                      fontSize: 14,
-                      color: WatchTheme.textPrimary,
-                    ),
-                  ),
+                  flex: 5,
+                  child: _buildSubMetric('MAC Address', ble.deviceLabel),
                 ),
-                _buildToggleBox(ble.autoReconnect),
+                Expanded(
+                  flex: 3,
+                  child: _buildSubMetric('RSSI', rssiVal),
+                ),
+                Expanded(
+                  flex: 3,
+                  child: _buildSubMetric('Interval', intervalVal),
+                ),
               ],
             ),
+          ),
+          if (ble.rssiHistory.length >= 2) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
+              child: _buildInlineRssiChart(context),
+            ),
+          ],
+          const Divider(indent: 18, endIndent: 18),
+          SwitchListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 18,
+              vertical: 2,
+            ),
+            title: const Text('Auto-reconnect in background'),
+            subtitle: const Text('Connect automatically when watch is in range'),
+            value: ble.autoReconnect,
+            onChanged: ble.setAutoReconnect,
           ),
         ],
       ),
     );
   }
 
-  /// Dedicated Watch Clock & CTS Time Sync Tile directly below the connection card.
-  Widget _buildClockCtsSyncTile(
+  Widget _buildClockCtsSyncCard(
     BuildContext context,
     HasioLiveTelemetry? live,
   ) {
@@ -225,207 +206,148 @@ class _DashboardScreenState extends State<DashboardScreen> {
       }
     }
 
-    return FlatTile(
+    return SettingsGroupCard(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Time Sync',
-                  overflow: TextOverflow.ellipsis,
-                  style: WatchTheme.label(fontSize: 15),
-                ),
-              ),
-              const SizedBox(width: 8),
-              HardwareSegmentButton(
-                label: 'Sync CTS',
-                icon: LucideIcons.clock,
-                selected: true,
-                onTap: ble.syncTimeNow,
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: _buildSubMetric('Watch Time', watchTimeStr),
-              ),
-              Expanded(
-                child: _buildSubMetric(
-                  'Clock Error',
-                  errStr,
-                  valueColor: errColor,
-                ),
-              ),
-              Expanded(
-                child: _buildSubMetric('Last CTS Sync', sinceSyncStr),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// Ephemeral Watch Notification Test Tile.
-  Widget _buildTestNotificationTile(BuildContext context) {
-    final listenerOk = ble.notifListenerGranted;
-
-    return FlatTile(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Notifications',
-            style: WatchTheme.label(fontSize: 15),
-          ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-            decoration: BoxDecoration(
-              color: WatchTheme.bg,
-              borderRadius: BorderRadius.circular(5),
-              border: Border.all(color: WatchTheme.border, width: 1),
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 18,
+              vertical: 4,
             ),
+            leading: const CircleAvatar(
+              backgroundColor: Color(0xFFD3E3FD),
+              foregroundColor: WatchTheme.plotBlue,
+              child: Icon(Icons.schedule),
+            ),
+            title: const Text('Current Time Service'),
+            subtitle: Text('Last synced: $sinceSyncStr'),
+            trailing: FilledButton.tonalIcon(
+              onPressed: ble.syncTimeNow,
+              icon: const Icon(Icons.sync, size: 18),
+              label: const Text('Sync CTS'),
+            ),
+          ),
+          const Divider(indent: 18, endIndent: 18),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
             child: Row(
               children: [
-                HardwareStatusDot(
-                  color: listenerOk
-                      ? WatchTheme.statusGreen
-                      : WatchTheme.alertRed,
-                ),
-                const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    listenerOk
-                        ? 'Phone OS Bridge Active'
-                        : 'Phone OS Access Off',
-                    overflow: TextOverflow.ellipsis,
-                    style: WatchTheme.monoMicro(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: listenerOk
-                          ? WatchTheme.statusGreen
-                          : WatchTheme.alertRed,
-                    ),
+                  child: _buildSubMetric('Watch Time', watchTimeStr),
+                ),
+                Expanded(
+                  child: _buildSubMetric(
+                    'Clock Error',
+                    errStr,
+                    valueColor: errColor,
                   ),
                 ),
-                if (!listenerOk)
-                  HardwareSegmentButton(
-                    label: 'Enable',
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 5,
-                    ),
-                    onTap: ble.openNotifListenerSettings,
-                  )
-                else
-                  HardwareSegmentButton(
-                    label: 'OS Test',
-                    icon: LucideIcons.bell,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 6,
-                    ),
-                    onTap: () => ble.postAndroidSystemTestNotification(
-                      urgent: false,
-                    ),
-                  ),
+                Expanded(
+                  child: _buildSubMetric('Last CTS Sync', sinceSyncStr),
+                ),
               ],
             ),
           ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: HardwareSegmentButton(
-                  label: 'Test Call',
-                  selected: true,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 10,
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNotificationsCard(BuildContext context) {
+    final listenerOk = ble.notifListenerGranted;
+
+    return SettingsGroupCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 18,
+              vertical: 4,
+            ),
+            leading: CircleAvatar(
+              backgroundColor: listenerOk
+                  ? const Color(0xFFE6F4EA)
+                  : const Color(0xFFFCE8E6),
+              foregroundColor: listenerOk
+                  ? WatchTheme.statusGreen
+                  : WatchTheme.alertRed,
+              child: Icon(
+                listenerOk
+                    ? Icons.notifications_active_outlined
+                    : Icons.notifications_off_outlined,
+              ),
+            ),
+            title: Text(
+              listenerOk ? 'Phone OS Bridge Active' : 'Phone OS Access Off',
+            ),
+            subtitle: Text(
+              listenerOk
+                  ? 'Forwarding phone notifications & media to watch'
+                  : 'Grant notification access in Android Settings',
+            ),
+            trailing: listenerOk
+                ? FilledButton.tonal(
+                    onPressed: () =>
+                        ble.postAndroidSystemTestNotification(urgent: false),
+                    child: const Text('OS Test'),
+                  )
+                : FilledButton(
+                    onPressed: ble.openNotifListenerSettings,
+                    child: const Text('Enable'),
                   ),
-                  onTap: () => ble.sendNotification(
-                    urgent: true,
-                    source: 'Phone Call',
-                    title: 'Alice Smith',
-                    body:
-                        'Incoming mobile call (+44 7700 900077). Press SW4 bottom-right on watch to dismiss.',
+          ),
+          const Divider(indent: 18, endIndent: 18),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: FilledButton.tonal(
+                    onPressed: () => ble.sendNotification(
+                      urgent: true,
+                      source: 'Phone Call',
+                      title: 'Alice Smith',
+                      body:
+                          'Incoming mobile call (+44 7700 900077). Press SW4 bottom-right on watch to dismiss.',
+                    ),
+                    child: const Text('Test Call'),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: HardwareSegmentButton(
-                  label: 'Test Short',
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 10,
-                  ),
-                  onTap: () => ble.sendNotification(
-                    urgent: false,
-                    source: 'Messages',
-                    title: 'Bob Jones',
-                    body: 'On my way! See you outside in 5 minutes.',
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => ble.sendNotification(
+                      urgent: false,
+                      source: 'Messages',
+                      title: 'Bob Jones',
+                      body: 'On my way! See you outside in 5 minutes.',
+                    ),
+                    child: const Text('Test Short'),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: HardwareSegmentButton(
-                  label: 'Test Long',
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 10,
-                  ),
-                  onTap: () => ble.sendNotification(
-                    urgent: false,
-                    source: 'Signal',
-                    title: 'Hardware Team',
-                    body:
-                        'Rev13 field test checklist: 1. Verify BMM150 8-byte AUX burst compass heading. 2. Check LED2 time popup circle at (159, 114). 3. Scroll this long message using left/right buttons and dismiss with bottom-right.',
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => ble.sendNotification(
+                      urgent: false,
+                      source: 'Signal',
+                      title: 'Hardware Team',
+                      body:
+                          'Rev13 field test checklist: 1. Verify BMM150 8-byte AUX burst compass heading. 2. Check LED2 time popup circle at (159, 114). 3. Scroll this long message using left/right buttons and dismiss with bottom-right.',
+                    ),
+                    child: const Text('Test Long'),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildToggleBox(
-    bool active, {
-    Color activeColor = WatchTheme.plotBlue,
-  }) {
-    return Container(
-      width: 40,
-      height: 22,
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: active ? activeColor : WatchTheme.surfaceSubtle,
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(
-          color: active ? activeColor : WatchTheme.border,
-          width: 1,
-        ),
-      ),
-      alignment: active ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        width: 16,
-        height: 16,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(2.5),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBatteryPowerTile(
+  Widget _buildBatteryPowerCard(
     BuildContext context,
     HasioLiveTelemetry? live,
     ({double avgCurrentUa, double avgPowerMw, double hoursCovered}) discharge24h,
@@ -449,56 +371,40 @@ class _DashboardScreenState extends State<DashboardScreen> {
         : 'SoH ${live.sohPct.toStringAsFixed(1)}%  •  '
             '${live.tteMin > 0 ? "TTE ${(live.tteMin / 60.0).toStringAsFixed(1)} h" : (live.usbPresent ? "USB Docked" : "Standby")}';
 
-    return FlatTile(
+    return SettingsGroupCard(
+      padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Battery & Power',
-            style: WatchTheme.label(fontSize: 15),
-          ),
-          const SizedBox(height: 12),
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Text(
                 live != null ? '${soc.toStringAsFixed(1)}%' : '--.-%',
                 style: WatchTheme.monoHero(
-                  fontSize: 44,
+                  fontSize: 38,
                   color: lowBatt
                       ? WatchTheme.alertRed
                       : WatchTheme.textPrimary,
                 ),
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 18),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      height: 12,
-                      decoration: BoxDecoration(
-                        color: WatchTheme.surfaceSubtle,
-                        borderRadius: BorderRadius.circular(3),
-                        border: Border.all(color: WatchTheme.border, width: 1),
-                      ),
-                      child: FractionallySizedBox(
-                        alignment: Alignment.centerLeft,
-                        widthFactor:
-                            live != null ? (soc / 100.0).clamp(0.0, 1.0) : 0.0,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: barColor,
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                      ),
+                    LinearProgressIndicator(
+                      value: live != null ? (soc / 100.0).clamp(0.0, 1.0) : 0.0,
+                      minHeight: 10,
+                      borderRadius: BorderRadius.circular(5),
+                      backgroundColor: WatchTheme.surfaceSubtle,
+                      color: barColor,
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 8),
                     Text(
                       runtimeStr,
                       style: WatchTheme.monoMicro(
-                        fontSize: 13.5,
+                        fontSize: 13,
                         color: WatchTheme.textMuted,
                       ),
                     ),
@@ -520,7 +426,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           const SizedBox(height: 12),
           Row(
             children: [
-              Expanded(child: _buildSubMetric('Inst Power', pwr)),
+              Expanded(child: _buildSubMetric('Instant Power', pwr)),
               Expanded(child: _buildSubMetric('24h Avg Drain', avgDrain)),
             ],
           ),
@@ -529,7 +435,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget _buildLiveSensorsTile(
+  Widget _buildLiveSensorsCard(
     BuildContext context,
     HasioLiveTelemetry? live,
   ) {
@@ -542,22 +448,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final bootSeq =
         live != null ? '#${live.bootId} / ${live.nextSeq}' : '--';
 
-    return FlatTile(
+    return SettingsGroupCard(
+      padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Watch Sensors & Storage',
-            style: WatchTheme.label(fontSize: 15),
-          ),
-          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(child: _buildSubMetric('Temperature', temp)),
               Expanded(child: _buildSubMetric('Humidity', rh)),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           Row(
             children: [
               Expanded(child: _buildSubMetric('Steps Today', steps)),
@@ -569,92 +471,56 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget _buildTransducerTile(BuildContext context, HasioLiveTelemetry? live) {
+  Widget _buildTransducerCard(BuildContext context, HasioLiveTelemetry? live) {
     final isRinging = live?.findingWatch ?? false;
 
-    return FlatTile(
-      backgroundColor:
-          isRinging ? const Color(0xFFFFF1F1) : WatchTheme.surface,
-      borderColor: isRinging ? WatchTheme.alertRed : WatchTheme.border,
+    return SettingsGroupCard(
+      color: isRinging ? const Color(0xFFFCE8E6) : WatchTheme.surface,
+      padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(
-                isRinging ? LucideIcons.bellRing : LucideIcons.volume2,
-                size: 18,
-                color: isRinging
-                    ? WatchTheme.alertRed
-                    : WatchTheme.textMuted,
+          DropdownButtonFormField<HasioTune>(
+            value: ble.selectedFindTune,
+            decoration: InputDecoration(
+              labelText: 'Alarm Tune',
+              prefixIcon: const Icon(Icons.music_note_outlined),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Find My Watch',
-                  style: WatchTheme.label(
-                    fontSize: 15,
-                    color: isRinging
-                        ? WatchTheme.alertRed
-                        : WatchTheme.textMuted,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 12,
+              ),
+            ),
+            items: HasioTune.values
+                .map(
+                  (t) => DropdownMenuItem(
+                    value: t,
+                    child: Text(t.label),
                   ),
-                ),
-              ),
-            ],
+                )
+                .toList(),
+            onChanged: (t) {
+              if (t != null) ble.setSelectedFindTune(t);
+            },
           ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-            decoration: BoxDecoration(
-              color: WatchTheme.bg,
-              borderRadius: BorderRadius.circular(5),
-              border: Border.all(color: WatchTheme.border, width: 1),
-            ),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<HasioTune>(
-                value: ble.selectedFindTune,
-                isExpanded: true,
-                dropdownColor: WatchTheme.surface,
-                icon: const Icon(
-                  LucideIcons.chevronDown,
-                  size: 18,
-                  color: WatchTheme.textMuted,
-                ),
-                style: WatchTheme.monoMicro(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w700,
-                  color: WatchTheme.textPrimary,
-                ),
-                items: HasioTune.values
-                    .map(
-                      (t) => DropdownMenuItem(
-                        value: t,
-                        child: Text(t.label),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (t) {
-                  if (t != null) ble.setSelectedFindTune(t);
-                },
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           Row(
             children: [
               Expanded(
                 child: FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: isRinging
-                        ? WatchTheme.alertRed
-                        : WatchTheme.plotBlue,
-                    foregroundColor: Colors.white,
-                  ),
+                  style: isRinging
+                      ? FilledButton.styleFrom(
+                          backgroundColor: WatchTheme.alertRed,
+                          foregroundColor: Colors.white,
+                        )
+                      : null,
                   onPressed: isRinging
                       ? ble.stopFindMyWatch
                       : ble.triggerFindMyWatch,
                   icon: Icon(
-                    isRinging ? LucideIcons.square : LucideIcons.volume2,
+                    isRinging ? Icons.stop_circle_outlined : Icons.volume_up,
                     size: 18,
                   ),
                   label: Text(
@@ -663,13 +529,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               ),
               const SizedBox(width: 10),
-              OutlinedButton.icon(
+              FilledButton.tonalIcon(
                 onPressed: ble.triggerBacklight5s,
-                icon: const Icon(
-                  LucideIcons.sun,
-                  size: 18,
-                  color: WatchTheme.textPrimary,
-                ),
+                icon: const Icon(Icons.light_mode_outlined, size: 18),
                 label: const Text('5s LED'),
               ),
             ],
@@ -681,8 +543,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Widget _buildInlineRssiChart(BuildContext context) {
     final pts = ble.rssiHistory;
-    final xMax = (pts.length - 1).toDouble().clamp(1.0, 1000.0);
-    final xInterval = (xMax / 4.0).clamp(1.0, 250.0);
+    // Fixed 60-sample window [-60..0]: newest point is always at x=0 ("Now")
+    // and older points sit at x = -(pts.length - 1 - i). When new data arrives,
+    // points translate purely horizontally to the left with zero animation.
+    const double windowSpan = 60.0;
+    const double xInterval = 15.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -693,13 +558,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
         const SizedBox(height: 8),
         SizedBox(
-          height: 156,
+          height: 152,
           child: Padding(
             padding: const EdgeInsets.only(right: 12, top: 4, bottom: 4),
             child: LineChart(
+              duration: Duration.zero,
               LineChartData(
-                minX: 0,
-                maxX: xMax,
+                clipData: const FlClipData.all(),
+                minX: -windowSpan,
+                maxX: 0,
                 minY: -100,
                 maxY: -35,
                 gridData: FlGridData(
@@ -727,7 +594,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   leftTitles: AxisTitles(
                     sideTitles: SideTitles(
                       showTitles: true,
-                      reservedSize: 42,
+                      reservedSize: 40,
                       interval: 15,
                       getTitlesWidget: (val, meta) {
                         if (val < -95 || val > -40) {
@@ -735,7 +602,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         }
                         return Text(
                           '${val.toInt()}',
-                          style: WatchTheme.monoMicro(fontSize: 12),
+                          style: WatchTheme.monoMicro(fontSize: 11.5),
                         );
                       },
                     ),
@@ -743,14 +610,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   bottomTitles: AxisTitles(
                     sideTitles: SideTitles(
                       showTitles: true,
-                      reservedSize: 28,
+                      reservedSize: 26,
                       interval: xInterval,
                       getTitlesWidget: (val, meta) {
-                        final samplesAgo = (pts.length - 1 - val.round());
+                        final offset = val.round();
                         return Padding(
                           padding: const EdgeInsets.only(top: 6),
                           child: Text(
-                            samplesAgo <= 0 ? 'Now' : '-$samplesAgo',
+                            offset >= 0 ? 'Now' : '$offset',
                             style: WatchTheme.monoMicro(fontSize: 11.5),
                           ),
                         );
@@ -766,7 +633,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   LineChartBarData(
                     spots: [
                       for (int i = 0; i < pts.length; i++)
-                        FlSpot(i.toDouble(), pts[i].toDouble()),
+                        FlSpot(
+                          -(pts.length - 1 - i).toDouble(),
+                          pts[i].toDouble(),
+                        ),
                     ],
                     isCurved: false,
                     color: WatchTheme.plotBlue,
@@ -793,15 +663,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
       children: [
         Text(
           label,
-          style: WatchTheme.label(fontSize: 13.5),
+          style: WatchTheme.label(fontSize: 13),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 3),
         Text(
           value,
           overflow: TextOverflow.ellipsis,
           style: WatchTheme.monoValue(
-            fontSize: 19,
-            fontWeight: FontWeight.w700,
+            fontSize: 15.5,
             color: valueColor,
           ),
         ),

@@ -1,7 +1,6 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../models/hasio_models.dart';
 import '../services/hasio_ble_service.dart';
 import '../theme/app_theme.dart';
@@ -29,7 +28,7 @@ class TelemetryScreen extends StatefulWidget {
 
 class _TelemetryScreenState extends State<TelemetryScreen> {
   TelemetrySpan _span = TelemetrySpan.h6;
-  int _subTab = 0; // 0 = Charts, 1 = Raw .jsonl Browser
+  int _subTab = 0; // 0 = Charts, 1 = Raw JSONL Browser
 
   @override
   Widget build(BuildContext context) {
@@ -45,10 +44,14 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
 
     return Column(
       children: [
-        _buildSyncToolbar(context, allRecords.length),
-        const Divider(height: 1),
-        _buildFilterStrip(),
-        const Divider(height: 1),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: _buildSyncCard(context, allRecords.length),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: _buildFilterControls(context),
+        ),
         Expanded(
           child: _subTab == 0
               ? _buildChartsList(context, sensorPts, drain)
@@ -58,88 +61,74 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
     );
   }
 
-  Widget _buildSyncToolbar(BuildContext context, int totalCount) {
+  Widget _buildSyncCard(BuildContext context, int totalCount) {
     final syncing = widget.ble.syncInProgress;
 
-    return Container(
-      color: WatchTheme.surface,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      child: Row(
-        children: [
-          HardwareStatusDot(
-            color: syncing
-                ? WatchTheme.accentAmber
-                : (totalCount > 0 ? WatchTheme.plotBlue : WatchTheme.textDim),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              syncing
-                  ? 'Syncing (+${widget.ble.syncReceivedThisRun} records)'
-                  : '$totalCount records cached (/lfs/*.jsonl)',
-              overflow: TextOverflow.ellipsis,
-              style: WatchTheme.monoMicro(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: WatchTheme.textPrimary,
-              ),
-            ),
-          ),
-          if (totalCount == 0 && !widget.ble.isConnected) ...[
-            HardwareSegmentButton(
-              label: 'Demo',
-              icon: LucideIcons.cpu,
-              onTap: widget.ble.loadDemoSampleData,
-            ),
-            const SizedBox(width: 6),
-          ],
-          HardwareSegmentButton(
-            label: syncing ? 'Syncing' : 'Sync',
-            icon: LucideIcons.refreshCw,
-            selected: !syncing,
-            onTap: syncing ? null : () => widget.ble.syncLogsIncremental(),
-          ),
-        ],
+    return SettingsGroupCard(
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+        leading: CircleAvatar(
+          backgroundColor: syncing
+              ? const Color(0xFFFEF7E0)
+              : const Color(0xFFD3E3FD),
+          foregroundColor: syncing
+              ? WatchTheme.accentAmber
+              : WatchTheme.plotBlue,
+          child: Icon(syncing ? Icons.sync : Icons.storage_outlined),
+        ),
+        title: Text(
+          syncing
+              ? 'Syncing (+${widget.ble.syncReceivedThisRun} records)'
+              : '$totalCount records cached',
+        ),
+        subtitle: Text(
+          syncing
+              ? 'Streaming flash logs over BLE'
+              : 'Synced from watch flash storage',
+        ),
+        trailing: FilledButton.tonalIcon(
+          onPressed: syncing ? null : () => widget.ble.syncLogsIncremental(),
+          icon: const Icon(Icons.refresh, size: 18),
+          label: Text(syncing ? 'Syncing' : 'Sync'),
+        ),
       ),
     );
   }
 
-  Widget _buildFilterStrip() {
-    return Container(
-      color: WatchTheme.surfaceSubtle,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            HardwareSegmentButton(
-              label: 'Charts',
-              icon: LucideIcons.chartLine,
-              selected: _subTab == 0,
-              onTap: () => setState(() => _subTab = 0),
-            ),
-            const SizedBox(width: 6),
-            HardwareSegmentButton(
-              label: 'JSONL',
-              icon: LucideIcons.fileCode,
-              selected: _subTab == 1,
-              onTap: () => setState(() => _subTab = 1),
-            ),
-            const SizedBox(width: 14),
-            for (int i = 0; i < TelemetrySpan.values.length; i++) ...[
-              if (i > 0) const SizedBox(width: 5),
-              HardwareSegmentButton(
-                label: TelemetrySpan.values[i].label,
-                selected: _span == TelemetrySpan.values[i],
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 8,
-                ),
-                onTap: () => setState(() => _span = TelemetrySpan.values[i]),
+  Widget _buildFilterControls(BuildContext context) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          SegmentedButton<int>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(
+                value: 0,
+                icon: Icon(Icons.show_chart, size: 18),
+                label: Text('Charts'),
+              ),
+              ButtonSegment(
+                value: 1,
+                icon: Icon(Icons.data_object, size: 18),
+                label: Text('JSONL'),
               ),
             ],
+            selected: {_subTab},
+            onSelectionChanged: (s) => setState(() => _subTab = s.first),
+          ),
+          const SizedBox(width: 12),
+          for (int i = 0; i < TelemetrySpan.values.length; i++) ...[
+            if (i > 0) const SizedBox(width: 6),
+            ChoiceChip(
+              label: Text(TelemetrySpan.values[i].label),
+              selected: _span == TelemetrySpan.values[i],
+              showCheckmark: false,
+              onSelected: (_) =>
+                  setState(() => _span = TelemetrySpan.values[i]),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -157,8 +146,8 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               const Icon(
-                LucideIcons.database,
-                size: 28,
+                Icons.analytics_outlined,
+                size: 36,
                 color: WatchTheme.textMuted,
               ),
               const SizedBox(height: 12),
@@ -171,7 +160,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
                 onPressed: widget.ble.isConnected
                     ? () => widget.ble.syncLogsIncremental(fullResync: true)
                     : widget.ble.loadDemoSampleData,
-                icon: const Icon(LucideIcons.download, size: 18),
+                icon: const Icon(Icons.download, size: 18),
                 label: Text(
                   widget.ble.isConnected
                       ? 'Sync All from Watch'
@@ -194,9 +183,9 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
         : 'No slope';
 
     return ListView(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       children: [
-        _buildChartTile(
+        _buildChartCard(
           title: 'Battery SoC (%) • $drainLabel',
           pts: pts,
           valueSelector: (r) => r.socPct?.toDouble(),
@@ -204,7 +193,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
           decimals: 0,
         ),
         const SizedBox(height: 12),
-        _buildChartTile(
+        _buildChartCard(
           title: 'Battery Voltage (mV)',
           pts: pts,
           valueSelector: (r) => r.vbatMv?.toDouble(),
@@ -212,7 +201,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
           decimals: 0,
         ),
         const SizedBox(height: 12),
-        _buildChartTile(
+        _buildChartCard(
           title: 'Temperature (°C)',
           pts: pts,
           valueSelector: (r) => r.tempC,
@@ -220,7 +209,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
           decimals: 2,
         ),
         const SizedBox(height: 12),
-        _buildChartTile(
+        _buildChartCard(
           title: 'Relative Humidity (%RH)',
           pts: pts,
           valueSelector: (r) => r.rhPct,
@@ -228,7 +217,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
           decimals: 1,
         ),
         const SizedBox(height: 12),
-        _buildChartTile(
+        _buildChartCard(
           title: 'Steps / min (Total: $totalStepsInWindow)',
           pts: pts,
           valueSelector: (r) => r.stepsDelta?.toDouble(),
@@ -239,31 +228,47 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
     );
   }
 
-  Widget _buildChartTile({
+  Widget _buildChartCard({
     required String title,
     required List<HasioLogRecord> pts,
     required double? Function(HasioLogRecord) valueSelector,
     required String unit,
     required int decimals,
   }) {
-    final spots = <FlSpot>[];
     final validRecords = <HasioLogRecord>[];
+    final validValues = <double>[];
     double rawMin = double.infinity;
     double rawMax = double.negativeInfinity;
 
     for (int i = 0; i < pts.length; i++) {
       final v = valueSelector(pts[i]);
       if (v == null) continue;
-      final idx = validRecords.length;
       validRecords.add(pts[i]);
-      spots.add(FlSpot(idx.toDouble(), v));
+      validValues.add(v);
       if (v < rawMin) rawMin = v;
       if (v > rawMax) rawMax = v;
     }
 
-    if (spots.isEmpty) {
+    if (validRecords.isEmpty) {
       return const SizedBox.shrink();
     }
+
+    // Plot X in true epoch milliseconds so each sample has an immutable physical
+    // time coordinate. When new data arrives, the [minX, maxX] window pans
+    // right and existing points translate purely horizontally to the left.
+    final firstMs = validRecords.first.dateTime.millisecondsSinceEpoch.toDouble();
+    final lastMs = validRecords.last.dateTime.millisecondsSinceEpoch.toDouble();
+    final minX = firstMs;
+    final maxX = (lastMs > firstMs) ? lastMs : (firstMs + 60000.0);
+    final xInterval = ((maxX - minX) / 4.0).clamp(15000.0, 365 * 86400000.0);
+
+    final spots = <FlSpot>[
+      for (int i = 0; i < validRecords.length; i++)
+        FlSpot(
+          validRecords[i].dateTime.millisecondsSinceEpoch.toDouble(),
+          validValues[i],
+        ),
+    ];
 
     double minY = rawMin;
     double maxY = rawMax;
@@ -277,11 +282,10 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
     }
 
     final yInterval = ((maxY - minY) / 4.0).clamp(0.25, 10000.0);
-    final xMax = (spots.length - 1).toDouble().clamp(1.0, 100000.0);
-    final xInterval = (xMax / 4.0).clamp(1.0, 25000.0);
-    final latestVal = spots.last.y;
+    final latestVal = validValues.last;
 
-    return FlatTile(
+    return SettingsGroupCard(
+      padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -292,14 +296,18 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
                 child: Text(
                   title,
                   overflow: TextOverflow.ellipsis,
-                  style: WatchTheme.label(fontSize: 14.5),
+                  style: const TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w600,
+                    color: WatchTheme.textPrimary,
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
               Text(
                 '${latestVal.toStringAsFixed(decimals)} $unit',
                 style: WatchTheme.monoValue(
-                  fontSize: 18,
+                  fontSize: 17.5,
                   color: WatchTheme.plotBlue,
                 ),
               ),
@@ -325,13 +333,15 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           SizedBox(
             height: 165,
             child: LineChart(
+              duration: Duration.zero,
               LineChartData(
-                minX: 0,
-                maxX: xMax,
+                clipData: const FlClipData.all(),
+                minX: minX,
+                maxX: maxX,
                 minY: minY,
                 maxY: maxY,
                 gridData: FlGridData(
@@ -359,7 +369,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
                   leftTitles: AxisTitles(
                     sideTitles: SideTitles(
                       showTitles: true,
-                      reservedSize: 52,
+                      reservedSize: 50,
                       interval: yInterval,
                       getTitlesWidget: (val, meta) {
                         if (val <= minY + yInterval * 0.1 ||
@@ -379,9 +389,9 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
                       reservedSize: 26,
                       interval: xInterval,
                       getTitlesWidget: (val, meta) {
-                        final idx =
-                            val.round().clamp(0, validRecords.length - 1);
-                        final dt = validRecords[idx].dateTime;
+                        final dt = DateTime.fromMillisecondsSinceEpoch(
+                          val.round(),
+                        );
                         return Padding(
                           padding: const EdgeInsets.only(top: 6),
                           child: Text(
@@ -430,14 +440,14 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
     }
 
     return ListView.separated(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       itemCount: reversed.length,
       separatorBuilder: (_, __) => const SizedBox(height: 8),
       itemBuilder: (context, idx) {
         final r = reversed[idx];
         final ts = DateFormat('yyyy-MM-dd HH:mm:ss').format(r.dateTime);
-        return FlatTile(
-          padding: const EdgeInsets.all(12),
+        return SettingsGroupCard(
+          padding: const EdgeInsets.all(14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -446,8 +456,8 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
                   Text(
                     'Boot #${r.bootId} • Seq ${r.seq} • ${r.type}',
                     style: WatchTheme.monoMicro(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
                       color: WatchTheme.plotBlue,
                     ),
                   ),
@@ -455,7 +465,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
                   Text(
                     ts,
                     style: WatchTheme.monoMicro(
-                      fontSize: 13,
+                      fontSize: 12.5,
                       color: WatchTheme.textMuted,
                     ),
                   ),
@@ -465,9 +475,9 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
               Text(
                 r.rawJson,
                 style: WatchTheme.monoMicro(
-                  fontSize: 13.5,
+                  fontSize: 13,
                   color: WatchTheme.textPrimary,
-                  letterSpacing: 0.1,
+                  monospace: true,
                 ),
               ),
             ],

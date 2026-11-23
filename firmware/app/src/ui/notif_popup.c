@@ -26,7 +26,7 @@
 static bool notif_active;
 static bool notif_urgent;
 static int64_t notif_expire_ms;
-static char notif_source[18];
+static char notif_source[24];
 static char notif_title[24];
 static char notif_lines[NOTIF_MAX_LINES][NOTIF_LINE_BUF_CAP];
 static uint8_t notif_line_count;
@@ -146,7 +146,7 @@ void notif_popup_show(bool urgent, const char *source,
 		: "Alert";
 
 	copy_upper_clean(notif_source, sizeof(notif_source), src_str, strlen(src_str));
-	clamp_compact2x_px(notif_source, 114U);
+	clamp_compact2x_px(notif_source, 160U);
 	copy_upper_clean(notif_title, sizeof(notif_title), ttl_str, strlen(ttl_str));
 	clamp_compact2x_px(notif_title, 160U);
 	wrap_body_text(body);
@@ -176,7 +176,7 @@ void notif_popup_show_wire(const char *payload)
 		p += 2;
 	}
 
-	char src[18] = "Notification";
+	char src[24] = "Notification";
 	char ttl[24] = "Message";
 	const char *bdy = "";
 
@@ -320,14 +320,6 @@ void notif_popup_render(void)
 
 	gfx_fill_rect(0U, 24U, LPM_WIDTH, 20U, hdr_bg);
 	ui_draw_text_compact2x(8U, 27U, notif_source, LPM_WHITE, hdr_bg);
-
-	const char *badge = notif_urgent ? "URGENT" : "NEW";
-	uint8_t badge_bg = notif_urgent ? LPM_YELLOW : LPM_WHITE;
-	uint16_t bw = (uint16_t)(ui_text_width(badge, 1U) + 8U);
-	uint16_t bx = (uint16_t)(168U - bw);
-
-	gfx_fill_chamfer_box(bx, 27U, bw, 14U, badge_bg, LPM_BLACK);
-	ui_draw_text((uint16_t)(bx + 4U), 31U, badge, LPM_BLACK, badge_bg, 1U);
 
 	/* 3. Sender / Title Band (y = 44..63, 2px divider at y = 64..65) */
 	ui_draw_text_compact2x(8U, 47U, notif_title, LPM_BLACK, LPM_WHITE);

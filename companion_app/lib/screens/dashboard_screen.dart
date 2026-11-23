@@ -7,6 +7,7 @@ import '../models/hasio_models.dart';
 import '../services/hasio_ble_service.dart';
 import '../services/hasio_weather_service.dart';
 import '../theme/app_theme.dart';
+import 'connection_settings_screen.dart';
 import 'notification_settings_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -80,7 +81,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       HasioConnectionStage.connected => ble.isBonding
           ? ('Pairing — Enter 6-digit PIN from watch...', WatchTheme.accentAmber)
           : ble.isEncryptedBond
-              ? ('Connected · Encrypted (AES-128)', WatchTheme.statusGreen)
+              ? ('Connected · Encrypted & Bonded', WatchTheme.statusGreen)
               : ('Connected', WatchTheme.statusGreen),
       HasioConnectionStage.autoReconnecting => (
         'Auto-reconnecting...',
@@ -101,9 +102,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final rssiVal = (ble.isConnected && rssiDbm != null && rssiDbm > -120)
         ? '$rssiDbm dBm'
         : '-- dBm';
+    final qualityVal = ble.rssiQualityLabel;
+    final qualityColor = (ble.isConnected && rssiDbm != null && rssiDbm > -120)
+        ? (rssiDbm >= -60
+            ? WatchTheme.statusGreen
+            : rssiDbm >= -72
+                ? WatchTheme.plotBlue
+                : rssiDbm >= -84
+                    ? WatchTheme.accentAmber
+                    : WatchTheme.alertRed)
+        : WatchTheme.textPrimary;
     final intervalVal = (live != null && live.connIntervalMs > 0)
         ? '${live.connIntervalMs} ms'
         : '-- ms';
+    final syncFreqSummary = ble.periodicSyncMinutes > 0
+        ? 'Sync ${ble.periodicSyncMinutes}m'
+        : 'Manual sync';
+    final connSettingsSummary =
+        '${ble.autoReconnect ? 'Auto-reconnect on' : 'Auto-reconnect off'} · $syncFreqSummary';
 
     return SettingsGroupCard(
       child: Column(
@@ -156,15 +172,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: Row(
               children: [
                 Expanded(
-                  flex: 5,
-                  child: _buildSubMetric('MAC Address', ble.deviceLabel),
-                ),
-                Expanded(
-                  flex: 3,
                   child: _buildSubMetric('RSSI', rssiVal),
                 ),
                 Expanded(
-                  flex: 3,
+                  child: _buildSubMetric(
+                    'Signal Quality',
+                    qualityVal,
+                    valueColor: qualityColor,
+                  ),
+                ),
+                Expanded(
                   child: _buildSubMetric('Interval', intervalVal),
                 ),
               ],
@@ -177,32 +194,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ],
           const Divider(indent: 18, endIndent: 18),
-          SwitchListTile(
+          ListTile(
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 18,
               vertical: 2,
             ),
-            title: const Text('Auto-reconnect in background'),
-            subtitle: const Text('Connect automatically when watch is in range'),
-            value: ble.autoReconnect,
-            onChanged: ble.setAutoReconnect,
-          ),
-          if (ble.isConnected) ...[
-            const Divider(indent: 18, endIndent: 18),
-            ListTile(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 18,
-                vertical: 2,
-              ),
-              leading: const Icon(Icons.lock_reset_outlined, color: WatchTheme.plotBlue),
-              title: const Text('Re-Pair with 6-Digit PIN'),
-              subtitle: const Text('Clear saved bond & show new 6-digit PIN on watch'),
-              trailing: OutlinedButton(
-                onPressed: ble.rePairWithPin,
-                child: const Text('Re-Pair'),
-              ),
+            leading: const CircleAvatar(
+              backgroundColor: WatchTheme.surfaceSubtle,
+              foregroundColor: WatchTheme.textMuted,
+              child: Icon(Icons.settings_bluetooth_outlined),
             ),
-          ],
+            title: const Text('Connection Settings'),
+            subtitle: Text(connSettingsSummary),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => ConnectionSettingsScreen(ble: ble),
+                ),
+              );
+            },
+          ),
         ],
       ),
     );
@@ -392,9 +404,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   child: OutlinedButton(
                     onPressed: () => ble.sendNotification(
                       urgent: false,
-                      source: 'Messages',
-                      title: 'Bob Jones',
-                      body: 'On my way! See you outside in 5 minutes.',
+                      source: 'Telegram',
+                      title: 'Wordle group 2: Dad UK',
+                      body: 'Wordle 1,983 2/6\n\n🟨⬜⬜🟩⬜\n🟩🟩🟩🟩🟩\nNice one! 👍🔥',
                     ),
                     child: const Text('Test Short'),
                   ),
@@ -685,6 +697,35 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ),
           ],
+          const Divider(indent: 18, endIndent: 18),
+          Builder(
+            builder: (_) {
+              final next = weather.nextScheduledPush;
+              final isToday = next.year == now.year &&
+                  next.month == now.month &&
+                  next.day == now.day;
+              final nextHhMm =
+                  '${next.hour.toString().padLeft(2, '0')}:${next.minute.toString().padLeft(2, '0')}';
+              final nextStr = '${isToday ? "Today" : "Tomorrow"} $nextHhMm';
+              final pushedStr = weather.lastWatchPushAt != null
+                  ? ' • Sent ${_formatAgo(now, weather.lastWatchPushAt!)}'
+                  : '';
+              return ListTile(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 2,
+                ),
+                title: const Text('Auto-Send to Watch'),
+                subtitle: Text(
+                  'Daily at 06:00, 12:00, 18:00 • Next: $nextStr$pushedStr',
+                ),
+                trailing: const Icon(
+                  Icons.schedule_outlined,
+                  color: WatchTheme.plotBlue,
+                ),
+              );
+            },
+          ),
           const Divider(indent: 18, endIndent: 18),
           ListTile(
             contentPadding: const EdgeInsets.symmetric(

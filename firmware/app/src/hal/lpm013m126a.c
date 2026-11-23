@@ -446,6 +446,65 @@ void lpm_fb_draw_text_compact2x(uint16_t x, uint16_t y, const char *str, uint8_t
 	}
 }
 
+uint16_t lpm_fb_draw_char_compact2x_clipped(int16_t x, uint16_t y,
+					    int16_t clip_x0, int16_t clip_x1,
+					    char ch, uint8_t fg, uint8_t bg)
+{
+	unsigned char uc = (unsigned char)ch;
+
+	if (uc < 32U || uc > 126U) {
+		uc = '?';
+	}
+
+	uint8_t start_col = 0U;
+	uint8_t num_cols = 5U;
+
+	if (uc == ':' || uc == '.') {
+		start_col = 1U;
+		num_cols = 2U;
+	} else if (uc == ' ') {
+		start_col = 0U;
+		num_cols = 2U;
+	}
+
+	uint16_t adv = (uint16_t)(num_cols * 2U + ((num_cols == 5U) ? 1U : 2U));
+
+	if (x + (int16_t)adv <= clip_x0 || x >= clip_x1) {
+		return adv;
+	}
+
+	const uint8_t *glyph = font5x7[uc - 32U];
+
+	for (uint8_t ci = 0U; ci < num_cols; ci++) {
+		uint8_t bits = glyph[start_col + ci];
+		int16_t px0 = (int16_t)(x + (int16_t)ci * 2);
+
+		for (uint8_t row = 0U; row < 7U; row++) {
+			uint8_t c = ((bits >> row) & 1U) ? fg : bg;
+			uint16_t py0 = (uint16_t)(y + row * 2U);
+
+			if (px0 >= clip_x0 && px0 < clip_x1) {
+				fb_set_px((uint16_t)px0, py0, c);
+				fb_set_px((uint16_t)px0, (uint16_t)(py0 + 1U), c);
+			}
+			if ((px0 + 1) >= clip_x0 && (px0 + 1) < clip_x1) {
+				fb_set_px((uint16_t)(px0 + 1), py0, c);
+				fb_set_px((uint16_t)(px0 + 1), (uint16_t)(py0 + 1U), c);
+			}
+		}
+	}
+
+	for (int16_t gx = (int16_t)(x + (int16_t)num_cols * 2); gx < (int16_t)(x + (int16_t)adv); gx++) {
+		if (gx >= clip_x0 && gx < clip_x1) {
+			for (uint16_t gy = y; gy < (uint16_t)(y + 14U); gy++) {
+				fb_set_px((uint16_t)gx, gy, bg);
+			}
+		}
+	}
+
+	return adv;
+}
+
 /* Fast 8-pixel -> 24-bit (3-byte) MSB-first 3-bit RGB packer (22 iterations per 176-px line) */
 static inline void pack_line_rgb3(uint8_t *dst, const uint8_t *src_row)
 {

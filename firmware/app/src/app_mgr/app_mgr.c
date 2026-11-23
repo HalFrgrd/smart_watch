@@ -34,6 +34,7 @@
 #define UI_THREAD_PRIORITY   5
 #define MIN_60FPS_PERIOD_US  16667U
 #define MIN_30FPS_PERIOD_US  33333U
+#define MIN_24FPS_PERIOD_US  41667U
 #define CHG_ANIM_PERIOD_MS   75U
 
 ZBUS_MSG_SUBSCRIBER_DEFINE(ui_evt_sub);
@@ -339,6 +340,9 @@ static k_timeout_t compute_event_sleep_timeout(void)
 	if (requested_screen_idx >= 0 || needs_redraw) {
 		return K_NO_WAIT;
 	}
+	if (notif_popup_needs_anim()) {
+		return K_NO_WAIT;
+	}
 	if (!notif_popup_is_active() &&
 	    active_app != NULL && active_app->active_tick_ms > 0U &&
 	    smf_obj.state_id != WATCH_POWER_WATCHFACE_IDLE) {
@@ -461,21 +465,23 @@ static void ui_app_thread_entry(void *p1, void *p2, void *p3)
 			}
 		}
 
+		bool notif_anim = notif_popup_needs_anim();
 		bool continuous_anim = (!notif_popup_is_active() &&
 					active_app != NULL &&
 					active_app->active_tick_ms > 0U &&
 					smf_obj.state_id != WATCH_POWER_WATCHFACE_IDLE);
 
-		if (continuous_anim || needs_redraw) {
+		if (notif_anim || continuous_anim || needs_redraw) {
 			render_and_flush_now();
 		}
 
-		/* Hardware-exact frame-period cap (e.g. 60.0 FPS = 16,667 us, 30.0 FPS = 33,333 us) */
-		if (continuous_anim && active_app->active_tick_ms <= 50U) {
-			uint32_t target_period_us =
-				(active_app->active_tick_ms <= 20U) ? MIN_60FPS_PERIOD_US :
-				(active_app->active_tick_ms == 33U) ? MIN_30FPS_PERIOD_US :
-				(active_app->active_tick_ms * 1000U);
+		/* Hardware-exact frame-period cap (60 FPS = 16.7ms, 30 FPS = 33.3ms, 24 FPS = 41.7ms) */
+		if (notif_anim || (continuous_anim && active_app->active_tick_ms <= 50U)) {
+			uint32_t target_period_us = notif_anim
+				? MIN_24FPS_PERIOD_US
+				: ((active_app->active_tick_ms <= 20U) ? MIN_60FPS_PERIOD_US :
+				   (active_app->active_tick_ms == 33U) ? MIN_30FPS_PERIOD_US :
+				   (active_app->active_tick_ms * 1000U));
 			uint32_t elapsed_us =
 				k_cyc_to_us_floor32(k_cycle_get_32() - frame_start_cyc);
 

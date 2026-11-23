@@ -32,6 +32,9 @@ void notif_popup_dismiss(void);
 /* Query whether an ephemeral notification is currently active (handles 30s timeout) */
 bool notif_popup_is_active(void);
 
+/* True when an active notification has a long title/source requiring 24 FPS marquee scroll */
+bool notif_popup_needs_anim(void);
+
 /* Remaining ms until auto-dismiss (0 if not active or if urgent/no timeout) */
 uint32_t notif_popup_remaining_ms(void);
 

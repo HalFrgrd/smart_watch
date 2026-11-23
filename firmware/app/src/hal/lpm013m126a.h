@@ -43,6 +43,9 @@ void lpm_fb_fill_quad(int16_t x0, int16_t y0, int16_t x1, int16_t y1,
 		      int16_t x2, int16_t y2, int16_t x3, int16_t y3, uint8_t color);
 void lpm_fb_draw_text(uint16_t x, uint16_t y, const char *str, uint8_t fg, uint8_t bg, uint8_t scale);
 void lpm_fb_draw_text_compact2x(uint16_t x, uint16_t y, const char *str, uint8_t fg, uint8_t bg);
+uint16_t lpm_fb_draw_char_compact2x_clipped(int16_t x, uint16_t y,
+					    int16_t clip_x0, int16_t clip_x1,
+					    char ch, uint8_t fg, uint8_t bg);
 
 int lpm013m126a_flush_fb(void);
 int lpm013m126a_flush_dirty(bool flip_vcom, int *out_dirty_lines);

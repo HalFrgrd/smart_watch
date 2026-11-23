@@ -92,13 +92,18 @@ class HasioWeatherService extends ChangeNotifier {
   static const String _prefCachedRadarPreview = 'hasio_cached_radar_preview_v4_b64';
   static const String _prefCachedRadarPacked = 'hasio_cached_radar_packed_v4_b64';
   static const String _prefCachedRadarMeta = 'hasio_cached_radar_meta_v4';
+  static const String _prefLastScheduledSlot = 'hasio_weather_last_sched_slot';
+  static const String _prefLastWatchPushMs = 'hasio_weather_last_watch_push_ms';
+
+  /// Local hours each day when Hasio automatically fetches & pushes weather to the watch.
+  static const List<int> scheduledHours = [6, 12, 18];
 
   static const int radarWidth = 176;
   static const int radarHeight = 176;
   static const int radarZoom = 7; // ~135 km x 135 km centered on phone (1:1 tile px)
 
   final void Function(String category, String message)? onLog;
-  void Function()? onDataUpdated;
+  Future<void> Function()? onDataUpdated;
 
   String _pirateWeatherKey = '';
   String _rainbowAiKey = '';
@@ -108,6 +113,9 @@ class HasioWeatherService extends ChangeNotifier {
   Uint8List? _radarPacked4bpp;
   Uint8List? _radarPreviewPng;
   DateTime? _radarFetchedAt;
+  DateTime? _lastWatchPushAt;
+  String _lastScheduledSlot = '';
+  Timer? _scheduleTimer;
   int _radarSnapshotTs = 0;
   int _radarNowOffsetSec = 0;
   int _radarForecastOffsetSec = 1800;
@@ -119,7 +127,7 @@ class HasioWeatherService extends ChangeNotifier {
   bool _locationWhenInUse = false;
   bool _locationAlways = false;
 
-  // In-memory cache of CartoDB Positron basemap PNGs keyed by "z/x/y"
+  // In-memory cache of OpenStreetMap basemap PNGs keyed by "osm/z/x/y"
   final Map<String, Uint8List> _mapTileCache = {};
 
   HasioWeatherService({this.onLog});
@@ -133,12 +141,66 @@ class HasioWeatherService extends ChangeNotifier {
   Uint8List? get radarPacked4bpp => _radarPacked4bpp;
   Uint8List? get radarPreviewPng => _radarPreviewPng;
   DateTime? get radarFetchedAt => _radarFetchedAt;
+  DateTime? get lastWatchPushAt => _lastWatchPushAt;
+  DateTime get nextScheduledPush => nextScheduledTime();
   int get rainNowPixels => _rainNowPixels;
   int get rainFcstPixels => _rainFcstPixels;
   bool get refreshing => _refreshing;
   String? get lastError => _lastError;
   bool get locationWhenInUse => _locationWhenInUse;
   bool get locationAlways => _locationAlways;
+
+  /// Computes the next local-time occurrence of 06:00, 12:00, or 18:00 strictly after [from] + 2s.
+  static DateTime nextScheduledTime([DateTime? from]) {
+    final now = from ?? DateTime.now();
+    final guard = now.add(const Duration(seconds: 2));
+    for (final h in scheduledHours) {
+      final cand = DateTime(now.year, now.month, now.day, h);
+      if (cand.isAfter(guard)) return cand;
+    }
+    final tomorrow = now.add(const Duration(days: 1));
+    return DateTime(tomorrow.year, tomorrow.month, tomorrow.day, scheduledHours.first);
+  }
+
+  /// Computes the most recent 06:00, 12:00, or 18:00 local-time slot <= [from].
+  static DateTime mostRecentScheduledBoundary([DateTime? from]) {
+    final now = from ?? DateTime.now();
+    for (int i = scheduledHours.length - 1; i >= 0; i--) {
+      final cand = DateTime(now.year, now.month, now.day, scheduledHours[i]);
+      if (!cand.isAfter(now)) return cand;
+    }
+    final yesterday = now.subtract(const Duration(days: 1));
+    return DateTime(yesterday.year, yesterday.month, yesterday.day, scheduledHours.last);
+  }
+
+  static String slotKeyFor(DateTime dt) {
+    final y = dt.year.toString().padLeft(4, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    final d = dt.day.toString().padLeft(2, '0');
+    final h = dt.hour.toString().padLeft(2, '0');
+    return '$y-$m-$d-$h';
+  }
+
+  /// True if weather or radar is missing or predates the most recent 06:00 / 12:00 / 18:00 slot.
+  bool get isDueForScheduledRefresh {
+    final boundary = mostRecentScheduledBoundary();
+    final needForecast = hasPirateWeatherKey &&
+        (_forecast == null || _forecast!.fetchedAt.isBefore(boundary));
+    final needRadar = hasRainbowAiKey &&
+        (_radarPacked4bpp == null ||
+            _radarFetchedAt == null ||
+            _radarFetchedAt!.isBefore(boundary));
+    return needForecast || needRadar;
+  }
+
+  Future<void> markWatchPushed() async {
+    _lastWatchPushAt = DateTime.now();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_prefLastWatchPushMs, _lastWatchPushAt!.millisecondsSinceEpoch);
+    } catch (_) {}
+    notifyListeners();
+  }
 
   String get locationPermissionLabel {
     if (_locationAlways) return 'Always allowed';
@@ -173,6 +235,7 @@ class HasioWeatherService extends ChangeNotifier {
   }
 
   Future<void> init() async {
+    _channel.setMethodCallHandler(_onNativeWeatherCall);
     await refreshLocationPermissionStatus();
 
     if (defaultTargetPlatform == TargetPlatform.android) {
@@ -217,21 +280,96 @@ class HasioWeatherService extends ChangeNotifier {
         _rainFcstPixels = (m['rainFcstPixels'] as num?)?.toInt() ?? 0;
         _radarSnapshotTs = (m['snapshotTs'] as num?)?.toInt() ?? 0;
       }
+      _lastScheduledSlot = prefs.getString(_prefLastScheduledSlot) ?? '';
+      final pushMs = prefs.getInt(_prefLastWatchPushMs) ?? 0;
+      if (pushMs > 0) {
+        _lastWatchPushAt = DateTime.fromMillisecondsSinceEpoch(pushMs);
+      }
     } catch (_) {}
 
+    await _armDailySchedule();
     notifyListeners();
 
-    // Auto-populate if keys + location are ready and forecast or radar is missing/stale
-    final needForecast = hasPirateWeatherKey &&
-        (_forecast == null ||
-            DateTime.now().difference(_forecast!.fetchedAt).inMinutes >= 15);
-    final needRadar = hasRainbowAiKey &&
-        (_radarPreviewPng == null ||
-            _radarFetchedAt == null ||
-            DateTime.now().difference(_radarFetchedAt!).inMinutes >= 10);
-    if (_locationWhenInUse && (needForecast || needRadar)) {
+    // Auto-populate if keys + location are ready and data is missing or past the latest 06:00/12:00/18:00 slot
+    if (_locationWhenInUse && isDueForScheduledRefresh) {
       unawaited(refreshAll(forceFreshLocation: false));
     }
+  }
+
+  Future<dynamic> _onNativeWeatherCall(MethodCall call) async {
+    if (call.method == 'onScheduledWeatherTrigger') {
+      final args = call.arguments as Map<dynamic, dynamic>?;
+      final slotKey = (args?['slotKey'] as String?) ??
+          slotKeyFor(mostRecentScheduledBoundary());
+      unawaited(_handleScheduledSlot(slotKey, source: 'AlarmManager'));
+    }
+    return null;
+  }
+
+  Future<void> _armDailySchedule() async {
+    _armDartScheduleTimer();
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        final res = await _channel.invokeMapMethod<String, dynamic>(
+          'scheduleDailyWeatherAlarms',
+        );
+        final slot = res?['slotKey'] as String? ?? slotKeyFor(nextScheduledTime());
+        final exact = res?['exact'] as bool? ?? false;
+        _log('Daily auto-send armed (06:00, 12:00, 18:00) -> next $slot (exact=$exact)');
+      } catch (e) {
+        _log('AlarmManager schedule note: $e', isErr: true);
+      }
+    }
+  }
+
+  void _armDartScheduleTimer() {
+    _scheduleTimer?.cancel();
+    final next = nextScheduledTime();
+    final delay = next.difference(DateTime.now());
+    final wait = delay.isNegative ? const Duration(seconds: 2) : delay;
+    _scheduleTimer = Timer(wait, () {
+      final slotKey = slotKeyFor(next);
+      unawaited(_handleScheduledSlot(slotKey, source: 'Timer'));
+    });
+  }
+
+  Future<void> _handleScheduledSlot(String slotKey, {required String source}) async {
+    bool startedRefresh = false;
+    try {
+      // Deduplicate between Android AlarmManager and the foreground Dart timer
+      if (_lastScheduledSlot == slotKey) {
+        return;
+      }
+      _lastScheduledSlot = slotKey;
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_prefLastScheduledSlot, slotKey);
+      } catch (_) {}
+
+      await refreshLocationPermissionStatus();
+      if (!_locationWhenInUse || (!hasPirateWeatherKey && !hasRainbowAiKey)) {
+        _log('Skipped scheduled $slotKey ($source): location or API keys not configured');
+        return;
+      }
+
+      _log('Scheduled daily auto-send ($slotKey via $source): refreshing weather & radar...');
+      startedRefresh = true;
+      await refreshAll(forceFreshLocation: false);
+    } finally {
+      _armDartScheduleTimer();
+      notifyListeners();
+      if (defaultTargetPlatform == TargetPlatform.android && (startedRefresh || !_refreshing)) {
+        try {
+          await _channel.invokeMethod('releaseScheduledWakeLock');
+        } catch (_) {}
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _scheduleTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> setPirateWeatherKey(String rawKey) async {
@@ -363,8 +501,8 @@ class HasioWeatherService extends ChangeNotifier {
 
       // Emit sanitized sample data strictly to logcat (never contains API keys)
       _dumpSanitizedSampleToLogcat();
-      if (_forecast != null || _radarPacked4bpp != null) {
-        onDataUpdated?.call();
+      if ((_forecast != null || _radarPacked4bpp != null) && onDataUpdated != null) {
+        await onDataUpdated!();
       }
     } catch (e) {
       _lastError = _redactSecrets(e.toString());

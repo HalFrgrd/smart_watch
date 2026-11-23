@@ -13,26 +13,23 @@ void main() {
 
   Future<void> pushLatestWeather() async {
     if (!bleService.isConnected) return;
-    await bleService.pushWeatherToWatch(
+    final pushed = await bleService.pushWeatherToWatch(
       wireMeta: weatherService.buildWatchWireMeta(),
       radarPacked4bpp: weatherService.radarPacked4bpp,
     );
+    if (pushed) {
+      await weatherService.markWatchPushed();
+    }
   }
 
-  weatherService.onDataUpdated = () {
+  weatherService.onDataUpdated = () async {
     if (bleService.isConnected) {
-      pushLatestWeather();
+      await pushLatestWeather();
     }
   };
 
   bleService.onConnectedWeatherPush = () async {
-    final f = weatherService.forecast;
-    final r = weatherService.radarFetchedAt;
-    final stale = f == null ||
-        DateTime.now().difference(f.fetchedAt).inMinutes >= 15 ||
-        (weatherService.hasRainbowAiKey &&
-            (r == null || DateTime.now().difference(r).inMinutes >= 10));
-    if (stale &&
+    if (weatherService.isDueForScheduledRefresh &&
         weatherService.locationWhenInUse &&
         (weatherService.hasPirateWeatherKey || weatherService.hasRainbowAiKey)) {
       await weatherService.refreshAll(forceFreshLocation: false);

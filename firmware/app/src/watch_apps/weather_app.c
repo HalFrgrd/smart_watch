@@ -16,11 +16,9 @@
 #include "hal/lpm013m126a.h"
 #include "managers/ble_mgr.h"
 #include "managers/feedback_mgr.h"
-#include "managers/power_mgr.h"
 #include "managers/time_mgr.h"
 #include "ui/fonts.h"
 #include "ui/gfx.h"
-#include "ui/status_bar.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -35,7 +33,6 @@ enum weather_view_mode {
 };
 
 static struct watch_ble_msg wt_ble;
-static struct watch_power_msg wt_pwr;
 
 /* Persisted across screen visits in RAM */
 static uint8_t cur_mode = (uint8_t)WEATHER_MODE_STATS;
@@ -508,111 +505,146 @@ static int16_t round_x10_to_int(int16_t v)
 	return (v >= 0) ? (int16_t)((v + 5) / 10) : (int16_t)((v - 5) / 10);
 }
 
+static void format_weather_age(uint32_t ts_unix_s, char *dst, size_t cap,
+			       uint8_t *out_col, bool detailed)
+{
+	uint8_t col = LPM_BLUE;
+
+	if (wt_sync_requested && (k_uptime_get() - wt_sync_req_ms) < 8000LL) {
+		snprintf(dst, cap, "%s", detailed ? "Updating..." : "sync");
+		if (out_col != NULL) {
+			*out_col = LPM_GREEN;
+		}
+		return;
+	}
+
+	int64_t now_utc_s = time_mgr_get_utc_epoch_ms() / 1000LL;
+	int64_t age_s = 0;
+
+	if (ts_unix_s > 1700000000U && now_utc_s > 1700000000LL) {
+		age_s = now_utc_s - (int64_t)ts_unix_s;
+	} else {
+		age_s = (k_uptime_get() - wt_rx_uptime_ms) / 1000LL;
+	}
+	if (age_s < 0) {
+		age_s = 0;
+	}
+
+	if (age_s < 60) {
+		snprintf(dst, cap, "%s", detailed ? "Updated just now" : "now");
+	} else if (age_s < 3600) {
+		unsigned int mins = (unsigned int)(age_s / 60LL);
+
+		if (detailed) {
+			snprintf(dst, cap, "Updated %um ago", mins);
+		} else {
+			snprintf(dst, cap, "%um ago", mins);
+		}
+	} else if (age_s < 86400) {
+		unsigned int hrs = (unsigned int)(age_s / 3600LL);
+		unsigned int mins = (unsigned int)((age_s % 3600LL) / 60LL);
+
+		/* Turn red once stale beyond the 6-hour scheduled cadence (06:00/12:00/18:00) */
+		if (hrs >= 7U) {
+			col = LPM_RED;
+		}
+		if (detailed) {
+			if (hrs < 10U && mins > 0U) {
+				snprintf(dst, cap, "Updated %uh %um ago", hrs, mins);
+			} else {
+				snprintf(dst, cap, "Updated %uh ago", hrs);
+			}
+		} else {
+			snprintf(dst, cap, "%uh ago", hrs);
+		}
+	} else {
+		unsigned int days = (unsigned int)CLAMP(age_s / 86400LL, 1, 99);
+
+		col = LPM_RED;
+		if (detailed) {
+			snprintf(dst, cap, "Updated %ud ago", days);
+		} else {
+			snprintf(dst, cap, "%ud ago", days);
+		}
+	}
+
+	if (out_col != NULL) {
+		*out_col = col;
+	}
+}
+
 /* =========================================================================
- * Mode 0: Weather Forecast Stats View
+ * Mode 0: Full-Screen Weather Forecast Stats View (no top status banner)
  * ========================================================================= */
 static void render_stats_view(void)
 {
 	gfx_clear(LPM_WHITE);
-	ui_draw_status_bar(&wt_ble, &wt_pwr);
 
 	if (!wt_meta_valid) {
-		draw_weather_icon(70U, 46U, "partly-cloudy-day");
-		ui_draw_text_centered(92U, "NO WEATHER DATA", LPM_BLACK, LPM_WHITE, 1U);
+		draw_weather_icon(68U, 30U, "partly-cloudy-day");
+		ui_draw_text_centered(78U, "NO WEATHER DATA", LPM_BLACK, LPM_WHITE, 1U);
 		if (wt_sync_requested && (k_uptime_get() - wt_sync_req_ms) < 8000LL) {
-			ui_draw_text_centered(110U, "REQUESTING...", LPM_BLUE, LPM_WHITE, 1U);
+			ui_draw_text_centered(98U, "REQUESTING...", LPM_BLUE, LPM_WHITE, 1U);
 		} else {
-			ui_draw_text_centered(110U, "OPEN HASIO APP", LPM_BLACK, LPM_WHITE, 1U);
-			ui_draw_text_centered(124U, "TOP-R TO REFRESH", LPM_BLUE, LPM_WHITE, 1U);
+			ui_draw_text_centered(98U, "OPEN HASIO APP", LPM_BLACK, LPM_WHITE, 1U);
+			ui_draw_text_centered(112U, "TOP-R TO REFRESH", LPM_BLUE, LPM_WHITE, 1U);
 		}
-		ui_draw_text_centered(156U, "BOT-L: RAIN RADAR", LPM_BLACK, LPM_WHITE, 1U);
+		ui_draw_text_centered(150U, "BOT-L: RAIN RADAR", LPM_BLACK, LPM_WHITE, 1U);
 		return;
 	}
 
-	/* 1. Location + Freshness Age Row (`y = 27`) */
-	char age_buf[12];
-	uint8_t age_col = LPM_BLUE;
-
-	if (wt_sync_requested && (k_uptime_get() - wt_sync_req_ms) < 8000LL) {
-		snprintf(age_buf, sizeof(age_buf), "SYNC");
-		age_col = LPM_GREEN;
-	} else {
-		int64_t now_utc_s = time_mgr_get_utc_epoch_ms() / 1000LL;
-		int64_t age_s = 0;
-
-		if (wt_fetch_unix_s > 0U && now_utc_s > (int64_t)wt_fetch_unix_s) {
-			age_s = now_utc_s - (int64_t)wt_fetch_unix_s;
-		} else {
-			age_s = (k_uptime_get() - wt_rx_uptime_ms) / 1000LL;
-		}
-		if (age_s < 0) {
-			age_s = 0;
-		}
-
-		if (age_s < 90) {
-			snprintf(age_buf, sizeof(age_buf), "NOW");
-		} else if (age_s < 3600) {
-			snprintf(age_buf, sizeof(age_buf), "%um", (unsigned int)(age_s / 60));
-		} else {
-			unsigned int hrs = (unsigned int)CLAMP(age_s / 3600, 1, 99);
-
-			snprintf(age_buf, sizeof(age_buf), "%uh", hrs);
-			age_col = LPM_RED;
-		}
-	}
-
-	uint16_t age_w = ui_text_width(age_buf, 1U);
-	uint16_t age_x = (uint16_t)(169U - age_w);
-
-	ui_draw_text(age_x, 27U, age_buf, age_col, LPM_WHITE, 1U);
-
+	/* 1. Location (`y = 6`) + Clear Data Age (`y = 17`) */
 	char place_clip[sizeof(wt_place)];
-	const char *place_src = (wt_place[0] != '\0') ? wt_place : "LOCAL WEATHER";
+	const char *place_src = (wt_place[0] != '\0') ? wt_place : "Local Weather";
 
 	snprintf(place_clip, sizeof(place_clip), "%s", place_src);
-	size_t max_place_chars = (age_x > 14U) ? ((age_x - 12U) / 6U) : 10U;
-
-	if (strlen(place_clip) > max_place_chars) {
-		place_clip[max_place_chars] = '\0';
+	if (strlen(place_clip) > 26U) {
+		place_clip[26] = '\0';
 	}
-	ui_draw_text(8U, 27U, place_clip, LPM_BLACK, LPM_WHITE, 1U);
+	ui_draw_text(8U, 6U, place_clip, LPM_BLACK, LPM_WHITE, 1U);
 
-	/* 2. Hero Temperature + Feels Like + Condition Icon (`y = 37..71`) */
+	char age_buf[24];
+	uint8_t age_col = LPM_BLUE;
+
+	format_weather_age(wt_fetch_unix_s, age_buf, sizeof(age_buf), &age_col, true);
+	ui_draw_text(8U, 17U, age_buf, age_col, LPM_WHITE, 1U);
+
+	/* 2. Hero Temperature + Feels Like + Condition Icon (`y = 26..62`) */
 	char temp_buf[10];
 
 	format_temp_x10(temp_buf, sizeof(temp_buf), wt_temp_x10);
-	ui_draw_text(8U, 38U, temp_buf, LPM_BLACK, LPM_WHITE, 3U);
+	ui_draw_text(8U, 30U, temp_buf, LPM_BLACK, LPM_WHITE, 3U);
 
 	uint16_t tw = ui_text_width(temp_buf, 3U);
 	uint16_t deg_x = (uint16_t)(8U + tw + 3U);
 
-	draw_degree_ring(deg_x, 39U, LPM_BLACK);
-	ui_draw_text((uint16_t)(deg_x + 7U), 39U, "C", LPM_BLACK, LPM_WHITE, 2U);
+	draw_degree_ring(deg_x, 31U, LPM_BLACK);
+	ui_draw_text((uint16_t)(deg_x + 7U), 31U, "C", LPM_BLACK, LPM_WHITE, 2U);
 
 	char feels_buf[20];
 	int feels_int = (int)round_x10_to_int(wt_feels_x10);
 
 	snprintf(feels_buf, sizeof(feels_buf), "FEELS %dC", feels_int);
-	ui_draw_text(8U, 63U, feels_buf, LPM_BLACK, LPM_WHITE, 1U);
+	ui_draw_text(8U, 55U, feels_buf, LPM_BLACK, LPM_WHITE, 1U);
 
-	draw_weather_icon(126U, 37U, wt_icon);
+	draw_weather_icon(126U, 26U, wt_icon);
 
-	/* 3. Middle Band (`y = 74..137`): Large Plain-English Forecast Summary */
-	gfx_fill_rect(6U, 73U, 164U, 1U, LPM_BLACK);
-	draw_wrapped_summary(6U, 76U, 137U, 164U,
+	/* 3. Middle Band (`y = 67..135`): Large Plain-English Forecast Summary */
+	gfx_fill_rect(6U, 66U, 164U, 1U, LPM_BLACK);
+	draw_wrapped_summary(6U, 69U, 134U, 164U,
 			     (wt_summary[0] != '\0') ? wt_summary : "No summary available.");
 
-	/* 4. Bottom Band (`y = 139..172`): 3 Weather Stat Columns (`RAIN` | `HI/LO` | `KM/H`) */
-	gfx_fill_rect(6U, 138U, 164U, 1U, LPM_BLACK);
+	/* 4. Bottom Band (`y = 137..171`): 3 Weather Stat Columns (`RAIN` | `HI/LO` | `KM/H`) */
+	gfx_fill_rect(6U, 136U, 164U, 1U, LPM_BLACK);
 
 	/* Vertical column separators */
-	gfx_fill_rect(59U, 142U, 1U, 28U, LPM_BLACK);
-	gfx_fill_rect(116U, 142U, 1U, 28U, LPM_BLACK);
+	gfx_fill_rect(59U, 141U, 1U, 28U, LPM_BLACK);
+	gfx_fill_rect(116U, 141U, 1U, 28U, LPM_BLACK);
 
 	/* Column 1 (`x = 6..58`, w = 52): RAIN */
 	uint16_t lw0 = ui_text_width("RAIN", 1U);
 
-	ui_draw_text((uint16_t)(6U + (52U - lw0) / 2U), 142U, "RAIN", LPM_BLUE, LPM_WHITE, 1U);
+	ui_draw_text((uint16_t)(6U + (52U - lw0) / 2U), 141U, "RAIN", LPM_BLUE, LPM_WHITE, 1U);
 	char rain_buf[8];
 
 	snprintf(rain_buf, sizeof(rain_buf), "%u%%", (unsigned int)wt_rain_pct);
@@ -625,7 +657,7 @@ static void render_stats_view(void)
 	/* Column 2 (`x = 60..115`, w = 55): HI/LO */
 	uint16_t lw1 = ui_text_width("HI/LO", 1U);
 
-	ui_draw_text((uint16_t)(60U + (55U - lw1) / 2U), 142U, "HI/LO", LPM_RED, LPM_WHITE, 1U);
+	ui_draw_text((uint16_t)(60U + (55U - lw1) / 2U), 141U, "HI/LO", LPM_RED, LPM_WHITE, 1U);
 	char hilo_buf[12];
 	int hi_i = (int)round_x10_to_int(wt_hi_x10);
 	int lo_i = (int)round_x10_to_int(wt_lo_x10);
@@ -646,7 +678,7 @@ static void render_stats_view(void)
 	/* Column 3 (`x = 117..170`, w = 53): WIND */
 	uint16_t lw2 = ui_text_width("KM/H", 1U);
 
-	ui_draw_text((uint16_t)(117U + (53U - lw2) / 2U), 142U, "KM/H", LPM_BLACK, LPM_WHITE, 1U);
+	ui_draw_text((uint16_t)(117U + (53U - lw2) / 2U), 141U, "KM/H", LPM_BLACK, LPM_WHITE, 1U);
 	char wind_buf[8];
 
 	snprintf(wind_buf, sizeof(wind_buf), "%u", (unsigned int)wt_wind_kmh);
@@ -685,9 +717,13 @@ static void render_radar_view(void)
 		}
 	}
 
-	/* Bottom-left Inky-Frame-style timestamp pill ("HH:MM +30M") */
-	char ts_buf[16];
+	/* Bottom-left Inky-Frame-style timestamp + data age pill ("HH:MM +30M (41m ago)") */
+	char age_short[14];
+	char ts_buf[28];
+	uint8_t age_col = LPM_BLUE;
 	uint32_t ts_s = (wt_radar_unix_s > 0U) ? wt_radar_unix_s : wt_fetch_unix_s;
+
+	format_weather_age(ts_s, age_short, sizeof(age_short), &age_col, false);
 
 	if (ts_s > 1700000000U) {
 		int64_t local_s = (int64_t)ts_s + (int64_t)time_mgr_get_tz_offset_min() * 60LL;
@@ -699,17 +735,18 @@ static void render_radar_view(void)
 		unsigned int hh = (unsigned int)(day_s / 3600LL);
 		unsigned int mm = (unsigned int)((day_s % 3600LL) / 60LL);
 
-		snprintf(ts_buf, sizeof(ts_buf), "%02u:%02u +30M", hh, mm);
+		snprintf(ts_buf, sizeof(ts_buf), "%02u:%02u +30M (%s)", hh, mm, age_short);
 	} else {
-		snprintf(ts_buf, sizeof(ts_buf), "RADAR +30M");
+		snprintf(ts_buf, sizeof(ts_buf), "RADAR +30M (%s)", age_short);
 	}
 
 	uint16_t ts_w = ui_text_width(ts_buf, 1U);
 	uint16_t pill_w = (uint16_t)(ts_w + 8U);
+	uint8_t border_col = (age_col == LPM_RED) ? LPM_RED : LPM_WHITE;
 
-	gfx_fill_rect(10U, 159U, pill_w, 13U, LPM_BLACK);
-	gfx_draw_rect(10U, 159U, pill_w, 13U, 1U, LPM_WHITE);
-	ui_draw_text(14U, 162U, ts_buf, LPM_WHITE, LPM_BLACK, 1U);
+	gfx_fill_rect(6U, 159U, pill_w, 13U, LPM_BLACK);
+	gfx_draw_rect(6U, 159U, pill_w, 13U, 1U, border_col);
+	ui_draw_text(10U, 162U, ts_buf, LPM_WHITE, LPM_BLACK, 1U);
 }
 
 /* =========================================================================
@@ -718,8 +755,6 @@ static void render_radar_view(void)
 static void weather_on_enter(void)
 {
 	ble_mgr_get_snapshot(&wt_ble);
-	power_mgr_get_snapshot(&wt_pwr);
-	power_mgr_request_immediate_publish();
 
 	/* If connected and no forecast yet, ask companion app to push weather immediately */
 	if (wt_ble.state == WATCH_BLE_STATE_CONNECTED && (!wt_meta_valid || !wt_radar_valid)) {
@@ -737,11 +772,9 @@ static bool weather_on_event(const struct watch_app_event *evt)
 	switch (evt->kind) {
 	case WATCH_EVT_BLE:
 		wt_ble = evt->data->ble;
-		return true;
-	case WATCH_EVT_POWER:
-		wt_pwr = evt->data->power;
-		return true;
+		return false;
 	case WATCH_EVT_TIME:
+		/* Refresh age counter every minute */
 		return true;
 	default:
 		return false;

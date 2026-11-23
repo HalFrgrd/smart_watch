@@ -139,6 +139,14 @@ class MainActivity : FlutterActivity() {
         }
 
         val wmc = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, weatherChannelName)
+        HasioWeatherAlarmScheduler.onScheduledAlarmFired = { slotKey, slotHour ->
+            wmc.invokeMethod(
+                "onScheduledWeatherTrigger",
+                hashMapOf("slotKey" to slotKey, "hour" to slotHour)
+            )
+        }
+        HasioWeatherAlarmScheduler.scheduleNext(applicationContext)
+
         wmc.setMethodCallHandler { call, result ->
             when (call.method) {
                 "secureGet" -> {
@@ -164,6 +172,17 @@ class MainActivity : FlutterActivity() {
                     val forceFresh = call.argument<Boolean>("forceFresh") ?: false
                     fetchCurrentLocation(forceFresh, result)
                 }
+                "scheduleDailyWeatherAlarms" -> {
+                    try {
+                        result.success(HasioWeatherAlarmScheduler.scheduleNext(applicationContext))
+                    } catch (e: Exception) {
+                        result.error("ALARM_ERR", e.message, null)
+                    }
+                }
+                "releaseScheduledWakeLock" -> {
+                    HasioWeatherAlarmScheduler.releaseWakeLock()
+                    result.success(true)
+                }
                 "composeRadarFrame" -> {
                     @Suppress("UNCHECKED_CAST")
                     val args = call.arguments as? Map<String, Any?>
@@ -183,6 +202,12 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    override fun onDestroy() {
+        HasioWeatherAlarmScheduler.onScheduledAlarmFired = null
+        HasioWeatherAlarmScheduler.releaseWakeLock()
+        super.onDestroy()
     }
 
     private fun refreshMediaSessions() {

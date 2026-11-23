@@ -27,6 +27,7 @@ class HasioBleService extends ChangeNotifier {
   static const String _prefKeyQuietEnabled = 'hasio_quiet_enabled';
   static const String _prefKeyQuietStartMin = 'hasio_quiet_start_min';
   static const String _prefKeyQuietEndMin = 'hasio_quiet_end_min';
+  static const String _prefKeyPeriodicSyncMin = 'hasio_periodic_sync_min';
   static const double batteryNominalCapacityMah = 180.0;
   static const MethodChannel _notifChannel =
       MethodChannel('com.hasio.hasio_companion/notifications');
@@ -93,6 +94,10 @@ class HasioBleService extends ChangeNotifier {
   bool _wasConnected = false;
   bool _gattSetupCompletedThisConn = false;
   DateTime? _lastConnectedAt;
+  int _sessionConnectCount = 0;
+  int? _negotiatedMtu;
+  List<String> _discoveredServiceNames = [];
+  int _periodicSyncMinutes = 15; // 15, 30, 60, or 0 (manual only)
   bool _connectInFlight = false;
   bool _gattSetupInFlight = false;
   bool _ctsSyncInFlight = false;
@@ -113,8 +118,37 @@ class HasioBleService extends ChangeNotifier {
   String get deviceLabel =>
       _device?.remoteId.str ?? _savedDeviceId ?? HasioUuids.watchDeviceName;
   DateTime? get lastCtsSync => _lastCtsSync;
+  DateTime? get lastConnectedAt => _lastConnectedAt;
+  int get sessionConnectCount => _sessionConnectCount;
+  int? get negotiatedMtu => _negotiatedMtu;
+  List<String> get discoveredServiceNames =>
+      List.unmodifiable(_discoveredServiceNames);
+  int get periodicSyncMinutes => _periodicSyncMinutes;
+  String? get savedMacAddress => _device?.remoteId.str ?? _savedDeviceId;
   HasioLiveTelemetry? get live => _live;
   int? get currentRssiDbm => _curRssiDbm ?? _live?.rssiDbm;
+
+  String get rssiQualityLabel {
+    final r = currentRssiDbm;
+    if (!isConnected || r == null || r <= -120) return '--';
+    if (r >= -60) return 'Excellent';
+    if (r >= -72) return 'Good';
+    if (r >= -84) return 'Fair';
+    return 'Weak';
+  }
+
+  ({int min, int avg, int max})? get rssiSessionStats {
+    if (_rssiHistory.isEmpty) return null;
+    int lo = _rssiHistory.first;
+    int hi = _rssiHistory.first;
+    int sum = 0;
+    for (final v in _rssiHistory) {
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+      sum += v;
+    }
+    return (min: lo, avg: (sum / _rssiHistory.length).round(), max: hi);
+  }
   List<int> get rssiHistory => List.unmodifiable(_rssiHistory);
   List<HasioLogRecord> get logRecords => List.unmodifiable(_logRecords);
   List<HasioDebugLogEntry> get debugLogs => List.unmodifiable(_debugLogs);
@@ -209,6 +243,7 @@ class HasioBleService extends ChangeNotifier {
     _quietHoursEnabled = prefs.getBool(_prefKeyQuietEnabled) ?? false;
     _quietStartMinutes = (prefs.getInt(_prefKeyQuietStartMin) ?? (22 * 60)) % 1440;
     _quietEndMinutes = (prefs.getInt(_prefKeyQuietEndMin) ?? (7 * 60)) % 1440;
+    _periodicSyncMinutes = prefs.getInt(_prefKeyPeriodicSyncMin) ?? 15;
     _seenNotifApps
       ..clear()
       ..addAll(prefs.getStringList(_prefKeySeenNotifApps) ?? const []);
@@ -591,6 +626,7 @@ class HasioBleService extends ChangeNotifier {
         _wasConnected = true;
         _gattSetupCompletedThisConn = false;
         _lastConnectedAt = DateTime.now();
+        _sessionConnectCount++;
         _stage = HasioConnectionStage.connected;
         _log('BLE', 'Connected to ${device.remoteId.str} (autoConnect=$useAutoConnect)');
         notifyListeners();
@@ -781,6 +817,7 @@ class HasioBleService extends ChangeNotifier {
         });
         try {
           final mtu = await device.requestMtu(247);
+          _negotiatedMtu = mtu;
           _log('BLE', 'Negotiated ATT MTU: $mtu bytes');
         } catch (e) {
           _log('BLE', 'MTU request note: $e');
@@ -789,6 +826,15 @@ class HasioBleService extends ChangeNotifier {
 
       final services = await device.discoverServices();
       _log('BLE', 'Discovered ${services.length} GATT services');
+      _discoveredServiceNames = services.map((s) {
+        final u = s.uuid.str.toLowerCase();
+        if (u == HasioUuids.hasioService) return 'Hasio Companion';
+        if (u.contains(HasioUuids.ctsService)) return 'Current Time (0x1805)';
+        if (u.contains(HasioUuids.basService)) return 'Battery (0x180F)';
+        if (u.contains('1800')) return 'Generic Access (0x1800)';
+        if (u.contains('1801')) return 'Generic Attribute (0x1801)';
+        return u.toUpperCase();
+      }).toList();
 
       _ctsTimeChar = null;
       _ctsLtiChar = null;
@@ -889,19 +935,8 @@ class HasioBleService extends ChangeNotifier {
         } catch (_) {}
       });
 
-      // 6. Periodic 15-minute auto-sync (CTS clock + incremental flash logs) while connected
-      _periodicSyncTimer?.cancel();
-      _periodicSyncTimer = Timer.periodic(const Duration(minutes: 15), (_) async {
-        if (!isConnected) return;
-        _log('SYNC', 'Running scheduled 15-minute periodic time & flash log sync...');
-        await syncTimeNow();
-        if (!_syncInProgress) {
-          await syncLogsIncremental();
-        }
-        if (onConnectedWeatherPush != null) {
-          unawaited(onConnectedWeatherPush!());
-        }
-      });
+      // 6. Periodic auto-sync (CTS clock + incremental flash logs + weather) while connected
+      _reschedulePeriodicSyncTimer();
       _gattSetupCompletedThisConn = true;
     } catch (e) {
       _log('ERR', 'GATT setup error: $e');
@@ -1242,6 +1277,181 @@ class HasioBleService extends ChangeNotifier {
     await sendHasioCommand('QUIET:$en:$_quietStartMinutes:$_quietEndMinutes');
   }
 
+  static String _encodeWatchText(String input, {required bool keepNewlines}) {
+    final sb = StringBuffer();
+    final runes = input.replaceAll('\r\n', '\n').replaceAll('\r', '\n').runes;
+
+    for (final r in runes) {
+      // Skip variation selectors, ZWJ, and emoji skin-tone modifiers
+      if (r == 0xFE0E ||
+          r == 0xFE0F ||
+          r == 0x200D ||
+          (r >= 0x1F3FB && r <= 0x1F3FF)) {
+        continue;
+      }
+      if (r == 0x0A) {
+        sb.write(keepNewlines ? '\n' : ' ');
+        continue;
+      }
+      if (r == 0x7C) {
+        sb.write('/'); // '|' is the NOTIF field delimiter
+        continue;
+      }
+      if (r >= 32 && r <= 126) {
+        sb.writeCharCode(r);
+        continue;
+      }
+
+      // 1-byte watch inline color icons (matches notif_popup.c ICON_* codes)
+      switch (r) {
+        case 0x1F7E9: // 🟩 Green square
+          sb.writeCharCode(0x10);
+          continue;
+        case 0x1F7E8: // 🟨 Yellow square
+          sb.writeCharCode(0x11);
+          continue;
+        case 0x2B1C: // ⬜ White large square
+        case 0x25FB: // ◻
+        case 0x25FD: // ◽
+        case 0x25AB: // ▫
+          sb.writeCharCode(0x12);
+          continue;
+        case 0x2B1B: // ⬛ Black large square
+        case 0x25FC: // ◼
+        case 0x25FE: // ◾
+        case 0x25AA: // ▪
+        case 0x1F7EB: // 🟫 Brown square
+          sb.writeCharCode(0x13);
+          continue;
+        case 0x1F7E5: // 🟥 Red square
+          sb.writeCharCode(0x14);
+          continue;
+        case 0x1F7E6: // 🟦 Blue square
+          sb.writeCharCode(0x15);
+          continue;
+        case 0x1F7EA: // 🟪 Purple square
+          sb.writeCharCode(0x16);
+          continue;
+        case 0x1F7E7: // 🟧 Orange square
+          sb.writeCharCode(0x17);
+          continue;
+        case 0x1F7E2: // 🟢 Green circle
+          sb.writeCharCode(0x18);
+          continue;
+        case 0x1F7E1: // 🟡 Yellow circle
+        case 0x1F7E0: // 🟠 Orange circle
+          sb.writeCharCode(0x19);
+          continue;
+        case 0x1F534: // 🔴 Red circle
+          sb.writeCharCode(0x1A);
+          continue;
+        case 0x1F535: // 🔵 Blue circle
+        case 0x1F7E3: // 🟣 Purple circle
+          sb.writeCharCode(0x1B);
+          continue;
+        case 0x2764: // ❤
+        case 0x2665: // ♥
+        case 0x1F496: // 💖
+        case 0x1F497: // 💗
+        case 0x1F493: // 💓
+        case 0x1F495: // 💕
+        case 0x1F49E: // 💞
+        case 0x1F498: // 💘
+        case 0x1F49D: // 💝
+        case 0x1F9E1: // 🧡
+        case 0x1F49B: // 💛
+        case 0x1F49A: // 💚
+        case 0x1F499: // 💙
+        case 0x1F49C: // 💜
+        case 0x1F60D: // 😍
+        case 0x1F970: // 🥰
+        case 0x1F618: // 😘
+          sb.writeCharCode(0x1C);
+          continue;
+        case 0x1F600: // 😀
+        case 0x1F603: // 😃
+        case 0x1F604: // 😄
+        case 0x1F601: // 😁
+        case 0x1F606: // 😆
+        case 0x1F605: // 😅
+        case 0x1F602: // 😂
+        case 0x1F923: // 🤣
+        case 0x1F60A: // 😊
+        case 0x1F607: // 😇
+        case 0x1F642: // 🙂
+        case 0x1F643: // 🙃
+        case 0x1F609: // 😉
+        case 0x1F60C: // 😌
+        case 0x263A: // ☺
+        case 0x1F60B: // 😋
+        case 0x1F61B: // 😛
+        case 0x1F61C: // 😜
+        case 0x1F61D: // 😝
+        case 0x1F917: // 🤗
+          sb.writeCharCode(0x1D);
+          continue;
+        case 0x1F44D: // 👍
+        case 0x1F44F: // 👏
+        case 0x1F44C: // 👌
+        case 0x1F64C: // 🙌
+          sb.writeCharCode(0x1E);
+          continue;
+        case 0x1F525: // 🔥
+        case 0x1F4A5: // 💥
+        case 0x26A1: // ⚡
+          sb.writeCharCode(0x1F);
+          continue;
+        case 0x2B50: // ⭐
+        case 0x1F31F: // 🌟
+        case 0x2728: // ✨
+        case 0x1F4AB: // 💫
+          sb.writeCharCode(0x0B);
+          continue;
+        case 0x2705: // ✅
+        case 0x2714: // ✔
+        case 0x2611: // ☑
+          sb.writeCharCode(0x0E);
+          continue;
+        case 0x274C: // ❌
+        case 0x2716: // ✖
+        case 0x274E: // ❎
+        case 0x1F6AB: // 🚫
+          sb.writeCharCode(0x0F);
+          continue;
+      }
+
+      // Readable fallbacks for other common emojis & accents/punctuation
+      const fallbacks = <int, String>{
+        0x1F622: ":'(", 0x1F62D: ":'(", 0x1F625: ":(", 0x1F614: ":(",
+        0x2639: ":(", 0x1F641: ":(", 0x1F62E: ':O', 0x1F62F: ':O',
+        0x1F632: ':O', 0x1F631: ':O', 0x1F92F: ':O', 0x1F60E: 'B)',
+        0x1F914: '[?]', 0x1F389: '[!]', 0x1F973: '[!]', 0x1F64F: '[ty]',
+        0x1F44B: '[hi]', 0x1F440: '[o_o]', 0x1F44E: '[-1]',
+        0x2018: "'", 0x2019: "'", 0x201C: '"', 0x201D: '"',
+        0x2013: '-', 0x2014: '-', 0x2026: '...', 0x00A0: ' ',
+        0x00A3: 'GBP', 0x20AC: 'EUR', 0x00B0: ' deg',
+        0x00E0: 'a', 0x00E1: 'a', 0x00E2: 'a', 0x00E3: 'a', 0x00E4: 'a', 0x00E5: 'a',
+        0x00C0: 'A', 0x00C1: 'A', 0x00C2: 'A', 0x00C3: 'A', 0x00C4: 'A', 0x00C5: 'A',
+        0x00E8: 'e', 0x00E9: 'e', 0x00EA: 'e', 0x00EB: 'e',
+        0x00C8: 'E', 0x00C9: 'E', 0x00CA: 'E', 0x00CB: 'E',
+        0x00EC: 'i', 0x00ED: 'i', 0x00EE: 'i', 0x00EF: 'i',
+        0x00CC: 'I', 0x00CD: 'I', 0x00CE: 'I', 0x00CF: 'I',
+        0x00F2: 'o', 0x00F3: 'o', 0x00F4: 'o', 0x00F5: 'o', 0x00F6: 'o', 0x00F8: 'o',
+        0x00D2: 'O', 0x00D3: 'O', 0x00D4: 'O', 0x00D5: 'O', 0x00D6: 'O', 0x00D8: 'O',
+        0x00F9: 'u', 0x00FA: 'u', 0x00FB: 'u', 0x00FC: 'u',
+        0x00D9: 'U', 0x00DA: 'U', 0x00DB: 'U', 0x00DC: 'U',
+        0x00F1: 'n', 0x00D1: 'N', 0x00E7: 'c', 0x00C7: 'C',
+        0x00FD: 'y', 0x00FF: 'y', 0x00DD: 'Y',
+      };
+      final fb = fallbacks[r];
+      if (fb != null) {
+        sb.write(fb);
+      }
+    }
+
+    return sb.toString().trim();
+  }
+
   Future<void> sendNotification({
     required bool urgent,
     required String source,
@@ -1249,9 +1459,9 @@ class HasioBleService extends ChangeNotifier {
     required String body,
     bool? silent,
   }) async {
-    final cleanSrc = source.replaceAll('|', '/').trim();
-    final cleanTitle = title.replaceAll('|', '/').trim();
-    final cleanBody = body.replaceAll('|', '/').replaceAll('\n', ' ').trim();
+    final cleanSrc = _encodeWatchText(source, keepNewlines: false);
+    final cleanTitle = _encodeWatchText(title, keepNewlines: false);
+    final cleanBody = _encodeWatchText(body, keepNewlines: true);
     final isSilent = silent ?? isQuietHoursActiveNow;
     final flags = (urgent ? 1 : 0) | (isSilent ? 2 : 0);
     var wire = 'NOTIF:$flags:$cleanSrc|$cleanTitle|$cleanBody';
@@ -1265,17 +1475,81 @@ class HasioBleService extends ChangeNotifier {
     await sendHasioCommand('NOTIF_CLEAR');
   }
 
+  void _reschedulePeriodicSyncTimer() {
+    _periodicSyncTimer?.cancel();
+    _periodicSyncTimer = null;
+    if (!isConnected || _periodicSyncMinutes <= 0) return;
+    _periodicSyncTimer = Timer.periodic(
+      Duration(minutes: _periodicSyncMinutes),
+      (_) async {
+        if (!isConnected) return;
+        _log(
+          'SYNC',
+          'Running scheduled ${_periodicSyncMinutes}-minute periodic time & flash log sync...',
+        );
+        await syncTimeNow();
+        if (!_syncInProgress) {
+          await syncLogsIncremental();
+        }
+        if (onConnectedWeatherPush != null) {
+          unawaited(onConnectedWeatherPush!());
+        }
+      },
+    );
+  }
+
+  Future<void> setPeriodicSyncMinutes(int minutes) async {
+    _periodicSyncMinutes = minutes;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_prefKeyPeriodicSyncMin, minutes);
+    _reschedulePeriodicSyncTimer();
+    _log(
+      'SYNC',
+      minutes > 0
+          ? 'Periodic auto-sync set to every $minutes minutes'
+          : 'Periodic auto-sync set to manual only',
+    );
+    notifyListeners();
+  }
+
+  Future<void> forgetSavedWatch() async {
+    final dev = _device;
+    _log('BLE', 'Forgetting saved watch and clearing Bluetooth bond...');
+    if (isConnected && _hasioCmdChar != null) {
+      try {
+        await sendHasioCommand('UNPAIR');
+      } catch (_) {}
+    }
+    await disconnect();
+    if (dev != null && defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        await dev.removeBond();
+      } catch (_) {}
+    }
+    _device = null;
+    _savedDeviceId = null;
+    _bondState = BluetoothBondState.none;
+    _negotiatedMtu = null;
+    _discoveredServiceNames = [];
+    _rssiHistory.clear();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_prefKeyLastDeviceId);
+    notifyListeners();
+  }
+
   Future<void> requestTelemetrySnapshot() async {
     await sendHasioCommand('SNAP');
   }
 
-  /// Pushes compact `WEATHER:...` metadata and/or 176x152 4bpp `RAD` chunks to watch.
-  Future<void> pushWeatherToWatch({
+  /// Pushes compact `WEATHER:...` metadata and/or 176x176 4bpp `RAD` chunks to watch.
+  /// Returns true if at least metadata or radar was written over BLE.
+  Future<bool> pushWeatherToWatch({
     String? wireMeta,
     Uint8List? radarPacked4bpp,
   }) async {
     final char = _hasioCmdChar;
-    if (!isConnected || char == null) return;
+    if (!isConnected || char == null) return false;
+    bool sentAnything = false;
 
     if (wireMeta != null && wireMeta.isNotEmpty) {
       var trimmed = wireMeta;
@@ -1284,10 +1558,11 @@ class HasioBleService extends ChangeNotifier {
       }
       try {
         await char.write(utf8.encode(trimmed), withoutResponse: false);
+        sentAnything = true;
         _log('TELEM', 'Synced weather forecast metadata to watch');
       } catch (e) {
         _log('ERR', 'Weather metadata BLE write failed: $e');
-        return;
+        return false;
       }
     }
 
@@ -1300,7 +1575,7 @@ class HasioBleService extends ChangeNotifier {
       try {
         for (int startRow = 0; startRow < radarH; startRow += rowsPerChunk) {
           if (gen != _radarTxGeneration || !isConnected || _hasioCmdChar == null) {
-            return;
+            return sentAnything;
           }
           final countRows = math.min(rowsPerChunk, radarH - startRow);
           final sliceLen = countRows * rowBytes;
@@ -1319,11 +1594,13 @@ class HasioBleService extends ChangeNotifier {
             await Future<void>.delayed(const Duration(milliseconds: 8));
           }
         }
+        sentAnything = true;
         _log('TELEM', 'Streamed 176x176 dark rain radar (15,488 B in $chunks BLE chunks) to watch');
       } catch (e) {
         _log('ERR', 'Rain radar BLE stream interrupted: $e');
       }
     }
+    return sentAnything;
   }
 
   Future<void> rePairWithPin() async {

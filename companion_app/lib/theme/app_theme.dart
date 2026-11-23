@@ -185,7 +185,7 @@ class SettingsSectionHeader extends StatelessWidget {
         style: const TextStyle(
           fontSize: 14,
           fontWeight: FontWeight.w600,
-          color: WatchTheme.plotBlue,
+          color: WatchTheme.textMuted,
           letterSpacing: 0.1,
         ),
       ),

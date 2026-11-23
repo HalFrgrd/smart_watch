@@ -62,9 +62,14 @@ class HasioBleService extends ChangeNotifier {
   bool _connectInFlight = false;
   bool _gattSetupInFlight = false;
   bool _ctsSyncInFlight = false;
+  int _connectAttemptGen = 0;
 
   HasioConnectionStage get stage => _stage;
   bool get isConnected => _stage == HasioConnectionStage.connected;
+  bool get isConnecting =>
+      _stage == HasioConnectionStage.scanning ||
+      _stage == HasioConnectionStage.connecting ||
+      _stage == HasioConnectionStage.autoReconnecting;
   bool get autoReconnect => _autoReconnect;
   bool get forwardPhoneNotifs => _forwardPhoneNotifs;
   bool get notifListenerGranted => _notifListenerGranted;
@@ -296,8 +301,10 @@ class HasioBleService extends ChangeNotifier {
     _log('BLE', 'Auto-Reconnect set to ${value ? "ENABLED" : "DISABLED"}');
     notifyListeners();
 
-    if (value && !isConnected) {
+    if (value && !isConnected && !isConnecting) {
       await startScanOrAutoConnect();
+    } else if (!value && _stage == HasioConnectionStage.autoReconnecting) {
+      await cancelConnection();
     }
   }
 
@@ -318,20 +325,24 @@ class HasioBleService extends ChangeNotifier {
 
   Future<void> startScanOrAutoConnect() async {
     if (!await _ensurePermissions()) return;
-    if (_connectInFlight || isConnected) return;
+    if (_connectInFlight || isConnected || isConnecting) return;
+
+    final gen = ++_connectAttemptGen;
 
     // 1. Check already-connected OS system devices & bonded devices first
     // (handles the case where Android OS or nRF Connect already has the link open)
     try {
       final sysDevs = await FlutterBluePlus.systemDevices([Guid(HasioUuids.ctsService)]);
+      if (gen != _connectAttemptGen) return;
       final bondedDevs = defaultTargetPlatform == TargetPlatform.android
           ? await FlutterBluePlus.bondedDevices
           : <BluetoothDevice>[];
+      if (gen != _connectAttemptGen) return;
       for (final d in [...sysDevs, ...bondedDevs]) {
         if (d.platformName == HasioUuids.watchDeviceName ||
             (_savedDeviceId != null && d.remoteId.str == _savedDeviceId)) {
           _log('BLE', 'Found ${HasioUuids.watchDeviceName} in OS connected/bonded devices (${d.remoteId.str})');
-          await _connectToDevice(d, useAutoConnect: _autoReconnect);
+          await _connectToDevice(d, useAutoConnect: _autoReconnect, attemptGen: gen);
           return;
         }
       }
@@ -339,13 +350,15 @@ class HasioBleService extends ChangeNotifier {
       _log('BLE', 'System/bonded device check note: $e');
     }
 
+    if (gen != _connectAttemptGen) return;
+
     // 2. If we already know the watch's MAC address and autoReconnect is enabled,
     // use a single autoConnect request instead of racing scan + connect in parallel.
     if (_savedDeviceId != null && _savedDeviceId!.isNotEmpty && _autoReconnect &&
         _stage != HasioConnectionStage.autoReconnecting) {
       final knownDev = BluetoothDevice.fromId(_savedDeviceId!);
       _log('BLE', 'Starting background autoConnect to known watch $_savedDeviceId...');
-      await _connectToDevice(knownDev, useAutoConnect: true);
+      await _connectToDevice(knownDev, useAutoConnect: true, attemptGen: gen);
       return;
     }
 
@@ -353,20 +366,25 @@ class HasioBleService extends ChangeNotifier {
     notifyListeners();
     _log('BLE', 'Scanning for ${HasioUuids.watchDeviceName}...');
 
+    var found = false;
     await _scanSub?.cancel();
     _scanSub = FlutterBluePlus.onScanResults.listen((results) async {
+      if (found || gen != _connectAttemptGen) return;
       for (final r in results) {
         final advName = r.advertisementData.advName;
         final platformName = r.device.platformName;
         if (advName == HasioUuids.watchDeviceName ||
             platformName == HasioUuids.watchDeviceName ||
             (_savedDeviceId != null && r.device.remoteId.str == _savedDeviceId)) {
+          found = true;
           await _scanSub?.cancel();
           _scanSub = null;
+          if (gen != _connectAttemptGen) return;
           _log('BLE',
               'Discovered ${HasioUuids.watchDeviceName} (${r.device.remoteId.str}, RSSI ${r.rssi} dBm)');
           await FlutterBluePlus.stopScan();
-          await _connectToDevice(r.device, useAutoConnect: _autoReconnect);
+          if (gen != _connectAttemptGen) return;
+          await _connectToDevice(r.device, useAutoConnect: _autoReconnect, attemptGen: gen);
           break;
         }
       }
@@ -374,18 +392,44 @@ class HasioBleService extends ChangeNotifier {
 
     try {
       await FlutterBluePlus.startScan(timeout: const Duration(seconds: 15));
+      await FlutterBluePlus.isScanning.where((s) => !s).first;
+      if (!found &&
+          gen == _connectAttemptGen &&
+          _stage == HasioConnectionStage.scanning) {
+        await _scanSub?.cancel();
+        _scanSub = null;
+        _stage = HasioConnectionStage.disconnected;
+        _log('BLE', 'Scan timed out without finding ${HasioUuids.watchDeviceName}.');
+        notifyListeners();
+      }
     } catch (e) {
-      _log('ERR', 'BLE scan error: $e');
+      if (gen == _connectAttemptGen) {
+        _log('ERR', 'BLE scan error: $e');
+        if (_stage == HasioConnectionStage.scanning) {
+          _stage = HasioConnectionStage.disconnected;
+          notifyListeners();
+        }
+      }
     }
   }
 
-  Future<void> _connectToDevice(BluetoothDevice device, {required bool useAutoConnect}) async {
+  Future<void> _connectToDevice(
+    BluetoothDevice device, {
+    required bool useAutoConnect,
+    int? attemptGen,
+  }) async {
     if (_connectInFlight) return;
+    final gen = attemptGen ?? ++_connectAttemptGen;
     _connectInFlight = true;
     _device = device;
     _savedDeviceId = device.remoteId.str;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_prefKeyLastDeviceId, _savedDeviceId!);
+
+    if (gen != _connectAttemptGen) {
+      _connectInFlight = false;
+      return;
+    }
 
     _stage = useAutoConnect
         ? HasioConnectionStage.autoReconnecting
@@ -394,6 +438,7 @@ class HasioBleService extends ChangeNotifier {
 
     await _connSub?.cancel();
     _connSub = device.connectionState.listen((state) async {
+      if (gen != _connectAttemptGen) return;
       if (state == BluetoothConnectionState.connected) {
         if (_wasConnected) return;
         _wasConnected = true;
@@ -425,7 +470,10 @@ class HasioBleService extends ChangeNotifier {
           notifyListeners();
           // Queue a single background autoConnect request after a brief settle delay
           Future<void>.delayed(const Duration(milliseconds: 350), () async {
-            if (_autoReconnect && !_wasConnected && !_connectInFlight) {
+            if (gen == _connectAttemptGen &&
+                _autoReconnect &&
+                !_wasConnected &&
+                !_connectInFlight) {
               _connectInFlight = true;
               try {
                 await device.connect(autoConnect: true, mtu: null);
@@ -449,18 +497,54 @@ class HasioBleService extends ChangeNotifier {
         mtu: useAutoConnect ? null : 247,
       );
     } catch (e) {
-      _log('ERR', 'connect() exception: $e');
+      if (gen == _connectAttemptGen) {
+        _log('ERR', 'connect() exception: $e');
+        if (!useAutoConnect && !_wasConnected) {
+          _stage = HasioConnectionStage.disconnected;
+          notifyListeners();
+        }
+      }
     } finally {
       _connectInFlight = false;
     }
   }
 
+  Future<void> cancelConnection() async {
+    _connectAttemptGen++;
+    _wasConnected = false;
+    _connectInFlight = false;
+    _stage = HasioConnectionStage.disconnected;
+    notifyListeners();
+
+    await _scanSub?.cancel();
+    _scanSub = null;
+    try {
+      await FlutterBluePlus.stopScan();
+    } catch (_) {}
+
+    await _connSub?.cancel();
+    _connSub = null;
+    try {
+      await _device?.disconnect();
+    } catch (_) {}
+
+    _log('BLE', 'Connection attempt cancelled.');
+  }
+
   Future<void> disconnect() async {
+    _connectAttemptGen++;
     await setAutoReconnect(false);
     _wasConnected = false;
     _connectInFlight = false;
     _periodicSyncTimer?.cancel();
     _periodicSyncTimer = null;
+    await _scanSub?.cancel();
+    _scanSub = null;
+    try {
+      await FlutterBluePlus.stopScan();
+    } catch (_) {}
+    await _connSub?.cancel();
+    _connSub = null;
     try {
       await _device?.disconnect();
     } catch (e) {

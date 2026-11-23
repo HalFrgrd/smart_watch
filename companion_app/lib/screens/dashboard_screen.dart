@@ -121,10 +121,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     onPressed: ble.disconnect,
                     child: const Text('Disconnect'),
                   )
-                : FilledButton(
-                    onPressed: ble.startScanOrAutoConnect,
-                    child: const Text('Connect'),
-                  ),
+                : ble.isConnecting
+                    ? OutlinedButton(
+                        onPressed: ble.cancelConnection,
+                        child: const Text('Cancel'),
+                      )
+                    : FilledButton(
+                        onPressed: ble.startScanOrAutoConnect,
+                        child: const Text('Connect'),
+                      ),
           ),
           const Divider(indent: 18, endIndent: 18),
           Padding(

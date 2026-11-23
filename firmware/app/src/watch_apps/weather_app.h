@@ -15,7 +15,7 @@
 #include <stdint.h>
 
 #define WEATHER_RADAR_W          176U
-#define WEATHER_RADAR_H          152U
+#define WEATHER_RADAR_H          176U
 #define WEATHER_RADAR_ROW_BYTES   88U /* 2 px/byte (low nibble = even x, high nibble = odd x) */
 
 /*

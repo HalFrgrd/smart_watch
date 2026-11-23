@@ -651,7 +651,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       child: Image.memory(
                         radarPng,
                         width: 220,
-                        height: 190,
+                        height: 220,
                         fit: BoxFit.fill,
                         filterQuality: FilterQuality.none,
                       ),

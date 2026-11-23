@@ -56,7 +56,7 @@ static char wt_icon[24];
 static char wt_place[28];
 static char wt_summary[140];
 
-/* 176 x 152 @ 4 bpp = 13,376 bytes (blits directly to y = 24..175 below status bar) */
+/* 176 x 176 @ 4 bpp = 15,488 bytes (full-screen dark radar) */
 static uint8_t wt_radar_packed[WEATHER_RADAR_H][WEATHER_RADAR_ROW_BYTES];
 static uint32_t wt_radar_unix_s;
 
@@ -404,30 +404,38 @@ static uint8_t wrap_lines_c2x(const char *text, uint16_t max_px,
 	return count;
 }
 
-static void draw_wrapped_summary(uint16_t x, uint16_t y, uint16_t max_px, const char *text)
+static void draw_wrapped_summary(uint16_t x, uint16_t y_top, uint16_t y_bot,
+				 uint16_t max_px, const char *text)
 {
 	if (text == NULL || text[0] == '\0') {
 		return;
 	}
 
-	char c2x_lines[3][24];
+	/* Prefer large compact2x (14 px tall) up to 4 lines; only drop to 1x if > 4 lines */
+	char c2x_lines[4][24];
 	bool overflow = false;
-	uint8_t n = wrap_lines_c2x(text, max_px, c2x_lines, 3U, &overflow);
+	uint8_t n = wrap_lines_c2x(text, max_px, c2x_lines, 4U, &overflow);
 
 	if (!overflow && n > 0U) {
-		uint16_t block_h = (uint16_t)(n * 17U - 3U);
-		uint16_t avail_h = (uint16_t)(172U - y);
-		uint16_t y0 = (avail_h > block_h) ? (uint16_t)(y + (avail_h - block_h) / 2U) : y;
+		uint16_t pitch = (n <= 3U) ? 17U : 15U;
+		uint16_t block_h = (uint16_t)((n - 1U) * pitch + 14U);
+		uint16_t avail_h = (y_bot > y_top) ? (uint16_t)(y_bot - y_top) : 0U;
+		uint16_t y0 = (avail_h > block_h)
+			? (uint16_t)(y_top + (avail_h - block_h) / 2U)
+			: y_top;
 
 		for (uint8_t i = 0U; i < n; i++) {
-			ui_draw_text_compact2x(x, (uint16_t)(y0 + i * 17U),
+			uint16_t lw = ui_text_width_compact2x(c2x_lines[i]);
+			uint16_t lx = (max_px > lw) ? (uint16_t)(x + (max_px - lw) / 2U) : x;
+
+			ui_draw_text_compact2x(lx, (uint16_t)(y0 + i * pitch),
 					       c2x_lines[i], LPM_BLACK, LPM_WHITE);
 		}
 		return;
 	}
 
-	/* Long summary (> 3 compact2x lines): wrap cleanly in crisp 1x font (up to 4 lines) */
-	char s1_lines[4][32];
+	/* Very long summary (> 4 compact2x lines): wrap cleanly in crisp 1x font */
+	char s1_lines[5][32];
 	uint8_t s1_count = 0U;
 	size_t max_chars = max_px / 6U;
 
@@ -437,7 +445,7 @@ static void draw_wrapped_summary(uint16_t x, uint16_t y, uint16_t max_px, const 
 
 	const char *p = text;
 
-	while (*p != '\0' && s1_count < 4U) {
+	while (*p != '\0' && s1_count < 5U) {
 		while (*p == ' ') {
 			p++;
 		}
@@ -467,12 +475,15 @@ static void draw_wrapped_summary(uint16_t x, uint16_t y, uint16_t max_px, const 
 		p += cut;
 	}
 
-	uint16_t block_h = (uint16_t)(s1_count * 11U - 3U);
-	uint16_t avail_h = (uint16_t)(172U - y);
-	uint16_t y0 = (avail_h > block_h) ? (uint16_t)(y + (avail_h - block_h) / 2U) : y;
+	uint16_t block_h = (uint16_t)((s1_count > 0U) ? ((s1_count - 1U) * 11U + 7U) : 0U);
+	uint16_t avail_h = (y_bot > y_top) ? (uint16_t)(y_bot - y_top) : 0U;
+	uint16_t y0 = (avail_h > block_h) ? (uint16_t)(y_top + (avail_h - block_h) / 2U) : y_top;
 
 	for (uint8_t i = 0U; i < s1_count; i++) {
-		ui_draw_text(x, (uint16_t)(y0 + i * 11U),
+		uint16_t lw = ui_text_width(s1_lines[i], 1U);
+		uint16_t lx = (max_px > lw) ? (uint16_t)(x + (max_px - lw) / 2U) : x;
+
+		ui_draw_text(lx, (uint16_t)(y0 + i * 11U),
 			     s1_lines[i], LPM_BLACK, LPM_WHITE, 1U);
 	}
 }
@@ -504,7 +515,6 @@ static void render_stats_view(void)
 {
 	gfx_clear(LPM_WHITE);
 	ui_draw_status_bar(&wt_ble, &wt_pwr);
-	gfx_draw_scrollbar(2U, 28U, 140U, (uint16_t)WEATHER_MODE_STATS, (uint16_t)WEATHER_MODE_COUNT);
 
 	if (!wt_meta_valid) {
 		draw_weather_icon(70U, 46U, "partly-cloudy-day");
@@ -519,7 +529,7 @@ static void render_stats_view(void)
 		return;
 	}
 
-	/* 1. Location + Freshness Age Row (`y = 28`) */
+	/* 1. Location + Freshness Age Row (`y = 27`) */
 	char age_buf[12];
 	uint8_t age_col = LPM_BLUE;
 
@@ -552,65 +562,70 @@ static void render_stats_view(void)
 	}
 
 	uint16_t age_w = ui_text_width(age_buf, 1U);
-	uint16_t age_x = (uint16_t)(170U - age_w);
+	uint16_t age_x = (uint16_t)(169U - age_w);
 
-	ui_draw_text(age_x, 28U, age_buf, age_col, LPM_WHITE, 1U);
+	ui_draw_text(age_x, 27U, age_buf, age_col, LPM_WHITE, 1U);
 
 	char place_clip[sizeof(wt_place)];
 	const char *place_src = (wt_place[0] != '\0') ? wt_place : "LOCAL WEATHER";
 
 	snprintf(place_clip, sizeof(place_clip), "%s", place_src);
-	size_t max_place_chars = (age_x > 18U) ? ((age_x - 16U) / 6U) : 10U;
+	size_t max_place_chars = (age_x > 14U) ? ((age_x - 12U) / 6U) : 10U;
 
 	if (strlen(place_clip) > max_place_chars) {
 		place_clip[max_place_chars] = '\0';
 	}
-	ui_draw_text(12U, 28U, place_clip, LPM_BLACK, LPM_WHITE, 1U);
+	ui_draw_text(8U, 27U, place_clip, LPM_BLACK, LPM_WHITE, 1U);
 
-	/* 2. Hero Temperature + Feels Like + Condition Icon (`y = 38..72`) */
+	/* 2. Hero Temperature + Feels Like + Condition Icon (`y = 37..71`) */
 	char temp_buf[10];
 
 	format_temp_x10(temp_buf, sizeof(temp_buf), wt_temp_x10);
-	ui_draw_text(12U, 39U, temp_buf, LPM_BLACK, LPM_WHITE, 3U);
+	ui_draw_text(8U, 38U, temp_buf, LPM_BLACK, LPM_WHITE, 3U);
 
 	uint16_t tw = ui_text_width(temp_buf, 3U);
-	uint16_t deg_x = (uint16_t)(12U + tw + 3U);
+	uint16_t deg_x = (uint16_t)(8U + tw + 3U);
 
-	draw_degree_ring(deg_x, 40U, LPM_BLACK);
-	ui_draw_text((uint16_t)(deg_x + 7U), 40U, "C", LPM_BLACK, LPM_WHITE, 2U);
+	draw_degree_ring(deg_x, 39U, LPM_BLACK);
+	ui_draw_text((uint16_t)(deg_x + 7U), 39U, "C", LPM_BLACK, LPM_WHITE, 2U);
 
 	char feels_buf[20];
 	int feels_int = (int)round_x10_to_int(wt_feels_x10);
 
 	snprintf(feels_buf, sizeof(feels_buf), "FEELS %dC", feels_int);
-	ui_draw_text(12U, 64U, feels_buf, LPM_BLACK, LPM_WHITE, 1U);
+	ui_draw_text(8U, 63U, feels_buf, LPM_BLACK, LPM_WHITE, 1U);
 
-	draw_weather_icon(128U, 38U, wt_icon);
+	draw_weather_icon(126U, 37U, wt_icon);
 
-	/* 3. Middle 3-Column Metrics Band (`y = 75..112`) */
-	gfx_fill_rect(10U, 75U, 160U, 1U, LPM_BLACK);
+	/* 3. Middle Band (`y = 74..137`): Large Plain-English Forecast Summary */
+	gfx_fill_rect(6U, 73U, 164U, 1U, LPM_BLACK);
+	draw_wrapped_summary(6U, 76U, 137U, 164U,
+			     (wt_summary[0] != '\0') ? wt_summary : "No summary available.");
+
+	/* 4. Bottom Band (`y = 139..172`): 3 Weather Stat Columns (`RAIN` | `HI/LO` | `KM/H`) */
+	gfx_fill_rect(6U, 138U, 164U, 1U, LPM_BLACK);
 
 	/* Vertical column separators */
-	gfx_fill_rect(61U, 79U, 1U, 30U, LPM_BLACK);
-	gfx_fill_rect(117U, 79U, 1U, 30U, LPM_BLACK);
+	gfx_fill_rect(59U, 142U, 1U, 28U, LPM_BLACK);
+	gfx_fill_rect(116U, 142U, 1U, 28U, LPM_BLACK);
 
-	/* Column 1 (`x = 10..60`, w = 50): RAIN */
+	/* Column 1 (`x = 6..58`, w = 52): RAIN */
 	uint16_t lw0 = ui_text_width("RAIN", 1U);
 
-	ui_draw_text((uint16_t)(10U + (50U - lw0) / 2U), 80U, "RAIN", LPM_BLUE, LPM_WHITE, 1U);
+	ui_draw_text((uint16_t)(6U + (52U - lw0) / 2U), 142U, "RAIN", LPM_BLUE, LPM_WHITE, 1U);
 	char rain_buf[8];
 
 	snprintf(rain_buf, sizeof(rain_buf), "%u%%", (unsigned int)wt_rain_pct);
 	uint16_t vw0 = ui_text_width_compact2x(rain_buf);
 
-	ui_draw_text_compact2x((uint16_t)(10U + (50U - vw0) / 2U), 93U,
+	ui_draw_text_compact2x((uint16_t)(6U + (52U - vw0) / 2U), 154U,
 			       rain_buf,
 			       (wt_rain_pct >= 40U) ? LPM_BLUE : LPM_BLACK, LPM_WHITE);
 
-	/* Column 2 (`x = 62..116`, w = 54): HI/LO */
+	/* Column 2 (`x = 60..115`, w = 55): HI/LO */
 	uint16_t lw1 = ui_text_width("HI/LO", 1U);
 
-	ui_draw_text((uint16_t)(62U + (54U - lw1) / 2U), 80U, "HI/LO", LPM_RED, LPM_WHITE, 1U);
+	ui_draw_text((uint16_t)(60U + (55U - lw1) / 2U), 142U, "HI/LO", LPM_RED, LPM_WHITE, 1U);
 	char hilo_buf[12];
 	int hi_i = (int)round_x10_to_int(wt_hi_x10);
 	int lo_i = (int)round_x10_to_int(wt_lo_x10);
@@ -618,78 +633,57 @@ static void render_stats_view(void)
 	snprintf(hilo_buf, sizeof(hilo_buf), "%d/%d", hi_i, lo_i);
 	uint16_t vw1 = ui_text_width_compact2x(hilo_buf);
 
-	if (vw1 <= 54U) {
-		ui_draw_text_compact2x((uint16_t)(62U + (54U - vw1) / 2U), 93U,
+	if (vw1 <= 55U) {
+		ui_draw_text_compact2x((uint16_t)(60U + (55U - vw1) / 2U), 154U,
 				       hilo_buf, LPM_BLACK, LPM_WHITE);
 	} else {
 		uint16_t sw1 = ui_text_width(hilo_buf, 1U);
 
-		ui_draw_text((uint16_t)(62U + (54U - sw1) / 2U), 97U,
+		ui_draw_text((uint16_t)(60U + (55U - sw1) / 2U), 158U,
 			     hilo_buf, LPM_BLACK, LPM_WHITE, 1U);
 	}
 
-	/* Column 3 (`x = 118..170`, w = 52): WIND */
+	/* Column 3 (`x = 117..170`, w = 53): WIND */
 	uint16_t lw2 = ui_text_width("KM/H", 1U);
 
-	ui_draw_text((uint16_t)(118U + (52U - lw2) / 2U), 80U, "KM/H", LPM_BLACK, LPM_WHITE, 1U);
+	ui_draw_text((uint16_t)(117U + (53U - lw2) / 2U), 142U, "KM/H", LPM_BLACK, LPM_WHITE, 1U);
 	char wind_buf[8];
 
 	snprintf(wind_buf, sizeof(wind_buf), "%u", (unsigned int)wt_wind_kmh);
 	uint16_t vw2 = ui_text_width_compact2x(wind_buf);
 
-	ui_draw_text_compact2x((uint16_t)(118U + (52U - vw2) / 2U), 93U,
+	ui_draw_text_compact2x((uint16_t)(117U + (53U - vw2) / 2U), 154U,
 			       wind_buf, LPM_BLACK, LPM_WHITE);
-
-	/* 4. Bottom Plain-English Forecast Summary (`y = 113..174`) */
-	gfx_fill_rect(10U, 113U, 160U, 1U, LPM_BLACK);
-	draw_wrapped_summary(11U, 117U, 159U,
-			     (wt_summary[0] != '\0') ? wt_summary : "No summary available.");
 }
 
 /* =========================================================================
- * Mode 1: Dark Inky-Frame Rain Radar View (`y = 24..175`, 176x152)
+ * Mode 1: Full-Screen 176x176 Dark Inky-Frame Rain Radar View
  * ========================================================================= */
-static void draw_dark_left_scrollbar(void)
-{
-	/* High-contrast white scrollbar over dark radar (matches x=2..5, y=28..168) */
-	gfx_fill_rect(1U, 27U, 6U, 142U, LPM_BLACK);
-	gfx_draw_rect(2U, 28U, 4U, 140U, 1U, LPM_WHITE);
-	/* Bottom half filled for page 2 of 2 */
-	gfx_fill_rect(2U, 98U, 4U, 70U, LPM_WHITE);
-}
-
 static void render_radar_view(void)
 {
-	ui_draw_status_bar(&wt_ble, &wt_pwr);
-
 	if (!wt_radar_valid) {
-		gfx_fill_rect(0U, UI_STATUS_BAR_HEIGHT, LPM_WIDTH, WEATHER_RADAR_H, LPM_BLACK);
-		draw_dark_left_scrollbar();
-		ui_draw_text_centered(76U, "NO RAIN RADAR", LPM_WHITE, LPM_BLACK, 1U);
+		gfx_clear(LPM_BLACK);
+		ui_draw_text_centered(68U, "NO RAIN RADAR", LPM_WHITE, LPM_BLACK, 1U);
 		if (wt_sync_requested && (k_uptime_get() - wt_sync_req_ms) < 8000LL) {
-			ui_draw_text_centered(94U, "SYNCING...", LPM_CYAN, LPM_BLACK, 1U);
+			ui_draw_text_centered(86U, "SYNCING...", LPM_CYAN, LPM_BLACK, 1U);
 		} else {
-			ui_draw_text_centered(94U, "TOP-R: REFRESH", LPM_CYAN, LPM_BLACK, 1U);
-			ui_draw_text_centered(110U, "BOT-L: STATS", LPM_WHITE, LPM_BLACK, 1U);
+			ui_draw_text_centered(86U, "TOP-R: REFRESH", LPM_CYAN, LPM_BLACK, 1U);
+			ui_draw_text_centered(102U, "BOT-L: STATS", LPM_WHITE, LPM_BLACK, 1U);
 		}
 		return;
 	}
 
-	/* Blit full 176x152 packed 4bpp dark Inky-Frame radar directly below status bar */
+	/* Blit full-screen 176x176 packed 4bpp dark Inky-Frame radar */
 	for (uint16_t y = 0U; y < WEATHER_RADAR_H; y++) {
 		const uint8_t *row = wt_radar_packed[y];
-		uint16_t dy = (uint16_t)(UI_STATUS_BAR_HEIGHT + y);
 
 		for (uint16_t xb = 0U; xb < WEATHER_RADAR_ROW_BYTES; xb++) {
 			uint8_t byte = row[xb];
 
-			lpm_fb_set_pixel((uint16_t)(xb * 2U), dy, (uint8_t)(byte & 0x07U));
-			lpm_fb_set_pixel((uint16_t)(xb * 2U + 1U), dy, (uint8_t)((byte >> 4U) & 0x07U));
+			lpm_fb_set_pixel((uint16_t)(xb * 2U), y, (uint8_t)(byte & 0x07U));
+			lpm_fb_set_pixel((uint16_t)(xb * 2U + 1U), y, (uint8_t)((byte >> 4U) & 0x07U));
 		}
 	}
-
-	/* High-contrast vertical 2-page indicator on left edge */
-	draw_dark_left_scrollbar();
 
 	/* Bottom-left Inky-Frame-style timestamp pill ("HH:MM +30M") */
 	char ts_buf[16];
@@ -716,19 +710,6 @@ static void render_radar_view(void)
 	gfx_fill_rect(10U, 159U, pill_w, 13U, LPM_BLACK);
 	gfx_draw_rect(10U, 159U, pill_w, 13U, 1U, LPM_WHITE);
 	ui_draw_text(14U, 162U, ts_buf, LPM_WHITE, LPM_BLACK, 1U);
-
-	/* Bottom-right compact rain intensity legend bar (GREEN | CYAN | BLUE | YELLOW | RED) */
-	static const uint8_t leg_cols[5] = {
-		LPM_GREEN, LPM_CYAN, LPM_BLUE, LPM_YELLOW, LPM_RED,
-	};
-	const uint16_t lx = 132U;
-	const uint16_t ly = 163U;
-
-	gfx_fill_rect((uint16_t)(lx - 1U), (uint16_t)(ly - 1U), 37U, 7U, LPM_BLACK);
-	gfx_draw_rect((uint16_t)(lx - 1U), (uint16_t)(ly - 1U), 37U, 7U, 1U, LPM_WHITE);
-	for (uint16_t i = 0U; i < 5U; i++) {
-		gfx_fill_rect((uint16_t)(lx + i * 7U), ly, 7U, 5U, leg_cols[i]);
-	}
 }
 
 /* =========================================================================

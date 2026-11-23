@@ -89,13 +89,13 @@ class HasioWeatherService extends ChangeNotifier {
   static const String _keyPirateWeather = 'pirate_weather_api_key';
   static const String _keyRainbowAi = 'rainbow_ai_api_key';
   static const String _prefCachedForecast = 'hasio_cached_weather_forecast';
-  static const String _prefCachedRadarPreview = 'hasio_cached_radar_preview_v3_b64';
-  static const String _prefCachedRadarPacked = 'hasio_cached_radar_packed_v3_b64';
-  static const String _prefCachedRadarMeta = 'hasio_cached_radar_meta_v3';
+  static const String _prefCachedRadarPreview = 'hasio_cached_radar_preview_v4_b64';
+  static const String _prefCachedRadarPacked = 'hasio_cached_radar_packed_v4_b64';
+  static const String _prefCachedRadarMeta = 'hasio_cached_radar_meta_v4';
 
   static const int radarWidth = 176;
-  static const int radarHeight = 152;
-  static const int radarZoom = 7; // ~135 km x 116 km centered on phone (1:1 tile px)
+  static const int radarHeight = 176;
+  static const int radarZoom = 7; // ~135 km x 135 km centered on phone (1:1 tile px)
 
   final void Function(String category, String message)? onLog;
   void Function()? onDataUpdated;

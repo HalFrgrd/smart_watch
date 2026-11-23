@@ -1291,7 +1291,7 @@ class HasioBleService extends ChangeNotifier {
       }
     }
 
-    const int radarH = 152;
+    const int radarH = 176;
     const int rowBytes = 88; // 176 px @ 4 bpp
     const int rowsPerChunk = 2; // 2 * 88 = 176 B + 4 B header = 180 B <= 243 B ATT payload
     if (radarPacked4bpp != null && radarPacked4bpp.length == radarH * rowBytes) {
@@ -1319,7 +1319,7 @@ class HasioBleService extends ChangeNotifier {
             await Future<void>.delayed(const Duration(milliseconds: 8));
           }
         }
-        _log('TELEM', 'Streamed 176x152 dark rain radar (13,376 B in $chunks BLE chunks) to watch');
+        _log('TELEM', 'Streamed 176x176 dark rain radar (15,488 B in $chunks BLE chunks) to watch');
       } catch (e) {
         _log('ERR', 'Rain radar BLE stream interrupted: $e');
       }

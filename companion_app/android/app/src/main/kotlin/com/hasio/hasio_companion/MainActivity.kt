@@ -696,7 +696,7 @@ class MainActivity : FlutterActivity() {
     // =========================================================================
     private fun composeRadarFrame(args: Map<String, Any?>): Map<String, Any> {
         val outW = (args["width"] as? Number)?.toInt() ?: 176
-        val outH = (args["height"] as? Number)?.toInt() ?: 152
+        val outH = (args["height"] as? Number)?.toInt() ?: 176
         val originPxX = (args["originPxX"] as? Number)?.toInt() ?: 0
         val originPxY = (args["originPxY"] as? Number)?.toInt() ?: 0
         val centerX = (args["centerX"] as? Number)?.toInt() ?: (outW / 2)

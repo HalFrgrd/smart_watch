@@ -59,6 +59,80 @@ class _NotificationSettingsScreenState
     }
   }
 
+  static bool _isRecommendedApp(HasioInstalledApp app) {
+    final pkg = app.packageName.toLowerCase();
+    final name = app.name.toLowerCase();
+
+    // Phone / Dialer / Calls
+    if (pkg.contains('dialer') ||
+        pkg == 'com.android.phone' ||
+        pkg == 'com.android.server.telecom' ||
+        pkg.contains('incallui') ||
+        pkg == 'com.truecaller' ||
+        name == 'phone') {
+      return true;
+    }
+
+    // SMS / Messages
+    if (pkg == 'com.google.android.apps.messaging' ||
+        pkg == 'com.android.mms' ||
+        pkg == 'com.samsung.android.messaging' ||
+        pkg.contains('textra') ||
+        name == 'messages') {
+      return true;
+    }
+
+    // Instant Messaging & Chat
+    const chatMatches = [
+      'com.whatsapp',
+      'org.telegram',
+      'org.thunderdog.challegram',
+      'org.thoughtcrime.securesms', // Signal
+      'com.facebook.orca', // Messenger
+      'com.discord',
+      'com.slack',
+      'com.microsoft.teams',
+      'com.google.android.apps.dynamite', // Google Chat
+      'com.viber.voip',
+      'jp.naver.line.android',
+      'com.tencent.mm', // WeChat
+      'com.snapchat.android',
+      'io.element.android',
+      'im.vector.app',
+      'com.wire',
+    ];
+    for (final m in chatMatches) {
+      if (pkg.startsWith(m)) return true;
+    }
+
+    // Email, Calendar & Alarms
+    const essentialMatches = [
+      'com.google.android.gm', // Gmail
+      'com.microsoft.office.outlook',
+      'ch.protonmail.android',
+      'com.fsck.k9',
+      'net.thunderbird.android',
+      'com.fastmail',
+      'com.readdle.spark',
+      'com.google.android.calendar',
+      'com.samsung.android.calendar',
+      'com.android.calendar',
+      'ch.proton.calendar',
+      'com.google.android.deskclock',
+      'com.android.deskclock',
+      'com.sec.android.app.clockpackage',
+      'com.hasio.hasio_companion',
+    ];
+    for (final m in essentialMatches) {
+      if (pkg == m || pkg.startsWith('$m.')) return true;
+    }
+
+    return false;
+  }
+
+  static int _byNameAsc(HasioInstalledApp a, HasioInstalledApp b) =>
+      a.name.toLowerCase().compareTo(b.name.toLowerCase());
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -79,6 +153,23 @@ class _NotificationSettingsScreenState
             .where((a) => ble.isAppNotifEnabled(a.packageName))
             .length;
         final quietActiveNow = ble.isQuietHoursActiveNow;
+
+        final enabledApps = <HasioInstalledApp>[];
+        final recommendedApps = <HasioInstalledApp>[];
+        final otherApps = <HasioInstalledApp>[];
+
+        for (final app in filteredApps) {
+          if (ble.isAppNotifEnabled(app.packageName)) {
+            enabledApps.add(app);
+          } else if (_isRecommendedApp(app)) {
+            recommendedApps.add(app);
+          } else {
+            otherApps.add(app);
+          }
+        }
+        enabledApps.sort(_byNameAsc);
+        recommendedApps.sort(_byNameAsc);
+        otherApps.sort(_byNameAsc);
 
         return Scaffold(
           appBar: AppBar(
@@ -298,23 +389,53 @@ class _NotificationSettingsScreenState
                     ),
                   ),
                 )
-              else
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
-                  sliver: SliverList.builder(
-                    itemCount: filteredApps.length,
-                    itemBuilder: (context, index) {
-                      final app = filteredApps[index];
-                      final isFirst = index == 0;
-                      final isLast = index == filteredApps.length - 1;
-                      return _buildAppRow(app, isFirst: isFirst, isLast: isLast);
-                    },
+              else ...[
+                if (enabledApps.isNotEmpty) ...[
+                  _buildGroupHeaderSliver('Enabled (${enabledApps.length})'),
+                  _buildAppGroupSliver(enabledApps),
+                ],
+                if (recommendedApps.isNotEmpty) ...[
+                  _buildGroupHeaderSliver(
+                    'Recommended (${recommendedApps.length})',
                   ),
-                ),
+                  _buildAppGroupSliver(recommendedApps),
+                ],
+                if (otherApps.isNotEmpty) ...[
+                  _buildGroupHeaderSliver('Other Apps (${otherApps.length})'),
+                  _buildAppGroupSliver(otherApps),
+                ],
+                const SliverToBoxAdapter(child: SizedBox(height: 24)),
+              ],
             ],
           ),
         );
       },
+    );
+  }
+
+  Widget _buildGroupHeaderSliver(String title) {
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+        child: SettingsSectionHeader(title),
+      ),
+    );
+  }
+
+  Widget _buildAppGroupSliver(List<HasioInstalledApp> apps) {
+    return SliverPadding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+      sliver: SliverList.builder(
+        itemCount: apps.length,
+        itemBuilder: (context, index) {
+          final app = apps[index];
+          return _buildAppRow(
+            app,
+            isFirst: index == 0,
+            isLast: index == apps.length - 1,
+          );
+        },
+      ),
     );
   }
 

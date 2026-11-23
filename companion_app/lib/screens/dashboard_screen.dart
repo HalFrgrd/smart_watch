@@ -27,6 +27,7 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   Timer? _clockTicker;
+  int? _selectedRadarIdx; // null = pinned to most recent radar image
 
   HasioBleService get ble => widget.ble;
   HasioWeatherService get weather => widget.weather;
@@ -619,7 +620,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       const SizedBox(height: 4),
                     if (f.daySummary.isNotEmpty)
                       Text(
-                        '24/48h: ${f.daySummary}',
+                        'Next 24h: ${f.daySummary}',
                         style: const TextStyle(
                           fontSize: 14,
                           color: WatchTheme.textPrimary,
@@ -659,47 +660,160 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ),
           ],
-          if (radarPng != null) ...[
+          if (weather.radarHistory.isNotEmpty || radarPng != null) ...[
             const Divider(indent: 18, endIndent: 18),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Builder(
+              builder: (_) {
+                final history = weather.radarHistory;
+                final hasHistory = history.isNotEmpty;
+                final int effectiveIdx = hasHistory
+                    ? (_selectedRadarIdx == null
+                        ? history.length - 1
+                        : _selectedRadarIdx!.clamp(0, history.length - 1))
+                    : 0;
+                final HasioRadarHistoryEntry? activeFrame =
+                    hasHistory ? history[effectiveIdx] : null;
+                final Uint8List activePng =
+                    activeFrame?.previewPng ?? radarPng!;
+                final DateTime? activeTime =
+                    activeFrame?.fetchedAt ?? weather.radarFetchedAt;
+                final bool activeRain = activeFrame?.hasRain ??
+                    ((weather.rainNowPixels + weather.rainFcstPixels) > 0);
+                final bool isLatest =
+                    !hasHistory || effectiveIdx >= history.length - 1;
+                final bool canPrev = hasHistory && effectiveIdx > 0;
+                final bool canNext = hasHistory && !isLatest;
+
+                String timeStampLabel = '';
+                if (activeTime != null) {
+                  final sameDay = activeTime.year == now.year &&
+                      activeTime.month == now.month &&
+                      activeTime.day == now.day;
+                  final hhmm = DateFormat.Hm().format(activeTime);
+                  timeStampLabel = sameDay ? hhmm : 'Yest $hhmm';
+                }
+
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        'Watch Rain Radar (Now + 30m)',
-                        style: WatchTheme.label(fontSize: 13),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Watch Rain Radar (Now + 30m)',
+                            style: WatchTheme.label(fontSize: 13),
+                          ),
+                          if (activeTime != null)
+                            Text(
+                              '${activeRain ? "Rain" : "Dry"} • $timeStampLabel',
+                              style: WatchTheme.monoMicro(
+                                fontSize: 12,
+                                color: isLatest
+                                    ? WatchTheme.textMuted
+                                    : WatchTheme.plotBlue,
+                              ),
+                            ),
+                        ],
                       ),
-                      Text(
-                        weather.radarFetchedAt != null
-                            ? '${(weather.rainNowPixels + weather.rainFcstPixels) > 0 ? "Rain" : "Dry"} • ${_formatAgo(now, weather.radarFetchedAt!)}'
-                            : '',
-                        style: WatchTheme.monoMicro(fontSize: 12),
+                      const SizedBox(height: 10),
+                      LayoutBuilder(
+                        builder: (_, constraints) {
+                          final imgSize =
+                              (constraints.maxWidth - 104).clamp(140.0, 220.0);
+                          return Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              IconButton.filledTonal(
+                                tooltip: 'Previous radar image',
+                                onPressed: canPrev
+                                    ? () => setState(
+                                          () => _selectedRadarIdx =
+                                              effectiveIdx - 1,
+                                        )
+                                    : null,
+                                icon: const Icon(Icons.chevron_left),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                decoration: BoxDecoration(
+                                  border: Border.all(
+                                    color: isLatest
+                                        ? WatchTheme.textPrimary
+                                        : WatchTheme.plotBlue,
+                                    width: 2,
+                                  ),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                child: Image.memory(
+                                  activePng,
+                                  width: imgSize,
+                                  height: imgSize,
+                                  fit: BoxFit.fill,
+                                  filterQuality: FilterQuality.none,
+                                  gaplessPlayback: true,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              IconButton.filledTonal(
+                                tooltip: 'Next radar image',
+                                onPressed: canNext
+                                    ? () => setState(() {
+                                          final nextIdx = effectiveIdx + 1;
+                                          _selectedRadarIdx =
+                                              nextIdx >= history.length - 1
+                                                  ? null
+                                                  : nextIdx;
+                                        })
+                                    : null,
+                                icon: const Icon(Icons.chevron_right),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              hasHistory
+                                  ? '${effectiveIdx + 1} / ${history.length} (24h)${activeTime != null ? " • ${_formatAgo(now, activeTime)}" : ""}'
+                                  : (activeTime != null
+                                      ? _formatAgo(now, activeTime)
+                                      : ''),
+                              style: WatchTheme.monoMicro(
+                                fontSize: 12,
+                                color: WatchTheme.textMuted,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                            ),
+                            onPressed: isLatest
+                                ? null
+                                : () =>
+                                    setState(() => _selectedRadarIdx = null),
+                            icon: const Icon(Icons.last_page, size: 17),
+                            label: const Text('Most Recent'),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
-                  Center(
-                    child: Container(
-                      decoration: BoxDecoration(
-                        border: Border.all(color: WatchTheme.textPrimary, width: 2),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: Image.memory(
-                        radarPng,
-                        width: 220,
-                        height: 220,
-                        fit: BoxFit.fill,
-                        filterQuality: FilterQuality.none,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+                );
+              },
             ),
           ] else if (weather.hasRainbowAiKey) ...[
             const Divider(indent: 18, endIndent: 18),
@@ -746,7 +860,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
                 title: const Text('Auto-Send to Watch'),
                 subtitle: Text(
-                  'Daily at 06:00, 12:00, 18:00 • Next: $nextStr$pushedStr',
+                  'Every 2 hours • Next: $nextStr$pushedStr',
                 ),
                 trailing: const Icon(
                   Icons.schedule_outlined,

@@ -15,6 +15,10 @@ class HasioWeatherForecast {
   final int precipProbPct;
   final double precipIntensityMmH;
   final double windKmh;
+  final double high60mC;
+  final double low60mC;
+  final int precipProb60mPct;
+  final double wind60mKmh;
   final int humidityPct;
   final String currentCondition;
   final String daySummary;
@@ -33,6 +37,10 @@ class HasioWeatherForecast {
     required this.precipProbPct,
     required this.precipIntensityMmH,
     required this.windKmh,
+    double? high60mC,
+    double? low60mC,
+    int? precipProb60mPct,
+    double? wind60mKmh,
     required this.humidityPct,
     required this.currentCondition,
     required this.daySummary,
@@ -42,7 +50,10 @@ class HasioWeatherForecast {
     required this.lon,
     required this.placeName,
     required this.fetchedAt,
-  });
+  })  : high60mC = high60mC ?? highC,
+        low60mC = low60mC ?? lowC,
+        precipProb60mPct = precipProb60mPct ?? precipProbPct,
+        wind60mKmh = wind60mKmh ?? windKmh;
 
   Map<String, dynamic> toJson() => {
         'tempC': tempC,
@@ -52,6 +63,10 @@ class HasioWeatherForecast {
         'precipProbPct': precipProbPct,
         'precipIntensityMmH': precipIntensityMmH,
         'windKmh': windKmh,
+        'high60mC': high60mC,
+        'low60mC': low60mC,
+        'precipProb60mPct': precipProb60mPct,
+        'wind60mKmh': wind60mKmh,
         'humidityPct': humidityPct,
         'currentCondition': currentCondition,
         'daySummary': daySummary,
@@ -64,14 +79,22 @@ class HasioWeatherForecast {
       };
 
   factory HasioWeatherForecast.fromJson(Map<String, dynamic> j) {
+    final highC = (j['highC'] as num?)?.toDouble() ?? 0.0;
+    final lowC = (j['lowC'] as num?)?.toDouble() ?? 0.0;
+    final precipProbPct = (j['precipProbPct'] as num?)?.toInt() ?? 0;
+    final windKmh = (j['windKmh'] as num?)?.toDouble() ?? 0.0;
     return HasioWeatherForecast(
       tempC: (j['tempC'] as num?)?.toDouble() ?? 0.0,
       feelsLikeC: (j['feelsLikeC'] as num?)?.toDouble() ?? 0.0,
-      highC: (j['highC'] as num?)?.toDouble() ?? 0.0,
-      lowC: (j['lowC'] as num?)?.toDouble() ?? 0.0,
-      precipProbPct: (j['precipProbPct'] as num?)?.toInt() ?? 0,
+      highC: highC,
+      lowC: lowC,
+      precipProbPct: precipProbPct,
       precipIntensityMmH: (j['precipIntensityMmH'] as num?)?.toDouble() ?? 0.0,
-      windKmh: (j['windKmh'] as num?)?.toDouble() ?? 0.0,
+      windKmh: windKmh,
+      high60mC: (j['high60mC'] as num?)?.toDouble() ?? highC,
+      low60mC: (j['low60mC'] as num?)?.toDouble() ?? lowC,
+      precipProb60mPct: (j['precipProb60mPct'] as num?)?.toInt() ?? precipProbPct,
+      wind60mKmh: (j['wind60mKmh'] as num?)?.toDouble() ?? windKmh,
       humidityPct: (j['humidityPct'] as num?)?.toInt() ?? 0,
       currentCondition: (j['currentCondition'] as String?) ?? '',
       daySummary: (j['daySummary'] as String?) ?? '',
@@ -87,6 +110,49 @@ class HasioWeatherForecast {
   }
 }
 
+class HasioRadarHistoryEntry {
+  final DateTime fetchedAt;
+  final int snapshotTs;
+  final int rainNowPixels;
+  final int rainFcstPixels;
+  final Uint8List previewPng;
+
+  const HasioRadarHistoryEntry({
+    required this.fetchedAt,
+    required this.snapshotTs,
+    required this.rainNowPixels,
+    required this.rainFcstPixels,
+    required this.previewPng,
+  });
+
+  bool get hasRain => (rainNowPixels + rainFcstPixels) > 0;
+
+  Map<String, dynamic> toJson() => {
+        'fetchedAtMs': fetchedAt.millisecondsSinceEpoch,
+        'snapshotTs': snapshotTs,
+        'rainNowPixels': rainNowPixels,
+        'rainFcstPixels': rainFcstPixels,
+        'previewPngB64': base64Encode(previewPng),
+      };
+
+  static HasioRadarHistoryEntry? fromJson(Map<String, dynamic> j) {
+    final tsMs = (j['fetchedAtMs'] as num?)?.toInt() ?? 0;
+    final b64 = (j['previewPngB64'] as String?) ?? '';
+    if (tsMs <= 0 || b64.isEmpty) return null;
+    try {
+      return HasioRadarHistoryEntry(
+        fetchedAt: DateTime.fromMillisecondsSinceEpoch(tsMs),
+        snapshotTs: (j['snapshotTs'] as num?)?.toInt() ?? 0,
+        rainNowPixels: (j['rainNowPixels'] as num?)?.toInt() ?? 0,
+        rainFcstPixels: (j['rainFcstPixels'] as num?)?.toInt() ?? 0,
+        previewPng: base64Decode(b64),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
 class HasioWeatherService extends ChangeNotifier {
   static const MethodChannel _channel =
       MethodChannel('com.hasio.hasio_companion/weather');
@@ -96,11 +162,14 @@ class HasioWeatherService extends ChangeNotifier {
   static const String _prefCachedRadarPreview = 'hasio_cached_radar_preview_v4_b64';
   static const String _prefCachedRadarPacked = 'hasio_cached_radar_packed_v4_b64';
   static const String _prefCachedRadarMeta = 'hasio_cached_radar_meta_v4';
+  static const String _prefRadarHistory = 'hasio_radar_history_24h_v1';
   static const String _prefLastScheduledSlot = 'hasio_weather_last_sched_slot';
   static const String _prefLastWatchPushMs = 'hasio_weather_last_watch_push_ms';
 
-  /// Local hours each day when Hasio automatically fetches & pushes weather to the watch.
-  static const List<int> scheduledHours = [6, 12, 18];
+  /// Local hours each day when Hasio automatically fetches & pushes weather to the watch (every 2 hours).
+  static const List<int> scheduledHours = [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22];
+  static const Duration radarHistoryWindow = Duration(hours: 24);
+  static const int maxRadarHistoryFrames = 60;
 
   static const int radarWidth = 176;
   static const int radarHeight = 176;
@@ -117,6 +186,7 @@ class HasioWeatherService extends ChangeNotifier {
   Uint8List? _radarPacked4bpp;
   Uint8List? _radarPreviewPng;
   DateTime? _radarFetchedAt;
+  final List<HasioRadarHistoryEntry> _radarHistory = [];
   DateTime? _lastWatchPushAt;
   String _lastScheduledSlot = '';
   Timer? _scheduleTimer;
@@ -145,6 +215,7 @@ class HasioWeatherService extends ChangeNotifier {
   Uint8List? get radarPacked4bpp => _radarPacked4bpp;
   Uint8List? get radarPreviewPng => _radarPreviewPng;
   DateTime? get radarFetchedAt => _radarFetchedAt;
+  List<HasioRadarHistoryEntry> get radarHistory => List.unmodifiable(_radarHistory);
   DateTime? get lastWatchPushAt => _lastWatchPushAt;
   DateTime get nextScheduledPush => nextScheduledTime();
   int get rainNowPixels => _rainNowPixels;
@@ -154,7 +225,7 @@ class HasioWeatherService extends ChangeNotifier {
   bool get locationWhenInUse => _locationWhenInUse;
   bool get locationAlways => _locationAlways;
 
-  /// Computes the next local-time occurrence of 06:00, 12:00, or 18:00 strictly after [from] + 2s.
+  /// Computes the next local-time 2-hour slot (00:00..22:00) strictly after [from] + 2s.
   static DateTime nextScheduledTime([DateTime? from]) {
     final now = from ?? DateTime.now();
     final guard = now.add(const Duration(seconds: 2));
@@ -289,15 +360,68 @@ class HasioWeatherService extends ChangeNotifier {
       if (pushMs > 0) {
         _lastWatchPushAt = DateTime.fromMillisecondsSinceEpoch(pushMs);
       }
+
+      _radarHistory.clear();
+      final histJson = prefs.getString(_prefRadarHistory);
+      if (histJson != null && histJson.isNotEmpty) {
+        final rawList = jsonDecode(histJson) as List<dynamic>;
+        for (final item in rawList) {
+          if (item is Map<String, dynamic>) {
+            final entry = HasioRadarHistoryEntry.fromJson(item);
+            if (entry != null) _radarHistory.add(entry);
+          }
+        }
+      }
+      _pruneRadarHistory();
+      if (_radarHistory.isEmpty &&
+          _radarPreviewPng != null &&
+          _radarFetchedAt != null &&
+          DateTime.now().difference(_radarFetchedAt!) <= radarHistoryWindow) {
+        _radarHistory.add(
+          HasioRadarHistoryEntry(
+            fetchedAt: _radarFetchedAt!,
+            snapshotTs: _radarSnapshotTs,
+            rainNowPixels: _rainNowPixels,
+            rainFcstPixels: _rainFcstPixels,
+            previewPng: _radarPreviewPng!,
+          ),
+        );
+      }
     } catch (_) {}
 
     await _armDailySchedule();
     notifyListeners();
 
-    // Auto-populate if keys + location are ready and data is missing or past the latest 06:00/12:00/18:00 slot
+    // Auto-populate if keys + location are ready and data is missing or past the latest 2-hour slot
     if (_locationWhenInUse && isDueForScheduledRefresh) {
       unawaited(refreshAll(forceFreshLocation: false));
     }
+  }
+
+  void _pruneRadarHistory() {
+    final cutoff = DateTime.now().subtract(radarHistoryWindow);
+    _radarHistory.removeWhere((e) => e.fetchedAt.isBefore(cutoff));
+    _radarHistory.sort((a, b) => a.fetchedAt.compareTo(b.fetchedAt));
+    if (_radarHistory.length > maxRadarHistoryFrames) {
+      _radarHistory.removeRange(0, _radarHistory.length - maxRadarHistoryFrames);
+    }
+  }
+
+  void _recordRadarHistoryFrame(HasioRadarHistoryEntry entry) {
+    _pruneRadarHistory();
+    if (_radarHistory.isNotEmpty) {
+      final last = _radarHistory.last;
+      final sameSnapRecent = last.snapshotTs == entry.snapshotTs &&
+          entry.fetchedAt.difference(last.fetchedAt).inSeconds.abs() < 60;
+      if (sameSnapRecent) {
+        _radarHistory[_radarHistory.length - 1] = entry;
+      } else {
+        _radarHistory.add(entry);
+      }
+    } else {
+      _radarHistory.add(entry);
+    }
+    _pruneRadarHistory();
   }
 
   Future<dynamic> _onNativeWeatherCall(MethodCall call) async {
@@ -319,7 +443,7 @@ class HasioWeatherService extends ChangeNotifier {
         );
         final slot = res?['slotKey'] as String? ?? slotKeyFor(nextScheduledTime());
         final exact = res?['exact'] as bool? ?? false;
-        _log('Daily auto-send armed (06:00, 12:00, 18:00) -> next $slot (exact=$exact)');
+        _log('2-hour auto-send armed (00:00..22:00) -> next $slot (exact=$exact)');
       } catch (e) {
         _log('AlarmManager schedule note: $e', isErr: true);
       }
@@ -564,6 +688,7 @@ class HasioWeatherService extends ChangeNotifier {
     final j = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
 
     final cur = (j['currently'] as Map<String, dynamic>?) ?? const {};
+    final minutely = (j['minutely'] as Map<String, dynamic>?) ?? const {};
     final hourly = (j['hourly'] as Map<String, dynamic>?) ?? const {};
     final daily = (j['daily'] as Map<String, dynamic>?) ?? const {};
     final dailyData = (daily['data'] as List<dynamic>?) ?? const [];
@@ -573,28 +698,76 @@ class HasioWeatherService extends ChangeNotifier {
 
     final tempC = (cur['temperature'] as num?)?.toDouble() ?? 0.0;
     final feelsC = (cur['apparentTemperature'] as num?)?.toDouble() ?? tempC;
-    final highC = (today['temperatureHigh'] as num?)?.toDouble() ?? tempC;
-    final lowC = (today['temperatureLow'] as num?)?.toDouble() ?? tempC;
-
-    // Max precip probability over next 6 hours
-    double bestProb = (cur['precipProbability'] as num?)?.toDouble() ?? 0.0;
-    final hourlyData = (hourly['data'] as List<dynamic>?) ?? const [];
-    for (int i = 0; i < math.min(6, hourlyData.length); i++) {
-      final h = hourlyData[i] as Map<String, dynamic>;
-      final p = (h['precipProbability'] as num?)?.toDouble() ?? 0.0;
-      if (p > bestProb) bestProb = p;
-    }
-    final precipProbPct = (bestProb * 100.0).round().clamp(0, 100);
+    final curProb = (cur['precipProbability'] as num?)?.toDouble() ?? 0.0;
+    final curWindMs = (cur['windSpeed'] as num?)?.toDouble() ?? 0.0;
     final precipMmH = (cur['precipIntensity'] as num?)?.toDouble() ?? 0.0;
-    // PirateWeather units=si returns windSpeed in m/s -> convert to km/h
-    final windMs = (cur['windSpeed'] as num?)?.toDouble() ?? 0.0;
-    final windKmh = windMs * 3.6;
     final humPct = (((cur['humidity'] as num?)?.toDouble() ?? 0.0) * 100.0)
         .round()
         .clamp(0, 100);
 
+    // Rolling next-24h stats from hourly.data[0..23] (PirateWeather units=si: m/s -> km/h)
+    final hourlyData = (hourly['data'] as List<dynamic>?) ?? const [];
+    double high24C = tempC;
+    double low24C = tempC;
+    double prob24 = curProb;
+    double wind24Ms = curWindMs;
+    if (hourlyData.isNotEmpty) {
+      final n24 = math.min(24, hourlyData.length);
+      for (int i = 0; i < n24; i++) {
+        final h = hourlyData[i] as Map<String, dynamic>;
+        final t = (h['temperature'] as num?)?.toDouble();
+        if (t != null) {
+          if (t > high24C) high24C = t;
+          if (t < low24C) low24C = t;
+        }
+        final p = (h['precipProbability'] as num?)?.toDouble() ?? 0.0;
+        if (p > prob24) prob24 = p;
+        final w = (h['windSpeed'] as num?)?.toDouble() ?? 0.0;
+        if (w > wind24Ms) wind24Ms = w;
+      }
+    } else {
+      high24C = (today['temperatureHigh'] as num?)?.toDouble() ?? tempC;
+      low24C = (today['temperatureLow'] as num?)?.toDouble() ?? tempC;
+    }
+
+    // Next-60-min stats from minutely.data[0..59] + hourly.data[0..1]
+    final minutelyData = (minutely['data'] as List<dynamic>?) ?? const [];
+    double prob60 = curProb;
+    if (minutelyData.isNotEmpty) {
+      final n60 = math.min(60, minutelyData.length);
+      for (int i = 0; i < n60; i++) {
+        final m = minutelyData[i] as Map<String, dynamic>;
+        final p = (m['precipProbability'] as num?)?.toDouble() ?? 0.0;
+        if (p > prob60) prob60 = p;
+      }
+    } else if (hourlyData.isNotEmpty) {
+      final h0 = hourlyData.first as Map<String, dynamic>;
+      final p0 = (h0['precipProbability'] as num?)?.toDouble() ?? 0.0;
+      if (p0 > prob60) prob60 = p0;
+    }
+
+    double high60C = tempC;
+    double low60C = tempC;
+    double wind60Ms = curWindMs;
+    for (int i = 0; i < math.min(2, hourlyData.length); i++) {
+      final h = hourlyData[i] as Map<String, dynamic>;
+      final t = (h['temperature'] as num?)?.toDouble();
+      if (t != null) {
+        if (t > high60C) high60C = t;
+        if (t < low60C) low60C = t;
+      }
+      if (i == 0) {
+        final w = (h['windSpeed'] as num?)?.toDouble() ?? 0.0;
+        if (w > wind60Ms) wind60Ms = w;
+      }
+    }
+
+    final precipProbPct = (prob24 * 100.0).round().clamp(0, 100);
+    final precipProb60mPct = (prob60 * 100.0).round().clamp(0, 100);
+    final windKmh = wind24Ms * 3.6;
+    final wind60mKmh = wind60Ms * 3.6;
+
     final curSummary = ((cur['summary'] as String?) ?? '').trim();
-    final minutely = (j['minutely'] as Map<String, dynamic>?) ?? const {};
     final minutelySummary = ((minutely['summary'] as String?) ?? '').trim();
     final hourlySummary = ((hourly['summary'] as String?) ?? '').trim();
     final todaySummary = ((today['summary'] as String?) ?? '').trim();
@@ -606,11 +779,15 @@ class HasioWeatherService extends ChangeNotifier {
     _forecast = HasioWeatherForecast(
       tempC: tempC,
       feelsLikeC: feelsC,
-      highC: highC,
-      lowC: lowC,
+      highC: high24C,
+      lowC: low24C,
       precipProbPct: precipProbPct,
       precipIntensityMmH: precipMmH,
       windKmh: windKmh,
+      high60mC: high60C,
+      low60mC: low60C,
+      precipProb60mPct: precipProb60mPct,
+      wind60mKmh: wind60mKmh,
       humidityPct: humPct,
       currentCondition: curSummary,
       daySummary: daySummary,
@@ -788,6 +965,18 @@ class HasioWeatherService extends ChangeNotifier {
     _radarForecastOffsetSec = fcstOffsetSec;
     _radarFetchedAt = DateTime.now();
 
+    if (_radarPreviewPng != null && _radarFetchedAt != null) {
+      _recordRadarHistoryFrame(
+        HasioRadarHistoryEntry(
+          fetchedAt: _radarFetchedAt!,
+          snapshotTs: _radarSnapshotTs,
+          rainNowPixels: _rainNowPixels,
+          rainFcstPixels: _rainFcstPixels,
+          previewPng: _radarPreviewPng!,
+        ),
+      );
+    }
+
     try {
       final prefs = await SharedPreferences.getInstance();
       if (_radarPreviewPng != null) {
@@ -804,6 +993,10 @@ class HasioWeatherService extends ChangeNotifier {
           'rainFcstPixels': _rainFcstPixels,
           'snapshotTs': _radarSnapshotTs,
         }),
+      );
+      await prefs.setString(
+        _prefRadarHistory,
+        jsonEncode(_radarHistory.map((e) => e.toJson()).toList()),
       );
     } catch (_) {}
 
@@ -827,6 +1020,11 @@ class HasioWeatherService extends ChangeNotifier {
       return t.length > maxLen ? t.substring(0, maxLen) : t;
     }
 
+    final hi60 = (f.high60mC * 10.0).round();
+    final lo60 = (f.low60mC * 10.0).round();
+    final rain60 = f.precipProb60mPct.clamp(0, 100);
+    final wind60 = f.wind60mKmh.round().clamp(0, 999);
+
     final icon = clean(f.icon, 20);
     final place = clean(
       f.placeName.isNotEmpty
@@ -835,19 +1033,20 @@ class HasioWeatherService extends ChangeNotifier {
       22,
     );
     final header = 'WEATHER:$t10:$f10:$hi10:$lo10:$rain:$wind:$unixS:$icon|$place|';
-    // Keep total BLE write <= 240 bytes with both 48h and 60m summaries intact
-    final avail = math.max(40, 240 - header.length - 1);
-    final max48h = math.min(84, (avail * 55) ~/ 100);
-    final summary48h = clean(
+    final stats60mSuffix = '|$hi60:$lo60:$rain60:$wind60';
+    // Keep total BLE write <= 240 bytes with 24h & 60m summaries + 60m stats all intact
+    final avail = math.max(32, 240 - header.length - stats60mSuffix.length - 1);
+    final max24h = math.min(80, (avail * 55) ~/ 100);
+    final summary24h = clean(
       f.daySummary.isNotEmpty ? f.daySummary : f.currentCondition,
-      max48h,
+      max24h,
     );
-    final max60m = math.max(16, avail - summary48h.length);
+    final max60m = math.max(16, avail - summary24h.length);
     final summary60m = clean(
       f.minutelySummary.isNotEmpty ? f.minutelySummary : f.currentCondition,
       max60m,
     );
-    return '$header$summary48h|$summary60m';
+    return '$header$summary24h|$summary60m$stats60mSuffix';
   }
 
   /// Logs sanitized forecast + quantized watch radar payload to Android logcat (no API keys).

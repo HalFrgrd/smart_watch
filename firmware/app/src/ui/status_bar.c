@@ -33,23 +33,30 @@ static void draw_muted_speaker_icon(uint16_t x, uint16_t y)
 
 static void draw_quiet_moon_icon(uint16_t x, uint16_t y)
 {
-	/* Crisp 9x9 crescent moon bitmap indicating Quiet Hours active */
-	static const uint16_t rows[9] = {
-		0x038U, /* ...###... */
-		0x070U, /* ..###.... */
-		0x0E0U, /* .###..... */
-		0x1C0U, /* ###...... */
-		0x1C0U, /* ###...... */
-		0x1C1U, /* ###.....# */
-		0x0E3U, /* .###...## */
-		0x07EU, /* ..######. */
-		0x03CU, /* ...####.. */
+	/* Crisp 9x12 outlined crescent moon (matches status bar pill/battery style) */
+	static const char *const rows[12] = {
+		"...KKKKKK",
+		"..KYYYK..",
+		".KYYYK...",
+		"KYYYK....",
+		"KYYYK....",
+		"KYYYK....",
+		"KYYYK....",
+		"KYYYK....",
+		"KYYYK....",
+		".KYYYK...",
+		"..KYYYK..",
+		"...KKKKKK",
 	};
 
-	for (uint16_t r = 0U; r < 9U; r++) {
+	for (uint16_t r = 0U; r < 12U; r++) {
 		for (uint16_t c = 0U; c < 9U; c++) {
-			if ((rows[r] & (1U << (8U - c))) != 0U) {
-				lpm_fb_set_pixel((uint16_t)(x + c), (uint16_t)(y + r), LPM_BLUE);
+			char ch = rows[r][c];
+
+			if (ch == 'K') {
+				lpm_fb_set_pixel((uint16_t)(x + c), (uint16_t)(y + r), LPM_BLACK);
+			} else if (ch == 'Y') {
+				lpm_fb_set_pixel((uint16_t)(x + c), (uint16_t)(y + r), LPM_YELLOW);
 			}
 		}
 	}
@@ -113,7 +120,7 @@ void ui_draw_status_bar(const struct watch_ble_msg *ble,
 	if (!feedback_mgr_get_sound_enabled()) {
 		draw_muted_speaker_icon(usb_drawn ? 85U : 64U, 6U);
 	} else if (feedback_mgr_is_quiet_hours_active()) {
-		draw_quiet_moon_icon(usb_drawn ? 85U : 64U, 6U);
+		draw_quiet_moon_icon(usb_drawn ? 86U : 65U, 5U);
 	}
 
 	/* 3. Right: Battery SoC % + 28x15 Battery Icon */

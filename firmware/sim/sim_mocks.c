@@ -1213,7 +1213,7 @@ void sim_mocks_init(void)
 	last_published_min = (int)tm.min;
 	media_app_load_demo_state();
 	weather_app_handle_wire_meta(
-		"21:-19:69:19:0:9:1795467435:partly-cloudy-night|Greater London|Mostly cloudy tonight and tomorrow evening.|Partly cloudy for the hour.");
+		"21:-19:69:19:20:14:1795467435:partly-cloudy-night|Greater London|Mostly cloudy tonight and tomorrow evening.|Partly cloudy for the hour.|23:18:0:9");
 	weather_app_load_demo_radar(
 		sim_weather_radar_4bpp, sizeof(sim_weather_radar_4bpp), 1795467435U);
 }

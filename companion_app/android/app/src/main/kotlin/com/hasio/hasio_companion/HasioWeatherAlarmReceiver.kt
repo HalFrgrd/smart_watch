@@ -21,8 +21,8 @@ object HasioWeatherAlarmScheduler {
     private const val REQUEST_CODE = 4206
     private const val WAKE_LOCK_TIMEOUT_MS = 45_000L
 
-    // Daily local-time weather & rain radar auto-send slots: 06:00, 12:00, 18:00
-    private val SCHEDULED_HOURS = intArrayOf(6, 12, 18)
+    // Local-time weather & rain radar auto-send slots: every 2 hours (00:00..22:00)
+    private val SCHEDULED_HOURS = intArrayOf(0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22)
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val lock = Any()

@@ -7,7 +7,7 @@
  * Physical Button Controls:
  *   - SW_2 (Top-Left) short press     : Previous sub-mode (Stats <-> Radar)
  *   - SW_3 (Bottom-Left) short press  : Next sub-mode (Stats <-> Radar)
- *   - SW_1 (Top-Right) short press    : Toggle 48H / 60M summary (Stats), or refresh (Radar/Empty)
+ *   - SW_1 (Top-Right) short press    : Toggle 24H / 60M view (Stats), or refresh (Radar/Empty)
  *   - SW_1 (Top-Right) long press     : Request live weather + radar refresh from phone
  *   - SW_4 (Bottom-Right) short press : Next Screen (global)
  */
@@ -34,7 +34,7 @@ enum weather_view_mode {
 };
 
 enum weather_summary_horizon {
-	WEATHER_HORIZON_48H = 0,
+	WEATHER_HORIZON_24H = 0,
 	WEATHER_HORIZON_60M = 1,
 };
 
@@ -42,7 +42,7 @@ static struct watch_ble_msg wt_ble;
 
 /* Persisted across screen visits in RAM */
 static uint8_t cur_mode = (uint8_t)WEATHER_MODE_STATS;
-static uint8_t cur_horizon = (uint8_t)WEATHER_HORIZON_48H;
+static uint8_t cur_horizon = (uint8_t)WEATHER_HORIZON_24H;
 static bool wt_meta_valid;
 static bool wt_radar_valid;
 static bool wt_sync_requested;
@@ -50,15 +50,19 @@ static int64_t wt_sync_req_ms;
 
 static int16_t wt_temp_x10;
 static int16_t wt_feels_x10;
-static int16_t wt_hi_x10;
-static int16_t wt_lo_x10;
-static uint8_t wt_rain_pct;
-static uint16_t wt_wind_kmh;
+static int16_t wt_hi_24h_x10;
+static int16_t wt_lo_24h_x10;
+static uint8_t wt_rain_24h_pct;
+static uint16_t wt_wind_24h_kmh;
+static int16_t wt_hi_60m_x10;
+static int16_t wt_lo_60m_x10;
+static uint8_t wt_rain_60m_pct;
+static uint16_t wt_wind_60m_kmh;
 static uint32_t wt_fetch_unix_s;
 static int64_t wt_rx_uptime_ms;
 static char wt_icon[24];
 static char wt_place[28];
-static char wt_summary_48h[112];
+static char wt_summary_24h[112];
 static char wt_summary_60m[96];
 
 /* 176 x 176 @ 4 bpp = 15,488 bytes (full-screen dark radar) */
@@ -92,7 +96,7 @@ void weather_app_clear(void)
 	wt_sync_requested = false;
 	wt_icon[0] = '\0';
 	wt_place[0] = '\0';
-	wt_summary_48h[0] = '\0';
+	wt_summary_24h[0] = '\0';
 	wt_summary_60m[0] = '\0';
 	memset(wt_radar_packed, 0x00, sizeof(wt_radar_packed));
 }
@@ -103,7 +107,11 @@ void weather_app_handle_wire_meta(const char *payload)
 		return;
 	}
 
-	/* Format: temp_x10:feels_x10:hi_x10:lo_x10:rain_pct:wind_kmh:fetch_unix_s:icon|place|summary_48h[|summary_60m] */
+	/*
+	 * Format:
+	 *   temp_x10:feels_x10:hi24_x10:lo24_x10:rain24_pct:wind24_kmh:fetch_unix_s:
+	 *   icon|place|summary_24h[|summary_60m[|hi60_x10:lo60_x10:rain60_pct:wind60_kmh]]
+	 */
 	const char *p = payload;
 	char *endp = NULL;
 
@@ -118,22 +126,22 @@ void weather_app_handle_wire_meta(const char *payload)
 		return;
 	}
 	p = endp + 1;
-	long hi10 = strtol(p, &endp, 10);
+	long hi24 = strtol(p, &endp, 10);
 	if (endp == p || *endp != ':') {
 		return;
 	}
 	p = endp + 1;
-	long lo10 = strtol(p, &endp, 10);
+	long lo24 = strtol(p, &endp, 10);
 	if (endp == p || *endp != ':') {
 		return;
 	}
 	p = endp + 1;
-	long rain = strtol(p, &endp, 10);
+	long rain24 = strtol(p, &endp, 10);
 	if (endp == p || *endp != ':') {
 		return;
 	}
 	p = endp + 1;
-	long wind = strtol(p, &endp, 10);
+	long wind24 = strtol(p, &endp, 10);
 	if (endp == p || *endp != ':') {
 		return;
 	}
@@ -151,25 +159,64 @@ void weather_app_handle_wire_meta(const char *payload)
 		return;
 	}
 	const char *sep3 = strchr(sep2 + 1, '|');
+	const char *sep4 = (sep3 != NULL) ? strchr(sep3 + 1, '|') : NULL;
 
 	wt_temp_x10 = (int16_t)CLAMP(t10, -999, 999);
 	wt_feels_x10 = (int16_t)CLAMP(f10, -999, 999);
-	wt_hi_x10 = (int16_t)CLAMP(hi10, -999, 999);
-	wt_lo_x10 = (int16_t)CLAMP(lo10, -999, 999);
-	wt_rain_pct = (uint8_t)CLAMP(rain, 0, 100);
-	wt_wind_kmh = (uint16_t)CLAMP(wind, 0, 999);
+	wt_hi_24h_x10 = (int16_t)CLAMP(hi24, -999, 999);
+	wt_lo_24h_x10 = (int16_t)CLAMP(lo24, -999, 999);
+	wt_rain_24h_pct = (uint8_t)CLAMP(rain24, 0, 100);
+	wt_wind_24h_kmh = (uint16_t)CLAMP(wind24, 0, 999);
 	wt_fetch_unix_s = (uint32_t)f_unix;
 	wt_rx_uptime_ms = k_uptime_get();
+
+	/* Default 60m stats to 24h values if optional 5th pipe field is absent */
+	wt_hi_60m_x10 = wt_hi_24h_x10;
+	wt_lo_60m_x10 = wt_lo_24h_x10;
+	wt_rain_60m_pct = wt_rain_24h_pct;
+	wt_wind_60m_kmh = wt_wind_24h_kmh;
 
 	copy_clean_ascii(wt_icon, sizeof(wt_icon), p, (size_t)(sep1 - p));
 	copy_clean_ascii(wt_place, sizeof(wt_place), sep1 + 1, (size_t)(sep2 - (sep1 + 1)));
 	if (sep3 != NULL) {
-		copy_clean_ascii(wt_summary_48h, sizeof(wt_summary_48h),
+		copy_clean_ascii(wt_summary_24h, sizeof(wt_summary_24h),
 				 sep2 + 1, (size_t)(sep3 - (sep2 + 1)));
-		copy_clean_ascii(wt_summary_60m, sizeof(wt_summary_60m),
-				 sep3 + 1, strlen(sep3 + 1));
+		if (sep4 != NULL) {
+			copy_clean_ascii(wt_summary_60m, sizeof(wt_summary_60m),
+					 sep3 + 1, (size_t)(sep4 - (sep3 + 1)));
+
+			/* Parse optional 60m numeric stats: hi60_x10:lo60_x10:rain60_pct:wind60_kmh */
+			const char *q = sep4 + 1;
+			char *qend = NULL;
+			long hi60 = strtol(q, &qend, 10);
+
+			if (qend != q && *qend == ':') {
+				q = qend + 1;
+				long lo60 = strtol(q, &qend, 10);
+
+				if (qend != q && *qend == ':') {
+					q = qend + 1;
+					long r60 = strtol(q, &qend, 10);
+
+					if (qend != q && *qend == ':') {
+						q = qend + 1;
+						long w60 = strtol(q, &qend, 10);
+
+						if (qend != q) {
+							wt_hi_60m_x10 = (int16_t)CLAMP(hi60, -999, 999);
+							wt_lo_60m_x10 = (int16_t)CLAMP(lo60, -999, 999);
+							wt_rain_60m_pct = (uint8_t)CLAMP(r60, 0, 100);
+							wt_wind_60m_kmh = (uint16_t)CLAMP(w60, 0, 999);
+						}
+					}
+				}
+			}
+		} else {
+			copy_clean_ascii(wt_summary_60m, sizeof(wt_summary_60m),
+					 sep3 + 1, strlen(sep3 + 1));
+		}
 	} else {
-		copy_clean_ascii(wt_summary_48h, sizeof(wt_summary_48h),
+		copy_clean_ascii(wt_summary_24h, sizeof(wt_summary_24h),
 				 sep2 + 1, strlen(sep2 + 1));
 		wt_summary_60m[0] = '\0';
 	}
@@ -563,8 +610,8 @@ static void format_weather_age(uint32_t ts_unix_s, char *dst, size_t cap,
 		unsigned int hrs = (unsigned int)(age_s / 3600LL);
 		unsigned int mins = (unsigned int)((age_s % 3600LL) / 60LL);
 
-		/* Turn red once stale beyond the 6-hour scheduled cadence (06:00/12:00/18:00) */
-		if (hrs >= 7U) {
+		/* Turn red once stale beyond the 2-hour auto-update cadence */
+		if (hrs >= 3U) {
 			col = LPM_RED;
 		}
 		if (detailed) {
@@ -614,7 +661,7 @@ static void render_stats_view(void)
 
 	/* 1. Location (`y = 6`), Horizon Pill (`SW_1` top-right), and Data Age (`y = 17`) */
 	const bool is_60m = (cur_horizon == (uint8_t)WEATHER_HORIZON_60M);
-	const char *hz_lbl = is_60m ? "60M" : "48H";
+	const char *hz_lbl = is_60m ? "60M" : "24H";
 	uint8_t hz_bg = is_60m ? LPM_BLUE : LPM_BLACK;
 
 	gfx_fill_rect(144U, 4U, 26U, 13U, hz_bg);
@@ -655,22 +702,27 @@ static void render_stats_view(void)
 
 	draw_weather_icon(126U, 26U, wt_icon);
 
-	/* 3. Middle Band (`y = 67..135`): Large Plain-English Forecast Summary (48H or 60M) */
+	/* 3. Middle Band (`y = 67..135`): Large Plain-English Forecast Summary (24H or 60M) */
 	gfx_fill_rect(6U, 66U, 164U, 1U, LPM_BLACK);
 	const char *summary_txt;
 
 	if (is_60m) {
 		summary_txt = (wt_summary_60m[0] != '\0')
 			? wt_summary_60m
-			: ((wt_summary_48h[0] != '\0') ? wt_summary_48h : "No 60m summary.");
+			: ((wt_summary_24h[0] != '\0') ? wt_summary_24h : "No 60m summary.");
 	} else {
-		summary_txt = (wt_summary_48h[0] != '\0')
-			? wt_summary_48h
+		summary_txt = (wt_summary_24h[0] != '\0')
+			? wt_summary_24h
 			: ((wt_summary_60m[0] != '\0') ? wt_summary_60m : "No summary available.");
 	}
 	draw_wrapped_summary(6U, 69U, 134U, 164U, summary_txt);
 
-	/* 4. Bottom Band (`y = 137..171`): 3 Weather Stat Columns (`RAIN` | `HI/LO` | `KM/H`) */
+	/* 4. Bottom Band (`y = 137..171`): Horizon-Scoped Weather Stats (`RAIN` | `HI/LO` | `KM/H`) */
+	const uint8_t active_rain = is_60m ? wt_rain_60m_pct : wt_rain_24h_pct;
+	const int16_t active_hi = is_60m ? wt_hi_60m_x10 : wt_hi_24h_x10;
+	const int16_t active_lo = is_60m ? wt_lo_60m_x10 : wt_lo_24h_x10;
+	const uint16_t active_wind = is_60m ? wt_wind_60m_kmh : wt_wind_24h_kmh;
+
 	gfx_fill_rect(6U, 136U, 164U, 1U, LPM_BLACK);
 
 	/* Vertical column separators */
@@ -683,20 +735,20 @@ static void render_stats_view(void)
 	ui_draw_text((uint16_t)(6U + (52U - lw0) / 2U), 141U, "RAIN", LPM_BLUE, LPM_WHITE, 1U);
 	char rain_buf[8];
 
-	snprintf(rain_buf, sizeof(rain_buf), "%u%%", (unsigned int)wt_rain_pct);
+	snprintf(rain_buf, sizeof(rain_buf), "%u%%", (unsigned int)active_rain);
 	uint16_t vw0 = ui_text_width_compact2x(rain_buf);
 
 	ui_draw_text_compact2x((uint16_t)(6U + (52U - vw0) / 2U), 154U,
 			       rain_buf,
-			       (wt_rain_pct >= 40U) ? LPM_BLUE : LPM_BLACK, LPM_WHITE);
+			       (active_rain >= 40U) ? LPM_BLUE : LPM_BLACK, LPM_WHITE);
 
 	/* Column 2 (`x = 60..115`, w = 55): HI/LO */
 	uint16_t lw1 = ui_text_width("HI/LO", 1U);
 
 	ui_draw_text((uint16_t)(60U + (55U - lw1) / 2U), 141U, "HI/LO", LPM_RED, LPM_WHITE, 1U);
 	char hilo_buf[12];
-	int hi_i = (int)round_x10_to_int(wt_hi_x10);
-	int lo_i = (int)round_x10_to_int(wt_lo_x10);
+	int hi_i = (int)round_x10_to_int(active_hi);
+	int lo_i = (int)round_x10_to_int(active_lo);
 
 	snprintf(hilo_buf, sizeof(hilo_buf), "%d/%d", hi_i, lo_i);
 	uint16_t vw1 = ui_text_width_compact2x(hilo_buf);
@@ -717,7 +769,7 @@ static void render_stats_view(void)
 	ui_draw_text((uint16_t)(117U + (53U - lw2) / 2U), 141U, "KM/H", LPM_BLACK, LPM_WHITE, 1U);
 	char wind_buf[8];
 
-	snprintf(wind_buf, sizeof(wind_buf), "%u", (unsigned int)wt_wind_kmh);
+	snprintf(wind_buf, sizeof(wind_buf), "%u", (unsigned int)active_wind);
 	uint16_t vw2 = ui_text_width_compact2x(wind_buf);
 
 	ui_draw_text_compact2x((uint16_t)(117U + (53U - vw2) / 2U), 154U,
@@ -850,10 +902,10 @@ static bool weather_on_input(const struct watch_input_msg *in)
 	}
 	if (in->button == WATCH_BTN_SW1_TOP_RIGHT) {
 		if (cur_mode == (uint8_t)WEATHER_MODE_STATS && wt_meta_valid) {
-			/* Toggle between 24/48h and 60-min forecast summary */
-			cur_horizon = (cur_horizon == (uint8_t)WEATHER_HORIZON_48H)
+			/* Toggle between 24-hour and 60-min forecast summary + stats */
+			cur_horizon = (cur_horizon == (uint8_t)WEATHER_HORIZON_24H)
 				? (uint8_t)WEATHER_HORIZON_60M
-				: (uint8_t)WEATHER_HORIZON_48H;
+				: (uint8_t)WEATHER_HORIZON_24H;
 		} else {
 			/* In Radar mode or empty state, tap SW_1 to request a live refresh */
 			wt_sync_requested = true;

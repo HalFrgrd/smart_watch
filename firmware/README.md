@@ -72,7 +72,7 @@ This directory contains the firmware, custom Zephyr board definition, host UI si
 * **Power State Machine (`SMF`):** Manages transitions between `WATCHFACE_IDLE` (ultra-low-power battery idle), `ACTIVE` (interactive user session with inactivity timeout), and `USB_DOCKED` (unconstrained power while `VBUS` is present).
 * **Iterable Screen Applets (`WATCH_APP_DEFINE`):** Self-contained screen modules in `app/src/watch_apps/` register via `STRUCT_SECTION_ITERABLE(watch_app_api, ...)` and are sorted and dispatched automatically by `app_mgr`.
 * **Reference-Counted Sensor Leases (`sensor_mgr`):** Screens declare required sensor rates via `.sensor_leases`; high-rate IMU/magnetometer polling is only enabled while an active screen holds a lease, dropping back to low-power wearable/suspend modes automatically on exit.
-* **Storage & Persistence:** Internal `nRF54L15` RRAM (`zephyr/settings`) stores configuration and bonded BLE keys; a 16 MB LittleFS partition (`/lfs`) on `U6` (`W25Q512JV`) stores rotating `.jsonl` telemetry logs.
+* **Storage & Persistence:** Internal `nRF54L15` RRAM (`zephyr/settings`) stores configuration and bonded BLE keys; a LittleFS partition (`/lfs`) on `U6` (`W25Q512JV`) stores rotating `.jsonl` telemetry logs.
 
 ### Targets
 * **`app/` (`build/`)** — Primary SmartWatch OS (`nRF54L15`).
@@ -117,4 +117,4 @@ probe-rs run --chip nRF54L15 build/zephyr/zephyr.elf
 # Or attach to a running target without reflashing
 probe-rs attach --chip nRF54L15 build/zephyr/zephyr.elf
 ```
-An interactive SEGGER RTT developer console (`sw13>`) is available when attached via `probe-rs`; type `help` in the RTT terminal to see the available debug and inspection commands.
+An interactive SEGGER RTT developer console is available when attached via `probe-rs`; type `help` in the RTT terminal to see the available debug and inspection commands.

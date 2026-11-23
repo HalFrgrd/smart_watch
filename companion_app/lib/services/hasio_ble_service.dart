@@ -58,6 +58,9 @@ class HasioBleService extends ChangeNotifier {
   bool _syncSuccessHold = false;
   int _syncReceivedThisRun = 0;
   int _syncStreamedThisRun = 0;
+  int _syncBytesThisRun = 0;
+  DateTime? _syncStartedAt;
+  double _lastSyncKbps = 0.0;
   int _lastSyncStreamedCount = 0;
   int _syncMinSeq = 0;
   int _syncTargetNextSeq = 0;
@@ -121,21 +124,36 @@ class HasioBleService extends ChangeNotifier {
     return math.max(byCount, bySeq).clamp(0.0, 1.0);
   }
 
+  double get syncDownloadKbps {
+    if (_syncSuccessHold) return _lastSyncKbps;
+    if (!_syncInProgress || _syncStartedAt == null || _syncBytesThisRun <= 0) {
+      return 0.0;
+    }
+    final elapsedMs =
+        DateTime.now().difference(_syncStartedAt!).inMilliseconds.clamp(50, 3600000);
+    return (_syncBytesThisRun / 1024.0) / (elapsedMs / 1000.0);
+  }
+
   String get syncProgressLabel {
     if (_syncSuccessHold) {
-      return 'Synced $_lastSyncStreamedCount / $_lastSyncStreamedCount records successfully!';
+      final rateStr = (_lastSyncStreamedCount > 0 && _lastSyncKbps > 0.05)
+          ? ' (${_lastSyncKbps.toStringAsFixed(1)} KB/s)'
+          : '';
+      return 'Synced $_lastSyncStreamedCount / $_lastSyncStreamedCount records successfully!$rateStr';
     }
     final total = syncExpectedTotal;
     final prog = syncProgress;
+    final kbps = syncDownloadKbps;
+    final rateSuffix = kbps > 0.05 ? ' · ${kbps.toStringAsFixed(1)} KB/s' : '';
     if (total > 0 && prog != null) {
       final pct = (prog * 100).round();
       final done = math.max(
         _syncStreamedThisRun,
         (_syncCurrentSeq >= _syncMinSeq) ? (_syncCurrentSeq - _syncMinSeq + 1) : 0,
       ).clamp(0, total);
-      return 'Syncing $done / $total records ($pct%)';
+      return 'Syncing $done / $total records ($pct%)$rateSuffix';
     }
-    return 'Syncing flash logs ($_syncStreamedThisRun records)...';
+    return 'Syncing flash logs ($_syncStreamedThisRun records)$rateSuffix';
   }
 
   HasioTune get selectedFindTune => _selectedFindTune;
@@ -838,6 +856,13 @@ class HasioBleService extends ChangeNotifier {
 
   void _completeSyncRun({int? wireSentCount}) {
     _syncWatchdog?.cancel();
+    if (_syncStartedAt != null && _syncBytesThisRun > 0) {
+      final elapsedMs =
+          DateTime.now().difference(_syncStartedAt!).inMilliseconds.clamp(50, 3600000);
+      _lastSyncKbps = (_syncBytesThisRun / 1024.0) / (elapsedMs / 1000.0);
+    } else {
+      _lastSyncKbps = 0.0;
+    }
     _syncInProgress = false;
     _lastSyncCount = _syncReceivedThisRun;
     _lastSyncStreamedCount = wireSentCount != null
@@ -907,6 +932,7 @@ class HasioBleService extends ChangeNotifier {
     }
 
     _armSyncWatchdog();
+    _syncBytesThisRun += bytes.length;
     final rec = HasioLogRecord.tryParse(line);
     if (rec != null) {
       if (_syncStreamedThisRun == 0 && rec.seq > _syncMinSeq) {
@@ -1078,6 +1104,9 @@ class HasioBleService extends ChangeNotifier {
     _syncInProgress = true;
     _syncReceivedThisRun = 0;
     _syncStreamedThisRun = 0;
+    _syncBytesThisRun = 0;
+    _syncStartedAt = DateTime.now();
+    _lastSyncKbps = 0.0;
     _syncMinSeq = minSeq;
     _syncCurrentSeq = minSeq;
     _syncTargetNextSeq = _live?.nextSeq ?? 0;

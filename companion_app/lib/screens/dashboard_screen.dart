@@ -601,7 +601,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ),
                       Text(
                         weather.radarFetchedAt != null
-                            ? _formatAgo(now, weather.radarFetchedAt!)
+                            ? '${(weather.rainNowPixels + weather.rainFcstPixels) > 0 ? "Rain" : "Dry"} • ${_formatAgo(now, weather.radarFetchedAt!)}'
                             : '',
                         style: WatchTheme.monoMicro(fontSize: 12),
                       ),
@@ -625,6 +625,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ),
                   ),
                 ],
+              ),
+            ),
+          ] else if (weather.hasRainbowAiKey) ...[
+            const Divider(indent: 18, endIndent: 18),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+              child: Text(
+                weather.refreshing
+                    ? 'Loading watch rain radar...'
+                    : 'Tap Refresh to load the watch rain radar image.',
+                style: WatchTheme.label(fontSize: 13),
               ),
             ),
           ],
@@ -720,42 +731,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
               child: Text(weather.hasRainbowAiKey ? 'Edit' : 'Paste'),
             ),
           ),
-          if (f != null || radarPng != null) ...[
-            const Divider(indent: 18, endIndent: 18),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      final path = await weather.exportSampleForSim();
-                      if (context.mounted && path != null) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Saved sanitized sample -> $path'),
-                          ),
-                        );
-                      }
-                    },
-                    icon: const Icon(Icons.save_alt, size: 18),
-                    label: const Text('Export Sample for Watch Sim'),
-                  ),
-                  if (weather.lastSamplePath != null) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      weather.lastSamplePath!,
-                      style: WatchTheme.monoMicro(
-                        fontSize: 11.5,
-                        color: WatchTheme.textDim,
-                        monospace: true,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
         ],
       ),
     );

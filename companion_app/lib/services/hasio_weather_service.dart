@@ -89,6 +89,9 @@ class HasioWeatherService extends ChangeNotifier {
   static const String _keyPirateWeather = 'pirate_weather_api_key';
   static const String _keyRainbowAi = 'rainbow_ai_api_key';
   static const String _prefCachedForecast = 'hasio_cached_weather_forecast';
+  static const String _prefCachedRadarPreview = 'hasio_cached_radar_preview_b64';
+  static const String _prefCachedRadarPacked = 'hasio_cached_radar_packed_b64';
+  static const String _prefCachedRadarMeta = 'hasio_cached_radar_meta';
 
   static const int radarWidth = 176;
   static const int radarHeight = 152;
@@ -103,10 +106,6 @@ class HasioWeatherService extends ChangeNotifier {
 
   Uint8List? _radarPacked4bpp;
   Uint8List? _radarPreviewPng;
-  Uint8List? _radarCompositePng;
-  Uint8List? _radarMapCropPng;
-  Uint8List? _radarNowCropPng;
-  Uint8List? _radarFcstCropPng;
   DateTime? _radarFetchedAt;
   int _radarSnapshotTs = 0;
   int _radarNowOffsetSec = 0;
@@ -116,7 +115,6 @@ class HasioWeatherService extends ChangeNotifier {
 
   bool _refreshing = false;
   String? _lastError;
-  String? _lastSamplePath;
   bool _locationWhenInUse = false;
   bool _locationAlways = false;
 
@@ -138,7 +136,6 @@ class HasioWeatherService extends ChangeNotifier {
   int get rainFcstPixels => _rainFcstPixels;
   bool get refreshing => _refreshing;
   String? get lastError => _lastError;
-  String? get lastSamplePath => _lastSamplePath;
   bool get locationWhenInUse => _locationWhenInUse;
   bool get locationAlways => _locationAlways;
 
@@ -200,9 +197,40 @@ class HasioWeatherService extends ChangeNotifier {
           jsonDecode(cachedJson) as Map<String, dynamic>,
         );
       }
+      final prevB64 = prefs.getString(_prefCachedRadarPreview);
+      final packB64 = prefs.getString(_prefCachedRadarPacked);
+      final metaStr = prefs.getString(_prefCachedRadarMeta);
+      if (prevB64 != null && prevB64.isNotEmpty) {
+        _radarPreviewPng = base64Decode(prevB64);
+      }
+      if (packB64 != null && packB64.isNotEmpty) {
+        _radarPacked4bpp = base64Decode(packB64);
+      }
+      if (metaStr != null && metaStr.isNotEmpty) {
+        final m = jsonDecode(metaStr) as Map<String, dynamic>;
+        final tsMs = (m['fetchedAtMs'] as num?)?.toInt() ?? 0;
+        if (tsMs > 0) {
+          _radarFetchedAt = DateTime.fromMillisecondsSinceEpoch(tsMs);
+        }
+        _rainNowPixels = (m['rainNowPixels'] as num?)?.toInt() ?? 0;
+        _rainFcstPixels = (m['rainFcstPixels'] as num?)?.toInt() ?? 0;
+        _radarSnapshotTs = (m['snapshotTs'] as num?)?.toInt() ?? 0;
+      }
     } catch (_) {}
 
     notifyListeners();
+
+    // Auto-populate if keys + location are ready and forecast or radar is missing/stale
+    final needForecast = hasPirateWeatherKey &&
+        (_forecast == null ||
+            DateTime.now().difference(_forecast!.fetchedAt).inMinutes >= 15);
+    final needRadar = hasRainbowAiKey &&
+        (_radarPreviewPng == null ||
+            _radarFetchedAt == null ||
+            DateTime.now().difference(_radarFetchedAt!).inMinutes >= 10);
+    if (_locationWhenInUse && (needForecast || needRadar)) {
+      unawaited(refreshAll(forceFreshLocation: false));
+    }
   }
 
   Future<void> setPirateWeatherKey(String rawKey) async {
@@ -306,13 +334,34 @@ class HasioWeatherService extends ChangeNotifier {
       _log('GPS fix: ${lat.toStringAsFixed(4)}, ${lon.toStringAsFixed(4)}'
           '${place.isNotEmpty ? " ($place)" : ""}');
 
+      final errors = <String>[];
+
       if (hasPirateWeatherKey) {
-        await _fetchPirateWeather(lat, lon, place);
+        try {
+          await _fetchPirateWeather(lat, lon, place);
+        } catch (e) {
+          final msg = 'PirateWeather: ${_redactSecrets(e.toString())}';
+          errors.add(msg);
+          _log(msg, isErr: true);
+        }
       }
 
       if (hasRainbowAiKey) {
-        await _fetchAndComposeRadar(lat, lon);
+        try {
+          await _fetchAndComposeRadar(lat, lon);
+        } catch (e) {
+          final msg = 'Rainbow.ai: ${_redactSecrets(e.toString())}';
+          errors.add(msg);
+          _log(msg, isErr: true);
+        }
       }
+
+      if (errors.isNotEmpty) {
+        _lastError = errors.join('\n');
+      }
+
+      // Emit sanitized sample data strictly to logcat (never contains API keys)
+      _dumpSanitizedSampleToLogcat();
     } catch (e) {
       _lastError = _redactSecrets(e.toString());
       _log('Weather refresh failed: $_lastError', isErr: true);
@@ -322,23 +371,29 @@ class HasioWeatherService extends ChangeNotifier {
     }
   }
 
-  Future<Uint8List> _httpGetBytes(
+  /// Fetches bytes from [uri]. When [allowNoContent] is true, HTTP 204 returns null (empty tile).
+  Future<Uint8List?> _httpGetBytes(
     Uri uri, {
     Duration timeout = const Duration(seconds: 12),
-    Map<String, String>? headers,
+    bool allowNoContent = false,
   }) async {
     final client = HttpClient();
     client.connectionTimeout = timeout;
     try {
       final req = await client.getUrl(uri).timeout(timeout);
       req.headers.set(HttpHeaders.userAgentHeader, 'HasioCompanion/1.0');
-      headers?.forEach((k, v) => req.headers.set(k, v));
       final resp = await req.close().timeout(timeout);
+      if (allowNoContent && resp.statusCode == 204) {
+        await resp.drain<void>();
+        return null;
+      }
       final bytes = await consolidateHttpClientResponseBytes(resp).timeout(timeout);
       if (resp.statusCode != 200) {
-        throw HttpException('HTTP ${resp.statusCode} from ${uri.host}${_redactSecrets(uri.path)}');
+        throw HttpException(
+          'HTTP ${resp.statusCode} from ${uri.host}${_redactSecrets(uri.path)}',
+        );
       }
-      return bytes;
+      return bytes.isEmpty && allowNoContent ? null : bytes;
     } finally {
       client.close(force: true);
     }
@@ -354,6 +409,9 @@ class HasioWeatherService extends ChangeNotifier {
       },
     );
     final bytes = await _httpGetBytes(uri);
+    if (bytes == null) {
+      throw const HttpException('Empty response from PirateWeather');
+    }
     final j = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
 
     final cur = (j['currently'] as Map<String, dynamic>?) ?? const {};
@@ -369,7 +427,7 @@ class HasioWeatherService extends ChangeNotifier {
     final highC = (today['temperatureHigh'] as num?)?.toDouble() ?? tempC;
     final lowC = (today['temperatureLow'] as num?)?.toDouble() ?? tempC;
 
-    // Max precip probability over next 6 hours (more useful than instantaneous 0% right before rain)
+    // Max precip probability over next 6 hours
     double bestProb = (cur['precipProbability'] as num?)?.toDouble() ?? 0.0;
     final hourlyData = (hourly['data'] as List<dynamic>?) ?? const [];
     for (int i = 0; i < math.min(6, hourlyData.length); i++) {
@@ -412,7 +470,6 @@ class HasioWeatherService extends ChangeNotifier {
       fetchedAt: DateTime.now(),
     );
 
-    // Keep sanitized copy (round lat/lon slightly for privacy if needed, no key anywhere)
     _lastPirateRawSanitized = {
       'latitude': double.parse(lat.toStringAsFixed(3)),
       'longitude': double.parse(lon.toStringAsFixed(3)),
@@ -420,8 +477,7 @@ class HasioWeatherService extends ChangeNotifier {
       'currently': cur,
       'minutely_summary': (j['minutely'] as Map<String, dynamic>?)?['summary'],
       'hourly_summary': hourlySummary,
-      'hourly_next6': hourlyData.take(6).toList(),
-      'daily_today': today,
+      'daily_today_summary': todaySummary,
     };
 
     try {
@@ -448,23 +504,40 @@ class HasioWeatherService extends ChangeNotifier {
     return (px: xTile * 256.0, py: yTile * 256.0);
   }
 
-  Future<void> _fetchAndComposeRadar(double lat, double lon) async {
-    // 1. Fetch latest Rainbow.ai snapshot timestamp
-    final snapUri = Uri.https(
-      'api.rainbow.ai',
-      '/tiles/v1/snapshot',
-      {'token': _rainbowAiKey},
+  Future<int> _resolveRainbowSnapshotTs() async {
+    try {
+      final snapUri = Uri.https(
+        'api.rainbow.ai',
+        '/tiles/v1/snapshot',
+        {'token': _rainbowAiKey},
+      );
+      final snapBytes = await _httpGetBytes(snapUri);
+      if (snapBytes != null) {
+        final snapJson = jsonDecode(utf8.decode(snapBytes)) as Map<String, dynamic>;
+        final ts = (snapJson['snapshot'] as num?)?.toInt();
+        if (ts != null && ts > 0) return ts;
+      }
+    } catch (e) {
+      _log('Rainbow.ai /snapshot fallback (${_redactSecrets(e.toString())})');
+    }
+    // Same fallback calculation as rain_radar/server/main.py: 8 min behind UTC, floored to 10 min
+    final utc = DateTime.now().toUtc().subtract(const Duration(minutes: 8));
+    final floored = DateTime.utc(
+      utc.year,
+      utc.month,
+      utc.day,
+      utc.hour,
+      (utc.minute ~/ 10) * 10,
     );
-    final snapBytes = await _httpGetBytes(snapUri);
-    final snapJson = jsonDecode(utf8.decode(snapBytes)) as Map<String, dynamic>;
-    final snapTs = (snapJson['snapshot'] as num).toInt();
+    return floored.millisecondsSinceEpoch ~/ 1000;
+  }
 
+  Future<void> _fetchAndComposeRadar(double lat, double lon) async {
+    final snapTs = await _resolveRainbowSnapshotTs();
     final nowUtcSec = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
-    // Same two-layer timing as rain_radar/server/main.py: now (0 or 600s) + 30 min (1800s)
     final nowOffsetSec = (snapTs + 600 < nowUtcSec) ? 600 : 0;
     const fcstOffsetSec = 1800;
 
-    // 2. Determine minimal set of Web Mercator tiles (1..4 tiles) covering 176x152 around phone
     final center = _latLonToMercatorPx(lat, lon, radarZoom);
     final originPxX = center.px.round() - (radarWidth ~/ 2);
     final originPxY = center.py.round() - (radarHeight ~/ 2);
@@ -475,56 +548,67 @@ class HasioWeatherService extends ChangeNotifier {
     final ty1 = ((originPxY + radarHeight - 1) / 256.0).floor();
     const maxTile = (1 << radarZoom) - 1;
 
-    final mapTiles = <Map<String, dynamic>>[];
-    final nowTiles = <Map<String, dynamic>>[];
-    final fcstTiles = <Map<String, dynamic>>[];
-
+    final coords = <(int tx, int wrappedTx, int ty)>[];
     for (int tx = tx0; tx <= tx1; tx++) {
       final wrappedTx = ((tx % (1 << radarZoom)) + (1 << radarZoom)) % (1 << radarZoom);
       for (int ty = ty0; ty <= ty1; ty++) {
         if (ty < 0 || ty > maxTile) continue;
-
-        // CartoDB Positron Light (cached in memory per z/x/y)
-        final mapKey = '$radarZoom/$wrappedTx/$ty';
-        Uint8List? mapBytes = _mapTileCache[mapKey];
-        if (mapBytes == null) {
-          final sub = ['a', 'b', 'c'][(wrappedTx + ty) % 3];
-          final mapUri = Uri.https(
-            '$sub.basemaps.cartocdn.com',
-            '/light_nolabels/$radarZoom/$wrappedTx/$ty.png',
-          );
-          try {
-            mapBytes = await _httpGetBytes(mapUri);
-            _mapTileCache[mapKey] = mapBytes;
-          } catch (e) {
-            _log('Basemap tile $mapKey fetch warning: $e');
-          }
-        }
-        if (mapBytes != null) {
-          mapTiles.add({'tx': tx, 'ty': ty, 'bytes': mapBytes});
-        }
-
-        // Rainbow.ai Now precip tile (dbz_u8)
-        final nowUri = Uri.https(
-          'api.rainbow.ai',
-          '/tiles/v1/precip/$snapTs/$nowOffsetSec/$radarZoom/$wrappedTx/$ty',
-          {'token': _rainbowAiKey, 'color': 'dbz_u8'},
-        );
-        final nowBytes = await _httpGetBytes(nowUri);
-        nowTiles.add({'tx': tx, 'ty': ty, 'bytes': nowBytes});
-
-        // Rainbow.ai +30m forecast precip tile (dbz_u8)
-        final fcstUri = Uri.https(
-          'api.rainbow.ai',
-          '/tiles/v1/precip/$snapTs/$fcstOffsetSec/$radarZoom/$wrappedTx/$ty',
-          {'token': _rainbowAiKey, 'color': 'dbz_u8'},
-        );
-        final fcstBytes = await _httpGetBytes(fcstUri);
-        fcstTiles.add({'tx': tx, 'ty': ty, 'bytes': fcstBytes});
+        coords.add((tx, wrappedTx, ty));
       }
     }
 
-    // 3. Composite + quantize natively in Android Bitmap / MIP 8-color space
+    final mapTiles = <Map<String, dynamic>>[];
+    final nowTiles = <Map<String, dynamic>>[];
+    final fcstTiles = <Map<String, dynamic>>[];
+
+    await Future.wait(coords.map((c) async {
+      final (tx, wrappedTx, ty) = c;
+
+      // 1. CartoDB Positron Light basemap (cached in memory per z/x/y)
+      final mapKey = '$radarZoom/$wrappedTx/$ty';
+      Uint8List? mapBytes = _mapTileCache[mapKey];
+      if (mapBytes == null) {
+        final sub = ['a', 'b', 'c'][(wrappedTx + ty) % 3];
+        final mapUri = Uri.https(
+          '$sub.basemaps.cartocdn.com',
+          '/light_nolabels/$radarZoom/$wrappedTx/$ty.png',
+        );
+        try {
+          mapBytes = await _httpGetBytes(mapUri);
+          if (mapBytes != null) {
+            _mapTileCache[mapKey] = mapBytes;
+          }
+        } catch (e) {
+          _log('Basemap $mapKey warning: $e');
+        }
+      }
+      if (mapBytes != null) {
+        mapTiles.add({'tx': tx, 'ty': ty, 'bytes': mapBytes});
+      }
+
+      // 2. Rainbow.ai Now precip tile (204 = dry/empty tile)
+      final nowUri = Uri.https(
+        'api.rainbow.ai',
+        '/tiles/v1/precip/$snapTs/$nowOffsetSec/$radarZoom/$wrappedTx/$ty',
+        {'token': _rainbowAiKey, 'color': 'dbz_u8'},
+      );
+      final nowBytes = await _httpGetBytes(nowUri, allowNoContent: true);
+      if (nowBytes != null) {
+        nowTiles.add({'tx': tx, 'ty': ty, 'bytes': nowBytes});
+      }
+
+      // 3. Rainbow.ai +30m forecast precip tile (204 = dry/empty tile)
+      final fcstUri = Uri.https(
+        'api.rainbow.ai',
+        '/tiles/v1/precip/$snapTs/$fcstOffsetSec/$radarZoom/$wrappedTx/$ty',
+        {'token': _rainbowAiKey, 'color': 'dbz_u8'},
+      );
+      final fcstBytes = await _httpGetBytes(fcstUri, allowNoContent: true);
+      if (fcstBytes != null) {
+        fcstTiles.add({'tx': tx, 'ty': ty, 'bytes': fcstBytes});
+      }
+    }));
+
     final composed = await _channel.invokeMapMethod<String, dynamic>(
       'composeRadarFrame',
       {
@@ -546,10 +630,6 @@ class HasioWeatherService extends ChangeNotifier {
 
     _radarPacked4bpp = composed['packed4bpp'] as Uint8List?;
     _radarPreviewPng = composed['previewPng'] as Uint8List?;
-    _radarCompositePng = composed['compositePng'] as Uint8List?;
-    _radarMapCropPng = composed['mapCropPng'] as Uint8List?;
-    _radarNowCropPng = composed['nowCropPng'] as Uint8List?;
-    _radarFcstCropPng = composed['fcstCropPng'] as Uint8List?;
     _rainNowPixels = (composed['rainNowPixels'] as num?)?.toInt() ?? 0;
     _rainFcstPixels = (composed['rainFcstPixels'] as num?)?.toInt() ?? 0;
     _radarSnapshotTs = snapTs;
@@ -557,61 +637,55 @@ class HasioWeatherService extends ChangeNotifier {
     _radarForecastOffsetSec = fcstOffsetSec;
     _radarFetchedAt = DateTime.now();
 
-    _log('Rainbow.ai radar OK: z$radarZoom (${mapTiles.length} tiles), '
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (_radarPreviewPng != null) {
+        await prefs.setString(_prefCachedRadarPreview, base64Encode(_radarPreviewPng!));
+      }
+      if (_radarPacked4bpp != null) {
+        await prefs.setString(_prefCachedRadarPacked, base64Encode(_radarPacked4bpp!));
+      }
+      await prefs.setString(
+        _prefCachedRadarMeta,
+        jsonEncode({
+          'fetchedAtMs': _radarFetchedAt!.millisecondsSinceEpoch,
+          'rainNowPixels': _rainNowPixels,
+          'rainFcstPixels': _rainFcstPixels,
+          'snapshotTs': _radarSnapshotTs,
+        }),
+      );
+    } catch (_) {}
+
+    _log('Rainbow.ai radar OK: z$radarZoom (${mapTiles.length} map / ${nowTiles.length} now / ${fcstTiles.length} +30m tiles), '
         'rain px now=$_rainNowPixels +30m=$_rainFcstPixels');
   }
 
-  /// Saves sanitized sample data (no API keys!) into app external storage for `adb pull` into sim.
-  Future<String?> exportSampleForSim() async {
-    if (_forecast == null && _radarPacked4bpp == null) {
-      return null;
-    }
-    final files = <String, dynamic>{};
+  /// Logs sanitized forecast + quantized watch radar payload to Android logcat (no API keys).
+  void _dumpSanitizedSampleToLogcat() {
     if (_forecast != null) {
-      files['weather_parsed.json'] = const JsonEncoder.withIndent('  ').convert({
-        'forecast': _forecast!.toJson(),
-        'radar_meta': {
-          'width': radarWidth,
-          'height': radarHeight,
-          'zoom': radarZoom,
-          'snapshot_ts': _radarSnapshotTs,
-          'now_offset_sec': _radarNowOffsetSec,
-          'forecast_offset_sec': _radarForecastOffsetSec,
-          'rain_now_pixels': _rainNowPixels,
-          'rain_fcst_pixels': _rainFcstPixels,
-        },
-      });
+      debugPrint('[WEATHER_SAMPLE_FORECAST] ${jsonEncode(_forecast!.toJson())}');
     }
     if (_lastPirateRawSanitized != null) {
-      files['pirateweather_sample.json'] =
-          const JsonEncoder.withIndent('  ').convert(_lastPirateRawSanitized);
+      final raw = jsonEncode(_lastPirateRawSanitized);
+      const chunk = 700;
+      for (int i = 0; i < raw.length; i += chunk) {
+        final end = math.min(i + chunk, raw.length);
+        debugPrint('[WEATHER_SAMPLE_RAW:${i ~/ chunk}] ${raw.substring(i, end)}');
+      }
     }
     if (_radarPacked4bpp != null) {
-      files['radar_176x152_4bpp.bin'] = _radarPacked4bpp!;
+      final b64 = base64Encode(_radarPacked4bpp!);
+      debugPrint(
+        '[WEATHER_SAMPLE_RADAR_META] w=$radarWidth h=$radarHeight z=$radarZoom '
+        'snap=$_radarSnapshotTs nowOff=$_radarNowOffsetSec fcstOff=$_radarForecastOffsetSec '
+        'nowPx=$_rainNowPixels fcstPx=$_rainFcstPixels b64Len=${b64.length}',
+      );
+      const chunk = 700;
+      for (int i = 0; i < b64.length; i += chunk) {
+        final end = math.min(i + chunk, b64.length);
+        debugPrint('[WEATHER_SAMPLE_RADAR_4BPP:${i ~/ chunk}] ${b64.substring(i, end)}');
+      }
+      debugPrint('[WEATHER_SAMPLE_RADAR_END]');
     }
-    if (_radarPreviewPng != null) {
-      files['radar_mip_preview.png'] = _radarPreviewPng!;
-    }
-    if (_radarCompositePng != null) {
-      files['radar_composite.png'] = _radarCompositePng!;
-    }
-    if (_radarMapCropPng != null) {
-      files['radar_basemap_crop.png'] = _radarMapCropPng!;
-    }
-    if (_radarNowCropPng != null) {
-      files['radar_precip_now_crop.png'] = _radarNowCropPng!;
-    }
-    if (_radarFcstCropPng != null) {
-      files['radar_precip_fcst_crop.png'] = _radarFcstCropPng!;
-    }
-
-    final dir = await _channel.invokeMethod<String>(
-      'saveWeatherSample',
-      {'files': files},
-    );
-    _lastSamplePath = dir;
-    _log('Exported ${files.length} sanitized sim sample files -> $dir');
-    notifyListeners();
-    return dir;
   }
 }

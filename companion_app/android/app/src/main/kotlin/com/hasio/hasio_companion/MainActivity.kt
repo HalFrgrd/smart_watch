@@ -39,7 +39,6 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
-import java.io.File
 import java.security.KeyStore
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -166,22 +165,6 @@ class MainActivity : FlutterActivity() {
                                 mainHandler.post { result.success(out) }
                             } catch (e: Exception) {
                                 mainHandler.post { result.error("RADAR_ERR", e.message, null) }
-                            }
-                        }
-                    }
-                }
-                "saveWeatherSample" -> {
-                    @Suppress("UNCHECKED_CAST")
-                    val files = call.argument<Map<String, Any?>>("files")
-                    if (files == null) {
-                        result.error("ARG_ERR", "Missing files map", null)
-                    } else {
-                        bgExecutor.execute {
-                            try {
-                                val dirPath = saveWeatherSampleDir(files)
-                                mainHandler.post { result.success(dirPath) }
-                            } catch (e: Exception) {
-                                mainHandler.post { result.error("SAVE_ERR", e.message, null) }
                             }
                         }
                     }
@@ -892,46 +875,18 @@ class MainActivity : FlutterActivity() {
         }
 
         val previewBmp = Bitmap.createBitmap(previewPx, outW, outH, Bitmap.Config.ARGB_8888)
-        val compBmp = Bitmap.createBitmap(compPx, outW, outH, Bitmap.Config.ARGB_8888)
-
         val previewPng = encodePng(previewBmp)
-        val compositePng = encodePng(compBmp)
-        val mapCropPng = encodePng(mapBmp)
-        val nowCropPng = encodePng(nowBmp)
-        val fcstCropPng = encodePng(fcstBmp)
 
         mapBmp.recycle()
         nowBmp.recycle()
         fcstBmp.recycle()
         previewBmp.recycle()
-        compBmp.recycle()
 
         return hashMapOf(
             "packed4bpp" to packed,
             "previewPng" to previewPng,
-            "compositePng" to compositePng,
-            "mapCropPng" to mapCropPng,
-            "nowCropPng" to nowCropPng,
-            "fcstCropPng" to fcstCropPng,
             "rainNowPixels" to rainNowPixels,
             "rainFcstPixels" to rainFcstPixels
         )
-    }
-
-    private fun saveWeatherSampleDir(files: Map<String, Any?>): String {
-        val baseDir = getExternalFilesDir(null) ?: filesDir
-        val outDir = File(baseDir, "weather_sample")
-        if (!outDir.exists()) {
-            outDir.mkdirs()
-        }
-        for ((name, raw) in files) {
-            val safeName = name.replace("/", "_").replace("..", "_")
-            val f = File(outDir, safeName)
-            when (raw) {
-                is ByteArray -> f.writeBytes(raw)
-                is String -> f.writeText(raw, Charsets.UTF_8)
-            }
-        }
-        return outDir.absolutePath
     }
 }

@@ -135,7 +135,7 @@ static void wf_on_render(enum watch_power_state pwr_state)
 
 		time_mgr_get_now_precise(&wf_time, &tenth);
 		ui_draw_clock_hhmm(61U, wf_time.hour, wf_time.min, LPM_BLACK);
-		snprintf(subsec_buf, sizeof(subsec_buf), "%02u.%uS",
+		snprintf(subsec_buf, sizeof(subsec_buf), "%02u.%u",
 			 (unsigned int)(wf_time.sec % 60U),
 			 (unsigned int)(tenth % 10U));
 		ui_draw_text_centered(113U, subsec_buf, LPM_BLACK, LPM_WHITE, 1U);

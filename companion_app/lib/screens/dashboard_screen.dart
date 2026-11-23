@@ -564,12 +564,36 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: LineChart(
               duration: Duration.zero,
               LineChartData(
-                clipData: const FlClipData.all(),
+                clipData: const FlClipData.horizontal(),
                 minX: -windowSpan,
                 maxX: 0,
                 minY: -100,
-                maxY: -35,
+                maxY: -25,
                 lineTouchData: LineTouchData(
+                  getTouchLineEnd: (barData, spotIndex) =>
+                      barData.spots[spotIndex].y,
+                  getTouchLineStart: (barData, spotIndex) =>
+                      barData.spots[spotIndex].y + (26.0 / 126.0) * 75.0,
+                  getTouchedSpotIndicator: (barData, spotIndexes) => spotIndexes
+                      .map(
+                        (index) => TouchedSpotIndicatorData(
+                          const FlLine(
+                            color: WatchTheme.plotBlue,
+                            strokeWidth: 2,
+                          ),
+                          FlDotData(
+                            show: true,
+                            getDotPainter: (spot, percent, bar, idx) =>
+                                FlDotCirclePainter(
+                              radius: 5,
+                              color: WatchTheme.plotBlue,
+                              strokeWidth: 1.5,
+                              strokeColor: Colors.white,
+                            ),
+                          ),
+                        ),
+                      )
+                      .toList(),
                   touchTooltipData: LineTouchTooltipData(
                     getTooltipColor: (_) => Colors.white,
                     tooltipBorder: const BorderSide(
@@ -577,9 +601,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       width: 1,
                     ),
                     tooltipRoundedRadius: 8,
-                    tooltipMargin: 36,
+                    tooltipPadding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    tooltipMargin: 24,
                     fitInsideHorizontally: true,
-                    fitInsideVertically: true,
+                    fitInsideVertically: false,
                     getTooltipItems: (touchedSpots) => touchedSpots
                         .map(
                           (s) => LineTooltipItem(

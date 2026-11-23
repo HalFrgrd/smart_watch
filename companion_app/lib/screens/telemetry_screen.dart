@@ -256,7 +256,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
     final lastMs = validRecords.last.dateTime.millisecondsSinceEpoch.toDouble();
     final minX = firstMs;
     final maxX = (lastMs > firstMs) ? lastMs : (firstMs + 60000.0);
-    final xInterval = ((maxX - minX) / 4.0).clamp(15000.0, 365 * 86400000.0);
+    final xInterval = _pickCleanTimeIntervalMs(maxX - minX);
 
     final spots = <FlSpot>[
       for (int i = 0; i < validRecords.length; i++)
@@ -268,16 +268,12 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
 
     double minY = rawMin;
     double maxY = rawMax;
-    if ((maxY - minY) < 1.0) {
-      minY -= 1.0;
-      maxY += 1.0;
-    } else {
-      final pad = (maxY - minY) * 0.14;
-      minY -= pad;
-      maxY += pad;
-    }
+    final ySpan = (maxY - minY) < 1.0 ? 2.0 : (maxY - minY);
+    minY -= ySpan * 0.12;
+    maxY += ySpan * 0.28;
 
-    final yInterval = ((maxY - minY) / 4.0).clamp(0.25, 10000.0);
+    final yRange = maxY - minY;
+    final yInterval = _pickCleanYInterval(yRange);
     final latestVal = validValues.last;
 
     return SettingsGroupCard(
@@ -335,12 +331,36 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
             child: LineChart(
               duration: Duration.zero,
               LineChartData(
-                clipData: const FlClipData.all(),
+                clipData: const FlClipData.horizontal(),
                 minX: minX,
                 maxX: maxX,
                 minY: minY,
                 maxY: maxY,
                 lineTouchData: LineTouchData(
+                  getTouchLineEnd: (barData, spotIndex) =>
+                      barData.spots[spotIndex].y,
+                  getTouchLineStart: (barData, spotIndex) =>
+                      barData.spots[spotIndex].y + (26.0 / 139.0) * yRange,
+                  getTouchedSpotIndicator: (barData, spotIndexes) => spotIndexes
+                      .map(
+                        (index) => TouchedSpotIndicatorData(
+                          const FlLine(
+                            color: WatchTheme.plotBlue,
+                            strokeWidth: 2,
+                          ),
+                          FlDotData(
+                            show: true,
+                            getDotPainter: (spot, percent, bar, idx) =>
+                                FlDotCirclePainter(
+                              radius: 5,
+                              color: WatchTheme.plotBlue,
+                              strokeWidth: 1.5,
+                              strokeColor: Colors.white,
+                            ),
+                          ),
+                        ),
+                      )
+                      .toList(),
                   touchTooltipData: LineTouchTooltipData(
                     getTooltipColor: (_) => Colors.white,
                     tooltipBorder: const BorderSide(
@@ -348,9 +368,13 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
                       width: 1,
                     ),
                     tooltipRoundedRadius: 8,
-                    tooltipMargin: 36,
+                    tooltipPadding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    tooltipMargin: 24,
                     fitInsideHorizontally: true,
-                    fitInsideVertically: true,
+                    fitInsideVertically: false,
                     getTooltipItems: (touchedSpots) => touchedSpots.map((s) {
                       final dt = DateTime.fromMillisecondsSinceEpoch(
                         s.x.round(),
@@ -404,11 +428,9 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
                       showTitles: true,
                       reservedSize: 50,
                       interval: yInterval,
+                      minIncluded: false,
+                      maxIncluded: false,
                       getTitlesWidget: (val, meta) {
-                        if (val <= minY + yInterval * 0.1 ||
-                            val >= maxY - yInterval * 0.1) {
-                          return const SizedBox.shrink();
-                        }
                         return Text(
                           val.toStringAsFixed(decimals),
                           style: WatchTheme.monoMicro(fontSize: 11.5),
@@ -421,14 +443,20 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
                       showTitles: true,
                       reservedSize: 26,
                       interval: xInterval,
+                      minIncluded: false,
+                      maxIncluded: false,
                       getTitlesWidget: (val, meta) {
                         final dt = DateTime.fromMillisecondsSinceEpoch(
                           val.round(),
                         );
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 6),
+                        final fmt = (xInterval >= 86400000.0)
+                            ? DateFormat('MM/dd')
+                            : DateFormat('HH:mm');
+                        return SideTitleWidget(
+                          axisSide: meta.axisSide,
+                          space: 6,
                           child: Text(
-                            DateFormat('HH:mm').format(dt),
+                            fmt.format(dt),
                             style: WatchTheme.monoMicro(fontSize: 11.5),
                           ),
                         );
@@ -456,6 +484,58 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
         ],
       ),
     );
+  }
+
+  /// Selects a clock-aligned X-axis tick interval (1m, 2m, 5m, 10m, 15m, 30m, 60m, 2h, 4h, 6h, 12h, 24h)
+  /// so bottom labels always land on clean `:00`, `:10`, `:15`, `:30` boundaries.
+  double _pickCleanTimeIntervalMs(double spanMs) {
+    final spanMin = spanMs / 60000.0;
+    const stepsMin = <int>[
+      1,
+      2,
+      5,
+      10,
+      15,
+      30,
+      60,
+      120,
+      240,
+      360,
+      720,
+      1440,
+    ];
+    for (final step in stepsMin) {
+      if ((spanMin / step) <= 6.1) {
+        return step * 60000.0;
+      }
+    }
+    return 1440 * 60000.0;
+  }
+
+  double _pickCleanYInterval(double yRange) {
+    const steps = <double>[
+      0.1,
+      0.2,
+      0.25,
+      0.5,
+      1.0,
+      2.0,
+      5.0,
+      10.0,
+      20.0,
+      25.0,
+      50.0,
+      100.0,
+      200.0,
+      500.0,
+      1000.0,
+    ];
+    for (final s in steps) {
+      if ((yRange / s) <= 5.0) {
+        return s;
+      }
+    }
+    return (yRange / 4.0).clamp(1.0, 10000.0);
   }
 
   Widget _buildRawJsonlList(

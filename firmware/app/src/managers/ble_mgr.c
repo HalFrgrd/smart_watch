@@ -550,18 +550,14 @@ static ssize_t hasio_cmd_write_cb(struct bt_conn *conn, const struct bt_gatt_att
 			min_seq = (uint32_t)strtoul(cmd + 5, NULL, 10);
 		}
 		(void)flash_log_flush();
-		struct flash_log_info fl;
-
-		flash_log_get_info(&fl);
 		log_sync_min_seq = min_seq;
-		log_sync_file_idx = (fl.active_file_idx > 0U && min_seq == 0U)
-					    ? (fl.active_file_idx - 1U)
-					    : fl.active_file_idx;
-		log_sync_file_offset = 0U;
+		flash_log_find_sync_start(min_seq, &log_sync_file_idx, &log_sync_file_offset);
 		log_sync_sent_count = 0U;
 		log_sync_active = true;
-		printk("[BLE][HASIO] Starting log sync from seq >= %u (file=%u)\n",
-		       (unsigned int)min_seq, (unsigned int)log_sync_file_idx);
+		printk("[BLE][HASIO] Starting log sync from seq >= %u (file=%u, off=%u)\n",
+		       (unsigned int)min_seq,
+		       (unsigned int)log_sync_file_idx,
+		       (unsigned int)log_sync_file_offset);
 		(void)k_work_reschedule(&hasio_log_sync_work, K_MSEC(15));
 	}
 

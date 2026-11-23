@@ -57,6 +57,22 @@ static struct fs_dirent dir_entry_buf;
 static char io_scratch[1537];
 static char line_scratch[256];
 
+/* 2 KB block read cache for fast sequential BLE log sync without per-line open/seek/close */
+#define READ_CACHE_BYTES 2048U
+static char read_cache_buf[READ_CACHE_BYTES];
+static uint32_t read_cache_file_idx = UINT32_MAX;
+static uint32_t read_cache_base_off;
+static uint16_t read_cache_len;
+static bool read_cache_eof;
+
+static void invalidate_read_cache_locked(void)
+{
+	read_cache_file_idx = UINT32_MAX;
+	read_cache_base_off = 0U;
+	read_cache_len = 0U;
+	read_cache_eof = false;
+}
+
 static const char *time_src_str(uint8_t src)
 {
 	switch (src & 0x03U) {
@@ -253,6 +269,7 @@ static int flush_ram_buffer_locked(bool refresh_statvfs)
 	active_file_bytes += ram_used;
 	cached_total_log_bytes += ram_used;
 	ram_used = 0U;
+	invalidate_read_cache_locked();
 
 	if (rotated_or_new) {
 		scan_dir_stats_locked(false);
@@ -601,6 +618,136 @@ size_t flash_log_load_recent_env(int16_t *temp_x10_out, uint8_t *rh_out, size_t 
 	return ring_cnt;
 }
 
+static int refill_read_cache_locked(uint32_t file_idx, uint32_t offset)
+{
+	char path[40];
+
+	format_log_path(file_idx, path, sizeof(path));
+	struct fs_file_t f;
+
+	fs_file_t_init(&f);
+	if (fs_open(&f, path, FS_O_READ) != 0) {
+		invalidate_read_cache_locked();
+		return -ENOENT;
+	}
+
+	if (fs_seek(&f, (off_t)offset, FS_SEEK_SET) != 0) {
+		(void)fs_close(&f);
+		invalidate_read_cache_locked();
+		return 0;
+	}
+
+	ssize_t n = fs_read(&f, read_cache_buf, READ_CACHE_BYTES);
+
+	(void)fs_close(&f);
+
+	if (n <= 0) {
+		read_cache_file_idx = file_idx;
+		read_cache_base_off = offset;
+		read_cache_len = 0U;
+		read_cache_eof = true;
+		return 0;
+	}
+
+	read_cache_file_idx = file_idx;
+	read_cache_base_off = offset;
+	read_cache_len = (uint16_t)n;
+	read_cache_eof = ((size_t)n < READ_CACHE_BYTES);
+	return (int)n;
+}
+
+void flash_log_find_sync_start(uint32_t min_seq, uint32_t *file_idx_out,
+			       uint32_t *file_offset_out)
+{
+	if (file_idx_out == NULL || file_offset_out == NULL) {
+		return;
+	}
+
+	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
+	if (!flog_ready) {
+		*file_idx_out = 0U;
+		*file_offset_out = 0U;
+		(void)k_mutex_unlock(&flog_mutex);
+		return;
+	}
+
+	/* 1. Full resync (min_seq == 0): start at beginning of previous or active file */
+	if (min_seq == 0U) {
+		*file_idx_out = (active_file_idx > 0U) ? (active_file_idx - 1U) : active_file_idx;
+		*file_offset_out = 0U;
+		(void)k_mutex_unlock(&flog_mutex);
+		return;
+	}
+
+	/* 2. Already up-to-date (min_seq >= next_seq): jump straight to EOF (0 flash reads) */
+	if (min_seq >= next_seq) {
+		*file_idx_out = active_file_idx;
+		*file_offset_out = active_file_bytes;
+		(void)k_mutex_unlock(&flog_mutex);
+		return;
+	}
+
+	/*
+	 * 3. Incremental sync for active records: jump near the tail of the active file.
+	 *    Each JSONL record is ~130..185 bytes; allow 220 bytes/record + 16 records margin.
+	 */
+	uint32_t needed = next_seq - min_seq;
+	uint32_t lookback = (needed + 16U) * 220U;
+
+	if (active_file_bytes > lookback) {
+		uint32_t guess_off = active_file_bytes - lookback;
+
+		if (refill_read_cache_locked(active_file_idx, guess_off) > 0) {
+			/* Advance past the partial line at guess_off to the first '\n' */
+			uint16_t nl_pos = 0U;
+			bool found_nl = false;
+
+			while (nl_pos < read_cache_len) {
+				if (read_cache_buf[nl_pos++] == '\n') {
+					found_nl = true;
+					break;
+				}
+			}
+			if (found_nl && nl_pos < read_cache_len) {
+				const char *line_start = &read_cache_buf[nl_pos];
+				size_t rem = (size_t)(read_cache_len - nl_pos);
+				const char *nl2 = memchr(line_start, '\n', rem);
+
+				if (nl2 != NULL) {
+					/* Parse "seq": from this complete line */
+					size_t l_len = (size_t)(nl2 - line_start);
+					char tmp[256];
+
+					if (l_len >= sizeof(tmp)) {
+						l_len = sizeof(tmp) - 1U;
+					}
+					memcpy(tmp, line_start, l_len);
+					tmp[l_len] = '\0';
+					const char *ps = strstr(tmp, "\"seq\":");
+
+					if (ps != NULL) {
+						uint32_t found_seq =
+							(uint32_t)strtoul(ps + 6, NULL, 10);
+						if (found_seq > 0U && found_seq <= min_seq) {
+							*file_idx_out = active_file_idx;
+							*file_offset_out = guess_off + nl_pos;
+							(void)k_mutex_unlock(&flog_mutex);
+							return;
+						}
+					}
+				}
+			}
+		}
+	}
+
+	/* Fallback: start from beginning of active file (or previous file if spans rotation) */
+	*file_idx_out = (active_file_idx > 0U && active_file_bytes < lookback)
+				? (active_file_idx - 1U)
+				: active_file_idx;
+	*file_offset_out = 0U;
+	(void)k_mutex_unlock(&flog_mutex);
+}
+
 int flash_log_read_next_line(uint32_t file_idx, uint32_t *file_offset_inout,
 			     char *line_out, size_t line_cap, uint32_t *seq_out)
 {
@@ -610,39 +757,38 @@ int flash_log_read_next_line(uint32_t file_idx, uint32_t *file_offset_inout,
 
 	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
 
-	char path[40];
-
-	format_log_path(file_idx, path, sizeof(path));
-	struct fs_file_t f;
-
-	fs_file_t_init(&f);
-	if (fs_open(&f, path, FS_O_READ) != 0) {
-		(void)k_mutex_unlock(&flog_mutex);
-		return -ENOENT;
-	}
-
 	uint32_t cur_off = *file_offset_inout;
+	bool need_refill = true;
 
-	if (fs_seek(&f, (off_t)cur_off, FS_SEEK_SET) != 0) {
-		(void)fs_close(&f);
-		(void)k_mutex_unlock(&flog_mutex);
-		return 0;
+	if (file_idx == read_cache_file_idx &&
+	    cur_off >= read_cache_base_off &&
+	    cur_off < (read_cache_base_off + read_cache_len)) {
+		uint32_t rel = cur_off - read_cache_base_off;
+		uint32_t avail = read_cache_len - rel;
+
+		if (memchr(&read_cache_buf[rel], '\n', avail) != NULL || read_cache_eof) {
+			need_refill = false;
+		}
 	}
 
-	ssize_t n = fs_read(&f, io_scratch, 256U);
+	if (need_refill) {
+		int rc = refill_read_cache_locked(file_idx, cur_off);
 
-	(void)fs_close(&f);
-	(void)k_mutex_unlock(&flog_mutex);
-
-	if (n <= 0) {
-		return 0;
+		if (rc <= 0) {
+			(void)k_mutex_unlock(&flog_mutex);
+			return rc;
+		}
 	}
+
+	uint32_t rel = cur_off - read_cache_base_off;
+	uint32_t avail = read_cache_len - rel;
+	const char *src = &read_cache_buf[rel];
 
 	size_t len = 0U;
 	bool found_nl = false;
 
-	for (ssize_t i = 0; i < n; i++) {
-		char c = io_scratch[i];
+	for (uint32_t i = 0U; i < avail; i++) {
+		char c = src[i];
 
 		cur_off++;
 		if (c == '\n') {
@@ -655,6 +801,8 @@ int flash_log_read_next_line(uint32_t file_idx, uint32_t *file_offset_inout,
 	}
 	line_out[len] = '\0';
 	*file_offset_inout = cur_off;
+
+	(void)k_mutex_unlock(&flog_mutex);
 
 	if (len == 0U && !found_nl) {
 		return 0;

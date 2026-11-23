@@ -91,13 +91,15 @@ static uint8_t led_bri_idx = 9U; /* Default: 40% (102/255) */
 
 static void backlight_off_work_fn(struct k_work *work);
 static void vcom_keepalive_work_fn(struct k_work *work);
-static void buzzer_off_work_fn(struct k_work *work);
-static void melody_step_work_fn(struct k_work *work);
+static void find_backlight_work_fn(struct k_work *work);
+static void buzzer_off_timer_fn(struct k_timer *timer);
+static void melody_step_timer_fn(struct k_timer *timer);
 
 static K_WORK_DELAYABLE_DEFINE(backlight_off_work, backlight_off_work_fn);
 static K_WORK_DELAYABLE_DEFINE(vcom_keepalive_work, vcom_keepalive_work_fn);
-static K_WORK_DELAYABLE_DEFINE(buzzer_off_work, buzzer_off_work_fn);
-static K_WORK_DELAYABLE_DEFINE(melody_step_work, melody_step_work_fn);
+static K_WORK_DEFINE(find_backlight_work, find_backlight_work_fn);
+static K_TIMER_DEFINE(buzzer_off_timer, buzzer_off_timer_fn, NULL);
+static K_TIMER_DEFINE(melody_step_timer, melody_step_timer_fn, NULL);
 
 static enum watch_tune_id active_tune_id = WATCH_TUNE_MORNING_MOOD;
 static size_t melody_idx;
@@ -161,17 +163,23 @@ static void vcom_keepalive_work_fn(struct k_work *work)
 	(void)k_work_reschedule(&vcom_keepalive_work, K_MSEC(next_ms));
 }
 
-static void buzzer_off_work_fn(struct k_work *work)
+static void find_backlight_work_fn(struct k_work *work)
 {
 	ARG_UNUSED(work);
+	feedback_mgr_trigger_backlight_5s();
+}
+
+static void buzzer_off_timer_fn(struct k_timer *timer)
+{
+	ARG_UNUSED(timer);
 	if (pwm_is_ready_dt(&buzzer_pwm)) {
 		(void)pwm_set_dt(&buzzer_pwm, PWM_USEC(250), 0U);
 	}
 }
 
-static void melody_step_work_fn(struct k_work *work)
+static void melody_step_timer_fn(struct k_timer *timer)
 {
-	ARG_UNUSED(work);
+	ARG_UNUSED(timer);
 
 	if (!melody_playing || melody_paused ||
 	    (!sound_enabled && !melody_force_play) ||
@@ -194,16 +202,16 @@ static void melody_step_work_fn(struct k_work *work)
 				/* Loop continuously; only re-trigger backlight in Find My Watch */
 				melody_idx = 0U;
 				if (melody_force_play) {
-					feedback_mgr_trigger_backlight_5s();
+					(void)k_work_submit(&find_backlight_work);
 				}
-				(void)k_work_reschedule(&melody_step_work, K_MSEC(120U));
+				k_timer_start(&melody_step_timer, K_MSEC(120U), K_NO_WAIT);
 				return;
 			}
 			melody_playing = false;
 			melody_paused = false;
 			return;
 		}
-		(void)k_work_reschedule(&melody_step_work, K_MSEC(gap_ms));
+		k_timer_start(&melody_step_timer, K_MSEC(gap_ms), K_NO_WAIT);
 		return;
 	}
 
@@ -227,7 +235,7 @@ static void melody_step_work_fn(struct k_work *work)
 	uint32_t tone_ms = (n->dur_ms > gap_ms) ? (n->dur_ms - gap_ms) : n->dur_ms;
 
 	melody_in_gap = true;
-	(void)k_work_reschedule(&melody_step_work, K_MSEC(tone_ms));
+	k_timer_start(&melody_step_timer, K_MSEC(tone_ms), K_NO_WAIT);
 }
 
 static void play_tone_async(uint32_t period_usec, uint32_t pulse_usec, uint32_t duration_ms)
@@ -236,7 +244,7 @@ static void play_tone_async(uint32_t period_usec, uint32_t pulse_usec, uint32_t 
 		return;
 	}
 	if (pwm_set_dt(&buzzer_pwm, PWM_USEC(period_usec), PWM_USEC(pulse_usec)) == 0) {
-		(void)k_work_reschedule(&buzzer_off_work, K_MSEC(duration_ms));
+		k_timer_start(&buzzer_off_timer, K_MSEC(duration_ms), K_NO_WAIT);
 	}
 }
 
@@ -459,13 +467,13 @@ void feedback_mgr_play_morning_mood(void)
 	}
 	melody_find_mode = false;
 	melody_force_play = false;
-	(void)k_work_cancel_delayable(&buzzer_off_work);
+	k_timer_stop(&buzzer_off_timer);
 	active_tune_id = WATCH_TUNE_MORNING_MOOD;
 	melody_idx = 0U;
 	melody_in_gap = false;
 	melody_paused = false;
 	melody_playing = true;
-	(void)k_work_reschedule(&melody_step_work, K_NO_WAIT);
+	melody_step_timer_fn(&melody_step_timer);
 }
 
 void feedback_mgr_play_tune(enum watch_tune_id tune)
@@ -476,13 +484,13 @@ void feedback_mgr_play_tune(enum watch_tune_id tune)
 	}
 	melody_find_mode = false;
 	melody_force_play = true;
-	(void)k_work_cancel_delayable(&buzzer_off_work);
+	k_timer_stop(&buzzer_off_timer);
 	active_tune_id = tune;
 	melody_idx = 0U;
 	melody_in_gap = false;
 	melody_paused = false;
 	melody_playing = true;
-	(void)k_work_reschedule(&melody_step_work, K_NO_WAIT);
+	melody_step_timer_fn(&melody_step_timer);
 }
 
 void feedback_mgr_toggle_tune_play_pause(enum watch_tune_id tune)
@@ -496,7 +504,7 @@ void feedback_mgr_toggle_tune_play_pause(enum watch_tune_id tune)
 	if (melody_playing && !melody_paused && active_tune_id == tune) {
 		melody_paused = true;
 		melody_in_gap = false;
-		(void)k_work_cancel_delayable(&melody_step_work);
+		k_timer_stop(&melody_step_timer);
 		(void)pwm_set_dt(&buzzer_pwm, PWM_USEC(250), 0U);
 		return;
 	}
@@ -506,7 +514,7 @@ void feedback_mgr_toggle_tune_play_pause(enum watch_tune_id tune)
 		melody_paused = false;
 		melody_in_gap = false;
 		melody_force_play = true;
-		(void)k_work_reschedule(&melody_step_work, K_NO_WAIT);
+		melody_step_timer_fn(&melody_step_timer);
 		return;
 	}
 
@@ -554,7 +562,7 @@ void feedback_mgr_stop_melody(void)
 	melody_in_gap = false;
 	melody_force_play = false;
 	melody_find_mode = false;
-	(void)k_work_cancel_delayable(&melody_step_work);
+	k_timer_stop(&melody_step_timer);
 	if (was_playing && pwm_is_ready_dt(&buzzer_pwm)) {
 		(void)pwm_set_dt(&buzzer_pwm, PWM_USEC(250), 0U);
 	}
@@ -568,7 +576,7 @@ void feedback_mgr_start_find_my_watch(enum watch_tune_id tune)
 	if (!pwm_is_ready_dt(&buzzer_pwm)) {
 		return;
 	}
-	(void)k_work_cancel_delayable(&buzzer_off_work);
+	k_timer_stop(&buzzer_off_timer);
 	active_tune_id = tune;
 	melody_idx = 0U;
 	melody_in_gap = false;
@@ -577,7 +585,7 @@ void feedback_mgr_start_find_my_watch(enum watch_tune_id tune)
 	melody_find_mode = true;
 	melody_playing = true;
 	feedback_mgr_trigger_backlight_5s();
-	(void)k_work_reschedule(&melody_step_work, K_NO_WAIT);
+	melody_step_timer_fn(&melody_step_timer);
 }
 
 void feedback_mgr_start_urgent_notif(void)
@@ -585,7 +593,7 @@ void feedback_mgr_start_urgent_notif(void)
 	if (!sound_enabled || !pwm_is_ready_dt(&buzzer_pwm)) {
 		return;
 	}
-	(void)k_work_cancel_delayable(&buzzer_off_work);
+	k_timer_stop(&buzzer_off_timer);
 	active_tune_id = WATCH_TUNE_MAX_4KHZ_LOUD;
 	melody_idx = 0U;
 	melody_in_gap = false;
@@ -593,7 +601,7 @@ void feedback_mgr_start_urgent_notif(void)
 	melody_force_play = false; /* Respects sound_enabled (mute) setting; no backlight */
 	melody_find_mode = true;
 	melody_playing = true;
-	(void)k_work_reschedule(&melody_step_work, K_NO_WAIT);
+	melody_step_timer_fn(&melody_step_timer);
 }
 
 void feedback_mgr_stop_find_my_watch(void)
@@ -646,7 +654,7 @@ void feedback_mgr_toggle_buzzer_debug(void)
 		return;
 	}
 	feedback_mgr_stop_melody();
-	(void)k_work_cancel_delayable(&buzzer_off_work);
+	k_timer_stop(&buzzer_off_timer);
 
 	buzzer_dbg_active = !buzzer_dbg_active;
 	apply_buzzer_dbg_pwm();

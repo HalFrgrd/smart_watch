@@ -55,8 +55,17 @@ void flash_log_refresh_stats(void);
 size_t flash_log_load_recent_env(int16_t *temp_x10_out, uint8_t *rh_out, size_t max_samples);
 
 /*
+ * Computes the optimal `(file_idx, file_offset)` starting point for syncing records
+ * with `seq >= min_seq`, jumping directly near the tail of the active log file
+ * for incremental syncs instead of scanning from byte 0.
+ */
+void flash_log_find_sync_start(uint32_t min_seq, uint32_t *file_idx_out,
+			       uint32_t *file_offset_out);
+
+/*
  * Reads the next `\n`-terminated `.jsonl` record starting at `*file_offset_inout`
  * from `/lfs/log_<file_idx>.jsonl` (without trailing `\n`), advancing `*file_offset_inout`.
+ * Uses a 2 KB block read cache so sequential line reads require 1 flash read per ~15 lines.
  * Returns line length (> 0) on success, 0 on EOF, or < 0 on error.
  */
 int flash_log_read_next_line(uint32_t file_idx, uint32_t *file_offset_inout,

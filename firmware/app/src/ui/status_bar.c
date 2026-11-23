@@ -70,13 +70,11 @@ void ui_draw_status_bar(const struct watch_ble_msg *ble,
 
 	/* 2. Center: USB Trident Icon when VBUS is present + Muted Speaker Icon when Sound OFF */
 	int soc_int = 50;
-	int mv = 385;
 	bool charging = false;
 	bool usb_drawn = false;
 
 	if (pwr != NULL) {
 		soc_int = CLAMP((int)roundf(pwr->soc_pct), 0, 100);
-		mv = CLAMP((int)roundf(pwr->vbat_v * 100.0f), 0, 999);
 		charging = pwr->vbus_present &&
 			   (pwr->chg_state == WATCH_CHG_TRICKLE ||
 			    pwr->chg_state == WATCH_CHG_CC ||
@@ -92,10 +90,10 @@ void ui_draw_status_bar(const struct watch_ble_msg *ble,
 		draw_muted_speaker_icon(usb_drawn ? 85U : 64U, 6U);
 	}
 
-	/* 3. Right: Battery Voltage + SoC % + 22x11 Battery Icon */
-	char bat_buf[16];
+	/* 3. Right: Battery SoC % + 22x11 Battery Icon */
+	char bat_buf[8];
 
-	snprintf(bat_buf, sizeof(bat_buf), "%d.%02dV %d%%", mv / 100, mv % 100, soc_int);
+	snprintf(bat_buf, sizeof(bat_buf), "%d%%", soc_int);
 	uint16_t bat_w = ui_text_width(bat_buf, 1U);
 	uint16_t bat_x = (bat_w < 147U) ? (uint16_t)(147U - bat_w) : 80U;
 

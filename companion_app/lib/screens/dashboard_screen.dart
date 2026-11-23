@@ -1,15 +1,22 @@
 import 'dart:async';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../models/hasio_models.dart';
 import '../services/hasio_ble_service.dart';
+import '../services/hasio_weather_service.dart';
 import '../theme/app_theme.dart';
 
 class DashboardScreen extends StatefulWidget {
   final HasioBleService ble;
+  final HasioWeatherService weather;
 
-  const DashboardScreen({super.key, required this.ble});
+  const DashboardScreen({
+    super.key,
+    required this.ble,
+    required this.weather,
+  });
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -19,6 +26,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Timer? _clockTicker;
 
   HasioBleService get ble => widget.ble;
+  HasioWeatherService get weather => widget.weather;
 
   @override
   void initState() {
@@ -26,6 +34,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _clockTicker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!ble.notifListenerGranted) {
         ble.refreshNotifListenerStatus();
+      }
+      if (!weather.locationAlways) {
+        weather.refreshLocationPermissionStatus();
       }
       if (mounted) setState(() {});
     });
@@ -51,6 +62,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _buildClockCtsSyncCard(context, live),
         const SettingsSectionHeader('Notifications'),
         _buildNotificationsCard(context),
+        const SettingsSectionHeader('Weather'),
+        _buildWeatherCard(context),
         const SettingsSectionHeader('Battery & Power'),
         _buildBatteryPowerCard(context, live, discharge24h),
         const SettingsSectionHeader('Sensors & Storage'),
@@ -173,6 +186,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
             value: ble.autoReconnect,
             onChanged: ble.setAutoReconnect,
           ),
+          if (ble.isConnected) ...[
+            const Divider(indent: 18, endIndent: 18),
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 18,
+                vertical: 2,
+              ),
+              leading: const Icon(Icons.lock_reset_outlined, color: WatchTheme.plotBlue),
+              title: const Text('Re-Pair with 6-Digit PIN'),
+              subtitle: const Text('Clear saved bond & show new 6-digit PIN on watch'),
+              trailing: OutlinedButton(
+                onPressed: ble.rePairWithPin,
+                child: const Text('Re-Pair'),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -353,6 +382,380 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  IconData _weatherIconFor(String icon) {
+    switch (icon) {
+      case 'clear-day':
+        return Icons.wb_sunny_outlined;
+      case 'clear-night':
+        return Icons.nightlight_outlined;
+      case 'rain':
+        return Icons.water_drop_outlined;
+      case 'snow':
+      case 'sleet':
+        return Icons.ac_unit_outlined;
+      case 'wind':
+        return Icons.air;
+      case 'fog':
+        return Icons.foggy;
+      case 'partly-cloudy-day':
+      case 'partly-cloudy-night':
+      case 'cloudy':
+      default:
+        return Icons.cloud_outlined;
+    }
+  }
+
+  Future<void> _showApiKeyDialog({
+    required String title,
+    required String hint,
+    required bool hasExisting,
+    required Future<void> Function(String) onSave,
+  }) async {
+    final ctrl = TextEditingController();
+    final saved = await showDialog<String>(
+      context: context,
+      builder: (ctx) {
+        return AlertDialog(
+          title: Text(title),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Stored encrypted in Android Keystore. Only the first 2 characters are ever displayed.',
+                style: TextStyle(fontSize: 13, color: WatchTheme.textMuted),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: ctrl,
+                obscureText: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: InputDecoration(
+                  labelText: hint,
+                  border: const OutlineInputBorder(),
+                  suffixIcon: IconButton(
+                    tooltip: 'Paste from clipboard',
+                    icon: const Icon(Icons.content_paste),
+                    onPressed: () async {
+                      final data = await Clipboard.getData(Clipboard.kTextPlain);
+                      final txt = data?.text?.trim() ?? '';
+                      if (txt.isNotEmpty) {
+                        ctrl.text = txt;
+                      }
+                    },
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            if (hasExisting)
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(''),
+                child: const Text(
+                  'Clear',
+                  style: TextStyle(color: WatchTheme.alertRed),
+                ),
+              ),
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(null),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
+              child: const Text('Save'),
+            ),
+          ],
+        );
+      },
+    );
+    ctrl.dispose();
+
+    if (saved != null) {
+      await onSave(saved);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              saved.isEmpty
+                  ? '$title cleared from Keystore'
+                  : '$title saved in Android Keystore',
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  Widget _buildWeatherCard(BuildContext context) {
+    final f = weather.forecast;
+    final now = DateTime.now();
+    final radarPng = weather.radarPreviewPng;
+
+    final headerTitle = f != null
+        ? '${f.tempC.toStringAsFixed(1)}°C • ${f.currentCondition.isNotEmpty ? f.currentCondition : "Forecast"}'
+        : 'No forecast yet';
+    final locStr = f != null
+        ? (f.placeName.isNotEmpty
+            ? f.placeName
+            : '${f.lat.toStringAsFixed(2)}, ${f.lon.toStringAsFixed(2)}')
+        : 'Paste keys & tap Refresh';
+    final headerSub = f != null
+        ? '$locStr • ${_formatAgo(now, f.fetchedAt)}'
+        : locStr;
+
+    return SettingsGroupCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 18,
+              vertical: 6,
+            ),
+            leading: CircleAvatar(
+              backgroundColor: const Color(0xFFD3E3FD),
+              foregroundColor: WatchTheme.plotBlue,
+              child: Icon(
+                f != null ? _weatherIconFor(f.icon) : Icons.cloud_outlined,
+              ),
+            ),
+            title: Text(headerTitle),
+            subtitle: Text(headerSub),
+            trailing: FilledButton.tonalIcon(
+              onPressed: weather.refreshing
+                  ? null
+                  : () => weather.refreshAll(forceFreshLocation: true),
+              icon: weather.refreshing
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.refresh, size: 18),
+              label: Text(weather.refreshing ? 'Loading' : 'Refresh'),
+            ),
+          ),
+          if (f != null) ...[
+            if (f.daySummary.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+                child: Text(
+                  f.daySummary,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    color: WatchTheme.textPrimary,
+                    height: 1.35,
+                  ),
+                ),
+              ),
+            const Divider(indent: 18, endIndent: 18),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _buildSubMetric(
+                      'Rain Chance',
+                      '${f.precipProbPct}%',
+                      valueColor: f.precipProbPct >= 50
+                          ? WatchTheme.plotBlue
+                          : WatchTheme.textPrimary,
+                    ),
+                  ),
+                  Expanded(
+                    child: _buildSubMetric(
+                      'Wind',
+                      '${f.windKmh.round()} km/h',
+                    ),
+                  ),
+                  Expanded(
+                    child: _buildSubMetric(
+                      'High / Low',
+                      '${f.highC.round()}° / ${f.lowC.round()}°',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (radarPng != null) ...[
+            const Divider(indent: 18, endIndent: 18),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Watch Rain Radar (Now + 30m)',
+                        style: WatchTheme.label(fontSize: 13),
+                      ),
+                      Text(
+                        weather.radarFetchedAt != null
+                            ? _formatAgo(now, weather.radarFetchedAt!)
+                            : '',
+                        style: WatchTheme.monoMicro(fontSize: 12),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Center(
+                    child: Container(
+                      decoration: BoxDecoration(
+                        border: Border.all(color: WatchTheme.textPrimary, width: 2),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: Image.memory(
+                        radarPng,
+                        width: 220,
+                        height: 190,
+                        fit: BoxFit.fill,
+                        filterQuality: FilterQuality.none,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (weather.lastError != null) ...[
+            const Divider(indent: 18, endIndent: 18),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 10, 18, 10),
+              child: Text(
+                weather.lastError!,
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: WatchTheme.alertRed,
+                ),
+              ),
+            ),
+          ],
+          const Divider(indent: 18, endIndent: 18),
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 18,
+              vertical: 2,
+            ),
+            title: const Text('Location Access'),
+            subtitle: Text(
+              weather.locationPermissionLabel,
+              style: TextStyle(
+                color: weather.locationAlways
+                    ? WatchTheme.statusGreen
+                    : (weather.locationWhenInUse
+                        ? WatchTheme.accentAmber
+                        : WatchTheme.alertRed),
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            trailing: weather.locationAlways
+                ? const Icon(Icons.check_circle_outline, color: WatchTheme.statusGreen)
+                : OutlinedButton(
+                    onPressed: weather.requestAlwaysLocationPermission,
+                    child: Text(weather.locationWhenInUse ? 'Set Always' : 'Allow'),
+                  ),
+          ),
+          const Divider(indent: 18, endIndent: 18),
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 18,
+              vertical: 2,
+            ),
+            title: const Text('PirateWeather API Key'),
+            subtitle: Text(
+              weather.maskedPirateWeatherKey,
+              style: WatchTheme.monoMicro(
+                fontSize: 13,
+                color: weather.hasPirateWeatherKey
+                    ? WatchTheme.textMuted
+                    : WatchTheme.textDim,
+                monospace: true,
+              ),
+            ),
+            trailing: OutlinedButton(
+              onPressed: () => _showApiKeyDialog(
+                title: 'PirateWeather API Key',
+                hint: 'Paste PirateWeather key',
+                hasExisting: weather.hasPirateWeatherKey,
+                onSave: weather.setPirateWeatherKey,
+              ),
+              child: Text(weather.hasPirateWeatherKey ? 'Edit' : 'Paste'),
+            ),
+          ),
+          const Divider(indent: 18, endIndent: 18),
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 18,
+              vertical: 2,
+            ),
+            title: const Text('Rainbow.ai API Key'),
+            subtitle: Text(
+              weather.maskedRainbowAiKey,
+              style: WatchTheme.monoMicro(
+                fontSize: 13,
+                color: weather.hasRainbowAiKey
+                    ? WatchTheme.textMuted
+                    : WatchTheme.textDim,
+                monospace: true,
+              ),
+            ),
+            trailing: OutlinedButton(
+              onPressed: () => _showApiKeyDialog(
+                title: 'Rainbow.ai API Key',
+                hint: 'Paste Rainbow.ai token',
+                hasExisting: weather.hasRainbowAiKey,
+                onSave: weather.setRainbowAiKey,
+              ),
+              child: Text(weather.hasRainbowAiKey ? 'Edit' : 'Paste'),
+            ),
+          ),
+          if (f != null || radarPng != null) ...[
+            const Divider(indent: 18, endIndent: 18),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final path = await weather.exportSampleForSim();
+                      if (context.mounted && path != null) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Saved sanitized sample -> $path'),
+                          ),
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.save_alt, size: 18),
+                    label: const Text('Export Sample for Watch Sim'),
+                  ),
+                  if (weather.lastSamplePath != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      weather.lastSamplePath!,
+                      style: WatchTheme.monoMicro(
+                        fontSize: 11.5,
+                        color: WatchTheme.textDim,
+                        monospace: true,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );

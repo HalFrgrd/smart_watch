@@ -55,8 +55,17 @@ class HasioBleService extends ChangeNotifier {
   final List<HasioDebugLogEntry> _debugLogs = [];
 
   bool _syncInProgress = false;
+  bool _syncSuccessHold = false;
   int _syncReceivedThisRun = 0;
+  int _syncStreamedThisRun = 0;
+  int _lastSyncStreamedCount = 0;
+  int _syncMinSeq = 0;
+  int _syncTargetNextSeq = 0;
+  int _syncCurrentSeq = 0;
+  int _lastSyncCount = 0;
+  DateTime? _lastLogSyncTime;
   Timer? _syncWatchdog;
+  Timer? _syncSuccessTimer;
   Timer? _periodicSyncTimer;
   Timer? _rssiPollTimer;
   HasioTune _selectedFindTune = HasioTune.maxLoud4k;
@@ -92,7 +101,43 @@ class HasioBleService extends ChangeNotifier {
   List<HasioLogRecord> get logRecords => List.unmodifiable(_logRecords);
   List<HasioDebugLogEntry> get debugLogs => List.unmodifiable(_debugLogs);
   bool get syncInProgress => _syncInProgress;
+  bool get syncSuccessHold => _syncSuccessHold;
+  bool get showSyncBanner => _syncInProgress || _syncSuccessHold;
   int get syncReceivedThisRun => _syncReceivedThisRun;
+  int get syncStreamedThisRun => _syncStreamedThisRun;
+  int get lastSyncCount => _lastSyncCount;
+  DateTime? get lastLogSyncTime => _lastLogSyncTime;
+  int get syncExpectedTotal =>
+      (_syncTargetNextSeq > _syncMinSeq) ? (_syncTargetNextSeq - _syncMinSeq) : 0;
+  double? get syncProgress {
+    if (_syncSuccessHold) return 1.0;
+    if (!_syncInProgress) return null;
+    final total = syncExpectedTotal;
+    if (total <= 0) return null;
+    final byCount = _syncStreamedThisRun / total;
+    final bySeq = (_syncCurrentSeq >= _syncMinSeq)
+        ? ((_syncCurrentSeq - _syncMinSeq + 1) / total)
+        : 0.0;
+    return math.max(byCount, bySeq).clamp(0.0, 1.0);
+  }
+
+  String get syncProgressLabel {
+    if (_syncSuccessHold) {
+      return 'Synced $_lastSyncStreamedCount / $_lastSyncStreamedCount records successfully!';
+    }
+    final total = syncExpectedTotal;
+    final prog = syncProgress;
+    if (total > 0 && prog != null) {
+      final pct = (prog * 100).round();
+      final done = math.max(
+        _syncStreamedThisRun,
+        (_syncCurrentSeq >= _syncMinSeq) ? (_syncCurrentSeq - _syncMinSeq + 1) : 0,
+      ).clamp(0, total);
+      return 'Syncing $done / $total records ($pct%)';
+    }
+    return 'Syncing flash logs ($_syncStreamedThisRun records)...';
+  }
+
   HasioTune get selectedFindTune => _selectedFindTune;
 
   Future<void> init() async {
@@ -791,15 +836,31 @@ class HasioBleService extends ChangeNotifier {
     }
   }
 
+  void _completeSyncRun({int? wireSentCount}) {
+    _syncWatchdog?.cancel();
+    _syncInProgress = false;
+    _lastSyncCount = _syncReceivedThisRun;
+    _lastSyncStreamedCount = wireSentCount != null
+        ? math.max(wireSentCount, _syncStreamedThisRun)
+        : _syncStreamedThisRun;
+    _lastLogSyncTime = DateTime.now();
+    _syncSuccessHold = true;
+    _syncSuccessTimer?.cancel();
+    _syncSuccessTimer = Timer(const Duration(seconds: 2), () {
+      _syncSuccessHold = false;
+      notifyListeners();
+    });
+    unawaited(_persistLogsToPrefs());
+    notifyListeners();
+  }
+
   void _armSyncWatchdog() {
     _syncWatchdog?.cancel();
     _syncWatchdog = Timer(const Duration(seconds: 4), () {
       if (_syncInProgress) {
-        _syncInProgress = false;
         _log('SYNC',
             'Log stream idle -> sync complete (+$_syncReceivedThisRun new, ${_logRecords.length} total cached)');
-        unawaited(_persistLogsToPrefs());
-        notifyListeners();
+        _completeSyncRun();
       }
     });
   }
@@ -823,21 +884,44 @@ class HasioBleService extends ChangeNotifier {
       return;
     }
 
+    if (line.contains('"type":"sync_start"')) {
+      _armSyncWatchdog();
+      try {
+        final j = jsonDecode(line) as Map<String, dynamic>;
+        _syncMinSeq = (j['min_seq'] as num?)?.toInt() ?? _syncMinSeq;
+        _syncTargetNextSeq = (j['next_seq'] as num?)?.toInt() ?? _syncTargetNextSeq;
+        notifyListeners();
+      } catch (_) {}
+      return;
+    }
+
     if (line.contains('"type":"sync_done"')) {
-      _syncWatchdog?.cancel();
-      _syncInProgress = false;
+      int? sentCount;
+      try {
+        final j = jsonDecode(line) as Map<String, dynamic>;
+        sentCount = (j['sent'] as num?)?.toInt();
+      } catch (_) {}
       _log('SYNC', 'Log sync finished ($line, total cached=${_logRecords.length})');
-      unawaited(_persistLogsToPrefs());
-      notifyListeners();
+      _completeSyncRun(wireSentCount: sentCount);
       return;
     }
 
     _armSyncWatchdog();
+    final rec = HasioLogRecord.tryParse(line);
+    if (rec != null) {
+      if (_syncStreamedThisRun == 0 && rec.seq > _syncMinSeq) {
+        _syncMinSeq = rec.seq;
+      }
+      _syncStreamedThisRun++;
+      if (rec.seq > _syncCurrentSeq) {
+        _syncCurrentSeq = rec.seq;
+      }
+    }
     if (_ingestLogLine(line, persist: false)) {
       _syncReceivedThisRun++;
-      if (_syncReceivedThisRun % 5 == 0) {
-        notifyListeners();
-      }
+    }
+    if (syncExpectedTotal <= 120 || _syncStreamedThisRun % 2 == 0) {
+      notifyListeners();
     }
   }
 
@@ -955,6 +1039,30 @@ class HasioBleService extends ChangeNotifier {
     await sendHasioCommand('SNAP');
   }
 
+  Future<void> rePairWithPin() async {
+    final dev = _device;
+    if (dev == null) return;
+    _log('BLE', 'Requesting fresh 6-digit PIN pairing (clearing watch & phone bonds)...');
+    if (isConnected && _hasioCmdChar != null) {
+      try {
+        await sendHasioCommand('UNPAIR');
+      } catch (_) {}
+    }
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        await dev.removeBond();
+      } catch (_) {}
+      _bondState = BluetoothBondState.none;
+      notifyListeners();
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      if (!isConnected && !isConnecting) {
+        await startScanOrAutoConnect();
+      } else if (isConnected) {
+        await _ensureBondedAndEncrypted(dev);
+      }
+    }
+  }
+
   Future<void> syncLogsIncremental({bool fullResync = false}) async {
     int minSeq = 0;
     final hasSensorRecords = _logRecords.any((r) => r.type == 'sensor');
@@ -965,8 +1073,14 @@ class HasioBleService extends ChangeNotifier {
         }
       }
     }
+    _syncSuccessTimer?.cancel();
+    _syncSuccessHold = false;
     _syncInProgress = true;
     _syncReceivedThisRun = 0;
+    _syncStreamedThisRun = 0;
+    _syncMinSeq = minSeq;
+    _syncCurrentSeq = minSeq;
+    _syncTargetNextSeq = _live?.nextSeq ?? 0;
     _armSyncWatchdog();
     notifyListeners();
     _log('SYNC', 'Requesting flash log sync from seq >= $minSeq...');
@@ -1013,6 +1127,11 @@ class HasioBleService extends ChangeNotifier {
 
   void clearDebugLogs() {
     _debugLogs.clear();
+    notifyListeners();
+  }
+
+  void logExternal(String category, String message) {
+    _log(category, message);
     notifyListeners();
   }
 

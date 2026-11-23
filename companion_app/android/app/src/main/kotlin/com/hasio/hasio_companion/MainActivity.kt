@@ -1,30 +1,59 @@
 package com.hasio.hasio_companion
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.location.Geocoder
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Build
+import android.os.Bundle
+import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import android.view.KeyEvent
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.security.KeyStore
+import java.util.Locale
+import java.util.concurrent.Executors
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 class MainActivity : FlutterActivity() {
     private val channelName = "com.hasio.hasio_companion/notifications"
+    private val weatherChannelName = "com.hasio.hasio_companion/weather"
+    private val securePrefsName = "hasio_secure_keystore_prefs"
+    private val keystoreAlias = "hasio_api_keys_aes_v1"
+    private val bgExecutor = Executors.newSingleThreadExecutor()
     private val testChannelId = "hasio_test_alerts"
     private val mainHandler = Handler(Looper.getMainLooper())
     private var methodChannel: MethodChannel? = null
@@ -94,6 +123,68 @@ class MainActivity : FlutterActivity() {
                     refreshMediaSessions()
                     pushMediaStateToFlutter(forceArt = true)
                     result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        val wmc = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, weatherChannelName)
+        wmc.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "secureGet" -> {
+                    val key = call.argument<String>("key") ?: ""
+                    result.success(secureGetString(key))
+                }
+                "secureSet" -> {
+                    val key = call.argument<String>("key") ?: ""
+                    val value = call.argument<String>("value") ?: ""
+                    try {
+                        securePutString(key, value)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("KEYSTORE_ERR", e.message, null)
+                    }
+                }
+                "secureDelete" -> {
+                    val key = call.argument<String>("key") ?: ""
+                    secureDeleteKey(key)
+                    result.success(true)
+                }
+                "getCurrentLocation" -> {
+                    val forceFresh = call.argument<Boolean>("forceFresh") ?: false
+                    fetchCurrentLocation(forceFresh, result)
+                }
+                "composeRadarFrame" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val args = call.arguments as? Map<String, Any?>
+                    if (args == null) {
+                        result.error("ARG_ERR", "Missing args", null)
+                    } else {
+                        bgExecutor.execute {
+                            try {
+                                val out = composeRadarFrame(args)
+                                mainHandler.post { result.success(out) }
+                            } catch (e: Exception) {
+                                mainHandler.post { result.error("RADAR_ERR", e.message, null) }
+                            }
+                        }
+                    }
+                }
+                "saveWeatherSample" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val files = call.argument<Map<String, Any?>>("files")
+                    if (files == null) {
+                        result.error("ARG_ERR", "Missing files map", null)
+                    } else {
+                        bgExecutor.execute {
+                            try {
+                                val dirPath = saveWeatherSampleDir(files)
+                                mainHandler.post { result.success(dirPath) }
+                            } catch (e: Exception) {
+                                mainHandler.post { result.error("SAVE_ERR", e.message, null) }
+                            }
+                        }
+                    }
                 }
                 else -> result.notImplemented()
             }
@@ -390,5 +481,457 @@ class MainActivity : FlutterActivity() {
         }
 
         nm.notify(testNotifId++, builder.build())
+    }
+
+    // =========================================================================
+    // Android Keystore (AES-256-GCM) Secret Storage for Weather/Radar API Keys
+    // =========================================================================
+    private fun getOrCreateKeystoreSecret(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore")
+        ks.load(null)
+        val existing = ks.getKey(keystoreAlias, null) as? SecretKey
+        if (existing != null) return existing
+
+        val kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        val spec = KeyGenParameterSpec.Builder(
+            keystoreAlias,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+        )
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .build()
+        kg.init(spec)
+        return kg.generateKey()
+    }
+
+    private fun securePutString(key: String, value: String) {
+        if (key.isEmpty()) return
+        val prefs = getSharedPreferences(securePrefsName, Context.MODE_PRIVATE)
+        if (value.isEmpty()) {
+            prefs.edit().remove(key).apply()
+            return
+        }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKeystoreSecret())
+        val iv = cipher.iv
+        val ct = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        val combined = ByteArray(1 + iv.size + ct.size)
+        combined[0] = iv.size.toByte()
+        System.arraycopy(iv, 0, combined, 1, iv.size)
+        System.arraycopy(ct, 0, combined, 1 + iv.size, ct.size)
+        val encoded = Base64.encodeToString(combined, Base64.NO_WRAP)
+        prefs.edit().putString(key, encoded).apply()
+    }
+
+    private fun secureGetString(key: String): String? {
+        if (key.isEmpty()) return null
+        val prefs = getSharedPreferences(securePrefsName, Context.MODE_PRIVATE)
+        val encoded = prefs.getString(key, null) ?: return null
+        return try {
+            val combined = Base64.decode(encoded, Base64.NO_WRAP)
+            if (combined.size < 14) return null
+            val ivLen = combined[0].toInt() and 0xFF
+            if (ivLen <= 0 || combined.size <= 1 + ivLen) return null
+            val iv = combined.copyOfRange(1, 1 + ivLen)
+            val ct = combined.copyOfRange(1 + ivLen, combined.size)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKeystoreSecret(), GCMParameterSpec(128, iv))
+            String(cipher.doFinal(ct), Charsets.UTF_8)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun secureDeleteKey(key: String) {
+        if (key.isEmpty()) return
+        getSharedPreferences(securePrefsName, Context.MODE_PRIVATE).edit().remove(key).apply()
+    }
+
+    // =========================================================================
+    // Native Android LocationManager + Best-Effort Reverse Geocoding
+    // =========================================================================
+    @SuppressLint("MissingPermission")
+    private fun fetchCurrentLocation(forceFresh: Boolean, result: MethodChannel.Result) {
+        val hasFine = ContextCompat.checkSelfPermission(
+            this, Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val hasCoarse = ContextCompat.checkSelfPermission(
+            this, Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (!hasFine && !hasCoarse) {
+            result.error("PERM_DENIED", "Location permission not granted", null)
+            return
+        }
+
+        val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        val providers = buildList {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                lm.allProviders.contains(LocationManager.FUSED_PROVIDER)
+            ) {
+                add(LocationManager.FUSED_PROVIDER)
+            }
+            if (hasFine && lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                add(LocationManager.GPS_PROVIDER)
+            }
+            if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
+                add(LocationManager.NETWORK_PROVIDER)
+            }
+            if (lm.allProviders.contains(LocationManager.PASSIVE_PROVIDER)) {
+                add(LocationManager.PASSIVE_PROVIDER)
+            }
+        }
+
+        var bestLast: Location? = null
+        for (p in providers) {
+            try {
+                val loc = lm.getLastKnownLocation(p) ?: continue
+                if (bestLast == null || loc.time > bestLast!!.time) {
+                    bestLast = loc
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        val nowMs = System.currentTimeMillis()
+        if (!forceFresh && bestLast != null && (nowMs - bestLast!!.time) < 5 * 60_000L) {
+            finishLocationResult(bestLast!!, result)
+            return
+        }
+
+        val activeProvider = providers.firstOrNull {
+            it != LocationManager.PASSIVE_PROVIDER && lm.isProviderEnabled(it)
+        }
+        if (activeProvider == null) {
+            if (bestLast != null) {
+                finishLocationResult(bestLast!!, result)
+            } else {
+                result.error("NO_PROVIDER", "No enabled location provider found", null)
+            }
+            return
+        }
+
+        var completed = false
+        fun deliver(loc: Location?) {
+            mainHandler.post {
+                if (completed) return@post
+                completed = true
+                val chosen = loc ?: bestLast
+                if (chosen != null) {
+                    finishLocationResult(chosen, result)
+                } else {
+                    result.error("NO_FIX", "Timed out waiting for location fix", null)
+                }
+            }
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val cancelSig = CancellationSignal()
+            mainHandler.postDelayed({
+                if (!completed) {
+                    cancelSig.cancel()
+                    deliver(null)
+                }
+            }, 8000L)
+            try {
+                lm.getCurrentLocation(activeProvider, cancelSig, mainExecutor) { loc ->
+                    deliver(loc)
+                }
+            } catch (_: Exception) {
+                deliver(null)
+            }
+        } else {
+            val listener = object : LocationListener {
+                override fun onLocationChanged(location: Location) {
+                    try { lm.removeUpdates(this) } catch (_: Exception) {}
+                    deliver(location)
+                }
+                @Deprecated("Deprecated in Java")
+                override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+                override fun onProviderEnabled(provider: String) {}
+                override fun onProviderDisabled(provider: String) {}
+            }
+            mainHandler.postDelayed({
+                if (!completed) {
+                    try { lm.removeUpdates(listener) } catch (_: Exception) {}
+                    deliver(null)
+                }
+            }, 8000L)
+            try {
+                @Suppress("DEPRECATION")
+                lm.requestSingleUpdate(activeProvider, listener, Looper.getMainLooper())
+            } catch (_: Exception) {
+                deliver(null)
+            }
+        }
+    }
+
+    private fun finishLocationResult(loc: Location, result: MethodChannel.Result) {
+        bgExecutor.execute {
+            var placeName = ""
+            try {
+                if (Geocoder.isPresent()) {
+                    val geo = Geocoder(this, Locale.getDefault())
+                    @Suppress("DEPRECATION")
+                    val list = geo.getFromLocation(loc.latitude, loc.longitude, 1)
+                    val addr = list?.firstOrNull()
+                    if (addr != null) {
+                        placeName = addr.locality
+                            ?: addr.subAdminArea
+                            ?: addr.adminArea
+                            ?: ""
+                    }
+                }
+            } catch (_: Exception) {
+            }
+
+            val payload = hashMapOf<String, Any>(
+                "lat" to loc.latitude,
+                "lon" to loc.longitude,
+                "accuracyM" to loc.accuracy.toDouble(),
+                "timestampMs" to loc.time,
+                "place" to placeName
+            )
+            mainHandler.post { result.success(payload) }
+        }
+    }
+
+    // =========================================================================
+    // Native CartoDB Positron + Rainbow.ai (dbz_u8) Radar Compositor & MIP Quantizer
+    // =========================================================================
+    private fun composeRadarFrame(args: Map<String, Any?>): Map<String, Any> {
+        val outW = (args["width"] as? Number)?.toInt() ?: 176
+        val outH = (args["height"] as? Number)?.toInt() ?: 152
+        val originPxX = (args["originPxX"] as? Number)?.toInt() ?: 0
+        val originPxY = (args["originPxY"] as? Number)?.toInt() ?: 0
+        val centerX = (args["centerX"] as? Number)?.toInt() ?: (outW / 2)
+        val centerY = (args["centerY"] as? Number)?.toInt() ?: (outH / 2)
+
+        @Suppress("UNCHECKED_CAST")
+        val mapTiles = (args["mapTiles"] as? List<Map<String, Any?>>) ?: emptyList()
+        @Suppress("UNCHECKED_CAST")
+        val nowTiles = (args["nowTiles"] as? List<Map<String, Any?>>) ?: emptyList()
+        @Suppress("UNCHECKED_CAST")
+        val fcstTiles = (args["fcstTiles"] as? List<Map<String, Any?>>) ?: emptyList()
+
+        fun stitchTiles(tiles: List<Map<String, Any?>>, fillColor: Int): Bitmap {
+            val bmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            canvas.drawColor(fillColor)
+            for (t in tiles) {
+                val tx = (t["tx"] as? Number)?.toInt() ?: continue
+                val ty = (t["ty"] as? Number)?.toInt() ?: continue
+                val bytes = t["bytes"] as? ByteArray ?: continue
+                val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: continue
+                val dx = tx * 256 - originPxX
+                val dy = ty * 256 - originPxY
+                canvas.drawBitmap(decoded, dx.toFloat(), dy.toFloat(), null)
+                decoded.recycle()
+            }
+            return bmp
+        }
+
+        val mapBmp = stitchTiles(mapTiles, Color.rgb(244, 243, 240))
+        val nowBmp = stitchTiles(nowTiles, Color.TRANSPARENT)
+        val fcstBmp = stitchTiles(fcstTiles, Color.TRANSPARENT)
+
+        val mapPx = IntArray(outW * outH)
+        val nowPx = IntArray(outW * outH)
+        val fcstPx = IntArray(outW * outH)
+        mapBmp.getPixels(mapPx, 0, outW, 0, 0, outW, outH)
+        nowBmp.getPixels(nowPx, 0, outW, 0, 0, outW, outH)
+        fcstBmp.getPixels(fcstPx, 0, outW, 0, 0, outW, outH)
+
+        // Reflective MIP 8-color preview palette (matches firmware/sim/sim_fb.c)
+        val mipPreviewArgb = intArrayOf(
+            0xFF1A1E24.toInt(), // 0: LPM_BLACK
+            0xFF2858B8.toInt(), // 1: LPM_BLUE
+            0xFF2E9E4B.toInt(), // 2: LPM_GREEN
+            0xFF3CB8C8.toInt(), // 3: LPM_CYAN
+            0xFFD03838.toInt(), // 4: LPM_RED
+            0xFFB83CA8.toInt(), // 5: LPM_MAGENTA
+            0xFFE6C832.toInt(), // 6: LPM_YELLOW
+            0xFFECEFEA.toInt(), // 7: LPM_WHITE
+        )
+
+        // 4x4 Bayer threshold matrix for clean water shading on Paper-White MIP
+        val bayer4 = arrayOf(
+            intArrayOf(0, 8, 2, 10),
+            intArrayOf(12, 4, 14, 6),
+            intArrayOf(3, 11, 1, 9),
+            intArrayOf(15, 7, 13, 5)
+        )
+
+        val indices = IntArray(outW * outH)
+        val compPx = IntArray(outW * outH)
+        var rainNowPixels = 0
+        var rainFcstPixels = 0
+
+        for (y in 0 until outH) {
+            for (x in 0 until outW) {
+                val i = y * outW + x
+                val mp = mapPx[i]
+                val mr = Color.red(mp)
+                val mg = Color.green(mp)
+                val mb = Color.blue(mp)
+                val luma = (mr * 299 + mg * 587 + mb * 114) / 1000
+
+                // 1. Classify CartoDB Positron basemap pixel into crisp MIP colors
+                //    - Dark roads/borders/coastlines -> LPM_BLACK
+                //    - Cool water (#D4DADC / #CAD2D3: B > R & slightly darker) -> subtle CYAN/WHITE stipple
+                //    - Land -> crisp LPM_WHITE
+                var colIdx: Int
+                val isWater = (mb - mr >= 2) && (luma in 180..226)
+                val isRoadOrBorder = luma < 204 && !isWater
+                val isCoastEdge = if (x > 0 && y > 0) {
+                    val leftP = mapPx[i - 1]
+                    val upP = mapPx[i - outW]
+                    val leftWater = (Color.blue(leftP) - Color.red(leftP) >= 2) &&
+                            ((Color.red(leftP) * 299 + Color.green(leftP) * 587 + Color.blue(leftP) * 114) / 1000 in 180..226)
+                    val upWater = (Color.blue(upP) - Color.red(upP) >= 2) &&
+                            ((Color.red(upP) * 299 + Color.green(upP) * 587 + Color.blue(upP) * 114) / 1000 in 180..226)
+                    (isWater != leftWater) || (isWater != upWater)
+                } else {
+                    false
+                }
+
+                colIdx = when {
+                    isCoastEdge || isRoadOrBorder -> 0 // LPM_BLACK
+                    isWater -> if (bayer4[y and 3][x and 3] < 3) 3 else 7 // subtle LPM_CYAN stipple on LPM_WHITE
+                    else -> 7 // LPM_WHITE
+                }
+
+                // Start pre-quantized composite from basemap
+                var compArgb = mp
+
+                // 2. Two-layer Rainbow.ai dbz_u8 precipitation overlay (matches rain_radar/server/main.py):
+                //    - Layer A: 'now' precipitation flattened to light intensity (LPM_GREEN)
+                val np = nowPx[i]
+                val na = Color.alpha(np)
+                val nr = Color.red(np)
+                val nowInt = nr and 127
+                if (na > 0 && nowInt >= 22) {
+                    rainNowPixels++
+                    colIdx = 2 // LPM_GREEN (light "now" rain footprint)
+                    compArgb = Color.rgb(110, 220, 130)
+                }
+
+                //    - Layer B: '+30 min' forecast drawn on top with full intensity color ramp
+                val fp = fcstPx[i]
+                val fa = Color.alpha(fp)
+                val fr = Color.red(fp)
+                val fcstSnow = (fr and 128) != 0
+                val fcstInt = fr and 127
+                if (fa > 0 && fcstInt >= 22) {
+                    rainFcstPixels++
+                    if (fcstSnow) {
+                        colIdx = if (((x + y) and 1) == 0) 5 else 7 // Magenta/White snow stipple
+                        compArgb = Color.rgb(220, 170, 235)
+                    } else {
+                        colIdx = when {
+                            fcstInt < 35 -> 2 // LPM_GREEN  (light)
+                            fcstInt < 55 -> 1 // LPM_BLUE   (moderate)
+                            fcstInt < 80 -> 6 // LPM_YELLOW (heavy)
+                            fcstInt < 105 -> 4 // LPM_RED   (very heavy)
+                            else -> 5          // LPM_MAGENTA (extreme)
+                        }
+                        compArgb = mipPreviewArgb[colIdx]
+                    }
+                }
+
+                indices[i] = colIdx
+                compPx[i] = compArgb
+            }
+        }
+
+        // 3. Draw crisp location crosshair/dot at phone GPS center (centerX, centerY)
+        fun setDot(px: Int, py: Int, idx: Int) {
+            if (px in 0 until outW && py in 0 until outH) {
+                indices[py * outW + px] = idx
+                compPx[py * outW + px] = mipPreviewArgb[idx]
+            }
+        }
+        for (dy in -4..4) {
+            for (dx in -4..4) {
+                val d2 = dx * dx + dy * dy
+                when {
+                    d2 <= 2 -> setDot(centerX + dx, centerY + dy, 4) // LPM_RED core
+                    d2 <= 6 -> setDot(centerX + dx, centerY + dy, 0) // LPM_BLACK ring
+                    d2 <= 13 -> setDot(centerX + dx, centerY + dy, 7) // LPM_WHITE halo
+                }
+            }
+        }
+        // Subtle 2px cardinal ticks outside the halo
+        for (d in 5..6) {
+            setDot(centerX + d, centerY, 0)
+            setDot(centerX - d, centerY, 0)
+            setDot(centerX, centerY + d, 0)
+            setDot(centerX, centerY - d, 0)
+        }
+
+        // 4. Pack 2 pixels/byte (low nibble = even x, high nibble = odd x) matching media_app.c ART format
+        val rowBytes = outW / 2
+        val packed = ByteArray(outH * rowBytes)
+        val previewPx = IntArray(outW * outH)
+        for (y in 0 until outH) {
+            val rOff = y * rowBytes
+            for (xb in 0 until rowBytes) {
+                val c0 = indices[y * outW + xb * 2] and 0x07
+                val c1 = indices[y * outW + xb * 2 + 1] and 0x07
+                packed[rOff + xb] = (c0 or (c1 shl 4)).toByte()
+                previewPx[y * outW + xb * 2] = mipPreviewArgb[c0]
+                previewPx[y * outW + xb * 2 + 1] = mipPreviewArgb[c1]
+            }
+        }
+
+        fun encodePng(bmp: Bitmap): ByteArray {
+            val baos = ByteArrayOutputStream()
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, baos)
+            return baos.toByteArray()
+        }
+
+        val previewBmp = Bitmap.createBitmap(previewPx, outW, outH, Bitmap.Config.ARGB_8888)
+        val compBmp = Bitmap.createBitmap(compPx, outW, outH, Bitmap.Config.ARGB_8888)
+
+        val previewPng = encodePng(previewBmp)
+        val compositePng = encodePng(compBmp)
+        val mapCropPng = encodePng(mapBmp)
+        val nowCropPng = encodePng(nowBmp)
+        val fcstCropPng = encodePng(fcstBmp)
+
+        mapBmp.recycle()
+        nowBmp.recycle()
+        fcstBmp.recycle()
+        previewBmp.recycle()
+        compBmp.recycle()
+
+        return hashMapOf(
+            "packed4bpp" to packed,
+            "previewPng" to previewPng,
+            "compositePng" to compositePng,
+            "mapCropPng" to mapCropPng,
+            "nowCropPng" to nowCropPng,
+            "fcstCropPng" to fcstCropPng,
+            "rainNowPixels" to rainNowPixels,
+            "rainFcstPixels" to rainFcstPixels
+        )
+    }
+
+    private fun saveWeatherSampleDir(files: Map<String, Any?>): String {
+        val baseDir = getExternalFilesDir(null) ?: filesDir
+        val outDir = File(baseDir, "weather_sample")
+        if (!outDir.exists()) {
+            outDir.mkdirs()
+        }
+        for ((name, raw) in files) {
+            val safeName = name.replace("/", "_").replace("..", "_")
+            val f = File(outDir, safeName)
+            when (raw) {
+                is ByteArray -> f.writeBytes(raw)
+                is String -> f.writeText(raw, Charsets.UTF_8)
+            }
+        }
+        return outDir.absolutePath
     }
 }

@@ -63,34 +63,83 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
 
   Widget _buildSyncCard(BuildContext context, int totalCount) {
     final syncing = widget.ble.syncInProgress;
+    final successHold = widget.ble.syncSuccessHold;
+    final showBanner = widget.ble.showSyncBanner;
+    final lastTime = widget.ble.lastLogSyncTime;
+    final subtitleText = syncing
+        ? 'Streaming flash logs over BLE'
+        : lastTime != null
+            ? 'Last synced ${DateFormat('HH:mm:ss').format(lastTime)} (+${widget.ble.lastSyncCount} records)'
+            : 'Synced from watch flash storage';
 
     return SettingsGroupCard(
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-        leading: CircleAvatar(
-          backgroundColor: syncing
-              ? const Color(0xFFFEF7E0)
-              : const Color(0xFFD3E3FD),
-          foregroundColor: syncing
-              ? WatchTheme.accentAmber
-              : WatchTheme.plotBlue,
-          child: Icon(syncing ? Icons.sync : Icons.storage_outlined),
-        ),
-        title: Text(
-          syncing
-              ? 'Syncing (+${widget.ble.syncReceivedThisRun} records)'
-              : '$totalCount records cached',
-        ),
-        subtitle: Text(
-          syncing
-              ? 'Streaming flash logs over BLE'
-              : 'Synced from watch flash storage',
-        ),
-        trailing: FilledButton.tonalIcon(
-          onPressed: syncing ? null : () => widget.ble.syncLogsIncremental(),
-          icon: const Icon(Icons.refresh, size: 18),
-          label: Text(syncing ? 'Syncing' : 'Sync'),
-        ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 2,
+            ),
+            leading: CircleAvatar(
+              backgroundColor: syncing
+                  ? const Color(0xFFFEF7E0)
+                  : successHold
+                      ? const Color(0xFFE6F4EA)
+                      : const Color(0xFFD3E3FD),
+              foregroundColor: syncing
+                  ? WatchTheme.accentAmber
+                  : successHold
+                      ? WatchTheme.statusGreen
+                      : WatchTheme.plotBlue,
+              child: Icon(
+                syncing
+                    ? Icons.sync
+                    : successHold
+                        ? Icons.check_circle_outline
+                        : Icons.storage_outlined,
+              ),
+            ),
+            title: Text(
+              showBanner
+                  ? widget.ble.syncProgressLabel
+                  : '$totalCount records cached',
+              style: successHold
+                  ? const TextStyle(
+                      color: WatchTheme.statusGreen,
+                      fontWeight: FontWeight.w600,
+                    )
+                  : null,
+            ),
+            subtitle: Text(subtitleText),
+            trailing: FilledButton.tonalIcon(
+              onPressed: syncing
+                  ? null
+                  : () => widget.ble.syncLogsIncremental(),
+              icon: const Icon(Icons.refresh, size: 18),
+              label: Text(syncing ? 'Syncing' : 'Sync'),
+            ),
+          ),
+          if (showBanner)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: widget.ble.syncProgress,
+                  minHeight: 6,
+                  backgroundColor: successHold
+                      ? const Color(0xFFA8DAB5)
+                      : null,
+                  valueColor: successHold
+                      ? const AlwaysStoppedAnimation<Color>(
+                          WatchTheme.statusGreen,
+                        )
+                      : null,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

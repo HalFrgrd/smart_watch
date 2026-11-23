@@ -449,6 +449,19 @@ static void hasio_log_sync_work_fn(struct k_work *work)
 		flash_log_find_sync_start(log_sync_min_seq,
 					  &log_sync_file_idx,
 					  &log_sync_file_offset);
+		struct flash_log_info fl_start;
+
+		flash_log_get_info(&fl_start);
+		char start_msg[96];
+		int sn = snprintf(start_msg, sizeof(start_msg),
+				  "{\"type\":\"sync_start\",\"min_seq\":%u,\"next_seq\":%u,\"boot\":%u}",
+				  (unsigned int)log_sync_min_seq,
+				  (unsigned int)fl_start.next_seq,
+				  (unsigned int)fl_start.boot_id);
+		if (sn > 0) {
+			(void)bt_gatt_notify(conn, &hasio_companion_svc.attrs[6],
+					     start_msg, (uint16_t)sn);
+		}
 		printk("[BLE][HASIO] Starting log sync from seq >= %u (file=%u, off=%u)\n",
 		       (unsigned int)log_sync_min_seq,
 		       (unsigned int)log_sync_file_idx,
@@ -579,6 +592,9 @@ static ssize_t hasio_cmd_write_cb(struct bt_conn *conn, const struct bt_gatt_att
 		feedback_mgr_trigger_backlight_5s();
 	} else if (strncmp(cmd, "SNAP", 4) == 0) {
 		(void)k_work_reschedule(&hasio_telem_work, K_MSEC(10));
+	} else if (strncmp(cmd, "UNPAIR", 6) == 0) {
+		printk("[BLE][SMP] Unpair requested by companion app; clearing bonds\n");
+		(void)bt_unpair(BT_ID_DEFAULT, NULL);
 	} else if (strncmp(cmd, "SYNC", 4) == 0) {
 		uint32_t min_seq = 0U;
 

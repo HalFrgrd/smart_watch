@@ -3,19 +3,27 @@ import 'screens/dashboard_screen.dart';
 import 'screens/debug_log_screen.dart';
 import 'screens/telemetry_screen.dart';
 import 'services/hasio_ble_service.dart';
+import 'services/hasio_weather_service.dart';
 import 'theme/app_theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final bleService = HasioBleService();
+  final weatherService = HasioWeatherService(onLog: bleService.logExternal);
   bleService.init();
-  runApp(HasioCompanionApp(ble: bleService));
+  weatherService.init();
+  runApp(HasioCompanionApp(ble: bleService, weather: weatherService));
 }
 
 class HasioCompanionApp extends StatefulWidget {
   final HasioBleService ble;
+  final HasioWeatherService weather;
 
-  const HasioCompanionApp({super.key, required this.ble});
+  const HasioCompanionApp({
+    super.key,
+    required this.ble,
+    required this.weather,
+  });
 
   @override
   State<HasioCompanionApp> createState() => _HasioCompanionAppState();
@@ -32,7 +40,7 @@ class _HasioCompanionAppState extends State<HasioCompanionApp> {
       themeMode: ThemeMode.light,
       theme: WatchTheme.light(),
       home: AnimatedBuilder(
-        animation: widget.ble,
+        animation: Listenable.merge([widget.ble, widget.weather]),
         builder: (context, _) {
           final (statusText, statusColor, statusBg) = switch (widget.ble.stage) {
             HasioConnectionStage.connected => (
@@ -93,12 +101,79 @@ class _HasioCompanionAppState extends State<HasioCompanionApp> {
                 ],
               ),
             ),
-            body: IndexedStack(
-              index: _tabIndex,
+            body: Column(
               children: [
-                DashboardScreen(ble: widget.ble),
-                TelemetryScreen(ble: widget.ble),
-                DebugLogScreen(ble: widget.ble),
+                if (widget.ble.showSyncBanner)
+                  Material(
+                    color: widget.ble.syncSuccessHold
+                        ? const Color(0xFFE6F4EA)
+                        : const Color(0xFFD3E3FD),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 8,
+                          ),
+                          child: Row(
+                            children: [
+                              if (widget.ble.syncSuccessHold)
+                                const Icon(
+                                  Icons.check_circle_outline,
+                                  size: 16,
+                                  color: WatchTheme.statusGreen,
+                                )
+                              else
+                                const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: WatchTheme.plotBlue,
+                                  ),
+                                ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  widget.ble.syncProgressLabel,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: widget.ble.syncSuccessHold
+                                        ? WatchTheme.statusGreen
+                                        : WatchTheme.textPrimary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        LinearProgressIndicator(
+                          value: widget.ble.syncProgress,
+                          minHeight: 3,
+                          backgroundColor: widget.ble.syncSuccessHold
+                              ? const Color(0xFFA8DAB5)
+                              : const Color(0xFFB3CEFB),
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            widget.ble.syncSuccessHold
+                                ? WatchTheme.statusGreen
+                                : WatchTheme.plotBlue,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                Expanded(
+                  child: IndexedStack(
+                    index: _tabIndex,
+                    children: [
+                      DashboardScreen(ble: widget.ble, weather: widget.weather),
+                      TelemetryScreen(ble: widget.ble),
+                      DebugLogScreen(ble: widget.ble),
+                    ],
+                  ),
+                ),
               ],
             ),
             bottomNavigationBar: NavigationBar(

@@ -547,13 +547,15 @@ const char *feedback_mgr_tune_title(enum watch_tune_id tune)
 
 void feedback_mgr_stop_melody(void)
 {
+	bool was_playing = melody_playing;
+
 	melody_playing = false;
 	melody_paused = false;
 	melody_in_gap = false;
 	melody_force_play = false;
 	melody_find_mode = false;
 	(void)k_work_cancel_delayable(&melody_step_work);
-	if (pwm_is_ready_dt(&buzzer_pwm)) {
+	if (was_playing && pwm_is_ready_dt(&buzzer_pwm)) {
 		(void)pwm_set_dt(&buzzer_pwm, PWM_USEC(250), 0U);
 	}
 }

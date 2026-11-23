@@ -117,8 +117,8 @@ static void dispatch_button(enum watch_button_id btn, enum watch_input_type type
 		return;
 	}
 	if (btn == WATCH_BTN_SW4_BOTTOM_RIGHT && type == WATCH_INPUT_SHORT_PRESS) {
-		feedback_mgr_click();
 		switch_app(cur_app_idx + 1U);
+		feedback_mgr_click();
 		return;
 	}
 }

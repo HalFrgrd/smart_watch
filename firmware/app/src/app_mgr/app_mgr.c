@@ -247,8 +247,8 @@ static void handle_zbus_message(const struct zbus_channel *chan,
 		/* Global Rule 2: Bottom-Right (SW_4) short press -> Cycle Screens */
 		if (msg->input.button == WATCH_BTN_SW4_BOTTOM_RIGHT &&
 		    msg->input.type == WATCH_INPUT_SHORT_PRESS) {
-			feedback_mgr_click();
 			switch_to_app((active_idx + 1U) % total_apps);
+			feedback_mgr_click();
 			return;
 		}
 		return;

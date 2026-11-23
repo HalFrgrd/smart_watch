@@ -53,6 +53,7 @@ class HasioBleService extends ChangeNotifier {
   bool _syncInProgress = false;
   int _syncReceivedThisRun = 0;
   Timer? _syncWatchdog;
+  Timer? _periodicSyncTimer;
   HasioTune _selectedFindTune = HasioTune.maxLoud4k;
   int _lastSentArtHash = 0;
   int _artTxGeneration = 0;
@@ -405,6 +406,8 @@ class HasioBleService extends ChangeNotifier {
         if (!_wasConnected) return;
         _wasConnected = false;
 
+        _periodicSyncTimer?.cancel();
+        _periodicSyncTimer = null;
         await _telemSub?.cancel();
         _telemSub = null;
         await _logSub?.cancel();
@@ -456,6 +459,8 @@ class HasioBleService extends ChangeNotifier {
     await setAutoReconnect(false);
     _wasConnected = false;
     _connectInFlight = false;
+    _periodicSyncTimer?.cancel();
+    _periodicSyncTimer = null;
     try {
       await _device?.disconnect();
     } catch (e) {
@@ -540,6 +545,17 @@ class HasioBleService extends ChangeNotifier {
       _lastMediaWire = '';
       _lastSentArtHash = 0;
       await requestNativeMediaSync();
+
+      // 5. Periodic 15-minute auto-sync (CTS clock + incremental flash logs) while connected
+      _periodicSyncTimer?.cancel();
+      _periodicSyncTimer = Timer.periodic(const Duration(minutes: 15), (_) async {
+        if (!isConnected) return;
+        _log('SYNC', 'Running scheduled 15-minute periodic time & flash log sync...');
+        await syncTimeNow();
+        if (!_syncInProgress) {
+          await syncLogsIncremental();
+        }
+      });
     } catch (e) {
       _log('ERR', 'GATT setup error: $e');
     } finally {
@@ -734,7 +750,7 @@ class HasioBleService extends ChangeNotifier {
     final hasSensorRecords = _logRecords.any((r) => r.type == 'sensor');
     if (!fullResync && hasSensorRecords) {
       for (final r in _logRecords) {
-        if (r.type == 'sensor' && r.seq >= minSeq) {
+        if (r.seq >= minSeq) {
           minSeq = r.seq + 1;
         }
       }

@@ -335,7 +335,14 @@ int time_mgr_set_unix_sec(uint32_t unix_ts, enum watch_time_source src)
 	(void)k_mutex_unlock(&time_mutex);
 
 	save_epoch_setting((int64_t)unix_ts);
-	(void)flash_log_append_time_anchor(unix_ts, prev_ts, (uint8_t)src);
+	int64_t diff_s = (int64_t)unix_ts - (int64_t)prev_ts;
+
+	if (diff_s < 0) {
+		diff_s = -diff_s;
+	}
+	if (prev_ts == 0U || diff_s >= 2LL) {
+		(void)flash_log_append_time_anchor(unix_ts, prev_ts, (uint8_t)src);
+	}
 	sensor_mgr_notify_date_changed();
 	publish_now(true);
 	return 0;

@@ -107,8 +107,10 @@ static char last_peer_addr[18] = "NONE";
 
 static void ble_apply_work_fn(struct k_work *work);
 static void ble_rssi_work_fn(struct k_work *work);
+static void cts_client_work_fn(struct k_work *work);
 static K_WORK_DELAYABLE_DEFINE(ble_apply_work, ble_apply_work_fn);
 static K_WORK_DELAYABLE_DEFINE(ble_rssi_work, ble_rssi_work_fn);
+static K_WORK_DELAYABLE_DEFINE(cts_client_work, cts_client_work_fn);
 
 /* =========================================================================
  * Standard Bluetooth SIG Current Time Service (0x1805 / 0x2A2B)
@@ -187,6 +189,8 @@ static ssize_t cts_write_cb(struct bt_conn *conn, const struct bt_gatt_attr *att
 	if (apply_cts_payload((const uint8_t *)buf, len) != 0) {
 		return BT_GATT_ERR(BT_ATT_ERR_VALUE_NOT_ALLOWED);
 	}
+	/* Companion app pushed CTS directly; cancel fallback GATT client discovery */
+	(void)k_work_cancel_delayable(&cts_client_work);
 	return len;
 }
 
@@ -215,6 +219,7 @@ static ssize_t lti_write_cb(struct bt_conn *conn, const struct bt_gatt_attr *att
 	if (apply_lti_payload((const uint8_t *)buf, len) != 0) {
 		return BT_GATT_ERR(BT_ATT_ERR_VALUE_NOT_ALLOWED);
 	}
+	(void)k_work_cancel_delayable(&cts_client_work);
 	return len;
 }
 
@@ -254,6 +259,7 @@ static struct bt_uuid_128 hasio_log_uuid   = BT_UUID_INIT_128(HASIO_LOG_CHRC_UUI
 static bool hasio_telem_notify_en;
 static bool hasio_log_notify_en;
 static bool log_sync_active;
+static bool log_sync_needs_init;
 static uint32_t log_sync_min_seq;
 static uint32_t log_sync_file_idx;
 static uint32_t log_sync_file_offset;
@@ -339,6 +345,7 @@ static void hasio_log_ccc_changed(const struct bt_gatt_attr *attr, uint16_t valu
 	hasio_log_notify_en = (value == BT_GATT_CCC_NOTIFY);
 	if (!hasio_log_notify_en) {
 		log_sync_active = false;
+		log_sync_needs_init = false;
 		(void)k_work_cancel_delayable(&hasio_log_sync_work);
 	}
 }
@@ -413,10 +420,23 @@ static void hasio_log_sync_work_fn(struct k_work *work)
 
 	if (conn == NULL || !hasio_log_notify_en || !log_sync_active) {
 		log_sync_active = false;
+		log_sync_needs_init = false;
 		if (conn != NULL) {
 			bt_conn_unref(conn);
 		}
 		return;
+	}
+
+	if (log_sync_needs_init) {
+		log_sync_needs_init = false;
+		(void)flash_log_flush();
+		flash_log_find_sync_start(log_sync_min_seq,
+					  &log_sync_file_idx,
+					  &log_sync_file_offset);
+		printk("[BLE][HASIO] Starting log sync from seq >= %u (file=%u, off=%u)\n",
+		       (unsigned int)log_sync_min_seq,
+		       (unsigned int)log_sync_file_idx,
+		       (unsigned int)log_sync_file_offset);
 	}
 
 	char line[240];
@@ -549,16 +569,11 @@ static ssize_t hasio_cmd_write_cb(struct bt_conn *conn, const struct bt_gatt_att
 		if (cmd[4] == ':') {
 			min_seq = (uint32_t)strtoul(cmd + 5, NULL, 10);
 		}
-		(void)flash_log_flush();
 		log_sync_min_seq = min_seq;
-		flash_log_find_sync_start(min_seq, &log_sync_file_idx, &log_sync_file_offset);
 		log_sync_sent_count = 0U;
+		log_sync_needs_init = true;
 		log_sync_active = true;
-		printk("[BLE][HASIO] Starting log sync from seq >= %u (file=%u, off=%u)\n",
-		       (unsigned int)min_seq,
-		       (unsigned int)log_sync_file_idx,
-		       (unsigned int)log_sync_file_offset);
-		(void)k_work_reschedule(&hasio_log_sync_work, K_MSEC(15));
+		(void)k_work_reschedule(&hasio_log_sync_work, K_MSEC(5));
 	}
 
 	return len;
@@ -678,8 +693,6 @@ static void cts_client_work_fn(struct k_work *work)
 	}
 	bt_conn_unref(conn);
 }
-
-static K_WORK_DELAYABLE_DEFINE(cts_client_work, cts_client_work_fn);
 
 /* =========================================================================
  * BLE State Machine & Connection Management
@@ -926,8 +939,8 @@ static void on_bt_connected(struct bt_conn *conn, uint8_t err)
 	/* Start periodic RSSI sampling while connected */
 	(void)k_work_reschedule(&ble_rssi_work, K_MSEC(100));
 
-	/* Query peer for Current Time Service (0x1805 / 0x2A2B) after link settles */
-	(void)k_work_reschedule(&cts_client_work, K_MSEC(400));
+	/* Fallback GATT Client CTS discovery if peer doesn't push 0x2A2B within 2.5s */
+	(void)k_work_reschedule(&cts_client_work, K_MSEC(2500));
 
 	/* If user switched mode to ON or OFF right as connection completed, apply cleanly */
 	if (target_mode != WATCH_BLE_MODE_ADV) {

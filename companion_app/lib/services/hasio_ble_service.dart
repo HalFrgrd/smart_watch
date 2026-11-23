@@ -129,12 +129,32 @@ class HasioBleService extends ChangeNotifier {
 
   Future<void> _handleNativeMediaState(Map<dynamic, dynamic> map) async {
     if (_hasioCmdChar == null) return;
+    final hasMedia = (map['hasMedia'] as bool?) ?? false;
+    final forceArt = (map['forceArt'] as bool?) ?? false;
+
+    if (!hasMedia) {
+      if (_lastMediaWire != 'MEDIA_CLEAR' || forceArt) {
+        _lastMediaWire = 'MEDIA_CLEAR';
+        _lastSentArtHash = 0;
+        try {
+          await _hasioCmdChar!.write(
+            utf8.encode('MEDIA_CLEAR'),
+            withoutResponse: true,
+          );
+          _log('MEDIA', 'Cleared watch media screen (no active media session)');
+        } catch (e) {
+          _log('ERR', 'MEDIA_CLEAR write failed: $e');
+        }
+      }
+      return;
+    }
+
     final playing = (map['playing'] as bool?) ?? false;
     final volPct = (map['volPct'] as int?) ?? 50;
     final posSec = (map['posSec'] as int?) ?? 0;
     final durSec = (map['durSec'] as int?) ?? 0;
     final app = ((map['app'] as String?) ?? 'Media').replaceAll('|', '/').trim();
-    final title = ((map['title'] as String?) ?? 'No Track Playing')
+    final title = ((map['title'] as String?) ?? '')
         .replaceAll('|', '/')
         .replaceAll('\n', ' ')
         .trim();
@@ -142,7 +162,6 @@ class HasioBleService extends ChangeNotifier {
         .replaceAll('|', '/')
         .replaceAll('\n', ' ')
         .trim();
-    final forceArt = (map['forceArt'] as bool?) ?? false;
     final artBytes = map['artBytes'] as Uint8List?;
 
     var wire =
@@ -171,6 +190,14 @@ class HasioBleService extends ChangeNotifier {
         _lastSentArtHash = hash;
         unawaited(_streamAlbumArt72x72(artBytes));
       }
+    } else if (_lastSentArtHash != -1 || forceArt) {
+      _lastSentArtHash = -1;
+      try {
+        await _hasioCmdChar!.write(
+          utf8.encode('ART_CLEAR'),
+          withoutResponse: true,
+        );
+      } catch (_) {}
     }
   }
 

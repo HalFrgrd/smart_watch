@@ -6,6 +6,7 @@
  */
 
 #include "ui/gfx.h"
+#include <zephyr/kernel.h>
 #include <zephyr/sys/util.h>
 
 void gfx_clear(uint8_t color)
@@ -69,12 +70,17 @@ void gfx_draw_battery_icon(uint16_t x, uint16_t y, int soc_pct, bool charging)
 {
 	soc_pct = CLAMP(soc_pct, 0, 100);
 
-	/* 20x11 body + 2x5 positive terminal nub (total 22x11 px) */
-	gfx_draw_rect(x, y, 20U, 11U, 1U, LPM_BLACK);
-	lpm_fb_fill_rect((uint16_t)(x + 1U), (uint16_t)(y + 1U), 18U, 9U, LPM_WHITE);
-	lpm_fb_fill_rect((uint16_t)(x + 20U), (uint16_t)(y + 3U), 2U, 5U, LPM_BLACK);
+	/* 26x15 body + 2x7 positive terminal nub (total 28x15 px) */
+	gfx_draw_rect(x, y, 26U, 15U, 1U, LPM_BLACK);
+	lpm_fb_fill_rect((uint16_t)(x + 1U), (uint16_t)(y + 1U), 24U, 13U, LPM_WHITE);
+	lpm_fb_fill_rect((uint16_t)(x + 26U), (uint16_t)(y + 4U), 2U, 7U, LPM_BLACK);
 
-	uint16_t fill_w = (uint16_t)((soc_pct * 16 + 50) / 100);
+	const uint16_t inner_x = (uint16_t)(x + 2U);
+	const uint16_t inner_y = (uint16_t)(y + 2U);
+	const uint16_t inner_w = 22U;
+	const uint16_t inner_h = 11U;
+
+	uint16_t fill_w = (uint16_t)((soc_pct * (int)inner_w + 50) / 100);
 
 	if (soc_pct > 0 && fill_w == 0U) {
 		fill_w = 1U;
@@ -91,7 +97,63 @@ void gfx_draw_battery_icon(uint16_t x, uint16_t y, int soc_pct, bool charging)
 	}
 
 	if (fill_w > 0U) {
-		lpm_fb_fill_rect((uint16_t)(x + 2U), (uint16_t)(y + 2U), fill_w, 7U, bar_color);
+		lpm_fb_fill_rect(inner_x, inner_y, fill_w, inner_h, bar_color);
+	}
+
+	if (charging) {
+		/*
+		 * Animated energy particles streaming left -> right across the 22x11 interior:
+		 * bright white glints over the cyan fill, crisp blue-headed cyan streaks over white.
+		 */
+		static const struct {
+			uint8_t y_off;    /* 0..10 vertical lane */
+			uint8_t phase;    /* starting X phase */
+			uint8_t period;   /* wrap length (> 22 for natural spacing) */
+			uint8_t speed_x2; /* half-pixels per 75 ms frame */
+			uint8_t len;      /* horizontal streak length (1..3 px) */
+			uint8_t h;        /* vertical thickness (1..2 px) */
+		} particles[] = {
+			{ 0U, 21U, 29U, 2U, 1U, 1U },
+			{ 1U,  0U, 26U, 2U, 2U, 1U },
+			{ 2U, 16U, 25U, 3U, 1U, 1U },
+			{ 3U,  8U, 28U, 3U, 2U, 2U },
+			{ 5U,  3U, 24U, 4U, 3U, 1U },
+			{ 6U, 19U, 27U, 2U, 2U, 2U },
+			{ 8U, 12U, 26U, 3U, 2U, 1U },
+			{ 9U,  1U, 23U, 4U, 2U, 1U },
+			{ 10U, 9U, 28U, 2U, 1U, 1U },
+		};
+
+		uint32_t tick = (uint32_t)(k_uptime_get() / 75LL);
+
+		for (size_t i = 0U; i < ARRAY_SIZE(particles); i++) {
+			uint32_t travel = (tick * (uint32_t)particles[i].speed_x2) / 2U;
+			int32_t head_x = (int32_t)((travel + particles[i].phase) %
+						   particles[i].period) - 1;
+
+			for (uint8_t k = 0U; k < particles[i].len; k++) {
+				int32_t px_off = head_x - (int32_t)k;
+
+				if (px_off < 0 || px_off >= (int32_t)inner_w) {
+					continue;
+				}
+				bool in_fill = ((uint16_t)px_off < fill_w);
+				uint8_t col = in_fill
+					? LPM_WHITE
+					: ((k == 0U) ? LPM_BLUE : LPM_CYAN);
+
+				for (uint8_t dy = 0U; dy < particles[i].h; dy++) {
+					uint16_t py_off = (uint16_t)(particles[i].y_off + dy);
+
+					if (py_off < inner_h) {
+						lpm_fb_set_pixel(
+							(uint16_t)(inner_x + (uint16_t)px_off),
+							(uint16_t)(inner_y + py_off),
+							col);
+					}
+				}
+			}
+		}
 	}
 }
 

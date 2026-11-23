@@ -90,15 +90,15 @@ void ui_draw_status_bar(const struct watch_ble_msg *ble,
 		draw_muted_speaker_icon(usb_drawn ? 85U : 64U, 6U);
 	}
 
-	/* 3. Right: Battery SoC % + 22x11 Battery Icon */
+	/* 3. Right: Battery SoC % + 28x15 Battery Icon */
 	char bat_buf[8];
 
 	snprintf(bat_buf, sizeof(bat_buf), "%d%%", soc_int);
 	uint16_t bat_w = ui_text_width(bat_buf, 1U);
-	uint16_t bat_x = (bat_w < 147U) ? (uint16_t)(147U - bat_w) : 80U;
+	uint16_t bat_x = (bat_w < 141U) ? (uint16_t)(141U - bat_w) : 98U;
 
 	ui_draw_text(bat_x, 7U, bat_buf, LPM_BLACK, LPM_WHITE, 1U);
-	gfx_draw_battery_icon(150U, 5U, soc_int, charging);
+	gfx_draw_battery_icon(144U, 3U, soc_int, charging);
 }
 
 void ui_draw_backlight_time_popup(void)

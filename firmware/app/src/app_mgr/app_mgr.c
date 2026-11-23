@@ -33,6 +33,7 @@
 #define UI_THREAD_STACK_SIZE 4096
 #define UI_THREAD_PRIORITY   5
 #define MIN_60FPS_PERIOD_US  16667U
+#define CHG_ANIM_PERIOD_MS   75U
 
 ZBUS_MSG_SUBSCRIBER_DEFINE(ui_evt_sub);
 
@@ -40,6 +41,7 @@ struct app_smf_obj {
 	struct smf_ctx ctx;
 	enum watch_power_state state_id;
 	bool vbus_present;
+	bool charging;
 	int64_t last_activity_ms;
 };
 
@@ -56,6 +58,15 @@ static bool force_full_flush = true;
 static bool last_bl_popup_on;
 static bool last_notif_on;
 static int64_t last_vcom_flip_ms;
+static uint32_t last_chg_anim_frame;
+
+static bool is_power_charging(const struct watch_power_msg *pwr)
+{
+	return (pwr != NULL) && pwr->vbus_present &&
+	       (pwr->chg_state == WATCH_CHG_TRICKLE ||
+		pwr->chg_state == WATCH_CHG_CC ||
+		pwr->chg_state == WATCH_CHG_CV);
+}
 
 K_THREAD_STACK_DEFINE(ui_thread_stack, UI_THREAD_STACK_SIZE);
 static struct k_thread ui_thread_data;
@@ -258,6 +269,7 @@ static void handle_zbus_message(const struct zbus_channel *chan,
 
 	if (chan == &chan_power) {
 		smf_obj.vbus_present = msg->power.vbus_present;
+		smf_obj.charging = is_power_charging(&msg->power);
 		evt.kind = WATCH_EVT_POWER;
 		evt.data = msg;
 	} else if (chan == &chan_ble) {
@@ -305,6 +317,8 @@ static void render_and_flush_now(void)
 	int64_t now_ms = k_uptime_get();
 	bool flip_vcom = false;
 
+	last_chg_anim_frame = (uint32_t)(now_ms / (int64_t)CHG_ANIM_PERIOD_MS);
+
 	if ((now_ms - last_vcom_flip_ms) >= 250) {
 		flip_vcom = true;
 		last_vcom_flip_ms = now_ms;
@@ -329,10 +343,14 @@ static k_timeout_t compute_event_sleep_timeout(void)
 	    smf_obj.state_id != WATCH_POWER_WATCHFACE_IDLE) {
 		return K_NO_WAIT;
 	}
+
+	bool has_limit = false;
+	uint32_t min_wait_ms = UINT32_MAX;
 	uint32_t notif_rem = notif_popup_remaining_ms();
 
 	if (notif_rem > 0U) {
-		return K_MSEC(notif_rem + 5U);
+		min_wait_ms = notif_rem + 5U;
+		has_limit = true;
 	}
 	if (smf_obj.state_id == WATCH_POWER_ACTIVE && !notif_popup_is_active()) {
 		uint32_t timeout_ms = (active_app != NULL && active_app->inactivity_timeout_ms > 0U)
@@ -343,9 +361,35 @@ static k_timeout_t compute_event_sleep_timeout(void)
 		if (elapsed >= (int64_t)timeout_ms) {
 			return K_NO_WAIT;
 		}
-		return K_MSEC((uint32_t)((int64_t)timeout_ms - elapsed) + 5U);
+		uint32_t act_rem = (uint32_t)((int64_t)timeout_ms - elapsed) + 5U;
+
+		if (act_rem < min_wait_ms) {
+			min_wait_ms = act_rem;
+			has_limit = true;
+		}
 	}
-	/* In WATCHFACE_IDLE and event-driven USB_DOCKED screens, sleep 0% CPU until zbus event */
+	if (smf_obj.charging) {
+		int64_t now_ms = k_uptime_get();
+		uint32_t chg_frame = (uint32_t)(now_ms / (int64_t)CHG_ANIM_PERIOD_MS);
+
+		if (chg_frame != last_chg_anim_frame) {
+			return K_NO_WAIT;
+		}
+		uint32_t into_ms = (uint32_t)(now_ms % (int64_t)CHG_ANIM_PERIOD_MS);
+		uint32_t chg_rem = (uint32_t)CHG_ANIM_PERIOD_MS - into_ms;
+
+		if (chg_rem == 0U) {
+			chg_rem = CHG_ANIM_PERIOD_MS;
+		}
+		if (chg_rem < min_wait_ms) {
+			min_wait_ms = chg_rem;
+			has_limit = true;
+		}
+	}
+	if (has_limit) {
+		return K_MSEC(min_wait_ms);
+	}
+	/* In WATCHFACE_IDLE and static non-charging USB_DOCKED screens, sleep 0% CPU until zbus event */
 	return K_FOREVER;
 }
 
@@ -361,6 +405,7 @@ static void ui_app_thread_entry(void *p1, void *p2, void *p3)
 
 	power_mgr_get_snapshot(&boot_pwr);
 	smf_obj.vbus_present = boot_pwr.vbus_present;
+	smf_obj.charging = is_power_charging(&boot_pwr);
 	smf_obj.last_activity_ms = k_uptime_get();
 
 	switch_to_app(0U);
@@ -406,6 +451,14 @@ static void ui_app_thread_entry(void *p1, void *p2, void *p3)
 		    feedback_mgr_is_backlight_popup_on() != last_bl_popup_on) {
 			needs_redraw = true;
 		}
+		if (smf_obj.charging) {
+			uint32_t chg_frame =
+				(uint32_t)(k_uptime_get() / (int64_t)CHG_ANIM_PERIOD_MS);
+
+			if (chg_frame != last_chg_anim_frame) {
+				needs_redraw = true;
+			}
+		}
 
 		bool continuous_anim = (!notif_popup_is_active() &&
 					active_app != NULL &&
@@ -433,7 +486,12 @@ static void ui_app_thread_entry(void *p1, void *p2, void *p3)
 				}
 			}
 		} else if (continuous_anim) {
-			k_msleep((int32_t)active_app->active_tick_ms);
+			uint32_t tick_ms = active_app->active_tick_ms;
+
+			if (smf_obj.charging && tick_ms > CHG_ANIM_PERIOD_MS) {
+				tick_ms = CHG_ANIM_PERIOD_MS;
+			}
+			k_msleep((int32_t)tick_ms);
 		}
 	}
 }

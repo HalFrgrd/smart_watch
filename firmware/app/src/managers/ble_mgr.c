@@ -530,6 +530,12 @@ static ssize_t hasio_cmd_write_cb(struct bt_conn *conn, const struct bt_gatt_att
 		notif_popup_show_wire(cmd + 6);
 		(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
 		(void)k_work_reschedule(&hasio_telem_work, K_MSEC(20));
+	} else if (strncmp(cmd, "MEDIA_CLEAR", 11) == 0) {
+		media_app_clear();
+		(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
+	} else if (strncmp(cmd, "ART_CLEAR", 9) == 0) {
+		media_app_clear_art();
+		(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
 	} else if (strncmp(cmd, "MEDIA:", 6) == 0) {
 		media_app_handle_wire_meta(cmd + 6);
 		(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
@@ -939,6 +945,7 @@ static void on_bt_disconnected(struct bt_conn *conn, uint8_t reason)
 	ARG_UNUSED(reason);
 
 	(void)k_work_cancel_delayable(&cts_client_work);
+	media_app_clear();
 
 	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
 	if (active_conn != NULL) {

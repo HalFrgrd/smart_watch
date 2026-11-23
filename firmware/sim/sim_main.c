@@ -622,7 +622,14 @@ int main(int argc, char **argv)
 			dirty = true;
 		}
 
-		bool continuous = (cur_app != NULL && cur_app->active_tick_ms > 0U);
+		struct watch_power_msg sim_pwr;
+
+		power_mgr_get_snapshot(&sim_pwr);
+		bool sim_charging = sim_pwr.vbus_present &&
+				    (sim_pwr.chg_state == WATCH_CHG_TRICKLE ||
+				     sim_pwr.chg_state == WATCH_CHG_CC ||
+				     sim_pwr.chg_state == WATCH_CHG_CV);
+		bool continuous = (cur_app != NULL && cur_app->active_tick_ms > 0U) || sim_charging;
 
 		if ((continuous || dirty) && cur_app != NULL && cur_app->on_render != NULL) {
 			if (notif_popup_is_active()) {

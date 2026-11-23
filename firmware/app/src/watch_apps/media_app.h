@@ -22,7 +22,11 @@ void media_app_handle_wire_meta(const char *payload);
 /* Ingest binary album art chunk: [0..2]="ART", [3]=start_row, [4..]=packed 36B rows */
 void media_app_handle_art_chunk(const uint8_t *data, size_t len);
 
-/* Load procedural dithered sample album art (used in simulator & before first BLE sync) */
+/* Clear all media metadata and album art when disconnected or when no session is active */
+void media_app_clear(void);
+void media_app_clear_art(void);
+
+/* Load procedural dithered sample album art (used in desktop simulator) */
 void media_app_load_demo_state(void);
 
 #endif /* SMARTWATCH_WATCH_APPS_MEDIA_APP_H_ */

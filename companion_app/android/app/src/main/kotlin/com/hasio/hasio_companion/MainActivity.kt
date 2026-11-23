@@ -217,20 +217,27 @@ class MainActivity : FlutterActivity() {
             .coerceAtLeast(0L) / 1000L).toInt()
 
         val appName = resolvePlayerName(ctrl?.packageName ?: "")
-        val title = (meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
+        val rawTitle = (meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
             ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
-            ?: if (ctrl != null) "Unknown Track" else "No Track Playing").trim()
+            ?: "").trim()
+        val hasMedia = ctrl != null && rawTitle.isNotEmpty()
+        val title = rawTitle
         val artist = (meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)
             ?: meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
             ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
-            ?: if (ctrl != null) appName else "Open player on phone").trim()
+            ?: "").trim()
 
-        val artBmp = meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-            ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
-            ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+        val artBmp = if (hasMedia) {
+            meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+                ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+                ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+        } else {
+            null
+        }
         val artBytes = if (artBmp != null) ditherBitmapToWatch72x72(artBmp) else null
 
         val payload = HashMap<String, Any>()
+        payload["hasMedia"] = hasMedia
         payload["playing"] = playing
         payload["volPct"] = volPct
         payload["posSec"] = posSec

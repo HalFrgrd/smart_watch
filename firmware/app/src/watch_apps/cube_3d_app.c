@@ -48,6 +48,7 @@ static float int_ex, int_ey, int_ez;
 static float yaw_zero_rad;
 static bool quat_seeded;
 static bool request_yaw_zero;
+static bool use_mag = true;
 static uint32_t prev_imu_cyc;
 static int64_t last_text_ms;
 static int64_t fps_win_start_ms;
@@ -157,12 +158,21 @@ static void cube_on_enter(void)
 
 static bool cube_on_input(const struct watch_input_msg *input)
 {
-	if (input->type == WATCH_INPUT_SHORT_PRESS &&
-	    (input->button == WATCH_BTN_SW1_TOP_RIGHT ||
-	     input->button == WATCH_BTN_SW3_BOTTOM_LEFT)) {
-		request_yaw_zero = true;
-		feedback_mgr_click();
-		return true;
+	if (input->type == WATCH_INPUT_SHORT_PRESS) {
+		if (input->button == WATCH_BTN_SW1_TOP_RIGHT) {
+			use_mag = !use_mag;
+			/* Clear gyro-bias integrators so any mag-induced wind-up doesn't spin 6-DOF */
+			int_ex = 0.0f;
+			int_ey = 0.0f;
+			int_ez = 0.0f;
+			feedback_mgr_click();
+			return true;
+		}
+		if (input->button == WATCH_BTN_SW3_BOTTOM_LEFT) {
+			request_yaw_zero = true;
+			feedback_mgr_click();
+			return true;
+		}
 	}
 	return false;
 }
@@ -247,7 +257,7 @@ static void cube_on_render(enum watch_power_state pwr_state)
 			ez += (axn * vy - ayn * vx) * 2.5f;
 		}
 
-		if (has_mag && mag_cal_ready) {
+		if (use_mag && has_mag && mag_cal_ready) {
 			float mnorm = sqrtf(mx * mx + my * my + mz * mz);
 
 			if (mnorm > 8.0f && mnorm < 120.0f) {
@@ -431,6 +441,13 @@ static void cube_on_render(enum watch_power_state pwr_state)
 		fps_win_start_ms = now_ms;
 		fps_win_frames = 0U;
 	}
+
+	/* Top-left AHRS mode badge (`9DOF` = BMI270+BMM150, `6DOF` = BMI270-only) */
+	const char *mode_label = use_mag ? "9DOF" : "6DOF";
+	uint8_t mode_fill = use_mag ? (mag_cal_ready ? LPM_GREEN : LPM_YELLOW) : LPM_CYAN;
+
+	gfx_fill_chamfer_box(10U, 3U, 31U, 15U, mode_fill, LPM_BLACK);
+	ui_draw_text(14U, 7U, mode_label, LPM_BLACK, mode_fill, 1U);
 
 	/* Top-right FPS readout */
 	ui_draw_text(136U, 4U, text_fps, LPM_BLACK, LPM_WHITE, 1U);

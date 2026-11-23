@@ -487,7 +487,7 @@ int main(int argc, char **argv)
 
 	printf("\n=== SmartWatch rev13 Desktop UI Simulator ===\n");
 	printf("  Q (tap/hold)      : Top-Left  SW_2 (Settings Up / Hold=5s BL / Picker +)\n");
-	printf("  E                 : Top-Right SW_1 (Settings Toggle / Picker OK / Cube Center)\n");
+	printf("  E                 : Top-Right SW_1 (Settings Toggle / Picker OK / Cube Mag Toggle)\n");
 	printf("  A (tap/hold)      : Bot-Left  SW_3 (Settings Down / Picker - / Cube Center)\n");
 	printf("  D                 : Bot-Right SW_4 (Cycle Screen / Picker OK)\n");
 	printf("  U=USB  C=BLE Conn  [ / ]=Battery%%  G=Charger  T=+1min  W=BMI Evt  L=Light  M=Tune  S=Mute  Space=Spin  P=Snap\n\n");

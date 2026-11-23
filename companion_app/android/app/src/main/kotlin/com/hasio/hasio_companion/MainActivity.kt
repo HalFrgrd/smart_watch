@@ -747,9 +747,18 @@ class MainActivity : FlutterActivity() {
         )
 
         val indices = IntArray(outW * outH)
-        val compPx = IntArray(outW * outH)
+        val waterMask = BooleanArray(outW * outH)
         var rainNowPixels = 0
         var rainFcstPixels = 0
+
+        // Pre-classify blue water pixels in OpenStreetMap PNG tiles (#AAD3DF)
+        for (i in 0 until (outW * outH)) {
+            val mp = mapPx[i]
+            val mr = Color.red(mp)
+            val mg = Color.green(mp)
+            val mb = Color.blue(mp)
+            waterMask[i] = (mb - mr >= 18) && (mb >= 180) && (mg >= 170)
+        }
 
         for (y in 0 until outH) {
             for (x in 0 until outW) {
@@ -759,34 +768,30 @@ class MainActivity : FlutterActivity() {
                 val mg = Color.green(mp)
                 val mb = Color.blue(mp)
                 val luma = (mr * 299 + mg * 587 + mb * 114) / 1000
+                val maxC = maxOf(mr, maxOf(mg, mb))
+                val minC = minOf(mr, minOf(mg, mb))
+                val chroma = maxC - minC
 
-                // 1. Classify CartoDB Positron basemap pixel into crisp MIP colors
-                //    - Dark roads/borders/coastlines -> LPM_BLACK
-                //    - Cool water (#D4DADC / #CAD2D3: B > R & slightly darker) -> subtle CYAN/WHITE stipple
-                //    - Land -> crisp LPM_WHITE
-                var colIdx: Int
-                val isWater = (mb - mr >= 2) && (luma in 180..226)
-                val isRoadOrBorder = luma < 204 && !isWater
-                val isCoastEdge = if (x > 0 && y > 0) {
-                    val leftP = mapPx[i - 1]
-                    val upP = mapPx[i - outW]
-                    val leftWater = (Color.blue(leftP) - Color.red(leftP) >= 2) &&
-                            ((Color.red(leftP) * 299 + Color.green(leftP) * 587 + Color.blue(leftP) * 114) / 1000 in 180..226)
-                    val upWater = (Color.blue(upP) - Color.red(upP) >= 2) &&
-                            ((Color.red(upP) * 299 + Color.green(upP) * 587 + Color.blue(upP) * 114) / 1000 in 180..226)
-                    (isWater != leftWater) || (isWater != upWater)
-                } else {
-                    false
+                // 1. Dark Inky-Frame-style MIP basemap (no city labels):
+                //    - Land -> deep LPM_BLACK
+                //    - Water (Thames/estuary/sea) -> deep LPM_BLUE/LPM_BLACK stipple
+                //    - Motorways -> bright solid LPM_WHITE
+                //    - Secondary / A-roads (one level finer) -> delicate LPM_WHITE/LPM_BLACK spiderweb
+                val isWater = waterMask[i]
+                val isCoastEdge = (x > 0 && waterMask[i - 1] != isWater) ||
+                        (y > 0 && waterMask[i - outW] != isWater)
+                val isMotorway = !isWater && luma < 185 &&
+                        ((mr - mb >= 35) || (mr - mg >= 35)) && chroma >= 35
+                val isARoad = !isWater && !isMotorway &&
+                        (mr >= mb + 18) && (mr >= mg + 2) && luma < 246 && chroma >= 22
+
+                var colIdx = when {
+                    isWater -> if (bayer4[y and 3][x and 3] < 10) 1 else 0 // deep blue-black water
+                    isCoastEdge -> 1 // LPM_BLUE shoreline
+                    isMotorway -> 7 // LPM_WHITE motorways
+                    isARoad -> if (((x + y) and 1) == 0) 7 else 0 // fine white A-road web
+                    else -> 0 // LPM_BLACK land
                 }
-
-                colIdx = when {
-                    isCoastEdge || isRoadOrBorder -> 0 // LPM_BLACK
-                    isWater -> if (bayer4[y and 3][x and 3] < 3) 3 else 7 // subtle LPM_CYAN stipple on LPM_WHITE
-                    else -> 7 // LPM_WHITE
-                }
-
-                // Start pre-quantized composite from basemap
-                var compArgb = mp
 
                 // 2. Two-layer Rainbow.ai dbz_u8 precipitation overlay (matches rain_radar/server/main.py):
                 //    - Layer A: 'now' precipitation flattened to light intensity (LPM_GREEN)
@@ -797,10 +802,9 @@ class MainActivity : FlutterActivity() {
                 if (na > 0 && nowInt >= 22) {
                     rainNowPixels++
                     colIdx = 2 // LPM_GREEN (light "now" rain footprint)
-                    compArgb = Color.rgb(110, 220, 130)
                 }
 
-                //    - Layer B: '+30 min' forecast drawn on top with full intensity color ramp
+                //    - Layer B: '+30 min' forecast drawn on top with vivid rain_radar color ramp
                 val fp = fcstPx[i]
                 val fa = Color.alpha(fp)
                 val fr = Color.red(fp)
@@ -808,49 +812,38 @@ class MainActivity : FlutterActivity() {
                 val fcstInt = fr and 127
                 if (fa > 0 && fcstInt >= 22) {
                     rainFcstPixels++
-                    if (fcstSnow) {
-                        colIdx = if (((x + y) and 1) == 0) 5 else 7 // Magenta/White snow stipple
-                        compArgb = Color.rgb(220, 170, 235)
+                    colIdx = if (fcstSnow) {
+                        if (((x + y) and 1) == 0) 7 else 3 // White/Cyan snow stipple on dark map
                     } else {
-                        colIdx = when {
-                            fcstInt < 35 -> 2 // LPM_GREEN  (light)
-                            fcstInt < 55 -> 1 // LPM_BLUE   (moderate)
-                            fcstInt < 80 -> 6 // LPM_YELLOW (heavy)
+                        when {
+                            fcstInt < 32 -> 2 // LPM_GREEN  (light)
+                            fcstInt < 45 -> 3 // LPM_CYAN   (light-moderate)
+                            fcstInt < 60 -> 1 // LPM_BLUE   (moderate)
+                            fcstInt < 82 -> 6 // LPM_YELLOW (heavy)
                             fcstInt < 105 -> 4 // LPM_RED   (very heavy)
                             else -> 5          // LPM_MAGENTA (extreme)
                         }
-                        compArgb = mipPreviewArgb[colIdx]
                     }
                 }
 
                 indices[i] = colIdx
-                compPx[i] = compArgb
             }
         }
 
-        // 3. Draw crisp location crosshair/dot at phone GPS center (centerX, centerY)
+        // 3. Draw crisp red GPS location pin with thin white outline (matches Inky Frame)
         fun setDot(px: Int, py: Int, idx: Int) {
             if (px in 0 until outW && py in 0 until outH) {
                 indices[py * outW + px] = idx
-                compPx[py * outW + px] = mipPreviewArgb[idx]
             }
         }
-        for (dy in -4..4) {
-            for (dx in -4..4) {
+        for (dy in -3..3) {
+            for (dx in -3..3) {
                 val d2 = dx * dx + dy * dy
                 when {
-                    d2 <= 2 -> setDot(centerX + dx, centerY + dy, 4) // LPM_RED core
-                    d2 <= 6 -> setDot(centerX + dx, centerY + dy, 0) // LPM_BLACK ring
-                    d2 <= 13 -> setDot(centerX + dx, centerY + dy, 7) // LPM_WHITE halo
+                    d2 <= 4 -> setDot(centerX + dx, centerY + dy, 4) // LPM_RED core
+                    d2 <= 9 -> setDot(centerX + dx, centerY + dy, 7) // crisp thin LPM_WHITE ring
                 }
             }
-        }
-        // Subtle 2px cardinal ticks outside the halo
-        for (d in 5..6) {
-            setDot(centerX + d, centerY, 0)
-            setDot(centerX - d, centerY, 0)
-            setDot(centerX, centerY + d, 0)
-            setDot(centerX, centerY - d, 0)
         }
 
         // 4. Pack 2 pixels/byte (low nibble = even x, high nibble = odd x) matching media_app.c ART format

@@ -89,9 +89,9 @@ class HasioWeatherService extends ChangeNotifier {
   static const String _keyPirateWeather = 'pirate_weather_api_key';
   static const String _keyRainbowAi = 'rainbow_ai_api_key';
   static const String _prefCachedForecast = 'hasio_cached_weather_forecast';
-  static const String _prefCachedRadarPreview = 'hasio_cached_radar_preview_b64';
-  static const String _prefCachedRadarPacked = 'hasio_cached_radar_packed_b64';
-  static const String _prefCachedRadarMeta = 'hasio_cached_radar_meta';
+  static const String _prefCachedRadarPreview = 'hasio_cached_radar_preview_v3_b64';
+  static const String _prefCachedRadarPacked = 'hasio_cached_radar_packed_v3_b64';
+  static const String _prefCachedRadarMeta = 'hasio_cached_radar_meta_v3';
 
   static const int radarWidth = 176;
   static const int radarHeight = 152;
@@ -381,7 +381,10 @@ class HasioWeatherService extends ChangeNotifier {
     client.connectionTimeout = timeout;
     try {
       final req = await client.getUrl(uri).timeout(timeout);
-      req.headers.set(HttpHeaders.userAgentHeader, 'HasioCompanion/1.0');
+      req.headers.set(
+        HttpHeaders.userAgentHeader,
+        'HasioSmartWatch/1.0 (personal smartwatch companion)',
+      );
       final resp = await req.close().timeout(timeout);
       if (allowNoContent && resp.statusCode == 204) {
         await resp.drain<void>();
@@ -564,14 +567,13 @@ class HasioWeatherService extends ChangeNotifier {
     await Future.wait(coords.map((c) async {
       final (tx, wrappedTx, ty) = c;
 
-      // 1. CartoDB Positron Light basemap (cached in memory per z/x/y)
-      final mapKey = '$radarZoom/$wrappedTx/$ty';
+      // 1. OpenStreetMap lossless PNG basemap (free, crisp river/estuary + fine A-road web, cached)
+      final mapKey = 'osm/$radarZoom/$wrappedTx/$ty';
       Uint8List? mapBytes = _mapTileCache[mapKey];
       if (mapBytes == null) {
-        final sub = ['a', 'b', 'c'][(wrappedTx + ty) % 3];
         final mapUri = Uri.https(
-          '$sub.basemaps.cartocdn.com',
-          '/light_nolabels/$radarZoom/$wrappedTx/$ty.png',
+          'tile.openstreetmap.org',
+          '/$radarZoom/$wrappedTx/$ty.png',
         );
         try {
           mapBytes = await _httpGetBytes(mapUri);

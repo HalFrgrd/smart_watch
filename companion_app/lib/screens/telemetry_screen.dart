@@ -37,8 +37,10 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
     final sensorPts = allRecords
         .where((r) =>
             r.type == 'sensor' &&
+            r.unixSec > 1700000000 &&
             (_span == TelemetrySpan.all || r.dateTime.isAfter(cutoff)))
-        .toList();
+        .toList()
+      ..sort((a, b) => a.unixSec.compareTo(b.unixSec));
 
     final drain = widget.ble.computeDischargeStats(_span.duration);
 

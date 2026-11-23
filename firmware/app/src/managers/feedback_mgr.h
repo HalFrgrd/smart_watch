@@ -89,6 +89,10 @@ void feedback_mgr_stop_buzzer_debug(void);
 /* Buzzer chimes & multi-track tune player */
 bool feedback_mgr_get_sound_enabled(void);
 void feedback_mgr_toggle_sound(void);
+void feedback_mgr_set_quiet_hours(bool enabled, uint16_t start_min, uint16_t end_min);
+void feedback_mgr_get_quiet_hours(bool *enabled_out, uint16_t *start_min_out,
+				  uint16_t *end_min_out);
+bool feedback_mgr_is_quiet_hours_active(void);
 void feedback_mgr_click(void);
 void feedback_mgr_chirp(void);
 void feedback_mgr_play_morning_mood(void);

@@ -171,6 +171,7 @@ class HasioBleService extends ChangeNotifier {
     for (final line in cachedLines) {
       _ingestLogLine(line, persist: false);
     }
+    _sortLogRecords();
 
     // One-time migration: remove any old unauthenticated pre-L3 Android bond so 6-digit PIN pairing runs cleanly
     if (defaultTargetPlatform == TargetPlatform.android &&
@@ -854,6 +855,19 @@ class HasioBleService extends ChangeNotifier {
     }
   }
 
+  void _sortLogRecords() {
+    _logRecords.sort((a, b) {
+      if (a.unixSec > 1700000000 &&
+          b.unixSec > 1700000000 &&
+          a.unixSec != b.unixSec) {
+        return a.unixSec.compareTo(b.unixSec);
+      }
+      final seqCmp = a.seq.compareTo(b.seq);
+      if (seqCmp != 0) return seqCmp;
+      return a.bootId.compareTo(b.bootId);
+    });
+  }
+
   void _completeSyncRun({int? wireSentCount}) {
     _syncWatchdog?.cancel();
     if (_syncStartedAt != null && _syncBytesThisRun > 0) {
@@ -875,6 +889,7 @@ class HasioBleService extends ChangeNotifier {
       _syncSuccessHold = false;
       notifyListeners();
     });
+    _sortLogRecords();
     unawaited(_persistLogsToPrefs());
     notifyListeners();
   }

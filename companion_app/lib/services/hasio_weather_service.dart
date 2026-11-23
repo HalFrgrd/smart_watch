@@ -98,6 +98,7 @@ class HasioWeatherService extends ChangeNotifier {
   static const int radarZoom = 7; // ~135 km x 116 km centered on phone (1:1 tile px)
 
   final void Function(String category, String message)? onLog;
+  void Function()? onDataUpdated;
 
   String _pirateWeatherKey = '';
   String _rainbowAiKey = '';
@@ -362,6 +363,9 @@ class HasioWeatherService extends ChangeNotifier {
 
       // Emit sanitized sample data strictly to logcat (never contains API keys)
       _dumpSanitizedSampleToLogcat();
+      if (_forecast != null || _radarPacked4bpp != null) {
+        onDataUpdated?.call();
+      }
     } catch (e) {
       _lastError = _redactSecrets(e.toString());
       _log('Weather refresh failed: $_lastError', isErr: true);
@@ -660,6 +664,36 @@ class HasioWeatherService extends ChangeNotifier {
 
     _log('Rainbow.ai radar OK: z$radarZoom (${mapTiles.length} map / ${nowTiles.length} now / ${fcstTiles.length} +30m tiles), '
         'rain px now=$_rainNowPixels +30m=$_rainFcstPixels');
+  }
+
+  /// Formats compact `WEATHER:...` wire metadata for the Hasio Command BLE characteristic.
+  String? buildWatchWireMeta() {
+    final f = _forecast;
+    if (f == null) return null;
+    final t10 = (f.tempC * 10.0).round();
+    final f10 = (f.feelsLikeC * 10.0).round();
+    final hi10 = (f.highC * 10.0).round();
+    final lo10 = (f.lowC * 10.0).round();
+    final rain = f.precipProbPct.clamp(0, 100);
+    final wind = f.windKmh.round().clamp(0, 999);
+    final unixS = f.fetchedAt.millisecondsSinceEpoch ~/ 1000;
+    String clean(String s, int maxLen) {
+      final t = s.replaceAll('|', '/').replaceAll('\n', ' ').replaceAll('\r', ' ').trim();
+      return t.length > maxLen ? t.substring(0, maxLen) : t;
+    }
+
+    final icon = clean(f.icon, 22);
+    final place = clean(
+      f.placeName.isNotEmpty
+          ? f.placeName
+          : '${f.lat.toStringAsFixed(2)}, ${f.lon.toStringAsFixed(2)}',
+      24,
+    );
+    final summary = clean(
+      f.daySummary.isNotEmpty ? f.daySummary : f.currentCondition,
+      128,
+    );
+    return 'WEATHER:$t10:$f10:$hi10:$lo10:$rain:$wind:$unixS:$icon|$place|$summary';
   }
 
   /// Logs sanitized forecast + quantized watch radar payload to Android logcat (no API keys).

@@ -135,8 +135,8 @@ static void wrap_body_text(const char *body)
 	}
 }
 
-void notif_popup_show(bool urgent, const char *source,
-		      const char *title, const char *body)
+void notif_popup_show_ex(bool urgent, bool silent, const char *source,
+			 const char *title, const char *body)
 {
 	const char *src_str = (source != NULL && source[0] != '\0')
 		? source
@@ -155,12 +155,20 @@ void notif_popup_show(bool urgent, const char *source,
 	notif_active = true;
 	notif_expire_ms = urgent ? 0 : (k_uptime_get() + (int64_t)NOTIF_AUTODISMISS_MS);
 
-	/* Only beep/buzz (never turn on the LED backlight for notifications) */
-	if (urgent) {
-		feedback_mgr_start_urgent_notif();
-	} else {
-		feedback_mgr_chirp();
+	/* Only beep/buzz when not silenced (never turn on LED backlight for notifications) */
+	if (!silent) {
+		if (urgent) {
+			feedback_mgr_start_urgent_notif();
+		} else {
+			feedback_mgr_chirp();
+		}
 	}
+}
+
+void notif_popup_show(bool urgent, const char *source,
+		      const char *title, const char *body)
+{
+	notif_popup_show_ex(urgent, false, source, title, body);
 }
 
 void notif_popup_show_wire(const char *payload)
@@ -169,7 +177,11 @@ void notif_popup_show_wire(const char *payload)
 		return;
 	}
 
-	bool urgent = (payload[0] == '1');
+	uint8_t flags = (payload[0] >= '0' && payload[0] <= '3')
+		? (uint8_t)(payload[0] - '0')
+		: 0U;
+	bool urgent = (flags & 0x01U) != 0U;
+	bool silent = ((flags & 0x02U) != 0U) || feedback_mgr_is_quiet_hours_active();
 	const char *p = payload;
 
 	if (p[0] != '\0' && p[1] == ':') {
@@ -201,7 +213,7 @@ void notif_popup_show_wire(const char *payload)
 		}
 	}
 
-	notif_popup_show(urgent, src, ttl, bdy);
+	notif_popup_show_ex(urgent, silent, src, ttl, bdy);
 }
 
 void notif_popup_show_pairing_pin(uint32_t passkey)

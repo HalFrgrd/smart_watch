@@ -17,8 +17,10 @@
 /* Show an ephemeral notification (urgent=true buzzes continuously & never auto-dismisses) */
 void notif_popup_show(bool urgent, const char *source,
 		      const char *title, const char *body);
+void notif_popup_show_ex(bool urgent, bool silent, const char *source,
+			 const char *title, const char *body);
 
-/* Parse wire payload: "<urgency>:<source>|<title>|<body>" */
+/* Parse wire payload: "<flags>:<source>|<title>|<body>" (bit0=urgent, bit1=silent) */
 void notif_popup_show_wire(const char *payload);
 
 /* Display 6-digit Bluetooth SMP passkey PIN during authenticated pairing */

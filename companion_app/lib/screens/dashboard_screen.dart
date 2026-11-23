@@ -7,6 +7,7 @@ import '../models/hasio_models.dart';
 import '../services/hasio_ble_service.dart';
 import '../services/hasio_weather_service.dart';
 import '../theme/app_theme.dart';
+import 'notification_settings_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   final HasioBleService ble;
@@ -336,6 +337,38 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     onPressed: ble.openNotifListenerSettings,
                     child: const Text('Enable'),
                   ),
+          ),
+          const Divider(indent: 18, endIndent: 18),
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 18,
+              vertical: 2,
+            ),
+            leading: CircleAvatar(
+              backgroundColor: ble.isQuietHoursActiveNow
+                  ? const Color(0xFFD3E3FD)
+                  : WatchTheme.surfaceSubtle,
+              foregroundColor: ble.isQuietHoursActiveNow
+                  ? WatchTheme.plotBlue
+                  : WatchTheme.textMuted,
+              child: Icon(
+                ble.isQuietHoursActiveNow
+                    ? Icons.bedtime_outlined
+                    : Icons.tune_outlined,
+              ),
+            ),
+            title: const Text('Notification Settings'),
+            subtitle: Text(
+              '${ble.enabledNotifApps.length} ${ble.enabledNotifApps.length == 1 ? 'app' : 'apps'} allowed · ${ble.formatQuietWindowSummary()}',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => NotificationSettingsScreen(ble: ble),
+                ),
+              );
+            },
           ),
           const Divider(indent: 18, endIndent: 18),
           Padding(

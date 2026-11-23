@@ -22,6 +22,11 @@ class HasioBleService extends ChangeNotifier {
   static const String _prefKeyLastDeviceId = 'hasio_last_device_id';
   static const String _prefKeyCachedLogs = 'hasio_cached_jsonl_logs';
   static const String _prefKeySmpL3BondMigrated = 'hasio_smp_l3_bond_v1';
+  static const String _prefKeyEnabledNotifApps = 'hasio_enabled_notif_apps';
+  static const String _prefKeySeenNotifApps = 'hasio_seen_notif_apps';
+  static const String _prefKeyQuietEnabled = 'hasio_quiet_enabled';
+  static const String _prefKeyQuietStartMin = 'hasio_quiet_start_min';
+  static const String _prefKeyQuietEndMin = 'hasio_quiet_end_min';
   static const double batteryNominalCapacityMah = 180.0;
   static const MethodChannel _notifChannel =
       MethodChannel('com.hasio.hasio_companion/notifications');
@@ -30,6 +35,13 @@ class HasioBleService extends ChangeNotifier {
   bool _autoReconnect = true;
   bool _forwardPhoneNotifs = true;
   bool _notifListenerGranted = false;
+  final Set<String> _enabledNotifApps = {};
+  final Set<String> _seenNotifApps = {};
+  List<HasioInstalledApp> _installedNotifApps = [];
+  bool _loadingNotifApps = false;
+  bool _quietHoursEnabled = false;
+  int _quietStartMinutes = 22 * 60; // 22:00
+  int _quietEndMinutes = 7 * 60; // 07:00
   BluetoothDevice? _device;
   String? _savedDeviceId;
   DateTime? _lastCtsSync;
@@ -74,7 +86,10 @@ class HasioBleService extends ChangeNotifier {
   HasioTune _selectedFindTune = HasioTune.maxLoud4k;
   int _lastSentArtHash = 0;
   int _artTxGeneration = 0;
+  int _radarTxGeneration = 0;
   String _lastMediaWire = '';
+  Future<void> Function()? onConnectedWeatherPush;
+  Future<void> Function()? onWeatherSyncRequested;
   bool _wasConnected = false;
   bool _gattSetupCompletedThisConn = false;
   DateTime? _lastConnectedAt;
@@ -157,12 +172,53 @@ class HasioBleService extends ChangeNotifier {
   }
 
   HasioTune get selectedFindTune => _selectedFindTune;
+  List<HasioInstalledApp> get installedNotifApps =>
+      List.unmodifiable(_installedNotifApps);
+  bool get loadingNotifApps => _loadingNotifApps;
+  Set<String> get enabledNotifApps => Set.unmodifiable(_enabledNotifApps);
+  bool get quietHoursEnabled => _quietHoursEnabled;
+  int get quietStartMinutes => _quietStartMinutes;
+  int get quietEndMinutes => _quietEndMinutes;
+
+  bool isAppNotifEnabled(String pkg) => _enabledNotifApps.contains(pkg);
+
+  bool get isQuietHoursActiveNow {
+    if (!_quietHoursEnabled || _quietStartMinutes == _quietEndMinutes) {
+      return false;
+    }
+    final now = DateTime.now();
+    final nowMin = now.hour * 60 + now.minute;
+    if (_quietStartMinutes < _quietEndMinutes) {
+      return nowMin >= _quietStartMinutes && nowMin < _quietEndMinutes;
+    }
+    return nowMin >= _quietStartMinutes || nowMin < _quietEndMinutes;
+  }
+
+  String formatQuietWindowSummary() {
+    if (!_quietHoursEnabled) return 'Quiet off';
+    String fmt(int m) =>
+        '${((m ~/ 60) % 24).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}';
+    return 'Quiet ${fmt(_quietStartMinutes)}–${fmt(_quietEndMinutes)}';
+  }
 
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
     _autoReconnect = prefs.getBool(_prefKeyAutoReconnect) ?? true;
     _forwardPhoneNotifs = prefs.getBool(_prefKeyForwardNotifs) ?? true;
     _savedDeviceId = prefs.getString(_prefKeyLastDeviceId);
+    _quietHoursEnabled = prefs.getBool(_prefKeyQuietEnabled) ?? false;
+    _quietStartMinutes = (prefs.getInt(_prefKeyQuietStartMin) ?? (22 * 60)) % 1440;
+    _quietEndMinutes = (prefs.getInt(_prefKeyQuietEndMin) ?? (7 * 60)) % 1440;
+    _seenNotifApps
+      ..clear()
+      ..addAll(prefs.getStringList(_prefKeySeenNotifApps) ?? const []);
+    _enabledNotifApps.clear();
+    if (prefs.containsKey(_prefKeyEnabledNotifApps)) {
+      _enabledNotifApps.addAll(prefs.getStringList(_prefKeyEnabledNotifApps) ?? const []);
+    } else {
+      // Newly installed apps are disabled by default; allow Hasio Companion OS Test initially
+      _enabledNotifApps.add('com.hasio.hasio_companion');
+    }
 
     _notifChannel.setMethodCallHandler(_onNativeNotifCall);
     await refreshNotifListenerStatus();
@@ -201,6 +257,14 @@ class HasioBleService extends ChangeNotifier {
       final source = (map['source'] as String?) ?? 'NOTIFICATION';
       final title = (map['title'] as String?) ?? 'ALERT';
       final body = (map['body'] as String?) ?? '';
+      final pkg = (map['pkg'] as String?) ?? '';
+      if (pkg.isNotEmpty && _seenNotifApps.add(pkg)) {
+        unawaited(_persistSeenNotifApps());
+      }
+      if (pkg.isNotEmpty && !_enabledNotifApps.contains(pkg)) {
+        _log('CMD', 'Muted notification from disabled app [$source] ($pkg)');
+        return null;
+      }
       _log('CMD', 'Intercepted phone notification [$source] "$title": $body');
       if (_forwardPhoneNotifs && isConnected) {
         await sendNotification(
@@ -786,8 +850,9 @@ class HasioBleService extends ChangeNotifier {
         _log('BLE', 'Subscribed to Hasio Live Telemetry notifications');
       }
 
-      // 2. Sync Current Time & Local Timezone to watch now that link is encrypted
+      // 2. Sync Current Time & Local Timezone + Quiet Hours to watch now that link is encrypted
       await syncTimeNow();
+      await syncQuietHoursToWatch();
 
       // 3. Subscribe to Log Sync Stream notifications and trigger incremental sync
       if (_hasioLogChar != null) {
@@ -799,10 +864,13 @@ class HasioBleService extends ChangeNotifier {
             _logRecords.where((r) => r.type == 'sensor').length;
         await syncLogsIncremental(fullResync: sensorCount < 5);
       }
-      // 4. Push current phone media session & dithered album art
+      // 4. Push current phone media session & dithered album art + weather/radar
       _lastMediaWire = '';
       _lastSentArtHash = 0;
       await requestNativeMediaSync();
+      if (onConnectedWeatherPush != null) {
+        unawaited(onConnectedWeatherPush!());
+      }
 
       // 5. Local 1 Hz phone-side RSSI polling (HCI_Read_RSSI on phone controller, zero watch wakeups)
       _rssiPollTimer?.cancel();
@@ -829,6 +897,9 @@ class HasioBleService extends ChangeNotifier {
         await syncTimeNow();
         if (!_syncInProgress) {
           await syncLogsIncremental();
+        }
+        if (onConnectedWeatherPush != null) {
+          unawaited(onConnectedWeatherPush!());
         }
       });
       _gattSetupCompletedThisConn = true;
@@ -909,6 +980,14 @@ class HasioBleService extends ChangeNotifier {
     if (bytes.isEmpty) return;
     final line = utf8.decode(bytes, allowMalformed: true).trim();
     if (line.isEmpty) return;
+
+    if (line.contains('"type":"weather_cmd"')) {
+      _log('TELEM', 'Watch requested fresh weather & rain radar sync');
+      if (onWeatherSyncRequested != null) {
+        unawaited(onWeatherSyncRequested!());
+      }
+      return;
+    }
 
     if (line.contains('"type":"media_cmd"')) {
       try {
@@ -1056,16 +1135,126 @@ class HasioBleService extends ChangeNotifier {
     await sendHasioCommand('LIGHT');
   }
 
+  Future<void> _persistEnabledNotifApps() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(
+      _prefKeyEnabledNotifApps,
+      _enabledNotifApps.toList()..sort(),
+    );
+  }
+
+  Future<void> _persistSeenNotifApps() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(
+      _prefKeySeenNotifApps,
+      _seenNotifApps.toList()..sort(),
+    );
+  }
+
+  Future<void> loadNotifiableApps({bool forceRefresh = false}) async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    if (_loadingNotifApps) return;
+    if (!forceRefresh && _installedNotifApps.isNotEmpty) return;
+
+    _loadingNotifApps = true;
+    notifyListeners();
+    try {
+      final rawList = await _notifChannel.invokeMethod<List<dynamic>>(
+        'getNotifiableApps',
+        {'extraPackages': _seenNotifApps.toList()},
+      );
+      if (rawList != null) {
+        final parsed = <HasioInstalledApp>[];
+        for (final item in rawList) {
+          if (item is Map) {
+            final pkg = (item['pkg'] as String?) ?? '';
+            final name = (item['name'] as String?) ?? pkg;
+            final icon = item['icon'] as Uint8List?;
+            final isSys = (item['isSystem'] as bool?) ?? false;
+            if (pkg.isNotEmpty) {
+              parsed.add(
+                HasioInstalledApp(
+                  packageName: pkg,
+                  name: name,
+                  iconBytes: icon,
+                  isSystem: isSys,
+                ),
+              );
+            }
+          }
+        }
+        _installedNotifApps = parsed;
+      }
+    } catch (e) {
+      _log('ERR', 'Failed to load installed apps: $e');
+    } finally {
+      _loadingNotifApps = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> setAppNotifEnabled(String pkg, bool enabled) async {
+    if (enabled) {
+      _enabledNotifApps.add(pkg);
+    } else {
+      _enabledNotifApps.remove(pkg);
+    }
+    notifyListeners();
+    await _persistEnabledNotifApps();
+  }
+
+  Future<void> muteAllNotifApps() async {
+    _enabledNotifApps.clear();
+    notifyListeners();
+    await _persistEnabledNotifApps();
+    _log('CMD', 'Muted notifications for all apps');
+  }
+
+  Future<void> enableAllNotifApps() async {
+    for (final app in _installedNotifApps) {
+      _enabledNotifApps.add(app.packageName);
+    }
+    notifyListeners();
+    await _persistEnabledNotifApps();
+    _log('CMD', 'Enabled notifications for ${_enabledNotifApps.length} installed apps');
+  }
+
+  Future<void> setQuietHours({
+    bool? enabled,
+    int? startMinutes,
+    int? endMinutes,
+  }) async {
+    if (enabled != null) _quietHoursEnabled = enabled;
+    if (startMinutes != null) _quietStartMinutes = startMinutes % 1440;
+    if (endMinutes != null) _quietEndMinutes = endMinutes % 1440;
+    notifyListeners();
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_prefKeyQuietEnabled, _quietHoursEnabled);
+    await prefs.setInt(_prefKeyQuietStartMin, _quietStartMinutes);
+    await prefs.setInt(_prefKeyQuietEndMin, _quietEndMinutes);
+    await syncQuietHoursToWatch();
+  }
+
+  Future<void> syncQuietHoursToWatch() async {
+    if (!isConnected || _hasioCmdChar == null) return;
+    final en = _quietHoursEnabled ? 1 : 0;
+    await sendHasioCommand('QUIET:$en:$_quietStartMinutes:$_quietEndMinutes');
+  }
+
   Future<void> sendNotification({
     required bool urgent,
     required String source,
     required String title,
     required String body,
+    bool? silent,
   }) async {
     final cleanSrc = source.replaceAll('|', '/').trim();
     final cleanTitle = title.replaceAll('|', '/').trim();
     final cleanBody = body.replaceAll('|', '/').replaceAll('\n', ' ').trim();
-    var wire = 'NOTIF:${urgent ? 1 : 0}:$cleanSrc|$cleanTitle|$cleanBody';
+    final isSilent = silent ?? isQuietHoursActiveNow;
+    final flags = (urgent ? 1 : 0) | (isSilent ? 2 : 0);
+    var wire = 'NOTIF:$flags:$cleanSrc|$cleanTitle|$cleanBody';
     if (wire.length > 240) {
       wire = wire.substring(0, 240);
     }
@@ -1078,6 +1267,63 @@ class HasioBleService extends ChangeNotifier {
 
   Future<void> requestTelemetrySnapshot() async {
     await sendHasioCommand('SNAP');
+  }
+
+  /// Pushes compact `WEATHER:...` metadata and/or 176x152 4bpp `RAD` chunks to watch.
+  Future<void> pushWeatherToWatch({
+    String? wireMeta,
+    Uint8List? radarPacked4bpp,
+  }) async {
+    final char = _hasioCmdChar;
+    if (!isConnected || char == null) return;
+
+    if (wireMeta != null && wireMeta.isNotEmpty) {
+      var trimmed = wireMeta;
+      if (trimmed.length > 240) {
+        trimmed = trimmed.substring(0, 240);
+      }
+      try {
+        await char.write(utf8.encode(trimmed), withoutResponse: false);
+        _log('TELEM', 'Synced weather forecast metadata to watch');
+      } catch (e) {
+        _log('ERR', 'Weather metadata BLE write failed: $e');
+        return;
+      }
+    }
+
+    const int radarH = 152;
+    const int rowBytes = 88; // 176 px @ 4 bpp
+    const int rowsPerChunk = 2; // 2 * 88 = 176 B + 4 B header = 180 B <= 243 B ATT payload
+    if (radarPacked4bpp != null && radarPacked4bpp.length == radarH * rowBytes) {
+      final gen = ++_radarTxGeneration;
+      int chunks = 0;
+      try {
+        for (int startRow = 0; startRow < radarH; startRow += rowsPerChunk) {
+          if (gen != _radarTxGeneration || !isConnected || _hasioCmdChar == null) {
+            return;
+          }
+          final countRows = math.min(rowsPerChunk, radarH - startRow);
+          final sliceLen = countRows * rowBytes;
+          final srcOff = startRow * rowBytes;
+
+          final pkt = Uint8List(4 + sliceLen);
+          pkt[0] = 0x52; // 'R'
+          pkt[1] = 0x41; // 'A'
+          pkt[2] = 0x44; // 'D'
+          pkt[3] = startRow;
+          pkt.setRange(4, 4 + sliceLen, radarPacked4bpp, srcOff);
+
+          await char.write(pkt, withoutResponse: true);
+          chunks++;
+          if (chunks % 4 == 0) {
+            await Future<void>.delayed(const Duration(milliseconds: 8));
+          }
+        }
+        _log('TELEM', 'Streamed 176x152 dark rain radar (13,376 B in $chunks BLE chunks) to watch');
+      } catch (e) {
+        _log('ERR', 'Rain radar BLE stream interrupted: $e');
+      }
+    }
   }
 
   Future<void> rePairWithPin() async {

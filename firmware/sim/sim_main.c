@@ -202,6 +202,19 @@ static int run_headless_snap(const char *out_dir)
 			feedback_mgr_backlight_off();
 		}
 
+		if (strcmp(cur_app->name, "Weather") == 0 &&
+		    cur_app->on_input != NULL && cur_app->on_render != NULL) {
+			/* Press SW_3 Bottom-Left to switch vertically to Dark Rain Radar mode */
+			dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
+			cur_app->on_render(current_pwr_state());
+			snprintf(path, sizeof(path), "%s/01_weather_radar.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, false, 1) == 0) {
+				printf("[SIM] Saved %s\n", path);
+			}
+			/* Flip back to Stats mode */
+			dispatch_button(WATCH_BTN_SW2_TOP_LEFT, WATCH_INPUT_SHORT_PRESS);
+		}
+
 		if (strcmp(cur_app->name, "Tunes") == 0 &&
 		    cur_app->on_input != NULL && cur_app->on_render != NULL) {
 			/* Scroll down to SANDSTORM, press SW_1 to start playback, and snap */

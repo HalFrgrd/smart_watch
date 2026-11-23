@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 class HasioUuids {
   static const String watchDeviceName = 'Hasio Rev13 Alpha';
@@ -221,5 +222,19 @@ class HasioDebugLogEntry {
     required this.timestamp,
     required this.category,
     required this.message,
+  });
+}
+
+class HasioInstalledApp {
+  final String packageName;
+  final String name;
+  final Uint8List? iconBytes;
+  final bool isSystem;
+
+  const HasioInstalledApp({
+    required this.packageName,
+    required this.name,
+    this.iconBytes,
+    this.isSystem = false,
   });
 }

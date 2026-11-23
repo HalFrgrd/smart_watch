@@ -13,6 +13,7 @@
  */
 
 #include "managers/feedback_mgr.h"
+#include "managers/time_mgr.h"
 #include "managers/watch_tunes.h"
 #include "events/watch_events.h"
 #include "hal/lpm013m126a.h"
@@ -29,6 +30,14 @@
 #define LIGHT_SETTINGS_KEY "sw/light_lvl"
 #define LED_COLOR_KEY      "sw/led_col"
 #define LED_BRI_KEY        "sw/led_bri"
+#define QUIET_HOURS_KEY    "sw/quiet_hrs"
+
+struct persisted_quiet_hours {
+	uint8_t enabled;
+	uint8_t reserved;
+	uint16_t start_min; /* 0..1439 */
+	uint16_t end_min;   /* 0..1439 */
+};
 
 #define BACKLIGHT_DURATION_MS   5000U
 #define VCOM_IDLE_PERIOD_MS     1000U
@@ -85,6 +94,9 @@ static const struct pwm_dt_spec buzzer_pwm = PWM_DT_SPEC_GET(DT_NODELABEL(buzzer
 static volatile bool backlight_active;
 static bool led_continuous_mode;
 static bool sound_enabled = true;
+static bool quiet_hours_enabled;
+static uint16_t quiet_start_min = 22U * 60U; /* 22:00 */
+static uint16_t quiet_end_min = 7U * 60U;    /* 07:00 */
 static enum watch_light_level light_level = WATCH_LIGHT_MED;
 static uint8_t led_color_idx;
 static uint8_t led_bri_idx = 9U; /* Default: 40% (102/255) */
@@ -275,6 +287,14 @@ int feedback_mgr_init(void)
 		    (ssize_t)sizeof(b_idx) && b_idx < WATCH_LED_BRI_STEPS) {
 			led_bri_idx = b_idx;
 		}
+		struct persisted_quiet_hours qh = { 0 };
+
+		if (settings_load_one(QUIET_HOURS_KEY, &qh, sizeof(qh)) == (ssize_t)sizeof(qh) &&
+		    qh.start_min < 1440U && qh.end_min < 1440U) {
+			quiet_hours_enabled = (qh.enabled != 0U);
+			quiet_start_min = qh.start_min;
+			quiet_end_min = qh.end_min;
+		}
 	}
 
 	backlight_active = false;
@@ -446,6 +466,62 @@ void feedback_mgr_toggle_sound(void)
 	if (sound_enabled) {
 		feedback_mgr_click();
 	}
+}
+
+void feedback_mgr_set_quiet_hours(bool enabled, uint16_t start_min, uint16_t end_min)
+{
+	if (start_min >= 1440U) {
+		start_min %= 1440U;
+	}
+	if (end_min >= 1440U) {
+		end_min %= 1440U;
+	}
+	quiet_hours_enabled = enabled;
+	quiet_start_min = start_min;
+	quiet_end_min = end_min;
+
+	if (IS_ENABLED(CONFIG_SETTINGS)) {
+		struct persisted_quiet_hours qh = {
+			.enabled = enabled ? 1U : 0U,
+			.reserved = 0U,
+			.start_min = start_min,
+			.end_min = end_min,
+		};
+
+		(void)settings_save_one(QUIET_HOURS_KEY, &qh, sizeof(qh));
+	}
+}
+
+void feedback_mgr_get_quiet_hours(bool *enabled_out, uint16_t *start_min_out,
+				  uint16_t *end_min_out)
+{
+	if (enabled_out != NULL) {
+		*enabled_out = quiet_hours_enabled;
+	}
+	if (start_min_out != NULL) {
+		*start_min_out = quiet_start_min;
+	}
+	if (end_min_out != NULL) {
+		*end_min_out = quiet_end_min;
+	}
+}
+
+bool feedback_mgr_is_quiet_hours_active(void)
+{
+	if (!quiet_hours_enabled || quiet_start_min == quiet_end_min) {
+		return false;
+	}
+
+	struct watch_time_msg tm;
+
+	time_mgr_get_now(&tm);
+	uint16_t now_min = (uint16_t)tm.hour * 60U + (uint16_t)tm.min;
+
+	if (quiet_start_min < quiet_end_min) {
+		return (now_min >= quiet_start_min) && (now_min < quiet_end_min);
+	}
+	/* Window crosses midnight (e.g. 22:00 -> 07:00) */
+	return (now_min >= quiet_start_min) || (now_min < quiet_end_min);
 }
 
 void feedback_mgr_click(void)

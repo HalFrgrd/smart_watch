@@ -123,6 +123,17 @@ class MainActivity : FlutterActivity() {
                     pushMediaStateToFlutter(forceArt = true)
                     result.success(true)
                 }
+                "getNotifiableApps" -> {
+                    val extra = call.argument<List<String>>("extraPackages")?.toSet() ?: emptySet()
+                    bgExecutor.execute {
+                        try {
+                            val apps = queryNotifiableApps(extra)
+                            mainHandler.post { result.success(apps) }
+                        } catch (e: Exception) {
+                            mainHandler.post { result.error("APP_LIST_ERR", e.message, null) }
+                        }
+                    }
+                }
                 else -> result.notImplemented()
             }
         }
@@ -881,5 +892,100 @@ class MainActivity : FlutterActivity() {
             "rainNowPixels" to rainNowPixels,
             "rainFcstPixels" to rainFcstPixels
         )
+    }
+
+    private fun queryNotifiableApps(extraPackages: Set<String>): List<Map<String, Any?>> {
+        val pm = packageManager
+        val installed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.getInstalledPackages(
+                PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong())
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)
+        }
+
+        val launcherIntent = Intent(Intent.ACTION_MAIN, null).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+        }
+        val launcherPkgs = HashSet<String>()
+        val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.queryIntentActivities(launcherIntent, PackageManager.ResolveInfoFlags.of(0L))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.queryIntentActivities(launcherIntent, 0)
+        }
+        for (ri in resolved) {
+            ri.activityInfo?.packageName?.let { launcherPkgs.add(it) }
+        }
+
+        val out = ArrayList<Map<String, Any?>>()
+        for (pi in installed) {
+            val pkg = pi.packageName ?: continue
+            val ai = pi.applicationInfo ?: continue
+            if (!ai.enabled) continue
+            if (pkg == "android" || pkg == "com.android.systemui") continue
+
+            val isSystem = (ai.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+            val hasLauncher = launcherPkgs.contains(pkg)
+            val requestsPostNotif =
+                pi.requestedPermissions?.contains(Manifest.permission.POST_NOTIFICATIONS) == true
+            val isSeen = extraPackages.contains(pkg)
+            val lowerPkg = pkg.lowercase(Locale.US)
+            val isCoreComm = lowerPkg.contains("dialer") ||
+                lowerPkg.contains("telecom") ||
+                lowerPkg.contains("messaging") ||
+                lowerPkg.contains("mms") ||
+                lowerPkg.contains("deskclock") ||
+                lowerPkg.contains("calendar")
+
+            val isOverlayOrStub = lowerPkg.contains(".overlay") ||
+                lowerPkg.contains(".auto_generated_rro") ||
+                lowerPkg.contains("iconpack") ||
+                lowerPkg.contains("theme.")
+            if (isOverlayOrStub && !hasLauncher && !isSeen) continue
+
+            val include = hasLauncher || !isSystem || requestsPostNotif || isSeen || isCoreComm
+            if (!include) continue
+
+            val label = try {
+                pm.getApplicationLabel(ai).toString().trim()
+            } catch (_: Exception) {
+                pkg
+            }.ifEmpty { pkg }
+
+            val iconPng = renderAppIconPng(pm, ai, 72)
+            out.add(
+                hashMapOf(
+                    "pkg" to pkg,
+                    "name" to label,
+                    "icon" to iconPng,
+                    "isSystem" to isSystem
+                )
+            )
+        }
+
+        out.sortBy { (it["name"] as? String)?.lowercase(Locale.US) ?: "" }
+        return out
+    }
+
+    private fun renderAppIconPng(
+        pm: PackageManager,
+        ai: android.content.pm.ApplicationInfo,
+        sizePx: Int
+    ): ByteArray? {
+        return try {
+            val drawable = pm.getApplicationIcon(ai)
+            val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            drawable.setBounds(0, 0, sizePx, sizePx)
+            drawable.draw(canvas)
+            val baos = ByteArrayOutputStream()
+            bmp.compress(Bitmap.CompressFormat.PNG, 90, baos)
+            bmp.recycle()
+            baos.toByteArray()
+        } catch (_: Exception) {
+            null
+        }
     }
 }

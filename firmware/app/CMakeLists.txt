@@ -54,6 +54,7 @@ target_sources(app PRIVATE
 	src/ui/notif_popup.c
 	src/app_mgr/app_mgr.c
 	src/watch_apps/watchface_app.c
+	src/watch_apps/weather_app.c
 	src/watch_apps/cube_3d_app.c
 	src/watch_apps/tunes_app.c
 	src/watch_apps/media_app.c

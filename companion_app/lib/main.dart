@@ -10,6 +10,46 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final bleService = HasioBleService();
   final weatherService = HasioWeatherService(onLog: bleService.logExternal);
+
+  Future<void> pushLatestWeather() async {
+    if (!bleService.isConnected) return;
+    await bleService.pushWeatherToWatch(
+      wireMeta: weatherService.buildWatchWireMeta(),
+      radarPacked4bpp: weatherService.radarPacked4bpp,
+    );
+  }
+
+  weatherService.onDataUpdated = () {
+    if (bleService.isConnected) {
+      pushLatestWeather();
+    }
+  };
+
+  bleService.onConnectedWeatherPush = () async {
+    final f = weatherService.forecast;
+    final r = weatherService.radarFetchedAt;
+    final stale = f == null ||
+        DateTime.now().difference(f.fetchedAt).inMinutes >= 15 ||
+        (weatherService.hasRainbowAiKey &&
+            (r == null || DateTime.now().difference(r).inMinutes >= 10));
+    if (stale &&
+        weatherService.locationWhenInUse &&
+        (weatherService.hasPirateWeatherKey || weatherService.hasRainbowAiKey)) {
+      await weatherService.refreshAll(forceFreshLocation: false);
+    } else {
+      await pushLatestWeather();
+    }
+  };
+
+  bleService.onWeatherSyncRequested = () async {
+    if (weatherService.locationWhenInUse &&
+        (weatherService.hasPirateWeatherKey || weatherService.hasRainbowAiKey)) {
+      await weatherService.refreshAll(forceFreshLocation: false);
+    } else {
+      await pushLatestWeather();
+    }
+  };
+
   bleService.init();
   weatherService.init();
   runApp(HasioCompanionApp(ble: bleService, weather: weatherService));

@@ -19,6 +19,8 @@
 #include "managers/sensor_mgr.h"
 #include "managers/time_mgr.h"
 #include "watch_apps/media_app.h"
+#include "watch_apps/weather_app.h"
+#include "sim_weather_sample.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -282,6 +284,11 @@ void ble_mgr_notify_battery_level(uint8_t soc_pct)
 void ble_mgr_send_media_cmd(const char *action)
 {
 	printf("[SIM][BLE] Media command -> Phone: %s\n", (action != NULL) ? action : "");
+}
+
+void ble_mgr_send_weather_cmd(const char *action)
+{
+	printf("[SIM][BLE] Weather command -> Phone: %s\n", (action != NULL) ? action : "");
 }
 
 const char *ble_mgr_state_short_str(enum watch_ble_state state)
@@ -761,6 +768,36 @@ uint8_t feedback_mgr_color_preset_lpm(uint8_t color_idx)
 	return sim_led_colors[color_idx % WATCH_LED_COLOR_COUNT].lpm_col;
 }
 
+static bool sim_quiet_en;
+static uint16_t sim_quiet_start_min = 22U * 60U;
+static uint16_t sim_quiet_end_min = 7U * 60U;
+
+void feedback_mgr_set_quiet_hours(bool enabled, uint16_t start_min, uint16_t end_min)
+{
+	sim_quiet_en = enabled;
+	sim_quiet_start_min = start_min;
+	sim_quiet_end_min = end_min;
+}
+
+void feedback_mgr_get_quiet_hours(bool *enabled_out, uint16_t *start_min_out,
+				  uint16_t *end_min_out)
+{
+	if (enabled_out != NULL) {
+		*enabled_out = sim_quiet_en;
+	}
+	if (start_min_out != NULL) {
+		*start_min_out = sim_quiet_start_min;
+	}
+	if (end_min_out != NULL) {
+		*end_min_out = sim_quiet_end_min;
+	}
+}
+
+bool feedback_mgr_is_quiet_hours_active(void)
+{
+	return sim_quiet_en;
+}
+
 static bool sim_buzzer_dbg_active;
 static uint16_t sim_buzzer_dbg_freq_hz = 4000U;
 
@@ -1175,6 +1212,10 @@ void sim_mocks_init(void)
 	time_mgr_get_now(&tm);
 	last_published_min = (int)tm.min;
 	media_app_load_demo_state();
+	weather_app_handle_wire_meta(
+		"21:-19:69:19:0:9:1795467435:partly-cloudy-night|Greater London|Mostly cloudy tonight and tomorrow evening.");
+	weather_app_load_demo_radar(
+		sim_weather_radar_4bpp, sizeof(sim_weather_radar_4bpp), 1795467435U);
 }
 
 void sim_mocks_tick(void)

@@ -24,6 +24,7 @@
 #include "managers/time_mgr.h"
 #include "ui/notif_popup.h"
 #include "watch_apps/media_app.h"
+#include "watch_apps/weather_app.h"
 
 #include <zephyr/zbus/zbus.h>
 
@@ -551,6 +552,14 @@ static ssize_t hasio_cmd_write_cb(struct bt_conn *conn, const struct bt_gatt_att
 		return len;
 	}
 
+	/* Binary rain radar map chunk: 'R','A','D', start_row, packed 88B/row 4bpp pixels */
+	if (len >= (4U + WEATHER_RADAR_ROW_BYTES) && memcmp(buf, "RAD", 3) == 0) {
+		if (weather_app_handle_radar_chunk((const uint8_t *)buf, len)) {
+			(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
+		}
+		return len;
+	}
+
 	char cmd[244];
 
 	memcpy(cmd, buf, len);
@@ -579,6 +588,19 @@ static ssize_t hasio_cmd_write_cb(struct bt_conn *conn, const struct bt_gatt_att
 		notif_popup_show_wire(cmd + 6);
 		(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
 		(void)k_work_reschedule(&hasio_telem_work, K_MSEC(20));
+	} else if (strncmp(cmd, "QUIET:", 6) == 0) {
+		unsigned int en = 0U;
+		unsigned int s_min = 22U * 60U;
+		unsigned int e_min = 7U * 60U;
+
+		if (sscanf(cmd + 6, "%u:%u:%u", &en, &s_min, &e_min) == 3 &&
+		    s_min < 1440U && e_min < 1440U) {
+			feedback_mgr_set_quiet_hours(en != 0U, (uint16_t)s_min, (uint16_t)e_min);
+			printk("[BLE][HASIO] Quiet hours -> %s (%02u:%02u - %02u:%02u)\n",
+			       en ? "ON" : "OFF", s_min / 60U, s_min % 60U,
+			       e_min / 60U, e_min % 60U);
+			(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
+		}
 	} else if (strncmp(cmd, "MEDIA_CLEAR", 11) == 0) {
 		media_app_clear();
 		(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
@@ -587,6 +609,9 @@ static ssize_t hasio_cmd_write_cb(struct bt_conn *conn, const struct bt_gatt_att
 		(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
 	} else if (strncmp(cmd, "MEDIA:", 6) == 0) {
 		media_app_handle_wire_meta(cmd + 6);
+		(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
+	} else if (strncmp(cmd, "WEATHER:", 8) == 0) {
+		weather_app_handle_wire_meta(cmd + 8);
 		(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
 	} else if (strncmp(cmd, "LIGHT", 5) == 0) {
 		feedback_mgr_trigger_backlight_5s();
@@ -1423,6 +1448,30 @@ void ble_mgr_send_media_cmd(const char *action)
 
 	char msg[64];
 	int n = snprintf(msg, sizeof(msg), "{\"type\":\"media_cmd\",\"cmd\":\"%s\"}", action);
+
+	if (n > 0) {
+		(void)bt_gatt_notify(conn, &hasio_companion_svc.attrs[6], msg, (uint16_t)n);
+	}
+	bt_conn_unref(conn);
+}
+
+void ble_mgr_send_weather_cmd(const char *action)
+{
+	if (action == NULL || !hasio_log_notify_en) {
+		return;
+	}
+
+	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
+	struct bt_conn *conn = (active_conn != NULL) ? bt_conn_ref(active_conn) : NULL;
+
+	(void)k_mutex_unlock(&ble_mutex);
+
+	if (conn == NULL) {
+		return;
+	}
+
+	char msg[64];
+	int n = snprintf(msg, sizeof(msg), "{\"type\":\"weather_cmd\",\"cmd\":\"%s\"}", action);
 
 	if (n > 0) {
 		(void)bt_gatt_notify(conn, &hasio_companion_svc.attrs[6], msg, (uint16_t)n);

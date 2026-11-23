@@ -758,58 +758,6 @@ class HasioBleService extends ChangeNotifier {
     return (avgCurrentUa: avgUa, avgPowerMw: avgMw, hoursCovered: dtHours);
   }
 
-  /// Loads synthetic demo telemetry & log records so charts can be tested offline on desktop/phone.
-  void loadDemoSampleData() {
-    final now = DateTime.now();
-    _live = HasioLiveTelemetry(
-      vbatMv: 4142,
-      ibatUa: -220,
-      socPct: 96.4,
-      sohPct: 100.0,
-      chgState: 0,
-      usbPresent: false,
-      tteMin: 4820,
-      ttfMin: -1,
-      tempC: 25.84,
-      rhPct: 46.2,
-      steps: 1428,
-      rssiDbm: -54,
-      connIntervalMs: 45,
-      connLatency: 4,
-      bootId: 18,
-      uptimeSec: 18420,
-      nextSeq: 720,
-      fsUsedKb: 256,
-      findingWatch: false,
-      watchUtcEpochMs: now.millisecondsSinceEpoch - 340,
-      watchTzOffsetMin: now.timeZoneOffset.inMinutes,
-      timestamp: now,
-    );
-    _lastCtsSync = now.subtract(const Duration(minutes: 4, seconds: 18));
-
-    _rssiHistory.clear();
-    for (int i = 0; i < 48; i++) {
-      _rssiHistory.add(-56 + (6 * math.sin(i * 0.25)).round());
-    }
-
-    final baseUnix = (now.millisecondsSinceEpoch ~/ 1000) - 360 * 60;
-    for (int i = 0; i < 360; i++) {
-      final ts = baseUnix + i * 60;
-      final tc = (24.5 + 1.8 * math.sin(i * 0.04)).toStringAsFixed(2);
-      final rh = (46.0 - 4.0 * math.sin(i * 0.04)).toStringAsFixed(1);
-      final soc = (99 - (i ~/ 90)).clamp(0, 100);
-      final vbat = (4175 - (i ~/ 8)).clamp(3500, 4200);
-      final st = (i % 17 == 0) ? 24 : 0;
-      final act = st > 0 ? 'WALK' : 'STILL';
-      final line =
-          '{"seq":${360 + i},"boot":18,"type":"sensor","up_s":${i * 60},"unix_s":$ts,'
-          '"temp_c":$tc,"rh_pct":$rh,"steps":$st,"act":"$act","soc":$soc,"vbat_mv":$vbat,"usb":0,"dur_s":60}';
-      _ingestLogLine(line, persist: false);
-    }
-    _log('TELEM', 'Loaded 6 hours (360 records) of sample telemetry.');
-    notifyListeners();
-  }
-
   void clearDebugLogs() {
     _debugLogs.clear();
     notifyListeners();

@@ -156,17 +156,13 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
                 style: WatchTheme.label(fontSize: 15),
               ),
               const SizedBox(height: 16),
-              FilledButton.icon(
-                onPressed: widget.ble.isConnected
-                    ? () => widget.ble.syncLogsIncremental(fullResync: true)
-                    : widget.ble.loadDemoSampleData,
-                icon: const Icon(Icons.download, size: 18),
-                label: Text(
-                  widget.ble.isConnected
-                      ? 'Sync All from Watch'
-                      : 'Load Sample Telemetry',
+              if (widget.ble.isConnected)
+                FilledButton.icon(
+                  onPressed: () =>
+                      widget.ble.syncLogsIncremental(fullResync: true),
+                  icon: const Icon(Icons.download, size: 18),
+                  label: const Text('Sync All from Watch'),
                 ),
-              ),
             ],
           ),
         ),
@@ -344,6 +340,43 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
                 maxX: maxX,
                 minY: minY,
                 maxY: maxY,
+                lineTouchData: LineTouchData(
+                  touchTooltipData: LineTouchTooltipData(
+                    getTooltipColor: (_) => Colors.white,
+                    tooltipBorder: const BorderSide(
+                      color: WatchTheme.border,
+                      width: 1,
+                    ),
+                    tooltipRoundedRadius: 8,
+                    tooltipMargin: 36,
+                    fitInsideHorizontally: true,
+                    fitInsideVertically: true,
+                    getTooltipItems: (touchedSpots) => touchedSpots.map((s) {
+                      final dt = DateTime.fromMillisecondsSinceEpoch(
+                        s.x.round(),
+                      );
+                      final timeStr = DateFormat('HH:mm').format(dt);
+                      return LineTooltipItem(
+                        '${s.y.toStringAsFixed(decimals)} $unit\n',
+                        const TextStyle(
+                          color: WatchTheme.plotBlue,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13.5,
+                        ),
+                        children: [
+                          TextSpan(
+                            text: timeStr,
+                            style: const TextStyle(
+                              color: WatchTheme.textMuted,
+                              fontWeight: FontWeight.w500,
+                              fontSize: 11.5,
+                            ),
+                          ),
+                        ],
+                      );
+                    }).toList(),
+                  ),
+                ),
                 gridData: FlGridData(
                   show: true,
                   drawHorizontalLine: true,

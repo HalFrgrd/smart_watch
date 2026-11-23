@@ -34,7 +34,6 @@ class _HasioCompanionAppState extends State<HasioCompanionApp> {
       home: AnimatedBuilder(
         animation: widget.ble,
         builder: (context, _) {
-          final isConn = widget.ble.isConnected;
           final (statusText, statusColor, statusBg) = switch (widget.ble.stage) {
             HasioConnectionStage.connected => (
               'Connected',
@@ -93,17 +92,6 @@ class _HasioCompanionAppState extends State<HasioCompanionApp> {
                   ),
                 ],
               ),
-              actions: [
-                if (widget.ble.live == null && !isConn)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 12),
-                    child: FilledButton.tonalIcon(
-                      onPressed: widget.ble.loadDemoSampleData,
-                      icon: const Icon(Icons.memory, size: 18),
-                      label: const Text('Demo'),
-                    ),
-                  ),
-              ],
             ),
             body: IndexedStack(
               index: _tabIndex,

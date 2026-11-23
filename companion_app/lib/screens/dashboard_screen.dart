@@ -569,6 +569,31 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 maxX: 0,
                 minY: -100,
                 maxY: -35,
+                lineTouchData: LineTouchData(
+                  touchTooltipData: LineTouchTooltipData(
+                    getTooltipColor: (_) => Colors.white,
+                    tooltipBorder: const BorderSide(
+                      color: WatchTheme.border,
+                      width: 1,
+                    ),
+                    tooltipRoundedRadius: 8,
+                    tooltipMargin: 36,
+                    fitInsideHorizontally: true,
+                    fitInsideVertically: true,
+                    getTooltipItems: (touchedSpots) => touchedSpots
+                        .map(
+                          (s) => LineTooltipItem(
+                            '${s.y.toInt()} dBm',
+                            const TextStyle(
+                              color: WatchTheme.textPrimary,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13,
+                            ),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ),
                 gridData: FlGridData(
                   show: true,
                   drawHorizontalLine: true,

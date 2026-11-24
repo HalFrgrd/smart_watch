@@ -717,21 +717,35 @@ class HasioBleService extends ChangeNotifier {
           _log('BLE',
               'Link dropped; waiting for ${device.remoteId.str} to return in range (autoConnect active)...');
           notifyListeners();
-          // Queue a single background autoConnect request after a brief settle delay
-          Future<void>.delayed(const Duration(milliseconds: 350), () async {
-            if (gen == _connectAttemptGen &&
-                _autoReconnect &&
-                !_wasConnected &&
-                !_connectInFlight) {
+          // Queue a background autoConnect request after a brief settle delay (with retry if transient error)
+          void scheduleAutoConnectRetry(Duration delay) {
+            Future<void>.delayed(delay, () async {
+              if (gen != _connectAttemptGen ||
+                  !_autoReconnect ||
+                  _wasConnected ||
+                  _connectInFlight) {
+                return;
+              }
               _connectInFlight = true;
+              var failed = false;
               try {
                 await device.connect(autoConnect: true, mtu: null);
-              } catch (_) {
+              } catch (e) {
+                failed = true;
+                _log('ERR', 'autoConnect retry failed: $e (retrying in 5s)');
               } finally {
                 _connectInFlight = false;
               }
-            }
-          });
+              if (failed &&
+                  gen == _connectAttemptGen &&
+                  _autoReconnect &&
+                  !_wasConnected) {
+                scheduleAutoConnectRetry(const Duration(seconds: 5));
+              }
+            });
+          }
+
+          scheduleAutoConnectRetry(const Duration(milliseconds: 350));
         } else {
           _stage = HasioConnectionStage.disconnected;
           _log('BLE', 'Disconnected from ${device.remoteId.str}');

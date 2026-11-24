@@ -102,7 +102,7 @@ class _HasioCompanionAppState extends State<HasioCompanionApp> {
               title: Row(
                 children: [
                   const Text('Hasio'),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
@@ -135,82 +135,70 @@ class _HasioCompanionAppState extends State<HasioCompanionApp> {
                       ],
                     ),
                   ),
+                  if (widget.ble.showSyncBanner) ...[
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: widget.ble.syncSuccessHold
+                              ? const Color(0xFFE6F4EA)
+                              : const Color(0xFFD3E3FD),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (widget.ble.syncSuccessHold)
+                              const Icon(
+                                Icons.check_circle_outline,
+                                size: 14,
+                                color: WatchTheme.statusGreen,
+                              )
+                            else
+                              SizedBox(
+                                width: 12,
+                                height: 12,
+                                child: CircularProgressIndicator(
+                                  value: widget.ble.syncProgress,
+                                  strokeWidth: 2,
+                                  color: WatchTheme.plotBlue,
+                                  backgroundColor: const Color(0xFFA8C7FA),
+                                ),
+                              ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                widget.ble.syncCompactLabel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  fontFeatures: WatchTheme.tabular,
+                                  color: widget.ble.syncSuccessHold
+                                      ? WatchTheme.statusGreen
+                                      : WatchTheme.plotBlue,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
-            body: Column(
+            body: IndexedStack(
+              index: _tabIndex,
               children: [
-                if (widget.ble.showSyncBanner)
-                  Material(
-                    color: widget.ble.syncSuccessHold
-                        ? const Color(0xFFE6F4EA)
-                        : const Color(0xFFD3E3FD),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 8,
-                          ),
-                          child: Row(
-                            children: [
-                              if (widget.ble.syncSuccessHold)
-                                const Icon(
-                                  Icons.check_circle_outline,
-                                  size: 16,
-                                  color: WatchTheme.statusGreen,
-                                )
-                              else
-                                const SizedBox(
-                                  width: 14,
-                                  height: 14,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: WatchTheme.plotBlue,
-                                  ),
-                                ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  widget.ble.syncProgressLabel,
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: widget.ble.syncSuccessHold
-                                        ? WatchTheme.statusGreen
-                                        : WatchTheme.textPrimary,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        LinearProgressIndicator(
-                          value: widget.ble.syncProgress,
-                          minHeight: 3,
-                          backgroundColor: widget.ble.syncSuccessHold
-                              ? const Color(0xFFA8DAB5)
-                              : const Color(0xFFB3CEFB),
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            widget.ble.syncSuccessHold
-                                ? WatchTheme.statusGreen
-                                : WatchTheme.plotBlue,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                Expanded(
-                  child: IndexedStack(
-                    index: _tabIndex,
-                    children: [
-                      DashboardScreen(ble: widget.ble, weather: widget.weather),
-                      TelemetryScreen(ble: widget.ble),
-                      DebugLogScreen(ble: widget.ble),
-                    ],
-                  ),
-                ),
+                DashboardScreen(ble: widget.ble, weather: widget.weather),
+                TelemetryScreen(ble: widget.ble),
+                DebugLogScreen(ble: widget.ble),
               ],
             ),
             bottomNavigationBar: NavigationBar(

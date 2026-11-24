@@ -221,6 +221,27 @@ class HasioBleService extends ChangeNotifier {
     return (_syncBytesThisRun / 1024.0) / (elapsedMs / 1000.0);
   }
 
+  String get syncCompactLabel {
+    if (_syncSuccessHold) {
+      final rateStr = (_lastSyncStreamedCount > 0 && _lastSyncKbps > 0.05)
+          ? ' · ${_lastSyncKbps.toStringAsFixed(1)} KB/s'
+          : '';
+      return 'Synced $_lastSyncStreamedCount$rateStr';
+    }
+    final total = syncExpectedTotal;
+    final prog = syncProgress;
+    final kbps = syncDownloadKbps;
+    final rateSuffix = kbps > 0.05 ? ' · ${kbps.toStringAsFixed(1)} KB/s' : '';
+    if (total > 0 && prog != null) {
+      final done = math.max(
+        _syncStreamedThisRun,
+        (_syncCurrentSeq >= _syncMinSeq) ? (_syncCurrentSeq - _syncMinSeq + 1) : 0,
+      ).clamp(0, total);
+      return '$done/$total$rateSuffix';
+    }
+    return 'Syncing $_syncStreamedThisRun$rateSuffix';
+  }
+
   String get syncProgressLabel {
     if (_syncSuccessHold) {
       final rateStr = (_lastSyncStreamedCount > 0 && _lastSyncKbps > 0.05)

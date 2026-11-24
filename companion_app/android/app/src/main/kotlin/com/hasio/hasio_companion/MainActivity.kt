@@ -733,7 +733,7 @@ class MainActivity : FlutterActivity() {
         val outH = (args["height"] as? Number)?.toInt() ?: 176
         val originPxX = (args["originPxX"] as? Number)?.toInt() ?: 0
         val originPxY = (args["originPxY"] as? Number)?.toInt() ?: 0
-        val centerX = (args["centerX"] as? Number)?.toInt() ?: (outW / 2)
+        val centerX = (args["centerX"] as? Number)?.toInt() ?: ((outW * 2 + 1) / 3)
         val centerY = (args["centerY"] as? Number)?.toInt() ?: (outH / 2)
 
         @Suppress("UNCHECKED_CAST")

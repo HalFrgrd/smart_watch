@@ -159,10 +159,10 @@ class HasioWeatherService extends ChangeNotifier {
   static const String _keyPirateWeather = 'pirate_weather_api_key';
   static const String _keyRainbowAi = 'rainbow_ai_api_key';
   static const String _prefCachedForecast = 'hasio_cached_weather_forecast';
-  static const String _prefCachedRadarPreview = 'hasio_cached_radar_preview_v4_b64';
-  static const String _prefCachedRadarPacked = 'hasio_cached_radar_packed_v4_b64';
-  static const String _prefCachedRadarMeta = 'hasio_cached_radar_meta_v4';
-  static const String _prefRadarHistory = 'hasio_radar_history_24h_v1';
+  static const String _prefCachedRadarPreview = 'hasio_cached_radar_preview_v5_b64';
+  static const String _prefCachedRadarPacked = 'hasio_cached_radar_packed_v5_b64';
+  static const String _prefCachedRadarMeta = 'hasio_cached_radar_meta_v5';
+  static const String _prefRadarHistory = 'hasio_radar_history_24h_v2';
   static const String _prefLastScheduledSlot = 'hasio_weather_last_sched_slot';
   static const String _prefLastWatchPushMs = 'hasio_weather_last_watch_push_ms';
 
@@ -175,7 +175,9 @@ class HasioWeatherService extends ChangeNotifier {
 
   static const int radarWidth = 176;
   static const int radarHeight = 176;
-  static const int radarZoom = 7; // ~135 km x 135 km centered on phone (1:1 tile px)
+  static const int radarPinX = (radarWidth * 2 + 1) ~/ 3; // 117 px (1/3 in from East edge)
+  static const int radarPinY = radarHeight ~/ 2; // 88 px (vertically centered)
+  static const int radarZoom = 7; // ~135 km x 135 km (shows ~90 km West, ~45 km East)
 
   final void Function(String category, String message)? onLog;
   Future<void> Function()? onDataUpdated;
@@ -944,8 +946,8 @@ class HasioWeatherService extends ChangeNotifier {
     const fcstOffsetSec = 1800;
 
     final center = _latLonToMercatorPx(lat, lon, radarZoom);
-    final originPxX = center.px.round() - (radarWidth ~/ 2);
-    final originPxY = center.py.round() - (radarHeight ~/ 2);
+    final originPxX = center.px.round() - radarPinX;
+    final originPxY = center.py.round() - radarPinY;
 
     final tx0 = (originPxX / 256.0).floor();
     final tx1 = ((originPxX + radarWidth - 1) / 256.0).floor();
@@ -1023,8 +1025,8 @@ class HasioWeatherService extends ChangeNotifier {
         'height': radarHeight,
         'originPxX': originPxX,
         'originPxY': originPxY,
-        'centerX': radarWidth ~/ 2,
-        'centerY': radarHeight ~/ 2,
+        'centerX': radarPinX,
+        'centerY': radarPinY,
         'mapTiles': mapTiles,
         'nowTiles': nowTiles,
         'fcstTiles': fcstTiles,

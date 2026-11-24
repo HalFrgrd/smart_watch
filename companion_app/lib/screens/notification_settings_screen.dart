@@ -105,7 +105,7 @@ class _NotificationSettingsScreenState
       if (pkg.startsWith(m)) return true;
     }
 
-    // Email, Calendar & Alarms
+    // Email, Calendar, Alarms, Navigation & Transit
     const essentialMatches = [
       'com.google.android.gm', // Gmail
       'com.microsoft.office.outlook',
@@ -121,6 +121,10 @@ class _NotificationSettingsScreenState
       'com.google.android.deskclock',
       'com.android.deskclock',
       'com.sec.android.app.clockpackage',
+      'com.google.android.apps.maps', // Google Maps
+      'com.citymapper', // Citymapper
+      'com.ubercab', // Uber & Uber Eats
+      'com.waze', // Waze
       'com.hasio.hasio_companion',
     ];
     for (final m in essentialMatches) {

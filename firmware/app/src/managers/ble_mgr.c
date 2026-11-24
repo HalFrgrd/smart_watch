@@ -45,7 +45,6 @@
 #include <zephyr/sys/util.h>
 
 #define BLE_MODE_SETTINGS_KEY "sw/ble_mode"
-#define BLE_SMP_L3_MIGRATED_KEY "sw/smp_l3_v1"
 
 static const struct bt_data ad_packets[] = {
 	BT_DATA_BYTES(BT_DATA_FLAGS, (BT_LE_AD_GENERAL | BT_LE_AD_NO_BREDR)),
@@ -60,7 +59,6 @@ static K_MUTEX_DEFINE(ble_mutex);
 static struct bt_conn *active_conn;
 static bool controller_enabled;
 static bool bt_settings_loaded;
-static bool l3_migration_checked;
 static bool adv_running;
 static bool active_adv_fast;
 static bool want_fast_gear;
@@ -1296,21 +1294,6 @@ static void ble_apply_work_fn(struct k_work *work)
 				printk("[BLE][ERR] settings_load_subtree(bt) failed (%d)\n", serr);
 			}
 			bt_settings_loaded = true;
-
-			if (!l3_migration_checked) {
-				uint8_t l3_mig = 0U;
-
-				l3_migration_checked = true;
-				if (settings_load_one(BLE_SMP_L3_MIGRATED_KEY, &l3_mig,
-						      sizeof(l3_mig)) != (ssize_t)sizeof(l3_mig) ||
-				    l3_mig != 1U) {
-					printk("[BLE][SMP] Clearing pre-L3 unauthenticated bonds to enforce 6-digit PIN pairing\n");
-					(void)bt_unpair(BT_ID_DEFAULT, NULL);
-					l3_mig = 1U;
-					(void)settings_save_one(BLE_SMP_L3_MIGRATED_KEY,
-								&l3_mig, sizeof(l3_mig));
-				}
-			}
 		}
 	}
 

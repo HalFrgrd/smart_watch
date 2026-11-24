@@ -22,7 +22,6 @@ class HasioBleService extends ChangeNotifier {
   static const String _prefKeyLastDeviceId = 'hasio_last_device_id';
   static const String _prefKeyCachedLogs = 'hasio_cached_jsonl_logs';
   static const String _prefKeyLogReceivedTimes = 'hasio_log_received_ms_v1';
-  static const String _prefKeySmpL3BondMigrated = 'hasio_smp_l3_bond_v1';
   static const String _prefKeyEnabledNotifApps = 'hasio_enabled_notif_apps';
   static const String _prefKeySeenNotifApps = 'hasio_seen_notif_apps';
   static const String _prefKeyQuietEnabled = 'hasio_quiet_enabled';
@@ -303,19 +302,6 @@ class HasioBleService extends ChangeNotifier {
       _ingestLogLine(line, persist: false);
     }
     _sortLogRecords();
-
-    // One-time migration: remove any old unauthenticated pre-L3 Android bond so 6-digit PIN pairing runs cleanly
-    if (defaultTargetPlatform == TargetPlatform.android &&
-        !(prefs.getBool(_prefKeySmpL3BondMigrated) ?? false)) {
-      await prefs.setBool(_prefKeySmpL3BondMigrated, true);
-      if (_savedDeviceId != null && _savedDeviceId!.isNotEmpty) {
-        try {
-          final dev = BluetoothDevice.fromId(_savedDeviceId!);
-          _log('BLE', 'Clearing pre-L3 Android bond for $_savedDeviceId to enforce 6-digit PIN pairing...');
-          await dev.removeBond();
-        } catch (_) {}
-      }
-    }
 
     _log('BLE', 'Hasio Companion initialized (${_logRecords.length} cached log records).');
 

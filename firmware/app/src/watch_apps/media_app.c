@@ -15,12 +15,11 @@
 
 #include "watch_apps/media_app.h"
 #include "app_mgr/watch_app.h"
+#include "hal/lpm013m126a.h"
 #include "managers/ble_mgr.h"
 #include "managers/feedback_mgr.h"
-#include "managers/power_mgr.h"
 #include "ui/fonts.h"
 #include "ui/gfx.h"
-#include "ui/status_bar.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -28,8 +27,14 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/util.h>
 
+#define MEDIA_TITLE_CLIP_X0       6
+#define MEDIA_TITLE_CLIP_X1     170
+#define MEDIA_TITLE_VIEW_PX     164U
+#define MEDIA_MARQUEE_SPEED_PXS  28
+#define MEDIA_MARQUEE_PAUSE_MS 1200
+#define MEDIA_MARQUEE_GAP_PX     36U
+
 static struct watch_ble_msg md_ble;
-static struct watch_power_msg md_pwr;
 
 static bool md_meta_valid;
 static bool md_playing;
@@ -37,8 +42,9 @@ static uint8_t md_vol_pct;
 static uint32_t md_pos_sec;
 static uint32_t md_dur_sec;
 static int64_t md_last_pos_ms;
+static int64_t md_title_since_ms;
 static char md_app[16];
-static char md_title[48];
+static char md_title[64];
 static char md_artist[32];
 
 static uint8_t md_art_packed[MEDIA_ART_H][MEDIA_ART_ROW_BYTES];
@@ -141,6 +147,7 @@ void media_app_load_demo_state(void)
 	md_pos_sec = 102U;
 	md_dur_sec = 248U;
 	md_last_pos_ms = k_uptime_get();
+	md_title_since_ms = md_last_pos_ms;
 	snprintf(md_app, sizeof(md_app), "Spotify");
 	snprintf(md_title, sizeof(md_title), "Get Lucky");
 	snprintf(md_artist, sizeof(md_artist), "Daft Punk");
@@ -225,11 +232,12 @@ void media_app_handle_wire_meta(const char *payload)
 		return;
 	}
 
-	/* If the track changed, clear old album art until the new track's ART packets arrive */
+	/* If the track changed, clear old album art and reset marquee timer */
 	if (!md_meta_valid ||
 	    strcmp(md_title, new_title) != 0 ||
 	    strcmp(md_artist, new_artist) != 0) {
 		media_app_clear_art();
+		md_title_since_ms = k_uptime_get();
 	}
 
 	snprintf(md_app, sizeof(md_app), "%s", new_app);
@@ -272,7 +280,6 @@ void media_app_handle_art_chunk(const uint8_t *data, size_t len)
 static void media_on_enter(void)
 {
 	ble_mgr_get_snapshot(&md_ble);
-	power_mgr_get_snapshot(&md_pwr);
 #if defined(CONFIG_BT)
 	if (md_ble.state != WATCH_BLE_STATE_CONNECTED) {
 		media_app_clear();
@@ -280,6 +287,7 @@ static void media_on_enter(void)
 	}
 #endif
 	md_last_pos_ms = k_uptime_get();
+	md_title_since_ms = md_last_pos_ms;
 	ble_mgr_send_media_cmd("SYNC");
 }
 
@@ -293,9 +301,6 @@ static bool media_on_event(const struct watch_app_event *evt)
 		} else {
 			ble_mgr_send_media_cmd("SYNC");
 		}
-		return true;
-	case WATCH_EVT_POWER:
-		md_pwr = evt->data->power;
 		return true;
 	case WATCH_EVT_TIME:
 		return true;
@@ -388,27 +393,98 @@ static void draw_play_badge(uint16_t x, uint16_t y, bool playing)
 	}
 }
 
-/* Split title across up to 2 lines of max_px in compact2x font */
-static void draw_wrapped_title_2lines(uint16_t x, uint16_t y0, const char *str, uint16_t max_px)
+bool media_app_needs_anim(void)
 {
+	if (!md_meta_valid || md_title[0] == '\0') {
+		return false;
+	}
+	return ui_text_width_compact2x(md_title) > MEDIA_TITLE_VIEW_PX;
+}
+
+static void draw_text_compact2x_clipped(int16_t x, uint16_t y,
+					int16_t clip_x0, int16_t clip_x1,
+					const char *str, uint8_t fg, uint8_t bg)
+{
+	int16_t cx = x;
+
+	while (*str != '\0') {
+		cx = (int16_t)(cx + (int16_t)lpm_fb_draw_char_compact2x_clipped(
+			cx, y, clip_x0, clip_x1, *str++, fg, bg));
+		if (cx >= clip_x1) {
+			break;
+		}
+	}
+}
+
+static void draw_scrolling_song_title(uint16_t y, const char *title)
+{
+	if (title == NULL || title[0] == '\0') {
+		return;
+	}
+
+	uint16_t text_px = ui_text_width_compact2x(title);
+
+	if (text_px <= MEDIA_TITLE_VIEW_PX) {
+		ui_draw_text_compact2x((uint16_t)MEDIA_TITLE_CLIP_X0, y,
+				       title, LPM_BLACK, LPM_WHITE);
+		return;
+	}
+
+	int64_t elapsed_ms = k_uptime_get() - md_title_since_ms;
+
+	if (elapsed_ms < 0) {
+		elapsed_ms = 0;
+	}
+
+	uint32_t span_px = (uint32_t)text_px + (uint32_t)MEDIA_MARQUEE_GAP_PX;
+	int64_t scroll_dur_ms = ((int64_t)span_px * 1000LL) / MEDIA_MARQUEE_SPEED_PXS;
+	int64_t cycle_ms = MEDIA_MARQUEE_PAUSE_MS + scroll_dur_ms;
+	int64_t phase_ms = (cycle_ms > 0) ? (elapsed_ms % cycle_ms) : 0;
+
+	int32_t offset_px = 0;
+
+	if (phase_ms > MEDIA_MARQUEE_PAUSE_MS) {
+		offset_px = (int32_t)(((phase_ms - MEDIA_MARQUEE_PAUSE_MS) *
+				       MEDIA_MARQUEE_SPEED_PXS) / 1000LL);
+		if (offset_px > (int32_t)span_px) {
+			offset_px = (int32_t)span_px;
+		}
+	}
+
+	int16_t x1 = (int16_t)(MEDIA_TITLE_CLIP_X0 - offset_px);
+	int16_t x2 = (int16_t)(x1 + (int16_t)span_px);
+
+	draw_text_compact2x_clipped(x1, y, MEDIA_TITLE_CLIP_X0, MEDIA_TITLE_CLIP_X1,
+				    title, LPM_BLACK, LPM_WHITE);
+	if (x2 < MEDIA_TITLE_CLIP_X1) {
+		draw_text_compact2x_clipped(x2, y, MEDIA_TITLE_CLIP_X0, MEDIA_TITLE_CLIP_X1,
+					    title, LPM_BLACK, LPM_WHITE);
+	}
+}
+
+/* Split artist across up to 2 lines of max_px in 1x font on the right of album art */
+static void draw_wrapped_artist_2lines(uint16_t x, uint16_t y0, const char *str, uint16_t max_px)
+{
+	if (str == NULL || str[0] == '\0') {
+		return;
+	}
+
+	size_t max_chars = max_px / 6U;
+
+	if (max_chars >= 19U) {
+		max_chars = 19U;
+	}
+
 	char line1[20];
 	char line2[20];
 	size_t n = strlen(str);
 	size_t fit = 0U;
 	size_t last_sp = 0U;
-	uint16_t w = 0U;
 
-	while (fit < n && fit + 1U < sizeof(line1)) {
-		char ch = str[fit];
-		uint16_t adv = (ch == ':' || ch == '.' || ch == ' ') ? 6U : 11U;
-
-		if ((uint16_t)(w + adv - 1U) > max_px) {
-			break;
-		}
-		if (ch == ' ') {
+	while (fit < n && fit < max_chars) {
+		if (str[fit] == ' ') {
 			last_sp = fit;
 		}
-		w = (uint16_t)(w + adv);
 		fit++;
 	}
 
@@ -418,12 +494,12 @@ static void draw_wrapped_title_2lines(uint16_t x, uint16_t y0, const char *str, 
 		cut = last_sp;
 	}
 	if (cut == 0U && n > 0U) {
-		cut = MIN(n, sizeof(line1) - 1U);
+		cut = MIN(n, max_chars);
 	}
 
 	memcpy(line1, str, cut);
 	line1[cut] = '\0';
-	ui_draw_text_compact2x(x, y0, line1, LPM_BLACK, LPM_WHITE);
+	ui_draw_text(x, y0, line1, LPM_BLACK, LPM_WHITE, 1U);
 
 	const char *rem = str + cut;
 
@@ -431,29 +507,17 @@ static void draw_wrapped_title_2lines(uint16_t x, uint16_t y0, const char *str, 
 		rem++;
 	}
 	if (*rem != '\0') {
-		size_t fit2 = 0U;
-		uint16_t w2 = 0U;
+		size_t fit2 = MIN(strlen(rem), max_chars);
 
-		while (rem[fit2] != '\0' && fit2 + 1U < sizeof(line2)) {
-			char ch = rem[fit2];
-			uint16_t adv = (ch == ':' || ch == '.' || ch == ' ') ? 6U : 11U;
-
-			if ((uint16_t)(w2 + adv - 1U) > max_px) {
-				break;
-			}
-			w2 = (uint16_t)(w2 + adv);
-			fit2++;
-		}
 		memcpy(line2, rem, fit2);
 		line2[fit2] = '\0';
-		ui_draw_text_compact2x(x, (uint16_t)(y0 + 18U), line2, LPM_BLACK, LPM_WHITE);
+		ui_draw_text(x, (uint16_t)(y0 + 11U), line2, LPM_BLACK, LPM_WHITE, 1U);
 	}
 }
 
 static void media_on_render(enum watch_power_state pwr_state)
 {
 	ARG_UNUSED(pwr_state);
-	power_mgr_get_snapshot(&md_pwr);
 	ble_mgr_get_snapshot(&md_ble);
 
 #if defined(CONFIG_BT)
@@ -475,41 +539,38 @@ static void media_on_render(enum watch_power_state pwr_state)
 	}
 
 	gfx_clear(LPM_WHITE);
-	ui_draw_status_bar(&md_ble, &md_pwr);
 
-	/* 1. Left: 72x72 8-Color Dithered Album Cover inside 74x74 1px border (x=5..78, y=30..103) */
-	gfx_draw_rect(5U, 30U, (uint16_t)(MEDIA_ART_W + 2U), (uint16_t)(MEDIA_ART_H + 2U),
+	/* 1. Top-Left: 72x72 8-Color Dithered Album Cover inside 74x74 1px border (x=6..79, y=6..79) */
+	gfx_draw_rect(6U, 6U, (uint16_t)(MEDIA_ART_W + 2U), (uint16_t)(MEDIA_ART_H + 2U),
 		      1U, LPM_BLACK);
 	if (md_meta_valid && md_art_valid) {
 		for (uint16_t ry = 0U; ry < MEDIA_ART_H; ry++) {
 			const uint8_t *row = md_art_packed[ry];
-			uint16_t py = (uint16_t)(31U + ry);
+			uint16_t py = (uint16_t)(7U + ry);
 
 			for (uint16_t xb = 0U; xb < MEDIA_ART_ROW_BYTES; xb++) {
 				uint8_t b = row[xb];
 
-				lpm_fb_set_pixel((uint16_t)(6U + xb * 2U), py,
-						 (uint8_t)(b & 0x07U));
 				lpm_fb_set_pixel((uint16_t)(7U + xb * 2U), py,
+						 (uint8_t)(b & 0x07U));
+				lpm_fb_set_pixel((uint16_t)(8U + xb * 2U), py,
 						 (uint8_t)((b >> 4U) & 0x07U));
 			}
 		}
 	}
 
-	/* 2. Right: Player App Name + Play/Pause Badge + 2-Line Track Title + Artist (x=82..170) */
-	gfx_draw_hline(82U, 48U, 88U, LPM_BLACK);
+	/* 2. Top-Right: Player App Name + Play/Pause Badge + Artist (x=86..170) */
+	gfx_draw_hline(86U, 26U, 84U, LPM_BLACK);
 	if (md_meta_valid) {
-		ui_draw_text(82U, 34U, md_app, LPM_BLACK, LPM_WHITE, 1U);
-		draw_play_badge(152U, 30U, md_playing);
-		draw_wrapped_title_2lines(82U, 53U, md_title, 88U);
+		ui_draw_text(86U, 10U, md_app, LPM_BLACK, LPM_WHITE, 1U);
+		draw_play_badge(152U, 6U, md_playing);
+		draw_wrapped_artist_2lines(86U, 34U, md_artist, 84U);
 
-		char artist_clip[16];
-
-		copy_clean_str(artist_clip, sizeof(artist_clip), md_artist, strlen(md_artist));
-		ui_draw_text(82U, 94U, artist_clip, LPM_BLACK, LPM_WHITE, 1U);
+		/* 3. Below Album Art (y = 88..101): Full-Width Song Title (scrolls if > 164 px) */
+		draw_scrolling_song_title(88U, md_title);
 	}
 
-	/* 3. Track Elapsed / Duration Progress Bar (y = 114..135) */
+	/* 4. Track Elapsed / Duration Progress Bar (moved down: y = 116..137) */
 	char pos_buf[12];
 	char dur_buf[12];
 	uint32_t pos_clamped = (md_dur_sec > 0U && md_pos_sec > md_dur_sec)
@@ -526,13 +587,13 @@ static void media_on_render(enum watch_power_state pwr_state)
 		snprintf(dur_buf, sizeof(dur_buf), "--:--");
 	}
 
-	ui_draw_text(6U, 114U, pos_buf, LPM_BLACK, LPM_WHITE, 1U);
+	ui_draw_text(6U, 116U, pos_buf, LPM_BLACK, LPM_WHITE, 1U);
 	uint16_t dw = ui_text_width(dur_buf, 1U);
 
-	ui_draw_text((uint16_t)(169U - dw), 114U, dur_buf, LPM_BLACK, LPM_WHITE, 1U);
+	ui_draw_text((uint16_t)(169U - dw), 116U, dur_buf, LPM_BLACK, LPM_WHITE, 1U);
 
 	const uint16_t pb_x = 6U;
-	const uint16_t pb_y = 125U;
+	const uint16_t pb_y = 127U;
 	const uint16_t pb_w = 164U;
 	const uint16_t pb_h = 10U;
 
@@ -546,10 +607,10 @@ static void media_on_render(enum watch_power_state pwr_state)
 		}
 	}
 
-	/* 4. Phone Volume Bar (y = 150..160) */
-	ui_draw_text(6U, 151U, "Vol", LPM_BLACK, LPM_WHITE, 1U);
+	/* 5. Phone Volume Bar (moved down: y = 155..165) */
+	ui_draw_text(6U, 156U, "Vol", LPM_BLACK, LPM_WHITE, 1U);
 	const uint16_t vb_x = 28U;
-	const uint16_t vb_y = 150U;
+	const uint16_t vb_y = 155U;
 	const uint16_t vb_w = 112U;
 	const uint16_t vb_h = 10U;
 
@@ -572,7 +633,7 @@ static void media_on_render(enum watch_power_state pwr_state)
 	}
 	uint16_t vw = ui_text_width(vbuf, 1U);
 
-	ui_draw_text((uint16_t)(169U - vw), 151U, vbuf, LPM_BLACK, LPM_WHITE, 1U);
+	ui_draw_text((uint16_t)(169U - vw), 156U, vbuf, LPM_BLACK, LPM_WHITE, 1U);
 }
 
 WATCH_APP_DEFINE(app_01c_media,

@@ -692,9 +692,6 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
     HasioLogRecord r,
   ) async {
     final hasValidEpoch = r.unixSec > 1700000000;
-    final recordedStr = hasValidEpoch
-        ? DateFormat('yyyy-MM-dd HH:mm:ss').format(r.dateTime)
-        : 'Uptime ${_formatUptime(r.uptimeSec)}';
 
     final String receivedStr;
     String? rxDelayNote;
@@ -745,32 +742,6 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 _buildDetailRow('First Received', receivedStr, subValue: rxDelayNote),
-                _buildDetailRow('Watch Time', recordedStr),
-                _buildDetailRow('Boot / Seq', 'Boot #${r.bootId} · Seq ${r.seq}'),
-                _buildDetailRow('Watch Uptime', _formatUptime(r.uptimeSec)),
-                if (r.socPct != null || r.vbatMv != null)
-                  _buildDetailRow(
-                    'Battery',
-                    [
-                      if (r.socPct != null) '${r.socPct}%',
-                      if (r.vbatMv != null) '${r.vbatMv} mV',
-                      if (r.usbPresent == true) 'USB',
-                    ].join(' · '),
-                  ),
-                if (r.tempC != null)
-                  _buildDetailRow(
-                    'Temperature',
-                    '${r.tempC!.toStringAsFixed(2)} °C',
-                  ),
-                if (r.rhPct != null)
-                  _buildDetailRow(
-                    'Humidity',
-                    '${r.rhPct!.toStringAsFixed(1)} %RH',
-                  ),
-                if (r.stepsDelta != null)
-                  _buildDetailRow('Steps (Delta)', '${r.stepsDelta}'),
-                if (r.activity != null && r.activity!.isNotEmpty)
-                  _buildDetailRow('Activity', r.activity!),
                 const SizedBox(height: 12),
                 const Text(
                   'Raw JSON',

@@ -29,4 +29,7 @@ void media_app_clear_art(void);
 /* Load procedural dithered sample album art (used in desktop simulator) */
 void media_app_load_demo_state(void);
 
+/* Returns true when the current track title is wider than the screen and needs 24 FPS marquee scrolling */
+bool media_app_needs_anim(void);
+
 #endif /* SMARTWATCH_WATCH_APPS_MEDIA_APP_H_ */

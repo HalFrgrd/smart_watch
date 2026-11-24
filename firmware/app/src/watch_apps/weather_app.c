@@ -877,13 +877,14 @@ static void render_radar_view(void)
 
 	uint16_t ts_w = ui_text_width(ts_buf, 1U);
 	uint16_t pill_w = (uint16_t)(ts_w + 8U);
+	uint16_t pill_x = (pill_w < LPM_WIDTH) ? (uint16_t)(LPM_WIDTH - pill_w) : 0U;
 	uint8_t border_col = (age_col == LPM_RED)
 		? LPM_RED
 		: ((age_col == LPM_CYAN) ? LPM_CYAN : LPM_WHITE);
 
-	gfx_fill_rect(6U, 163U, pill_w, 13U, LPM_BLACK);
-	gfx_draw_rect(6U, 163U, pill_w, 13U, 1U, border_col);
-	ui_draw_text(10U, 166U, ts_buf, LPM_WHITE, LPM_BLACK, 1U);
+	gfx_fill_rect(pill_x, 163U, pill_w, 13U, LPM_BLACK);
+	gfx_draw_rect(pill_x, 163U, pill_w, 13U, 1U, border_col);
+	ui_draw_text((uint16_t)(pill_x + 4U), 166U, ts_buf, LPM_WHITE, LPM_BLACK, 1U);
 }
 
 /* =========================================================================

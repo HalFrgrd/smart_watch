@@ -31,6 +31,7 @@
 #include "managers/power_mgr.h"
 #include "ui/notif_popup.h"
 #include "ui/status_bar.h"
+#include "watch_apps/media_app.h"
 #include "watch_apps/weather_app.h"
 
 #include <zephyr/kernel.h>
@@ -673,6 +674,10 @@ int main(int argc, char **argv)
 			: 0U;
 
 		if (notif_popup_needs_anim() && (target_tick_ms == 0U || target_tick_ms > 42U)) {
+			target_tick_ms = 42U;
+		}
+		if (cur_app != NULL && strcmp(cur_app->name, "Media") == 0 &&
+		    media_app_needs_anim() && (target_tick_ms == 0U || target_tick_ms > 42U)) {
 			target_tick_ms = 42U;
 		}
 		if (weather_app_needs_anim() && (target_tick_ms == 0U || target_tick_ms > 125U)) {

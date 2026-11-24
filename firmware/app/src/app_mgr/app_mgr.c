@@ -23,8 +23,10 @@
 #include "managers/sensor_mgr.h"
 #include "ui/notif_popup.h"
 #include "ui/status_bar.h"
+#include "watch_apps/media_app.h"
 #include "watch_apps/weather_app.h"
 
+#include <string.h>
 #include <zephyr/kernel.h>
 #include <zephyr/smf.h>
 #include <zephyr/sys/printk.h>
@@ -318,6 +320,14 @@ static uint32_t current_anim_period_us(void)
 		period_us = (tick_ms <= 20U) ? MIN_60FPS_PERIOD_US :
 			    (tick_ms == 33U) ? MIN_30FPS_PERIOD_US :
 					       (tick_ms * 1000U);
+	}
+
+	if (!notif_popup_is_active() &&
+	    active_app != NULL && strcmp(active_app->name, "Media") == 0 &&
+	    media_app_needs_anim()) {
+		if (period_us == 0U || MIN_24FPS_PERIOD_US < period_us) {
+			period_us = MIN_24FPS_PERIOD_US;
+		}
 	}
 
 	if (!notif_popup_is_active() && weather_app_needs_anim()) {

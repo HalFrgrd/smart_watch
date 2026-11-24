@@ -23,6 +23,7 @@
 #include "managers/sensor_mgr.h"
 #include "ui/notif_popup.h"
 #include "ui/status_bar.h"
+#include "watch_apps/weather_app.h"
 
 #include <zephyr/kernel.h>
 #include <zephyr/smf.h>
@@ -60,6 +61,7 @@ static bool force_full_flush = true;
 static bool last_bl_popup_on;
 static bool last_notif_on;
 static bool last_quiet_on;
+static bool last_weather_anim_on;
 static int64_t last_vcom_flip_ms;
 static uint32_t last_render_cyc;
 
@@ -318,6 +320,14 @@ static uint32_t current_anim_period_us(void)
 					       (tick_ms * 1000U);
 	}
 
+	if (!notif_popup_is_active() && weather_app_needs_anim()) {
+		uint32_t wt_us = 125000U; /* 8 FPS weather/radar refresh spinner */
+
+		if (period_us == 0U || wt_us < period_us) {
+			period_us = wt_us;
+		}
+	}
+
 	if (smf_obj.charging) {
 		uint32_t chg_us = CHG_ANIM_PERIOD_MS * 1000U;
 
@@ -361,6 +371,7 @@ static void render_and_flush_now(void)
 	}
 	last_bl_popup_on = feedback_mgr_is_backlight_popup_on();
 	last_quiet_on = feedback_mgr_is_quiet_hours_active();
+	last_weather_anim_on = weather_app_needs_anim();
 	ui_draw_backlight_time_popup();
 
 	int64_t now_ms = k_uptime_get();
@@ -475,7 +486,8 @@ static void ui_app_thread_entry(void *p1, void *p2, void *p3)
 		if (notif_popup_is_active() != last_notif_on ||
 		    notif_popup_take_dirty() ||
 		    feedback_mgr_is_backlight_popup_on() != last_bl_popup_on ||
-		    feedback_mgr_is_quiet_hours_active() != last_quiet_on) {
+		    feedback_mgr_is_quiet_hours_active() != last_quiet_on ||
+		    weather_app_needs_anim() != last_weather_anim_on) {
 			needs_redraw = true;
 		}
 

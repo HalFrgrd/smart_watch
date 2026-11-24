@@ -21,6 +21,7 @@ class HasioBleService extends ChangeNotifier {
   static const String _prefKeyForwardNotifs = 'hasio_forward_phone_notifs';
   static const String _prefKeyLastDeviceId = 'hasio_last_device_id';
   static const String _prefKeyCachedLogs = 'hasio_cached_jsonl_logs';
+  static const String _prefKeyLogReceivedTimes = 'hasio_log_received_ms_v1';
   static const String _prefKeySmpL3BondMigrated = 'hasio_smp_l3_bond_v1';
   static const String _prefKeyEnabledNotifApps = 'hasio_enabled_notif_apps';
   static const String _prefKeySeenNotifApps = 'hasio_seen_notif_apps';
@@ -65,6 +66,7 @@ class HasioBleService extends ChangeNotifier {
   final List<int> _rssiHistory = [];
   final List<HasioLogRecord> _logRecords = [];
   final Set<String> _logDedupKeys = {};
+  final Map<String, int> _logReceivedAtMs = {};
   final List<HasioDebugLogEntry> _debugLogs = [];
   final List<HasioSentNotification> _sentNotifications = [];
 
@@ -280,6 +282,21 @@ class HasioBleService extends ChangeNotifier {
 
     _notifChannel.setMethodCallHandler(_onNativeNotifCall);
     await refreshNotifListenerStatus();
+
+    _logReceivedAtMs.clear();
+    final rawReceivedMap = prefs.getString(_prefKeyLogReceivedTimes);
+    if (rawReceivedMap != null && rawReceivedMap.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawReceivedMap);
+        if (decoded is Map) {
+          decoded.forEach((k, v) {
+            if (k is String && v is num) {
+              _logReceivedAtMs[k] = v.toInt();
+            }
+          });
+        }
+      } catch (_) {}
+    }
 
     final cachedLines = prefs.getStringList(_prefKeyCachedLogs) ?? [];
     for (final line in cachedLines) {
@@ -1090,7 +1107,12 @@ class HasioBleService extends ChangeNotifier {
         _syncCurrentSeq = rec.seq;
       }
     }
-    if (_ingestLogLine(line, persist: false)) {
+    if (_ingestLogLine(
+      line,
+      persist: false,
+      receivedAt: DateTime.now(),
+      parsed: rec,
+    )) {
       _syncReceivedThisRun++;
     }
     if (syncExpectedTotal <= 120 || _syncStreamedThisRun % 2 == 0) {
@@ -1098,13 +1120,30 @@ class HasioBleService extends ChangeNotifier {
     }
   }
 
-  bool _ingestLogLine(String line, {required bool persist}) {
-    final rec = HasioLogRecord.tryParse(line);
-    if (rec == null) return false;
-    final key = '${rec.bootId}:${rec.seq}:${rec.type}:${rec.uptimeSec}';
+  bool _ingestLogLine(
+    String line, {
+    required bool persist,
+    DateTime? receivedAt,
+    HasioLogRecord? parsed,
+  }) {
+    final baseRec = parsed ?? HasioLogRecord.tryParse(line);
+    if (baseRec == null) return false;
+    final key = baseRec.dedupKey;
     if (_logDedupKeys.contains(key)) return false;
+
+    DateTime? firstRx;
+    final existingMs = _logReceivedAtMs[key];
+    if (existingMs != null) {
+      firstRx = DateTime.fromMillisecondsSinceEpoch(existingMs);
+    } else if (receivedAt != null) {
+      _logReceivedAtMs[key] = receivedAt.millisecondsSinceEpoch;
+      firstRx = receivedAt;
+    }
+
     _logDedupKeys.add(key);
-    _logRecords.add(rec);
+    _logRecords.add(
+      firstRx != null ? baseRec.withReceivedAt(firstRx) : baseRec,
+    );
     if (persist) {
       unawaited(_persistLogsToPrefs());
     }
@@ -1115,6 +1154,7 @@ class HasioBleService extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     final lines = _logRecords.map((r) => r.rawJson).toList();
     await prefs.setStringList(_prefKeyCachedLogs, lines);
+    await prefs.setString(_prefKeyLogReceivedTimes, jsonEncode(_logReceivedAtMs));
   }
 
   Future<void> syncTimeNow() async {
@@ -1608,7 +1648,7 @@ class HasioBleService extends ChangeNotifier {
         if (!isConnected) return;
         _log(
           'SYNC',
-          'Running scheduled ${_periodicSyncMinutes}-minute periodic time & flash log sync...',
+          'Running scheduled $_periodicSyncMinutes-minute periodic time & flash log sync...',
         );
         await syncTimeNow();
         if (!_syncInProgress) {

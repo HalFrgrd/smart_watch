@@ -35,6 +35,9 @@ bool weather_app_handle_radar_chunk(const uint8_t *data, size_t len);
 /* Load sample packed 4bpp radar bitmap directly (used by desktop simulator) */
 void weather_app_load_demo_radar(const uint8_t *packed_4bpp, size_t len, uint32_t fetch_unix_s);
 
+/* Returns true while a weather/radar BLE refresh spinner is actively animating */
+bool weather_app_needs_anim(void);
+
 void weather_app_clear(void);
 
 #endif /* SMARTWATCH_WATCH_APPS_WEATHER_APP_H_ */

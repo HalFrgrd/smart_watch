@@ -160,6 +160,7 @@ class HasioLogRecord {
   final int? socPct;
   final int? vbatMv;
   final bool? usbPresent;
+  final DateTime? receivedAt;
 
   const HasioLogRecord({
     required this.rawJson,
@@ -175,13 +176,33 @@ class HasioLogRecord {
     this.socPct,
     this.vbatMv,
     this.usbPresent,
+    this.receivedAt,
   });
+
+  String get dedupKey => '$bootId:$seq:$type:$uptimeSec';
+
+  HasioLogRecord withReceivedAt(DateTime? ts) => HasioLogRecord(
+        rawJson: rawJson,
+        type: type,
+        seq: seq,
+        bootId: bootId,
+        unixSec: unixSec,
+        uptimeSec: uptimeSec,
+        tempC: tempC,
+        rhPct: rhPct,
+        stepsDelta: stepsDelta,
+        activity: activity,
+        socPct: socPct,
+        vbatMv: vbatMv,
+        usbPresent: usbPresent,
+        receivedAt: ts,
+      );
 
   DateTime get dateTime => unixSec > 1700000000
       ? DateTime.fromMillisecondsSinceEpoch(unixSec * 1000, isUtc: true).toLocal()
       : DateTime.fromMillisecondsSinceEpoch(uptimeSec * 1000);
 
-  static HasioLogRecord? tryParse(String line) {
+  static HasioLogRecord? tryParse(String line, {DateTime? receivedAt}) {
     final trimmed = line.trim();
     if (trimmed.isEmpty || !trimmed.startsWith('{')) return null;
     try {
@@ -206,6 +227,7 @@ class HasioLogRecord {
         socPct: ((j['soc_pct'] ?? j['soc']) as num?)?.toInt(),
         vbatMv: (j['vbat_mv'] as num?)?.toInt(),
         usbPresent: usbVal,
+        receivedAt: receivedAt,
       );
     } catch (_) {
       return null;

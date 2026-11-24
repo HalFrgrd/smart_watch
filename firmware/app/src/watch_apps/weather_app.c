@@ -38,6 +38,9 @@ enum weather_summary_horizon {
 	WEATHER_HORIZON_60M = 1,
 };
 
+#define WEATHER_SYNC_TIMEOUT_MS  12000LL
+#define WEATHER_SPINNER_STEP_MS    125LL
+
 static struct watch_ble_msg wt_ble;
 
 /* Persisted across screen visits in RAM */
@@ -46,6 +49,7 @@ static uint8_t cur_horizon = (uint8_t)WEATHER_HORIZON_24H;
 static bool wt_meta_valid;
 static bool wt_radar_valid;
 static bool wt_sync_requested;
+static bool wt_radar_sync_pending;
 static int64_t wt_sync_req_ms;
 
 static int16_t wt_temp_x10;
@@ -94,11 +98,53 @@ void weather_app_clear(void)
 	wt_meta_valid = false;
 	wt_radar_valid = false;
 	wt_sync_requested = false;
+	wt_radar_sync_pending = false;
 	wt_icon[0] = '\0';
 	wt_place[0] = '\0';
 	wt_summary_24h[0] = '\0';
 	wt_summary_60m[0] = '\0';
 	memset(wt_radar_packed, 0x00, sizeof(wt_radar_packed));
+}
+
+static void request_weather_sync(void)
+{
+	wt_sync_requested = true;
+	wt_radar_sync_pending = true;
+	wt_sync_req_ms = k_uptime_get();
+	ble_mgr_send_weather_cmd("SYNC");
+}
+
+static bool is_sync_in_flight(bool radar_view)
+{
+	bool active = radar_view
+		? (wt_sync_requested || wt_radar_sync_pending)
+		: wt_sync_requested;
+
+	if (!active) {
+		return false;
+	}
+
+	int64_t elapsed = k_uptime_get() - wt_sync_req_ms;
+
+	if (elapsed < 0 || elapsed >= WEATHER_SYNC_TIMEOUT_MS) {
+		wt_sync_requested = false;
+		wt_radar_sync_pending = false;
+		return false;
+	}
+	return true;
+}
+
+static char current_spinner_char(void)
+{
+	static const char frames[4] = { '|', '/', '-', '\\' };
+	int64_t elapsed = CLAMP(k_uptime_get() - wt_sync_req_ms, 0LL, WEATHER_SYNC_TIMEOUT_MS);
+
+	return frames[(elapsed / WEATHER_SPINNER_STEP_MS) & 3LL];
+}
+
+bool weather_app_needs_anim(void)
+{
+	return is_sync_in_flight(cur_mode == (uint8_t)WEATHER_MODE_RADAR);
 }
 
 static bool parse_next_long(const char **p, char delim, long *out)
@@ -239,6 +285,7 @@ bool weather_app_handle_radar_chunk(const uint8_t *data, size_t len)
 		wt_radar_valid = true;
 		wt_radar_unix_s = wt_fetch_unix_s;
 		wt_sync_requested = false;
+		wt_radar_sync_pending = false;
 		return true;
 	}
 	return false;
@@ -255,6 +302,7 @@ void weather_app_load_demo_radar(const uint8_t *packed_4bpp, size_t len, uint32_
 		wt_rx_uptime_ms = k_uptime_get();
 	}
 	wt_radar_valid = true;
+	wt_radar_sync_pending = false;
 }
 
 /* =========================================================================
@@ -568,10 +616,16 @@ static void format_weather_age(uint32_t ts_unix_s, char *dst, size_t cap,
 {
 	uint8_t col = LPM_BLUE;
 
-	if (wt_sync_requested && (k_uptime_get() - wt_sync_req_ms) < 8000LL) {
-		snprintf(dst, cap, "%s", detailed ? "Updating..." : "sync");
+	if (is_sync_in_flight(!detailed)) {
+		char sp = current_spinner_char();
+
+		if (detailed) {
+			snprintf(dst, cap, "Updating... %c", sp);
+		} else {
+			snprintf(dst, cap, "%c SYNC", sp);
+		}
 		if (out_col != NULL) {
-			*out_col = LPM_GREEN;
+			*out_col = detailed ? LPM_GREEN : LPM_CYAN;
 		}
 		return;
 	}
@@ -774,8 +828,11 @@ static void render_radar_view(void)
 	if (!wt_radar_valid) {
 		gfx_clear(LPM_BLACK);
 		ui_draw_text_centered(68U, "NO RAIN RADAR", LPM_WHITE, LPM_BLACK, 1U);
-		if (wt_sync_requested && (k_uptime_get() - wt_sync_req_ms) < 8000LL) {
-			ui_draw_text_centered(86U, "SYNCING...", LPM_CYAN, LPM_BLACK, 1U);
+		if (is_sync_in_flight(true)) {
+			char sync_lbl[20];
+
+			snprintf(sync_lbl, sizeof(sync_lbl), "%c SYNCING...", current_spinner_char());
+			ui_draw_text_centered(86U, sync_lbl, LPM_CYAN, LPM_BLACK, 1U);
 		} else {
 			ui_draw_text_centered(86U, "TOP-R: REFRESH", LPM_CYAN, LPM_BLACK, 1U);
 			ui_draw_text_centered(102U, "BOT-L: STATS", LPM_WHITE, LPM_BLACK, 1U);
@@ -795,7 +852,7 @@ static void render_radar_view(void)
 		}
 	}
 
-	/* Bottom-left Inky-Frame-style timestamp + data age pill ("HH:MM +30M (41m ago)") */
+	/* Bottom-left Inky-Frame-style timestamp + data age/spinner pill bordering y = 175 */
 	char age_short[14];
 	char ts_buf[28];
 	uint8_t age_col = LPM_BLUE;
@@ -820,11 +877,13 @@ static void render_radar_view(void)
 
 	uint16_t ts_w = ui_text_width(ts_buf, 1U);
 	uint16_t pill_w = (uint16_t)(ts_w + 8U);
-	uint8_t border_col = (age_col == LPM_RED) ? LPM_RED : LPM_WHITE;
+	uint8_t border_col = (age_col == LPM_RED)
+		? LPM_RED
+		: ((age_col == LPM_CYAN) ? LPM_CYAN : LPM_WHITE);
 
-	gfx_fill_rect(6U, 159U, pill_w, 13U, LPM_BLACK);
-	gfx_draw_rect(6U, 159U, pill_w, 13U, 1U, border_col);
-	ui_draw_text(10U, 162U, ts_buf, LPM_WHITE, LPM_BLACK, 1U);
+	gfx_fill_rect(6U, 163U, pill_w, 13U, LPM_BLACK);
+	gfx_draw_rect(6U, 163U, pill_w, 13U, 1U, border_col);
+	ui_draw_text(10U, 166U, ts_buf, LPM_WHITE, LPM_BLACK, 1U);
 }
 
 /* =========================================================================
@@ -836,9 +895,7 @@ static void weather_on_enter(void)
 
 	/* If connected and no forecast yet, ask companion app to push weather immediately */
 	if (wt_ble.state == WATCH_BLE_STATE_CONNECTED && (!wt_meta_valid || !wt_radar_valid)) {
-		wt_sync_requested = true;
-		wt_sync_req_ms = k_uptime_get();
-		ble_mgr_send_weather_cmd("SYNC");
+		request_weather_sync();
 	}
 }
 
@@ -852,9 +909,7 @@ static bool weather_on_event(const struct watch_app_event *evt)
 		wt_ble = evt->data->ble;
 		if (wt_ble.state == WATCH_BLE_STATE_CONNECTED &&
 		    (!wt_meta_valid || !wt_radar_valid) && !wt_sync_requested) {
-			wt_sync_requested = true;
-			wt_sync_req_ms = k_uptime_get();
-			ble_mgr_send_weather_cmd("SYNC");
+			request_weather_sync();
 			return true;
 		}
 		return false;
@@ -874,9 +929,7 @@ static bool weather_on_input(const struct watch_input_msg *in)
 
 	/* SW_1 (Top-Right) long press: trigger live weather + radar refresh from phone */
 	if (in->button == WATCH_BTN_SW1_TOP_RIGHT && in->type == WATCH_INPUT_LONG_PRESS) {
-		wt_sync_requested = true;
-		wt_sync_req_ms = k_uptime_get();
-		ble_mgr_send_weather_cmd("SYNC");
+		request_weather_sync();
 		feedback_mgr_click();
 		return true;
 	}
@@ -905,9 +958,7 @@ static bool weather_on_input(const struct watch_input_msg *in)
 				: (uint8_t)WEATHER_HORIZON_24H;
 		} else {
 			/* In Radar mode or empty state, tap SW_1 to request a live refresh */
-			wt_sync_requested = true;
-			wt_sync_req_ms = k_uptime_get();
-			ble_mgr_send_weather_cmd("SYNC");
+			request_weather_sync();
 		}
 		feedback_mgr_click();
 		return true;

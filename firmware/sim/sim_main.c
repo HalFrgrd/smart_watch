@@ -31,6 +31,7 @@
 #include "managers/power_mgr.h"
 #include "ui/notif_popup.h"
 #include "ui/status_bar.h"
+#include "watch_apps/weather_app.h"
 
 #include <zephyr/kernel.h>
 #include <SDL2/SDL.h>
@@ -225,6 +226,13 @@ static int run_headless_snap(const char *out_dir)
 			dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
 			cur_app->on_render(current_pwr_state());
 			snprintf(path, sizeof(path), "%s/01_weather_radar.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
+				printf("[SIM] Saved %s\n", path);
+			}
+			/* Press SW_1 Top-Right on Rain Radar to request fresh data + show spinner */
+			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			cur_app->on_render(current_pwr_state());
+			snprintf(path, sizeof(path), "%s/01_weather_radar_sync.bmp", out_dir);
 			if (sim_fb_save_bmp(path, 3, false) == 0) {
 				printf("[SIM] Saved %s\n", path);
 			}
@@ -666,6 +674,9 @@ int main(int argc, char **argv)
 
 		if (notif_popup_needs_anim() && (target_tick_ms == 0U || target_tick_ms > 42U)) {
 			target_tick_ms = 42U;
+		}
+		if (weather_app_needs_anim() && (target_tick_ms == 0U || target_tick_ms > 125U)) {
+			target_tick_ms = 125U;
 		}
 		if (sim_charging && (target_tick_ms == 0U || target_tick_ms > 75U)) {
 			target_tick_ms = 75U;

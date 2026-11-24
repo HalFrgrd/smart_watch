@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../models/hasio_models.dart';
 import '../services/hasio_ble_service.dart';
@@ -548,6 +550,281 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
     return (yRange / 4.0).clamp(1.0, 10000.0);
   }
 
+  String _formatLogTypeLabel(String type) {
+    switch (type) {
+      case 'sensor':
+        return 'Sensor';
+      case 'boot':
+        return 'Boot';
+      case 'time_anchor':
+        return 'Time Anchor';
+      default:
+        return type;
+    }
+  }
+
+  Color _logTypeColor(String type) {
+    switch (type) {
+      case 'sensor':
+        return WatchTheme.plotBlue;
+      case 'boot':
+        return WatchTheme.statusGreen;
+      case 'time_anchor':
+        return WatchTheme.accentAmber;
+      default:
+        return WatchTheme.textMuted;
+    }
+  }
+
+  IconData _logTypeIcon(String type) {
+    switch (type) {
+      case 'sensor':
+        return Icons.sensors_outlined;
+      case 'boot':
+        return Icons.power_settings_new;
+      case 'time_anchor':
+        return Icons.schedule_outlined;
+      default:
+        return Icons.data_object;
+    }
+  }
+
+  String _formatUptime(int totalSeconds) {
+    final s = totalSeconds.clamp(0, 99999999);
+    if (s < 60) return '${s}s';
+    if (s < 3600) return '${s ~/ 60}m ${s % 60}s';
+    final h = s ~/ 3600;
+    final m = (s % 3600) ~/ 60;
+    final remS = s % 60;
+    if (h < 24) return '${h}h ${m}m ${remS}s';
+    final d = h ~/ 24;
+    return '${d}d ${h % 24}h ${m}m';
+  }
+
+  String _formatShortTimestamp(DateTime dt, DateTime now) {
+    final sameDay =
+        dt.year == now.year && dt.month == now.month && dt.day == now.day;
+    return sameDay
+        ? DateFormat('HH:mm:ss').format(dt)
+        : DateFormat('dd MMM HH:mm').format(dt);
+  }
+
+  String _formatLogTileSummary(HasioLogRecord r) {
+    if (r.type == 'sensor') {
+      final parts = <String>[];
+      if (r.socPct != null) parts.add('${r.socPct}%');
+      if (r.tempC != null) parts.add('${r.tempC!.toStringAsFixed(1)}°C');
+      if (r.rhPct != null) parts.add('${r.rhPct!.toStringAsFixed(0)}% RH');
+      if (r.stepsDelta != null && r.stepsDelta! > 0) {
+        parts.add('+${r.stepsDelta} st');
+      }
+      return parts.join(' · ');
+    }
+    if (r.type == 'boot') {
+      return 'Boot #${r.bootId}';
+    }
+    if (r.type == 'time_anchor') {
+      return 'Clock synced · Boot #${r.bootId}';
+    }
+    return 'Boot #${r.bootId}';
+  }
+
+  String _prettyJson(String raw) {
+    try {
+      final decoded = jsonDecode(raw);
+      return const JsonEncoder.withIndent('  ').convert(decoded);
+    } catch (_) {
+      return raw;
+    }
+  }
+
+  Widget _buildDetailRow(String label, String value, {String? subValue}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 118,
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 13,
+                color: WatchTheme.textMuted,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  value,
+                  textAlign: TextAlign.right,
+                  style: WatchTheme.monoValue(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: WatchTheme.textPrimary,
+                  ),
+                ),
+                if (subValue != null) ...[
+                  const SizedBox(height: 1),
+                  Text(
+                    subValue,
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: WatchTheme.textMuted,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showLogDetailDialog(
+    BuildContext context,
+    HasioLogRecord r,
+  ) async {
+    final hasValidEpoch = r.unixSec > 1700000000;
+    final recordedStr = hasValidEpoch
+        ? DateFormat('yyyy-MM-dd HH:mm:ss').format(r.dateTime)
+        : 'Uptime ${_formatUptime(r.uptimeSec)}';
+
+    final String receivedStr;
+    String? rxDelayNote;
+    if (r.receivedAt != null) {
+      receivedStr = DateFormat('yyyy-MM-dd HH:mm:ss').format(r.receivedAt!);
+      if (hasValidEpoch) {
+        final deltaSec = r.receivedAt!.difference(r.dateTime).inSeconds;
+        if (deltaSec >= 0) {
+          rxDelayNote = '+${_formatUptime(deltaSec)} after watch';
+        }
+      }
+    } else {
+      receivedStr = 'Not recorded';
+      rxDelayNote = 'Cached before tracking';
+    }
+
+    final typeColor = _logTypeColor(r.type);
+    final pretty = _prettyJson(r.rawJson);
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            CircleAvatar(
+              radius: 16,
+              backgroundColor: typeColor.withValues(alpha: 0.12),
+              foregroundColor: typeColor,
+              child: Icon(_logTypeIcon(r.type), size: 18),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                '${_formatLogTypeLabel(r.type)} #${r.seq}',
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _buildDetailRow('First Received', receivedStr, subValue: rxDelayNote),
+                _buildDetailRow('Watch Time', recordedStr),
+                _buildDetailRow('Boot / Seq', 'Boot #${r.bootId} · Seq ${r.seq}'),
+                _buildDetailRow('Watch Uptime', _formatUptime(r.uptimeSec)),
+                if (r.socPct != null || r.vbatMv != null)
+                  _buildDetailRow(
+                    'Battery',
+                    [
+                      if (r.socPct != null) '${r.socPct}%',
+                      if (r.vbatMv != null) '${r.vbatMv} mV',
+                      if (r.usbPresent == true) 'USB',
+                    ].join(' · '),
+                  ),
+                if (r.tempC != null)
+                  _buildDetailRow(
+                    'Temperature',
+                    '${r.tempC!.toStringAsFixed(2)} °C',
+                  ),
+                if (r.rhPct != null)
+                  _buildDetailRow(
+                    'Humidity',
+                    '${r.rhPct!.toStringAsFixed(1)} %RH',
+                  ),
+                if (r.stepsDelta != null)
+                  _buildDetailRow('Steps (Delta)', '${r.stepsDelta}'),
+                if (r.activity != null && r.activity!.isNotEmpty)
+                  _buildDetailRow('Activity', r.activity!),
+                const SizedBox(height: 12),
+                const Text(
+                  'Raw JSON',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: WatchTheme.textMuted,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: WatchTheme.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: SelectableText(
+                    pretty,
+                    style: WatchTheme.monoMicro(
+                      fontSize: 12.5,
+                      color: WatchTheme.textPrimary,
+                      monospace: true,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton.icon(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: r.rawJson));
+              Navigator.of(ctx).pop();
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('Copied log #${r.seq} JSON'),
+                  duration: const Duration(seconds: 2),
+                ),
+              );
+            },
+            icon: const Icon(Icons.copy_outlined, size: 18),
+            label: const Text('Copy JSON'),
+          ),
+          FilledButton.tonal(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildRawJsonlList(
     BuildContext context,
     List<HasioLogRecord> records,
@@ -562,48 +839,90 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
       );
     }
 
+    final now = DateTime.now();
+
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       itemCount: reversed.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      separatorBuilder: (_, __) => const SizedBox(height: 6),
       itemBuilder: (context, idx) {
         final r = reversed[idx];
-        final ts = DateFormat('yyyy-MM-dd HH:mm:ss').format(r.dateTime);
+        final typeColor = _logTypeColor(r.type);
+        final shortTs = r.unixSec > 1700000000
+            ? _formatShortTimestamp(r.dateTime, now)
+            : _formatUptime(r.uptimeSec);
+        final summary = _formatLogTileSummary(r);
+
         return SettingsGroupCard(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+          child: InkWell(
+            onTap: () => _showLogDetailDialog(context, r),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              child: Row(
                 children: [
-                  Text(
-                    'Boot #${r.bootId} • Seq ${r.seq} • ${r.type}',
-                    style: WatchTheme.monoMicro(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: WatchTheme.plotBlue,
+                  CircleAvatar(
+                    radius: 16,
+                    backgroundColor: typeColor.withValues(alpha: 0.12),
+                    foregroundColor: typeColor,
+                    child: Icon(_logTypeIcon(r.type), size: 17),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              '#${r.seq}',
+                              style: WatchTheme.monoValue(
+                                fontSize: 14.5,
+                                color: WatchTheme.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              _formatLogTypeLabel(r.type),
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w500,
+                                color: typeColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (summary.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            summary,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: WatchTheme.monoMicro(
+                              fontSize: 13,
+                              color: WatchTheme.textMuted,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 8),
                   Text(
-                    ts,
+                    shortTs,
                     style: WatchTheme.monoMicro(
-                      fontSize: 13,
+                      fontSize: 13.5,
                       color: WatchTheme.textMuted,
                     ),
                   ),
+                  const SizedBox(width: 2),
+                  const Icon(
+                    Icons.chevron_right,
+                    size: 18,
+                    color: WatchTheme.textDim,
+                  ),
                 ],
               ),
-              const SizedBox(height: 6),
-              Text(
-                r.rawJson,
-                style: WatchTheme.monoMicro(
-                  fontSize: 13,
-                  color: WatchTheme.textPrimary,
-                  monospace: true,
-                ),
-              ),
-            ],
+            ),
           ),
         );
       },

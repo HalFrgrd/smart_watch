@@ -31,6 +31,13 @@ class TelemetryScreen extends StatefulWidget {
 class _TelemetryScreenState extends State<TelemetryScreen> {
   TelemetrySpan _span = TelemetrySpan.h6;
   int _subTab = 0; // 0 = Charts, 1 = Raw JSONL Browser
+  final ScrollController _jsonlScrollCtrl = ScrollController();
+
+  @override
+  void dispose() {
+    _jsonlScrollCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -812,91 +819,99 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
 
     final now = DateTime.now();
 
-    return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-      itemCount: reversed.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 6),
-      itemBuilder: (context, idx) {
-        final r = reversed[idx];
-        final typeColor = _logTypeColor(r.type);
-        final shortTs = r.unixSec > 1700000000
-            ? _formatShortTimestamp(r.dateTime, now)
-            : _formatUptime(r.uptimeSec);
-        final summary = _formatLogTileSummary(r);
+    return Scrollbar(
+      controller: _jsonlScrollCtrl,
+      thumbVisibility: true,
+      interactive: true,
+      thickness: 6,
+      radius: const Radius.circular(3),
+      child: ListView.separated(
+        controller: _jsonlScrollCtrl,
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+        itemCount: reversed.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 6),
+        itemBuilder: (context, idx) {
+          final r = reversed[idx];
+          final typeColor = _logTypeColor(r.type);
+          final shortTs = r.unixSec > 1700000000
+              ? _formatShortTimestamp(r.dateTime, now)
+              : _formatUptime(r.uptimeSec);
+          final summary = _formatLogTileSummary(r);
 
-        return SettingsGroupCard(
-          child: InkWell(
-            onTap: () => _showLogDetailDialog(context, r),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 16,
-                    backgroundColor: typeColor.withValues(alpha: 0.12),
-                    foregroundColor: typeColor,
-                    child: Icon(_logTypeIcon(r.type), size: 17),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Text(
-                              '#${r.seq}',
-                              style: WatchTheme.monoValue(
-                                fontSize: 14.5,
-                                color: WatchTheme.textPrimary,
+          return SettingsGroupCard(
+            child: InkWell(
+              onTap: () => _showLogDetailDialog(context, r),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 16,
+                      backgroundColor: typeColor.withValues(alpha: 0.12),
+                      foregroundColor: typeColor,
+                      child: Icon(_logTypeIcon(r.type), size: 17),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Text(
+                                '#${r.seq}',
+                                style: WatchTheme.monoValue(
+                                  fontSize: 14.5,
+                                  color: WatchTheme.textPrimary,
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 8),
+                              const SizedBox(width: 8),
+                              Text(
+                                _formatLogTypeLabel(r.type),
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: typeColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (summary.isNotEmpty) ...[
+                            const SizedBox(height: 2),
                             Text(
-                              _formatLogTypeLabel(r.type),
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w500,
-                                color: typeColor,
+                              summary,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: WatchTheme.monoMicro(
+                                fontSize: 13,
+                                color: WatchTheme.textMuted,
                               ),
                             ),
                           ],
-                        ),
-                        if (summary.isNotEmpty) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            summary,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: WatchTheme.monoMicro(
-                              fontSize: 13,
-                              color: WatchTheme.textMuted,
-                            ),
-                          ),
                         ],
-                      ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    shortTs,
-                    style: WatchTheme.monoMicro(
-                      fontSize: 13.5,
-                      color: WatchTheme.textMuted,
+                    const SizedBox(width: 8),
+                    Text(
+                      shortTs,
+                      style: WatchTheme.monoMicro(
+                        fontSize: 13.5,
+                        color: WatchTheme.textMuted,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 2),
-                  const Icon(
-                    Icons.chevron_right,
-                    size: 18,
-                    color: WatchTheme.textDim,
-                  ),
-                ],
+                    const SizedBox(width: 2),
+                    const Icon(
+                      Icons.chevron_right,
+                      size: 18,
+                      color: WatchTheme.textDim,
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }

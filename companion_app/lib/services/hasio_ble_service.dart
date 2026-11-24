@@ -22,6 +22,7 @@ class HasioBleService extends ChangeNotifier {
   static const String _prefKeyLastDeviceId = 'hasio_last_device_id';
   static const String _prefKeyCachedLogs = 'hasio_cached_jsonl_logs';
   static const String _prefKeyLogReceivedTimes = 'hasio_log_received_ms_v1';
+  static const String _prefKeyClockErrorHistory = 'hasio_clock_error_hist_v1';
   static const String _prefKeyEnabledNotifApps = 'hasio_enabled_notif_apps';
   static const String _prefKeySeenNotifApps = 'hasio_seen_notif_apps';
   static const String _prefKeyQuietEnabled = 'hasio_quiet_enabled';
@@ -63,6 +64,7 @@ class HasioBleService extends ChangeNotifier {
   HasioLiveTelemetry? _live;
   int? _curRssiDbm;
   final List<int> _rssiHistory = [];
+  final List<HasioClockErrorPoint> _clockErrorHistory = [];
   final List<HasioLogRecord> _logRecords = [];
   final Set<String> _logDedupKeys = {};
   final Map<String, int> _logReceivedAtMs = {};
@@ -155,6 +157,8 @@ class HasioBleService extends ChangeNotifier {
     return (min: lo, avg: (sum / _rssiHistory.length).round(), max: hi);
   }
   List<int> get rssiHistory => List.unmodifiable(_rssiHistory);
+  List<HasioClockErrorPoint> get clockErrorHistory =>
+      List.unmodifiable(_clockErrorHistory);
   List<HasioLogRecord> get logRecords => List.unmodifiable(_logRecords);
   List<HasioDebugLogEntry> get debugLogs => List.unmodifiable(_debugLogs);
 
@@ -302,6 +306,30 @@ class HasioBleService extends ChangeNotifier {
       _ingestLogLine(line, persist: false);
     }
     _sortLogRecords();
+
+    _clockErrorHistory.clear();
+    final rawClockHist = prefs.getString(_prefKeyClockErrorHistory);
+    if (rawClockHist != null && rawClockHist.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawClockHist);
+        final cutoff = DateTime.now().subtract(const Duration(hours: 24));
+        if (decoded is List) {
+          for (final item in decoded) {
+            if (item is List && item.length >= 2 && item[0] is num && item[1] is num) {
+              final ts = DateTime.fromMillisecondsSinceEpoch((item[0] as num).toInt());
+              if (ts.isAfter(cutoff)) {
+                _clockErrorHistory.add(
+                  HasioClockErrorPoint(
+                    timestamp: ts,
+                    errorSec: (item[1] as num).toDouble() / 1000.0,
+                  ),
+                );
+              }
+            }
+          }
+        }
+      } catch (_) {}
+    }
 
     _log('BLE', 'Hasio Companion initialized (${_logRecords.length} cached log records).');
 
@@ -990,10 +1018,33 @@ class HasioBleService extends ChangeNotifier {
         _curRssiDbm = _live!.rssiDbm;
         _rssiHistory.add(_live!.rssiDbm);
       }
+      if (_live!.watchUtcEpochMs > 1700000000000 &&
+          _live!.clockErrorSec.abs() <= 86400.0) {
+        final cutoff = DateTime.now().subtract(const Duration(hours: 24));
+        _clockErrorHistory.removeWhere((p) => p.timestamp.isBefore(cutoff));
+        _clockErrorHistory.add(
+          HasioClockErrorPoint(
+            timestamp: _live!.timestamp,
+            errorSec: _live!.clockErrorSec,
+          ),
+        );
+        if (_clockErrorHistory.length > 1500) {
+          _clockErrorHistory.removeRange(0, _clockErrorHistory.length - 1500);
+        }
+        unawaited(_persistClockErrorHistory());
+      }
       notifyListeners();
     } catch (e) {
       _log('ERR', 'Telemetry JSON parse error: $e');
     }
+  }
+
+  Future<void> _persistClockErrorHistory() async {
+    final prefs = await SharedPreferences.getInstance();
+    final encoded = _clockErrorHistory
+        .map((p) => [p.timestamp.millisecondsSinceEpoch, (p.errorSec * 1000.0).round()])
+        .toList();
+    await prefs.setString(_prefKeyClockErrorHistory, jsonEncode(encoded));
   }
 
   void _sortLogRecords() {

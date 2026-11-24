@@ -306,3 +306,13 @@ class HasioSentNotification {
     this.packageName,
   });
 }
+
+class HasioClockErrorPoint {
+  final DateTime timestamp;
+  final double errorSec;
+
+  const HasioClockErrorPoint({
+    required this.timestamp,
+    required this.errorSec,
+  });
+}

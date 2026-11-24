@@ -1001,22 +1001,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
     HasioLiveTelemetry? live,
     ({double avgCurrentUa, double avgPowerMw, double hoursCovered}) discharge24h,
   ) {
-    final soc = live?.socPct ?? 0.0;
-    final lowBatt = live != null && soc < 15.0;
+    final latestSensor = ble.latestSensorRecord;
+    final hasSoc = latestSensor?.socPct != null;
+    final soc = latestSensor?.socPct?.toDouble() ?? 0.0;
+    final lowBatt = hasSoc && soc < 15.0;
     final barColor = lowBatt ? WatchTheme.alertRed : WatchTheme.plotBlue;
 
-    final vbat = live != null ? '${live.vbatV.toStringAsFixed(3)} V' : '-- V';
-    final ibat = live != null
-        ? '${live.ibatMa >= 0 ? "+" : ""}${live.ibatMa.toStringAsFixed(2)} mA'
-        : '-- mA';
-    final pwr =
-        live != null ? '${live.powerMw.toStringAsFixed(2)} mW' : '-- mW';
+    final vbat = latestSensor?.vbatMv != null
+        ? '${(latestSensor!.vbatMv! / 1000.0).toStringAsFixed(3)} V'
+        : '-- V';
     final avgDrain = discharge24h.avgCurrentUa > 0
         ? '${discharge24h.avgCurrentUa.toStringAsFixed(0)} µA'
         : '-- µA';
 
     final runtimeStr = live == null
-        ? 'No live telemetry'
+        ? (latestSensor != null ? 'From latest synced log' : 'No telemetry yet')
         : 'SoH ${live.sohPct.toStringAsFixed(1)}%  •  '
             '${live.tteMin > 0 ? "TTE ${(live.tteMin / 60.0).toStringAsFixed(1)} h" : (live.usbPresent ? "USB Docked" : "Standby")}';
 
@@ -1029,7 +1028,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Text(
-                live != null ? '${soc.toStringAsFixed(1)}%' : '--.-%',
+                hasSoc ? '${soc.toStringAsFixed(0)}%' : '--%',
                 style: WatchTheme.monoHero(
                   fontSize: 38,
                   color: lowBatt
@@ -1043,7 +1042,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     LinearProgressIndicator(
-                      value: live != null ? (soc / 100.0).clamp(0.0, 1.0) : 0.0,
+                      value: hasSoc ? (soc / 100.0).clamp(0.0, 1.0) : 0.0,
                       minHeight: 10,
                       borderRadius: BorderRadius.circular(5),
                       backgroundColor: WatchTheme.surfaceSubtle,
@@ -1069,13 +1068,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
           Row(
             children: [
               Expanded(child: _buildSubMetric('Voltage', vbat)),
-              Expanded(child: _buildSubMetric('Current', ibat)),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(child: _buildSubMetric('Instant Power', pwr)),
               Expanded(child: _buildSubMetric('24h Avg Drain', avgDrain)),
             ],
           ),
@@ -1088,14 +1080,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
     BuildContext context,
     HasioLiveTelemetry? live,
   ) {
-    final temp =
-        live != null ? '${live.tempC.toStringAsFixed(2)} °C' : '-- °C';
-    final rh =
-        live != null ? '${live.rhPct.toStringAsFixed(1)} %RH' : '-- %RH';
+    final latestSensor = ble.latestSensorRecord;
+    final latestLog = ble.latestLogRecord;
+    final temp = latestSensor?.tempC != null
+        ? '${latestSensor!.tempC!.toStringAsFixed(2)} °C'
+        : '-- °C';
+    final rh = latestSensor?.rhPct != null
+        ? '${latestSensor!.rhPct!.toStringAsFixed(1)} %RH'
+        : '-- %RH';
     final steps =
         live != null ? NumberFormat.decimalPattern().format(live.steps) : '--';
     final bootSeq =
-        live != null ? '#${live.bootId} / ${live.nextSeq}' : '--';
+        latestLog != null ? '#${latestLog.bootId} / ${latestLog.seq}' : '--';
 
     return SettingsGroupCard(
       padding: const EdgeInsets.all(18),

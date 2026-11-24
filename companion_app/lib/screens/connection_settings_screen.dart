@@ -325,18 +325,21 @@ class _ConnectionSettingsScreenState extends State<ConnectionSettingsScreen> {
             ? 'Min ${rssiStats.min} · Avg ${rssiStats.avg} · Max ${rssiStats.max} dBm'
             : 'Sampling locally at 1 Hz (zero watch wakeups)';
 
-        final watchUptimeSec = live != null
-            ? live.uptimeSec +
-                (ble.isConnected
-                    ? now.difference(live.timestamp).inSeconds.clamp(0, 3600)
+        final latestLog = ble.latestLogRecord;
+        final watchUptimeSec = latestLog != null
+            ? latestLog.uptimeSec +
+                ((ble.isConnected && latestLog.unixSec > 1700000000)
+                    ? now.difference(latestLog.dateTime).inSeconds.clamp(0, 86400)
                     : 0)
             : null;
-        final watchUptimeStr = (live != null && watchUptimeSec != null)
-            ? 'Boot #${live.bootId} · Up ${_formatDuration(watchUptimeSec)}'
+        final watchUptimeStr = (latestLog != null && watchUptimeSec != null)
+            ? 'Boot #${latestLog.bootId} · Up ${_formatDuration(watchUptimeSec)}'
             : '--';
         final flashStr = live != null
-            ? '${live.fsUsedKb} KB used · Next seq ${live.nextSeq}'
-            : '--';
+            ? (latestLog != null
+                ? '${live.fsUsedKb} KB used · Last seq ${latestLog.seq}'
+                : '${live.fsUsedKb} KB used')
+            : (latestLog != null ? 'Last seq ${latestLog.seq}' : '--');
 
         return Scaffold(
           appBar: AppBar(title: const Text('Connection Settings')),

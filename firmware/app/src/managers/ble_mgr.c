@@ -305,12 +305,7 @@ static int format_hasio_live_telemetry(char *buf, size_t cap)
 	sensor_mgr_get_snapshot(&sns);
 	flash_log_get_info(&fl);
 
-	int vbat_mv = (int)lroundf(pwr.vbat_v * 1000.0f);
-	int ibat_ua = (int)lroundf(pwr.ibat_ma * 1000.0f);
-	int soc_10  = CLAMP((int)lroundf(pwr.soc_pct * 10.0f), 0, 1000);
-	int soh_10  = CLAMP((int)lroundf(pwr.soh_pct * 10.0f), 0, 1000);
-	int t_100   = sns.env_valid ? (int)lroundf(sns.temp_c * 100.0f) : 0;
-	int rh_10   = sns.env_valid ? (int)lroundf(sns.rh_pct * 10.0f) : 0;
+	int soh_10 = CLAMP((int)lroundf(pwr.soh_pct * 10.0f), 0, 1000);
 
 	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
 	int rssi = (int)cur_rssi_dbm;
@@ -319,23 +314,21 @@ static int format_hasio_live_telemetry(char *buf, size_t cap)
 
 	(void)k_mutex_unlock(&ble_mutex);
 
-	uint32_t up_s = (uint32_t)(k_uptime_get() / 1000LL);
 	bool finding = feedback_mgr_is_finding_watch();
 	int64_t ep_ms = time_mgr_get_utc_epoch_ms();
 	int tz_min = (int)time_mgr_get_tz_offset_min();
 
 	int n = snprintf(buf, cap,
-			 "{\"v\":%d,\"i\":%d,\"soc\":%d,\"soh\":%d,\"chg\":%u,\"usb\":%u,"
-			 "\"tte\":%d,\"ttf\":%d,\"t\":%d,\"rh\":%d,\"st\":%u,"
-			 "\"rssi\":%d,\"int\":%u,\"lat\":%u,\"boot\":%u,\"up\":%u,"
-			 "\"seq\":%u,\"kb\":%u,\"find\":%u,\"ep\":%lld,\"tz\":%d}",
-			 vbat_mv, ibat_ua, soc_10, soh_10,
+			 "{\"soh\":%d,\"chg\":%u,\"usb\":%u,"
+			 "\"tte\":%d,\"ttf\":%d,\"st\":%u,"
+			 "\"rssi\":%d,\"int\":%u,\"lat\":%u,"
+			 "\"kb\":%u,\"find\":%u,\"ep\":%lld,\"tz\":%d}",
+			 soh_10,
 			 (unsigned int)pwr.chg_state, pwr.vbus_present ? 1U : 0U,
 			 (int)pwr.tte_min, (int)pwr.ttf_min,
-			 t_100, rh_10, (unsigned int)sns.steps,
+			 (unsigned int)sns.steps,
 			 rssi, (unsigned int)int_ms, (unsigned int)lat,
-			 (unsigned int)fl.boot_id, (unsigned int)up_s,
-			 (unsigned int)fl.next_seq, (unsigned int)fl.fs_used_kb,
+			 (unsigned int)fl.fs_used_kb,
 			 finding ? 1U : 0U, (long long)ep_ms, tz_min);
 
 	return (int)clamp_snprintf_len(n, cap);

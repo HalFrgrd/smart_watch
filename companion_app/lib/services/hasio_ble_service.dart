@@ -160,6 +160,16 @@ class HasioBleService extends ChangeNotifier {
   List<HasioClockErrorPoint> get clockErrorHistory =>
       List.unmodifiable(_clockErrorHistory);
   List<HasioLogRecord> get logRecords => List.unmodifiable(_logRecords);
+  HasioLogRecord? get latestLogRecord =>
+      _logRecords.isNotEmpty ? _logRecords.last : null;
+  HasioLogRecord? get latestSensorRecord {
+    for (int i = _logRecords.length - 1; i >= 0; i--) {
+      if (_logRecords[i].type == 'sensor') {
+        return _logRecords[i];
+      }
+    }
+    return null;
+  }
   List<HasioDebugLogEntry> get debugLogs => List.unmodifiable(_debugLogs);
 
   static const Duration _notifHistoryMaxAge = Duration(minutes: 30);
@@ -1862,7 +1872,7 @@ class HasioBleService extends ChangeNotifier {
     _lastSyncKbps = 0.0;
     _syncMinSeq = minSeq;
     _syncCurrentSeq = minSeq;
-    _syncTargetNextSeq = _live?.nextSeq ?? 0;
+    _syncTargetNextSeq = 0;
     _armSyncWatchdog();
     notifyListeners();
     _log('SYNC', 'Requesting flash log sync from seq >= $minSeq...');

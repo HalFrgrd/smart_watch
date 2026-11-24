@@ -33,23 +33,15 @@ enum HasioTune {
 }
 
 class HasioLiveTelemetry {
-  final int vbatMv;
-  final int ibatUa;
-  final double socPct;
   final double sohPct;
   final int chgState;
   final bool usbPresent;
   final int tteMin;
   final int ttfMin;
-  final double tempC;
-  final double rhPct;
   final int steps;
   final int rssiDbm;
   final int connIntervalMs;
   final int connLatency;
-  final int bootId;
-  final int uptimeSec;
-  final int nextSeq;
   final int fsUsedKb;
   final bool findingWatch;
   final int watchUtcEpochMs;
@@ -57,33 +49,21 @@ class HasioLiveTelemetry {
   final DateTime timestamp;
 
   const HasioLiveTelemetry({
-    required this.vbatMv,
-    required this.ibatUa,
-    required this.socPct,
     required this.sohPct,
     required this.chgState,
     required this.usbPresent,
     required this.tteMin,
     required this.ttfMin,
-    required this.tempC,
-    required this.rhPct,
     required this.steps,
     required this.rssiDbm,
     required this.connIntervalMs,
     required this.connLatency,
-    required this.bootId,
-    required this.uptimeSec,
-    required this.nextSeq,
     required this.fsUsedKb,
     required this.findingWatch,
     required this.watchUtcEpochMs,
     required this.watchTzOffsetMin,
     required this.timestamp,
   });
-
-  double get vbatV => vbatMv / 1000.0;
-  double get ibatMa => ibatUa / 1000.0;
-  double get powerMw => (vbatMv * ibatUa.abs()) / 1000000.0;
 
   /// Clock error in seconds (Watch UTC - Phone UTC at snapshot reception).
   double get clockErrorSec {
@@ -120,23 +100,15 @@ class HasioLiveTelemetry {
 
   factory HasioLiveTelemetry.fromJson(Map<String, dynamic> j) {
     return HasioLiveTelemetry(
-      vbatMv: (j['v'] as num?)?.toInt() ?? 0,
-      ibatUa: (j['i'] as num?)?.toInt() ?? 0,
-      socPct: ((j['soc'] as num?)?.toDouble() ?? 0.0) / 10.0,
       sohPct: ((j['soh'] as num?)?.toDouble() ?? 1000.0) / 10.0,
       chgState: (j['chg'] as num?)?.toInt() ?? 0,
       usbPresent: ((j['usb'] as num?)?.toInt() ?? 0) != 0,
       tteMin: (j['tte'] as num?)?.toInt() ?? -1,
       ttfMin: (j['ttf'] as num?)?.toInt() ?? -1,
-      tempC: ((j['t'] as num?)?.toDouble() ?? 0.0) / 100.0,
-      rhPct: ((j['rh'] as num?)?.toDouble() ?? 0.0) / 10.0,
       steps: (j['st'] as num?)?.toInt() ?? 0,
       rssiDbm: (j['rssi'] as num?)?.toInt() ?? -127,
       connIntervalMs: (j['int'] as num?)?.toInt() ?? 0,
       connLatency: (j['lat'] as num?)?.toInt() ?? 0,
-      bootId: (j['boot'] as num?)?.toInt() ?? 0,
-      uptimeSec: (j['up'] as num?)?.toInt() ?? 0,
-      nextSeq: (j['seq'] as num?)?.toInt() ?? 0,
       fsUsedKb: (j['kb'] as num?)?.toInt() ?? 0,
       findingWatch: ((j['find'] as num?)?.toInt() ?? 0) != 0,
       watchUtcEpochMs: (j['ep'] as num?)?.toInt() ?? 0,

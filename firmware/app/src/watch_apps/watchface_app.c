@@ -14,6 +14,7 @@
 #include "ui/fonts.h"
 #include "ui/gfx.h"
 #include "ui/status_bar.h"
+#include "watch_apps/weather_app.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -23,6 +24,7 @@ static struct watch_time_msg wf_time;
 static struct watch_ble_msg wf_ble;
 static struct watch_power_msg wf_pwr;
 static struct watch_sensor_msg wf_sensor;
+static struct watch_weather_summary wf_weather;
 static bool wf_subsec_was_active;
 
 static void wf_on_enter(void)
@@ -31,6 +33,7 @@ static void wf_on_enter(void)
 	ble_mgr_get_snapshot(&wf_ble);
 	power_mgr_get_snapshot(&wf_pwr);
 	sensor_mgr_get_snapshot(&wf_sensor);
+	weather_app_get_summary(&wf_weather);
 	wf_subsec_was_active = time_mgr_is_subsec_active();
 }
 
@@ -62,10 +65,18 @@ static bool wf_on_event(const struct watch_app_event *evt)
 		uint8_t prev_d = wf_time.mday;
 		bool subsec_now = time_mgr_is_subsec_active();
 		bool subsec_redraw = subsec_now || wf_subsec_was_active;
+		struct watch_weather_summary new_wt;
 
+		weather_app_get_summary(&new_wt);
+		bool weather_changed = (wf_weather.valid != new_wt.valid) ||
+				       (wf_weather.temp_x10 != new_wt.temp_x10) ||
+				       (wf_weather.rain_24h_pct != new_wt.rain_24h_pct);
+
+		wf_weather = new_wt;
 		wf_subsec_was_active = subsec_now;
 		wf_time = evt->data->time;
 		return subsec_redraw ||
+		       weather_changed ||
 		       evt->data->time.minute_boundary ||
 		       (wf_time.hour != prev_h) ||
 		       (wf_time.min != prev_m) ||
@@ -89,14 +100,7 @@ static bool wf_on_event(const struct watch_app_event *evt)
 		return changed;
 	}
 	case WATCH_EVT_SENSOR: {
-		int old_t10 = (int)roundf(wf_sensor.temp_c * 10.0f);
-		int new_t10 = (int)roundf(evt->data->sensor.temp_c * 10.0f);
-		int old_rh  = (int)roundf(wf_sensor.rh_pct);
-		int new_rh  = (int)roundf(evt->data->sensor.rh_pct);
-		bool changed = (wf_sensor.env_valid != evt->data->sensor.env_valid) ||
-			       (old_t10 != new_t10) ||
-			       (old_rh != new_rh) ||
-			       (wf_sensor.steps != evt->data->sensor.steps);
+		bool changed = (wf_sensor.steps != evt->data->sensor.steps);
 
 		wf_sensor = evt->data->sensor;
 		return changed;
@@ -158,17 +162,20 @@ static void wf_on_render(enum watch_power_state pwr_state)
 		ui_draw_clock_hhmm(61U, wf_time.hour, wf_time.min, LPM_BLACK);
 	}
 
-	/* 4. Bottom 3-Column Telemetry Strip (`y = 128..175`, lowered by 8px): TEMP | HUMID | STEPS */
+	/* 4. Bottom 3-Column Strip (`y = 128..175`, lowered by 8px): TEMP | RAIN | STEPS */
 	gfx_fill_rect(6U, 128U, 164U, 2U, LPM_BLACK);
 
-	char temp_buf[12];
-	char rh_buf[12];
-	char step_buf[12];
+	weather_app_get_summary(&wf_weather);
 
-	if (wf_sensor.env_valid) {
-		int t10 = CLAMP((int)roundf(wf_sensor.temp_c * 10.0f), -400, 999);
+	char temp_buf[12];
+	char rain_buf[12];
+	char step_buf[12];
+	uint8_t rain_col = LPM_BLACK;
+
+	if (wf_weather.valid) {
+		int t10 = CLAMP((int)wf_weather.temp_x10, -400, 999);
 		int at10 = (t10 < 0) ? -t10 : t10;
-		int rh = CLAMP((int)roundf(wf_sensor.rh_pct), 0, 100);
+		unsigned int rain = (unsigned int)CLAMP(wf_weather.rain_24h_pct, 0U, 100U);
 
 		if (t10 <= -100) {
 			snprintf(temp_buf, sizeof(temp_buf), "-%dC", at10 / 10);
@@ -177,10 +184,13 @@ static void wf_on_render(enum watch_power_state pwr_state)
 		} else {
 			snprintf(temp_buf, sizeof(temp_buf), "%d.%dC", at10 / 10, at10 % 10);
 		}
-		snprintf(rh_buf, sizeof(rh_buf), "%d%%", rh);
+		snprintf(rain_buf, sizeof(rain_buf), "%u%%", rain);
+		if (rain >= 40U) {
+			rain_col = LPM_BLUE;
+		}
 	} else {
 		snprintf(temp_buf, sizeof(temp_buf), "--.-C");
-		snprintf(rh_buf, sizeof(rh_buf), "--%%");
+		snprintf(rain_buf, sizeof(rain_buf), "--%%");
 	}
 
 	if (wf_sensor.steps >= 100000U) {
@@ -200,12 +210,12 @@ static void wf_on_render(enum watch_power_state pwr_state)
 
 	/* Row 1: Crisp 1x column labels */
 	draw_col_label_1x(4U,   56U, 138U, "TEMP",  LPM_RED);
-	draw_col_label_1x(62U,  46U, 138U, "HUMID", LPM_BLUE);
+	draw_col_label_1x(62U,  46U, 138U, "RAIN",  LPM_BLUE);
 	draw_col_label_1x(110U, 62U, 138U, "STEPS", LPM_BLACK);
 
-	/* Row 2: Bold compact2x live telemetry values */
+	/* Row 2: Bold compact2x weather & step values */
 	draw_col_val_c2x(4U,   56U, 152U, temp_buf, LPM_BLACK);
-	draw_col_val_c2x(62U,  46U, 152U, rh_buf,   LPM_BLACK);
+	draw_col_val_c2x(62U,  46U, 152U, rain_buf, rain_col);
 	draw_col_val_c2x(110U, 62U, 152U, step_buf, LPM_BLACK);
 }
 

@@ -1095,9 +1095,26 @@ class HasioWeatherService extends ChangeNotifier {
     final lo10 = (f.lowC * 10.0).round();
     final rain = f.precipProbPct.clamp(0, 100);
     final wind = f.windKmh.round().clamp(0, 999);
-    final unixS = f.fetchedAt.millisecondsSinceEpoch ~/ 1000;
+    final latestAt = (_radarFetchedAt != null && _radarFetchedAt!.isAfter(f.fetchedAt))
+        ? _radarFetchedAt!
+        : f.fetchedAt;
+    final unixS = latestAt.millisecondsSinceEpoch ~/ 1000;
     String clean(String s, int maxLen) {
-      final t = s.replaceAll('|', '/').replaceAll('\n', ' ').replaceAll('\r', ' ').trim();
+      final sb = StringBuffer();
+      for (final r in s.runes) {
+        if (r == 0x7C) {
+          sb.write('/');
+        } else if (r == 0x0A || r == 0x0D || r == 0x09) {
+          sb.write(' ');
+        } else if (r == 0x2013 || r == 0x2014) {
+          sb.write('-');
+        } else if (r == 0x2018 || r == 0x2019) {
+          sb.write("'");
+        } else if (r >= 32 && r <= 126) {
+          sb.writeCharCode(r);
+        }
+      }
+      final t = sb.toString().trim();
       return t.length > maxLen ? t.substring(0, maxLen) : t;
     }
 

@@ -1798,14 +1798,14 @@ class HasioBleService extends ChangeNotifier {
     bool sentAnything = false;
 
     if (wireMeta != null && wireMeta.isNotEmpty) {
-      var trimmed = wireMeta;
-      if (trimmed.length > 240) {
-        trimmed = trimmed.substring(0, 240);
+      var payloadBytes = utf8.encode(wireMeta);
+      if (payloadBytes.length > 240) {
+        payloadBytes = payloadBytes.sublist(0, 240);
       }
       try {
-        await char.write(utf8.encode(trimmed), withoutResponse: false);
+        await char.write(payloadBytes, withoutResponse: false);
         sentAnything = true;
-        _log('TELEM', 'Synced weather forecast metadata to watch');
+        _log('TELEM', 'Synced weather forecast metadata to watch (${payloadBytes.length} B)');
       } catch (e) {
         _log('ERR', 'Weather metadata BLE write failed: $e');
         return false;
@@ -1817,6 +1817,7 @@ class HasioBleService extends ChangeNotifier {
     const int rowsPerChunk = 2; // 2 * 88 = 176 B + 4 B header = 180 B <= 243 B ATT payload
     if (radarPacked4bpp != null && radarPacked4bpp.length == radarH * rowBytes) {
       final gen = ++_radarTxGeneration;
+      final sw = Stopwatch()..start();
       int chunks = 0;
       try {
         for (int startRow = 0; startRow < radarH; startRow += rowsPerChunk) {
@@ -1834,16 +1835,25 @@ class HasioBleService extends ChangeNotifier {
           pkt[3] = startRow;
           pkt.setRange(4, 4 + sliceLen, radarPacked4bpp, srcOff);
 
-          await char.write(pkt, withoutResponse: true);
-          chunks++;
-          if (chunks % 4 == 0) {
-            await Future<void>.delayed(const Duration(milliseconds: 8));
+          // Checkpoint with ATT Write-With-Response every 4th chunk and ALWAYS on the
+          // final chunk so BLE flow control prevents dropped rows on low-power battery gear.
+          final isLastChunk = (startRow + countRows) >= radarH;
+          final requireAck = isLastChunk || ((chunks + 1) % 4 == 0);
+          try {
+            await char.write(pkt, withoutResponse: !requireAck);
+          } catch (_) {
+            await Future<void>.delayed(const Duration(milliseconds: 40));
+            await char.write(pkt, withoutResponse: false);
           }
+          chunks++;
         }
         sentAnything = true;
-        _log('TELEM', 'Streamed 176x176 dark rain radar (15,488 B in $chunks BLE chunks) to watch');
+        _log(
+          'TELEM',
+          'Streamed 176x176 dark rain radar (15,488 B in $chunks BLE chunks, ${sw.elapsedMilliseconds} ms) to watch',
+        );
       } catch (e) {
-        _log('ERR', 'Rain radar BLE stream interrupted: $e');
+        _log('ERR', 'Rain radar BLE stream interrupted at chunk $chunks: $e');
       }
     }
     return sentAnything;

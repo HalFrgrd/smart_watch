@@ -38,7 +38,7 @@ enum weather_summary_horizon {
 	WEATHER_HORIZON_60M = 1,
 };
 
-#define WEATHER_SYNC_TIMEOUT_MS  12000LL
+#define WEATHER_SYNC_TIMEOUT_MS  25000LL
 #define WEATHER_SPINNER_STEP_MS    125LL
 
 static struct watch_ble_msg wt_ble;
@@ -145,6 +145,18 @@ static char current_spinner_char(void)
 bool weather_app_needs_anim(void)
 {
 	return is_sync_in_flight(cur_mode == (uint8_t)WEATHER_MODE_RADAR);
+}
+
+void weather_app_get_summary(struct watch_weather_summary *out)
+{
+	if (out == NULL) {
+		return;
+	}
+	out->valid = wt_meta_valid;
+	out->temp_x10 = wt_temp_x10;
+	out->rain_24h_pct = wt_rain_24h_pct;
+	out->rain_60m_pct = wt_rain_60m_pct;
+	out->fetch_unix_s = wt_fetch_unix_s;
 }
 
 static bool parse_next_long(const char **p, char delim, long *out)
@@ -282,8 +294,17 @@ bool weather_app_handle_radar_chunk(const uint8_t *data, size_t len)
 	}
 
 	if ((size_t)start_row + rows >= WEATHER_RADAR_H) {
+		uint32_t now_s = time_mgr_get_unix_sec();
+
 		wt_radar_valid = true;
-		wt_radar_unix_s = wt_fetch_unix_s;
+		if (wt_fetch_unix_s > wt_radar_unix_s) {
+			wt_radar_unix_s = wt_fetch_unix_s;
+		} else if (now_s > 1700000000U) {
+			wt_radar_unix_s = now_s;
+		} else {
+			wt_radar_unix_s = wt_fetch_unix_s;
+		}
+		wt_rx_uptime_ms = k_uptime_get();
 		wt_sync_requested = false;
 		wt_radar_sync_pending = false;
 		return true;

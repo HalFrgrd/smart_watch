@@ -35,6 +35,17 @@ bool weather_app_handle_radar_chunk(const uint8_t *data, size_t len);
 /* Load sample packed 4bpp radar bitmap directly (used by desktop simulator) */
 void weather_app_load_demo_radar(const uint8_t *packed_4bpp, size_t len, uint32_t fetch_unix_s);
 
+struct watch_weather_summary {
+	bool valid;
+	int16_t temp_x10;     /* Outside temperature in 0.1 deg C */
+	uint8_t rain_24h_pct; /* Next-24h rain chance 0..100 % */
+	uint8_t rain_60m_pct; /* Next-60m rain chance 0..100 % */
+	uint32_t fetch_unix_s;
+};
+
+/* Snapshot current outside weather summary for main watch face */
+void weather_app_get_summary(struct watch_weather_summary *out);
+
 /* Returns true while a weather/radar BLE refresh spinner is actively animating */
 bool weather_app_needs_anim(void);
 

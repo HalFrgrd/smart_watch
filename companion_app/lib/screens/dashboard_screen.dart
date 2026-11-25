@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../models/hasio_models.dart';
 import '../services/hasio_ble_service.dart';
@@ -11,6 +10,7 @@ import '../theme/app_theme.dart';
 import 'connection_settings_screen.dart';
 import 'notification_history_screen.dart';
 import 'notification_settings_screen.dart';
+import 'weather_settings_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   final HasioBleService ble;
@@ -484,89 +484,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
-  Future<void> _showApiKeyDialog({
-    required String title,
-    required String hint,
-    required bool hasExisting,
-    required Future<void> Function(String) onSave,
-  }) async {
-    final ctrl = TextEditingController();
-    final saved = await showDialog<String>(
-      context: context,
-      builder: (ctx) {
-        return AlertDialog(
-          title: Text(title),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Stored encrypted in Android Keystore. Only the first 2 characters are ever displayed.',
-                style: TextStyle(fontSize: 13, color: WatchTheme.textMuted),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: ctrl,
-                obscureText: true,
-                autocorrect: false,
-                enableSuggestions: false,
-                decoration: InputDecoration(
-                  labelText: hint,
-                  border: const OutlineInputBorder(),
-                  suffixIcon: IconButton(
-                    tooltip: 'Paste from clipboard',
-                    icon: const Icon(Icons.content_paste),
-                    onPressed: () async {
-                      final data = await Clipboard.getData(Clipboard.kTextPlain);
-                      final txt = data?.text?.trim() ?? '';
-                      if (txt.isNotEmpty) {
-                        ctrl.text = txt;
-                      }
-                    },
-                  ),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            if (hasExisting)
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(''),
-                child: const Text(
-                  'Clear',
-                  style: TextStyle(color: WatchTheme.alertRed),
-                ),
-              ),
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(null),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
-              child: const Text('Save'),
-            ),
-          ],
-        );
-      },
-    );
-    ctrl.dispose();
-
-    if (saved != null) {
-      await onSave(saved);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              saved.isEmpty
-                  ? '$title cleared from Keystore'
-                  : '$title saved in Android Keystore',
-            ),
-          ),
-        );
-      }
-    }
-  }
-
   Widget _buildWeatherCard(BuildContext context) {
     final f = weather.forecast;
     final now = DateTime.now();
@@ -579,7 +496,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ? (f.placeName.isNotEmpty
             ? f.placeName
             : '${f.lat.toStringAsFixed(2)}, ${f.lon.toStringAsFixed(2)}')
-        : 'Paste keys & tap Refresh';
+        : 'Configure API keys in Weather Settings';
     final headerSub = f != null
         ? '$locStr • ${_formatAgo(now, f.fetchedAt)}'
         : locStr;
@@ -874,110 +791,37 @@ class _DashboardScreenState extends State<DashboardScreen> {
           const Divider(indent: 18, endIndent: 18),
           Builder(
             builder: (_) {
-              final next = weather.nextScheduledPush;
-              final isToday = next.year == now.year &&
-                  next.month == now.month &&
-                  next.day == now.day;
-              final nextHhMm =
-                  '${next.hour.toString().padLeft(2, '0')}:${next.minute.toString().padLeft(2, '0')}';
-              final nextStr = '${isToday ? "Today" : "Tomorrow"} $nextHhMm';
-              final pushedStr = weather.lastWatchPushAt != null
-                  ? ' • Sent ${_formatAgo(now, weather.lastWatchPushAt!)}'
-                  : '';
+              final keysCount = (weather.hasPirateWeatherKey ? 1 : 0) +
+                  (weather.hasRainbowAiKey ? 1 : 0);
+              final keysSummary = keysCount == 2
+                  ? 'API keys set'
+                  : keysCount == 1
+                      ? '1 of 2 API keys set'
+                      : 'API keys needed';
+              final summary =
+                  'Every 2h · ${weather.locationPermissionLabel} · $keysSummary';
               return ListTile(
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: 18,
                   vertical: 2,
                 ),
-                title: const Text('Auto-Send to Watch'),
-                subtitle: Text(
-                  'Every 2 hours • Next: $nextStr$pushedStr',
+                leading: const CircleAvatar(
+                  backgroundColor: WatchTheme.surfaceSubtle,
+                  foregroundColor: WatchTheme.textMuted,
+                  child: Icon(Icons.tune_outlined),
                 ),
-                trailing: const Icon(
-                  Icons.schedule_outlined,
-                  color: WatchTheme.plotBlue,
-                ),
+                title: const Text('Weather Settings'),
+                subtitle: Text(summary),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => WeatherSettingsScreen(weather: weather),
+                    ),
+                  );
+                },
               );
             },
-          ),
-          const Divider(indent: 18, endIndent: 18),
-          ListTile(
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 18,
-              vertical: 2,
-            ),
-            title: const Text('Location Access'),
-            subtitle: Text(
-              weather.locationPermissionLabel,
-              style: TextStyle(
-                color: weather.locationAlways
-                    ? WatchTheme.statusGreen
-                    : (weather.locationWhenInUse
-                        ? WatchTheme.accentAmber
-                        : WatchTheme.alertRed),
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            trailing: weather.locationAlways
-                ? const Icon(Icons.check_circle_outline, color: WatchTheme.statusGreen)
-                : OutlinedButton(
-                    onPressed: weather.requestAlwaysLocationPermission,
-                    child: Text(weather.locationWhenInUse ? 'Set Always' : 'Allow'),
-                  ),
-          ),
-          const Divider(indent: 18, endIndent: 18),
-          ListTile(
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 18,
-              vertical: 2,
-            ),
-            title: const Text('PirateWeather API Key'),
-            subtitle: Text(
-              weather.maskedPirateWeatherKey,
-              style: WatchTheme.monoMicro(
-                fontSize: 13.5,
-                color: weather.hasPirateWeatherKey
-                    ? WatchTheme.textMuted
-                    : WatchTheme.textDim,
-                monospace: true,
-              ),
-            ),
-            trailing: OutlinedButton(
-              onPressed: () => _showApiKeyDialog(
-                title: 'PirateWeather API Key',
-                hint: 'Paste PirateWeather key',
-                hasExisting: weather.hasPirateWeatherKey,
-                onSave: weather.setPirateWeatherKey,
-              ),
-              child: Text(weather.hasPirateWeatherKey ? 'Edit' : 'Paste'),
-            ),
-          ),
-          const Divider(indent: 18, endIndent: 18),
-          ListTile(
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 18,
-              vertical: 2,
-            ),
-            title: const Text('Rainbow.ai API Key'),
-            subtitle: Text(
-              weather.maskedRainbowAiKey,
-              style: WatchTheme.monoMicro(
-                fontSize: 13.5,
-                color: weather.hasRainbowAiKey
-                    ? WatchTheme.textMuted
-                    : WatchTheme.textDim,
-                monospace: true,
-              ),
-            ),
-            trailing: OutlinedButton(
-              onPressed: () => _showApiKeyDialog(
-                title: 'Rainbow.ai API Key',
-                hint: 'Paste Rainbow.ai token',
-                hasExisting: weather.hasRainbowAiKey,
-                onSave: weather.setRainbowAiKey,
-              ),
-              child: Text(weather.hasRainbowAiKey ? 'Edit' : 'Paste'),
-            ),
           ),
         ],
       ),

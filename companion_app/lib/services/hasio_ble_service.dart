@@ -16,13 +16,22 @@ enum HasioConnectionStage {
   autoReconnecting,
 }
 
+enum HasioTimeSyncState {
+  idle,
+  lockingPhase,
+  probingCutoff,
+  awaitingReport,
+  committing,
+}
+
 class HasioBleService extends ChangeNotifier {
   static const String _prefKeyAutoReconnect = 'hasio_auto_reconnect';
   static const String _prefKeyForwardNotifs = 'hasio_forward_phone_notifs';
   static const String _prefKeyLastDeviceId = 'hasio_last_device_id';
   static const String _prefKeyCachedLogs = 'hasio_cached_jsonl_logs';
   static const String _prefKeyLogReceivedTimes = 'hasio_log_received_ms_v1';
-  static const String _prefKeyClockErrorHistory = 'hasio_clock_error_hist_v1';
+  static const String _prefKeyClockErrorHistory = 'hasio_clock_error_hist_v2';
+  static const String _prefKeyAutoSyncClock = 'hasio_auto_sync_clock_v1';
   static const String _prefKeyEnabledNotifApps = 'hasio_enabled_notif_apps';
   static const String _prefKeySeenNotifApps = 'hasio_seen_notif_apps';
   static const String _prefKeyQuietEnabled = 'hasio_quiet_enabled';
@@ -47,18 +56,27 @@ class HasioBleService extends ChangeNotifier {
   BluetoothDevice? _device;
   String? _savedDeviceId;
   DateTime? _lastCtsSync;
+  DateTime? _lastClockMeasuredAt;
+  double? _lastClockErrorSec;
+  double? _lastClockRttMs;
+  bool? _lastClockBoundaryHit;
+  double? _lastClockConnIntervalMs;
+  bool _autoSyncClock = true;
+  HasioTimeSyncState _timeSyncState = HasioTimeSyncState.idle;
+  int _timeSyncSessionSeq = 0;
+  StreamController<Uint8List>? _tsyncNotifyCtrl;
 
-  BluetoothCharacteristic? _ctsTimeChar;
-  BluetoothCharacteristic? _ctsLtiChar;
   BluetoothCharacteristic? _hasioTelemChar;
   BluetoothCharacteristic? _hasioCmdChar;
   BluetoothCharacteristic? _hasioLogChar;
+  BluetoothCharacteristic? _hasioTimeSyncChar;
 
   StreamSubscription<List<ScanResult>>? _scanSub;
   StreamSubscription<BluetoothConnectionState>? _connSub;
   StreamSubscription<BluetoothBondState>? _bondSub;
   StreamSubscription<List<int>>? _telemSub;
   StreamSubscription<List<int>>? _logSub;
+  StreamSubscription<List<int>>? _tsyncSub;
 
   BluetoothBondState _bondState = BluetoothBondState.none;
   HasioLiveTelemetry? _live;
@@ -123,6 +141,15 @@ class HasioBleService extends ChangeNotifier {
   String get deviceLabel =>
       _device?.remoteId.str ?? _savedDeviceId ?? HasioUuids.watchDeviceName;
   DateTime? get lastCtsSync => _lastCtsSync;
+  DateTime? get lastClockMeasuredAt => _lastClockMeasuredAt;
+  double? get lastClockErrorSec => _lastClockErrorSec;
+  double? get lastClockRttMs => _lastClockRttMs;
+  bool? get lastClockBoundaryHit => _lastClockBoundaryHit;
+  double? get lastClockConnIntervalMs => _lastClockConnIntervalMs;
+  bool get autoSyncClock => _autoSyncClock;
+  HasioTimeSyncState get timeSyncState => _timeSyncState;
+  bool get timeSyncInFlight =>
+      _ctsSyncInFlight || _timeSyncState != HasioTimeSyncState.idle;
   DateTime? get lastConnectedAt => _lastConnectedAt;
   int get sessionConnectCount => _sessionConnectCount;
   int? get negotiatedMtu => _negotiatedMtu;
@@ -303,6 +330,7 @@ class HasioBleService extends ChangeNotifier {
     _quietStartMinutes = (prefs.getInt(_prefKeyQuietStartMin) ?? (22 * 60)) % 1440;
     _quietEndMinutes = (prefs.getInt(_prefKeyQuietEndMin) ?? (7 * 60)) % 1440;
     _periodicSyncMinutes = prefs.getInt(_prefKeyPeriodicSyncMin) ?? 15;
+    _autoSyncClock = prefs.getBool(_prefKeyAutoSyncClock) ?? true;
     _seenNotifApps
       ..clear()
       ..addAll(prefs.getStringList(_prefKeySeenNotifApps) ?? const []);
@@ -349,18 +377,38 @@ class HasioBleService extends ChangeNotifier {
             if (item is List && item.length >= 2 && item[0] is num && item[1] is num) {
               final ts = DateTime.fromMillisecondsSinceEpoch((item[0] as num).toInt());
               if (ts.isAfter(cutoff)) {
-                _clockErrorHistory.add(
-                  HasioClockErrorPoint(
-                    timestamp: ts,
-                    errorSec: (item[1] as num).toDouble() / 1000.0,
-                  ),
+                final errUs = (item[1] as num).toDouble();
+                final rttUs = (item.length >= 3 && item[2] is num)
+                    ? (item[2] as num).toDouble()
+                    : null;
+                final bHit = (item.length >= 4 && item[3] is num)
+                    ? ((item[3] as num).toInt() != 0)
+                    : null;
+                final comm = (item.length >= 5 && item[4] is num)
+                    ? ((item[4] as num).toInt() != 0)
+                    : null;
+                final pt = HasioClockErrorPoint(
+                  timestamp: ts,
+                  errorSec: errUs / 1000000.0,
+                  rttMs: rttUs != null ? (rttUs / 1000.0) : null,
+                  boundaryHit: bHit,
+                  committed: comm,
                 );
+                _clockErrorHistory.add(pt);
               }
             }
           }
         }
       } catch (_) {}
     }
+
+      if (_clockErrorHistory.isNotEmpty) {
+        final lastPt = _clockErrorHistory.last;
+        _lastClockMeasuredAt = lastPt.timestamp;
+        _lastClockErrorSec = lastPt.errorSec;
+        _lastClockRttMs = lastPt.rttMs;
+        _lastClockBoundaryHit = lastPt.boundaryHit;
+      }
 
     _log('BLE', 'Hasio Companion initialized (${_logRecords.length} cached log records).');
 
@@ -491,6 +539,9 @@ class HasioBleService extends ChangeNotifier {
 
     try {
       for (int startRow = 0; startRow < 72; startRow += rowsPerChunk) {
+        while (timeSyncInFlight && isConnected) {
+          await Future<void>.delayed(const Duration(milliseconds: 40));
+        }
         if (gen != _artTxGeneration || !isConnected || _hasioCmdChar == null) {
           return;
         }
@@ -607,7 +658,10 @@ class HasioBleService extends ChangeNotifier {
     // 1. Check already-connected OS system devices & bonded devices first
     // (handles the case where Android OS or nRF Connect already has the link open)
     try {
-      final sysDevs = await FlutterBluePlus.systemDevices([Guid(HasioUuids.ctsService)]);
+      final sysDevs = await FlutterBluePlus.systemDevices([
+        Guid(HasioUuids.hasioService),
+        Guid(HasioUuids.basService),
+      ]);
       if (gen != _connectAttemptGen) return;
       final bondedDevs = defaultTargetPlatform == TargetPlatform.android
           ? await FlutterBluePlus.bondedDevices
@@ -733,11 +787,13 @@ class HasioBleService extends ChangeNotifier {
         _telemSub = null;
         await _logSub?.cancel();
         _logSub = null;
-        _ctsTimeChar = null;
-        _ctsLtiChar = null;
+        await _tsyncSub?.cancel();
+        _tsyncSub = null;
+        _timeSyncState = HasioTimeSyncState.idle;
         _hasioTelemChar = null;
         _hasioCmdChar = null;
         _hasioLogChar = null;
+        _hasioTimeSyncChar = null;
 
         if (droppedDuringAuth && defaultTargetPlatform == TargetPlatform.android) {
           _log('BLE', 'Link dropped during encryption handshake (${connMs}ms); clearing stale phone bond...');
@@ -927,24 +983,14 @@ class HasioBleService extends ChangeNotifier {
       _discoveredServiceNames =
           _discoveredServices.map((s) => s.name).toList();
 
-      _ctsTimeChar = null;
-      _ctsLtiChar = null;
       _hasioTelemChar = null;
       _hasioCmdChar = null;
       _hasioLogChar = null;
+      _hasioTimeSyncChar = null;
 
       for (final svc in services) {
         final suuid = svc.uuid.str.toLowerCase();
-        if (suuid.contains(HasioUuids.ctsService)) {
-          for (final c in svc.characteristics) {
-            final cuuid = c.uuid.str.toLowerCase();
-            if (cuuid.contains(HasioUuids.ctsCurrentTimeChar)) {
-              _ctsTimeChar = c;
-            } else if (cuuid.contains(HasioUuids.ctsLocalTimeInfoChar)) {
-              _ctsLtiChar = c;
-            }
-          }
-        } else if (suuid == HasioUuids.hasioService) {
+        if (suuid == HasioUuids.hasioService) {
           _log('BLE', 'Found Hasio Companion GATT Service ($suuid)');
           for (final c in svc.characteristics) {
             final cuuid = c.uuid.str.toLowerCase();
@@ -954,6 +1000,8 @@ class HasioBleService extends ChangeNotifier {
               _hasioCmdChar = c;
             } else if (cuuid == HasioUuids.hasioLogStreamChar) {
               _hasioLogChar = c;
+            } else if (cuuid == HasioUuids.hasioTimeSyncChar) {
+              _hasioTimeSyncChar = c;
             }
           }
         }
@@ -987,8 +1035,20 @@ class HasioBleService extends ChangeNotifier {
         _log('BLE', 'Subscribed to Hasio Live Telemetry notifications');
       }
 
-      // 2. Sync Current Time & Local Timezone + Quiet Hours to watch now that link is encrypted
-      await syncTimeNow();
+      // 2. Subscribe to Hasio Precision Time Sync (4F05) and run quiet-window measure/sync
+      //    BEFORE starting log sync, media art, or rain radar traffic.
+      if (_hasioTimeSyncChar != null) {
+        await _tsyncSub?.cancel();
+        _tsyncSub = _hasioTimeSyncChar!.onValueReceived.listen((bytes) {
+          if (bytes.isNotEmpty) {
+            _tsyncNotifyCtrl?.add(Uint8List.fromList(bytes));
+          }
+        });
+        await _hasioTimeSyncChar!.setNotifyValue(true);
+        _log('BLE', 'Subscribed to Hasio Precision Time Sync (4F05) notifications');
+        await runPrecisionTimeSync(commit: _autoSyncClock);
+      }
+
       await syncQuietHoursToWatch();
 
       // 3. Subscribe to Log Sync Stream notifications and trigger incremental sync
@@ -1009,10 +1069,10 @@ class HasioBleService extends ChangeNotifier {
         unawaited(onConnectedWeatherPush!());
       }
 
-      // 5. Local 1 Hz phone-side RSSI polling (HCI_Read_RSSI on phone controller, zero watch wakeups)
+      // 5. Local 1 Hz phone-side RSSI polling (paused automatically during time sync quiet window)
       _rssiPollTimer?.cancel();
       _rssiPollTimer = Timer.periodic(const Duration(seconds: 1), (_) async {
-        if (!isConnected || _device == null) return;
+        if (!isConnected || _device == null || timeSyncInFlight) return;
         try {
           final rssi = await _device!.readRssi();
           if (rssi > -120 && rssi <= 20) {
@@ -1046,21 +1106,6 @@ class HasioBleService extends ChangeNotifier {
         _curRssiDbm = _live!.rssiDbm;
         _rssiHistory.add(_live!.rssiDbm);
       }
-      if (_live!.watchUtcEpochMs > 1700000000000 &&
-          _live!.clockErrorSec.abs() <= 86400.0) {
-        final cutoff = DateTime.now().subtract(const Duration(hours: 24));
-        _clockErrorHistory.removeWhere((p) => p.timestamp.isBefore(cutoff));
-        _clockErrorHistory.add(
-          HasioClockErrorPoint(
-            timestamp: _live!.timestamp,
-            errorSec: _live!.clockErrorSec,
-          ),
-        );
-        if (_clockErrorHistory.length > 1500) {
-          _clockErrorHistory.removeRange(0, _clockErrorHistory.length - 1500);
-        }
-        unawaited(_persistClockErrorHistory());
-      }
       notifyListeners();
     } catch (e) {
       _log('ERR', 'Telemetry JSON parse error: $e');
@@ -1070,7 +1115,13 @@ class HasioBleService extends ChangeNotifier {
   Future<void> _persistClockErrorHistory() async {
     final prefs = await SharedPreferences.getInstance();
     final encoded = _clockErrorHistory
-        .map((p) => [p.timestamp.millisecondsSinceEpoch, (p.errorSec * 1000.0).round()])
+        .map((p) => [
+              p.timestamp.millisecondsSinceEpoch,
+              (p.errorSec * 1000000.0).round(),
+              p.rttMs != null ? (p.rttMs! * 1000.0).round() : null,
+              (p.boundaryHit == true) ? 1 : 0,
+              (p.committed == true) ? 1 : 0,
+            ])
         .toList();
     await prefs.setString(_prefKeyClockErrorHistory, jsonEncode(encoded));
   }
@@ -1236,48 +1287,301 @@ class HasioBleService extends ChangeNotifier {
     await prefs.setString(_prefKeyLogReceivedTimes, jsonEncode(_logReceivedAtMs));
   }
 
+  Future<void> setAutoSyncClock(bool value) async {
+    _autoSyncClock = value;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_prefKeyAutoSyncClock, value);
+    _log(
+      'CTS',
+      'Auto-Sync Clock set to ${value ? "ENABLED (periodic syncs step clock)" : "MEASURE ONLY (periodic syncs log drift without stepping clock)"}',
+    );
+    notifyListeners();
+  }
+
+  Future<void> measureClockOffsetOnly() async {
+    await runPrecisionTimeSync(commit: false);
+  }
+
   Future<void> syncTimeNow() async {
-    if (_ctsSyncInFlight) return;
+    await runPrecisionTimeSync(commit: true);
+  }
+
+  /// Runs the 4-step Hasio Precision Time Sync (4F05) state machine inside a BLE quiet window:
+  ///   1. `lockingPhase`: Sends `REQ_LOCK (0x01)` to wake watch (`latency=14`) and collects
+  ///      3 watch `BEACON (0x81)` notifications spaced by `1 x CI` to learn exact `CI` & phase.
+  ///   2. `probingCutoff`: Sleeps until just before the predicted next connection-event cutoff
+  ///      and sends 8 `PROBE (0x02)` `WriteNR` packets straddling the cutoff.
+  ///   3. `awaitingReport`: Receives watch pre-event `REPORT (0x82)` queued ~3.5 ms before
+  ///      the next CI, computes symmetric 4-timestamp NTP offset & RTT, and retries up to 2x
+  ///      if `!boundaryHit` or `RTT > 25 ms`.
+  ///   4. `committing`: Records the precision pre-sync measurement to the Clock Error chart,
+  ///      and if [commit] is true (or watch clock is unset on boot), sends latency-immune
+  ///      relative `COMMIT(delta_us, tz_min)` (`0x03`).
+  Future<void> runPrecisionTimeSync({required bool commit}) async {
+    if (_ctsSyncInFlight || !isConnected || _hasioTimeSyncChar == null) return;
     _ctsSyncInFlight = true;
+    _timeSyncState = HasioTimeSyncState.lockingPhase;
+    notifyListeners();
+
+    final char = _hasioTimeSyncChar!;
+    // Monotonic microsecond clock anchored to wall-clock UTC at session start
+    final sw = Stopwatch()..start();
+    final baseUtcUs = DateTime.now().microsecondsSinceEpoch;
+    int nowUtcUs() => baseUtcUs + sw.elapsedMicroseconds;
+
     try {
-      // 1. Write 0x2A0F Local Time Info (tz in 15-min increments, dst=0)
-      if (_ctsLtiChar != null) {
-        final offsetMin = DateTime.now().timeZoneOffset.inMinutes;
-        final tz15 = (offsetMin ~/ 15).clamp(-48, 56);
-        final tzByte = tz15 < 0 ? (256 + tz15) : tz15;
-        await _ctsLtiChar!.write([tzByte, 0]);
-        _log('CTS', 'Wrote Local Time Info (0x2A0F): UTC${offsetMin >= 0 ? "+" : ""}${offsetMin ~/ 60}h');
+      ({
+        int sessionId,
+        int bestSeq,
+        bool boundaryHit,
+        bool clockUnset,
+        int deltaUs,
+        int rttUs,
+        int ciUs,
+      })? bestSample;
+
+      for (int attempt = 0; attempt < 3; attempt++) {
+        if (!isConnected || _hasioTimeSyncChar == null) break;
+        final sessionId = ((++_timeSyncSessionSeq) & 0xFE) | 0x01;
+        await _tsyncNotifyCtrl?.close();
+        final ctrl = StreamController<Uint8List>.broadcast();
+        _tsyncNotifyCtrl = ctrl;
+
+        // --- State 1: Locking Phase (REQ_LOCK -> 3 BEACONs) ---
+        _timeSyncState = HasioTimeSyncState.lockingPhase;
+        notifyListeners();
+
+        final beacons = <({int seq, int flags, int ciUs, int rxUtcUs})>[];
+        final beaconCompleter = Completer<void>();
+        final beaconSub = ctrl.stream.listen((pkt) {
+          if (pkt.length >= 8 && pkt[0] == 0x81 && pkt[1] == sessionId) {
+            final rxUs = nowUtcUs();
+            final bd = ByteData.sublistView(pkt);
+            final seq = pkt[2];
+            final flags = pkt[3];
+            final ciUs = bd.getUint32(4, Endian.little);
+            beacons.add((seq: seq, flags: flags, ciUs: ciUs, rxUtcUs: rxUs));
+            if (beacons.length >= 3 && !beaconCompleter.isCompleted) {
+              beaconCompleter.complete();
+            }
+          }
+        });
+
+        await char.write(
+          Uint8List.fromList([0x01, sessionId, 3]),
+          withoutResponse: true,
+        );
+
+        try {
+          await beaconCompleter.future.timeout(const Duration(milliseconds: 1200));
+        } catch (_) {}
+        await beaconSub.cancel();
+
+        if (beacons.isEmpty) {
+          _log('CTS', 'Time sync attempt ${attempt + 1}: no phase beacons received');
+          continue;
+        }
+
+        final lastBeacon = beacons.last;
+        final ciUs = lastBeacon.ciUs.clamp(7500, 200000);
+        _lastClockConnIntervalMs = ciUs / 1000.0;
+
+        // --- State 2: Cutoff-Straddling Probe Burst (8 x WriteNR) ---
+        _timeSyncState = HasioTimeSyncState.probingCutoff;
+        notifyListeners();
+
+        // Aim to start the 8-packet burst ~42% of a CI before the next predicted event cutoff
+        // (shifting phase lead on retry if the previous burst missed the cutoff).
+        final leadUs = (ciUs * 0.42).round().clamp(7000, 25000) + attempt * 5500;
+        var nextCutoffUs = lastBeacon.rxUtcUs + ciUs;
+        while ((nextCutoffUs - leadUs) <= (nowUtcUs() + 1500)) {
+          nextCutoffUs += ciUs;
+        }
+        final waitBeforeBurstUs = (nextCutoffUs - leadUs) - nowUtcUs();
+        if (waitBeforeBurstUs > 500) {
+          await Future<void>.delayed(Duration(microseconds: waitBeforeBurstUs));
+        }
+
+        final reportCompleter = Completer<Uint8List>();
+        int? reportRxUtcUs;
+        final reportSub = ctrl.stream.listen((pkt) {
+          if (pkt.length >= 24 && pkt[0] == 0x82 && pkt[1] == sessionId) {
+            reportRxUtcUs ??= nowUtcUs();
+            if (!reportCompleter.isCompleted) {
+              reportCompleter.complete(pkt);
+            }
+          }
+        });
+
+        // Target spacing across the 8 probes so the burst spans ~0.75 * CI across the cutoff
+        final targetSpacingUs = (ciUs * 0.75 ~/ 7).clamp(2000, 6500);
+        for (int seq = 0; seq < 8; seq++) {
+          if (reportCompleter.isCompleted) break;
+          final probeStartUs = nowUtcUs();
+          final pkt = Uint8List(11);
+          final bd = ByteData.sublistView(pkt);
+          pkt[0] = 0x02;
+          pkt[1] = sessionId;
+          pkt[2] = seq;
+          bd.setInt64(3, probeStartUs, Endian.little);
+          await char.write(pkt, withoutResponse: true);
+
+          final elapsedWriteUs = nowUtcUs() - probeStartUs;
+          final remStepUs = targetSpacingUs - elapsedWriteUs;
+          if (seq < 7 && remStepUs > 400 && !reportCompleter.isCompleted) {
+            await Future<void>.delayed(Duration(microseconds: remStepUs));
+          }
+        }
+
+        // --- State 3: Awaiting Watch Pre-Event REPORT (0x82) ---
+        _timeSyncState = HasioTimeSyncState.awaitingReport;
+        notifyListeners();
+
+        Uint8List? reportPkt;
+        try {
+          reportPkt = await reportCompleter.future.timeout(
+            const Duration(milliseconds: 650),
+          );
+        } catch (_) {}
+        await reportSub.cancel();
+
+        if (reportPkt == null || reportRxUtcUs == null) {
+          _log('CTS', 'Time sync attempt ${attempt + 1}: timed out waiting for REPORT');
+          continue;
+        }
+
+        final rbd = ByteData.sublistView(reportPkt);
+        final bestSeq = reportPkt[2];
+        final flags = reportPkt[3];
+        final boundaryHit = (flags & 0x01) != 0;
+        final clockUnset = (flags & 0x02) != 0;
+        final phoneT1Us = rbd.getInt64(4, Endian.little);
+        final watchT2UtcUs = rbd.getInt64(12, Endian.little);
+        final holdUs = rbd.getUint32(20, Endian.little);
+        final phoneT4Us = reportRxUtcUs!;
+
+        final rawRttUs = (phoneT4Us - phoneT1Us) - holdUs;
+        final rttUs = rawRttUs.clamp(500, 1000000);
+        final watchT3UtcUs = watchT2UtcUs + holdUs;
+        final deltaUs =
+            (((phoneT1Us - watchT2UtcUs) + (phoneT4Us - watchT3UtcUs)) ~/ 2);
+
+        final sample = (
+          sessionId: sessionId,
+          bestSeq: bestSeq,
+          boundaryHit: boundaryHit,
+          clockUnset: clockUnset,
+          deltaUs: deltaUs,
+          rttUs: rttUs,
+          ciUs: ciUs,
+        );
+
+        if (bestSample == null ||
+            (sample.boundaryHit && !bestSample.boundaryHit) ||
+            (sample.boundaryHit == bestSample.boundaryHit &&
+                sample.rttUs < bestSample.rttUs)) {
+          bestSample = sample;
+        }
+
+        _log(
+          'CTS',
+          'Attempt ${attempt + 1}: probe #$bestSeq (${boundaryHit ? "boundary lock" : "no gap"}) · '
+          'offset=${(-deltaUs / 1000.0).toStringAsFixed(2)} ms · '
+          'RTT=${(rttUs / 1000.0).toStringAsFixed(2)} ms · '
+          'CI=${(ciUs / 1000.0).toStringAsFixed(2)} ms',
+        );
+
+        if (boundaryHit && rttUs <= 25000) {
+          break;
+        }
       }
 
-      // 2. Sample fresh DateTime.now() immediately before writing 0x2A2B Current Time
-      if (_ctsTimeChar != null) {
-        final now = DateTime.now();
-        final year = now.year;
-        final wday = now.weekday; // 1=Mon..7=Sun
-        final fract256 = ((now.millisecond * 256) ~/ 1000).clamp(0, 255);
-        final payload = <int>[
-          year & 0xFF,
-          (year >> 8) & 0xFF,
-          now.month,
-          now.day,
-          now.hour,
-          now.minute,
-          now.second,
-          wday,
-          fract256,
-          0x01, // Manual/External time update reason
-        ];
-        await _ctsTimeChar!.write(payload);
-        _lastCtsSync = DateTime.now();
-        _log('CTS',
-            'Synced watch clock (0x2A2B) -> ${now.toIso8601String()}');
-        notifyListeners();
-        await requestTelemetrySnapshot();
+      if (bestSample == null) {
+        _log('ERR', 'Precision time sync failed: no valid REPORT received');
+        return;
       }
+
+      final measuredAt = DateTime.now();
+      final errorSec = -bestSample.deltaUs / 1000000.0;
+      final rttMs = bestSample.rttUs / 1000.0;
+      final shouldCommit = commit || bestSample.clockUnset;
+
+      _lastClockMeasuredAt = measuredAt;
+      _lastClockErrorSec = errorSec;
+      _lastClockRttMs = rttMs;
+      _lastClockBoundaryHit = bestSample.boundaryHit;
+      _lastClockConnIntervalMs = bestSample.ciUs / 1000.0;
+
+      if (errorSec.abs() <= 86400.0 && !bestSample.clockUnset) {
+        final cutoff = measuredAt.subtract(const Duration(hours: 24));
+        _clockErrorHistory.removeWhere((p) => p.timestamp.isBefore(cutoff));
+        _clockErrorHistory.add(
+          HasioClockErrorPoint(
+            timestamp: measuredAt,
+            errorSec: errorSec,
+            rttMs: rttMs,
+            boundaryHit: bestSample.boundaryHit,
+            committed: shouldCommit,
+          ),
+        );
+        if (_clockErrorHistory.length > 1500) {
+          _clockErrorHistory.removeRange(0, _clockErrorHistory.length - 1500);
+        }
+        unawaited(_persistClockErrorHistory());
+      }
+
+      // --- State 4: Optional Latency-Immune Relative COMMIT (0x03) ---
+      if (shouldCommit) {
+        _timeSyncState = HasioTimeSyncState.committing;
+        notifyListeners();
+
+        final offsetMin = DateTime.now().timeZoneOffset.inMinutes.clamp(-720, 840);
+        final commitPkt = Uint8List(12);
+        final cbd = ByteData.sublistView(commitPkt);
+        commitPkt[0] = 0x03;
+        commitPkt[1] = bestSample.sessionId;
+        cbd.setInt16(2, offsetMin, Endian.little);
+        cbd.setInt64(4, bestSample.deltaUs, Endian.little);
+
+        final ackCompleter = Completer<void>();
+        final ctrl = _tsyncNotifyCtrl;
+        final ackSub = ctrl?.stream.listen((pkt) {
+          if (pkt.length >= 11 && pkt[0] == 0x83 && pkt[1] == bestSample!.sessionId) {
+            if (!ackCompleter.isCompleted) {
+              ackCompleter.complete();
+            }
+          }
+        });
+
+        await char.write(commitPkt, withoutResponse: true);
+        try {
+          await ackCompleter.future.timeout(const Duration(milliseconds: 450));
+        } catch (_) {}
+        await ackSub?.cancel();
+
+        _lastCtsSync = DateTime.now();
+        _lastClockErrorSec = 0.0;
+        _log(
+          'CTS',
+          'Committed clock step ${(bestSample.deltaUs / 1000.0).toStringAsFixed(2)} ms '
+          '(RTT ${rttMs.toStringAsFixed(2)} ms, TZ UTC${offsetMin >= 0 ? "+" : ""}${offsetMin ~/ 60}h)',
+        );
+      } else {
+        _log(
+          'CTS',
+          'Measured watch clock offset: ${(errorSec * 1000.0).toStringAsFixed(2)} ms '
+          '(RTT ${rttMs.toStringAsFixed(2)} ms, watch clock untouched)',
+        );
+      }
+      notifyListeners();
     } catch (e) {
-      _log('ERR', 'CTS time sync error: $e');
+      _log('ERR', 'Precision time sync error: $e');
     } finally {
+      _timeSyncState = HasioTimeSyncState.idle;
       _ctsSyncInFlight = false;
+      await _tsyncNotifyCtrl?.close();
+      _tsyncNotifyCtrl = null;
+      notifyListeners();
     }
   }
 
@@ -1674,6 +1978,7 @@ class HasioBleService extends ChangeNotifier {
     if (u == HasioUuids.hasioTelemetryChar) return 'Live Telemetry';
     if (u == HasioUuids.hasioCommandChar) return 'Hasio Command';
     if (u == HasioUuids.hasioLogStreamChar) return 'Log Sync Stream';
+    if (u == HasioUuids.hasioTimeSyncChar) return 'Precision Time Sync';
     final short = _formatGattUuid(u);
     return switch (short) {
       '0x2A00' => 'Device Name',
@@ -1729,7 +2034,7 @@ class HasioBleService extends ChangeNotifier {
           'SYNC',
           'Running scheduled $_periodicSyncMinutes-minute periodic time & flash log sync...',
         );
-        await syncTimeNow();
+        await runPrecisionTimeSync(commit: _autoSyncClock);
         if (!_syncInProgress) {
           await syncLogsIncremental();
         }
@@ -1795,6 +2100,9 @@ class HasioBleService extends ChangeNotifier {
     bool sentAnything = false;
 
     if (wireMeta != null && wireMeta.isNotEmpty) {
+      while (timeSyncInFlight && isConnected) {
+        await Future<void>.delayed(const Duration(milliseconds: 40));
+      }
       var payloadBytes = utf8.encode(wireMeta);
       if (payloadBytes.length > 240) {
         payloadBytes = payloadBytes.sublist(0, 240);
@@ -1818,6 +2126,9 @@ class HasioBleService extends ChangeNotifier {
       int chunks = 0;
       try {
         for (int startRow = 0; startRow < radarH; startRow += rowsPerChunk) {
+          while (timeSyncInFlight && isConnected) {
+            await Future<void>.delayed(const Duration(milliseconds: 40));
+          }
           if (gen != _radarTxGeneration || !isConnected || _hasioCmdChar == null) {
             return sentAnything;
           }

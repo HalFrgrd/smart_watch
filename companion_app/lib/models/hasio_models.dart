@@ -14,9 +14,6 @@ class HasioUuids {
   }
 
   // Standard Bluetooth SIG Services
-  static const String ctsService = '1805';
-  static const String ctsCurrentTimeChar = '2a2b';
-  static const String ctsLocalTimeInfoChar = '2a0f';
   static const String basService = '180f';
   static const String basBatteryLevelChar = '2a19';
 
@@ -25,6 +22,7 @@ class HasioUuids {
   static const String hasioTelemetryChar = '48415349-4f02-5245-5631-3348414c4652';
   static const String hasioCommandChar = '48415349-4f03-5245-5631-3348414c4652';
   static const String hasioLogStreamChar = '48415349-4f04-5245-5631-3348414c4652';
+  static const String hasioTimeSyncChar = '48415349-4f05-5245-5631-3348414c4652';
 }
 
 enum HasioTune {
@@ -290,9 +288,15 @@ class HasioSentNotification {
 class HasioClockErrorPoint {
   final DateTime timestamp;
   final double errorSec;
+  final double? rttMs;
+  final bool? boundaryHit;
+  final bool? committed;
 
   const HasioClockErrorPoint({
     required this.timestamp,
     required this.errorSec,
+    this.rttMs,
+    this.boundaryHit,
+    this.committed,
   });
 }

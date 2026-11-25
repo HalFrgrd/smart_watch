@@ -25,13 +25,18 @@ struct persisted_tz_info {
 };
 
 static K_MUTEX_DEFINE(time_mutex);
-static int64_t base_epoch_ms = DEFAULT_BOOT_EPOCH_SEC * 1000LL; /* Always strictly UTC */
-static int64_t base_uptime_ms;
+static int64_t base_epoch_us = DEFAULT_BOOT_EPOCH_SEC * 1000000LL; /* Always strictly UTC (us) */
+static int64_t base_uptime_us;
 static enum watch_time_source cur_time_src = WATCH_TIME_SRC_UNSET;
 static int8_t cur_tz_15m;   /* Default: 0 (UTC / UK GMT) */
 static uint8_t cur_dst_15m; /* Default: 0 (Standard Time) */
 static int64_t subsec_until_ms;
 static int64_t last_saved_epoch_s;
+
+static inline int64_t now_uptime_us(void)
+{
+	return (int64_t)k_ticks_to_us_near64((uint64_t)k_uptime_ticks());
+}
 
 static int16_t local_offset_min_locked(void)
 {
@@ -110,11 +115,14 @@ static int64_t calendar_to_epoch_sec(uint16_t year, uint8_t month, uint8_t mday,
 	return days * 86400LL + (int64_t)hour * 3600LL + (int64_t)min * 60LL + (int64_t)sec;
 }
 
+static int64_t current_epoch_us_locked(void)
+{
+	return base_epoch_us + (now_uptime_us() - base_uptime_us);
+}
+
 static int64_t current_epoch_ms_locked(void)
 {
-	int64_t now_up = k_uptime_get();
-
-	return base_epoch_ms + (now_up - base_uptime_ms);
+	return current_epoch_us_locked() / 1000LL;
 }
 
 static void save_epoch_setting(int64_t epoch_s)
@@ -194,14 +202,14 @@ static void subsec_tick_work_fn(struct k_work *work)
 int time_mgr_init(void)
 {
 	(void)k_mutex_lock(&time_mutex, K_FOREVER);
-	base_uptime_ms = k_uptime_get();
+	base_uptime_us = now_uptime_us();
 
 	if (IS_ENABLED(CONFIG_SETTINGS)) {
 		int64_t saved_sec = 0;
 		ssize_t len = settings_load_one(TIME_SETTINGS_KEY, &saved_sec, sizeof(saved_sec));
 
 		if (len == (ssize_t)sizeof(saved_sec) && saved_sec > DEFAULT_BOOT_EPOCH_SEC) {
-			base_epoch_ms = saved_sec * 1000LL;
+			base_epoch_us = saved_sec * 1000000LL;
 			last_saved_epoch_s = saved_sec;
 			cur_time_src = WATCH_TIME_SRC_RTC;
 		}
@@ -313,6 +321,11 @@ uint32_t time_mgr_get_unix_sec(void)
 	return (uint32_t)ep_s;
 }
 
+int64_t time_mgr_get_uptime_us(void)
+{
+	return now_uptime_us();
+}
+
 int64_t time_mgr_get_utc_epoch_ms(void)
 {
 	(void)k_mutex_lock(&time_mutex, K_FOREVER);
@@ -322,21 +335,82 @@ int64_t time_mgr_get_utc_epoch_ms(void)
 	return ep_ms;
 }
 
+int64_t time_mgr_get_utc_epoch_us(void)
+{
+	(void)k_mutex_lock(&time_mutex, K_FOREVER);
+	int64_t ep_us = current_epoch_us_locked();
+
+	(void)k_mutex_unlock(&time_mutex);
+	return ep_us;
+}
+
+int64_t time_mgr_epoch_us_at_uptime_us(int64_t target_uptime_us)
+{
+	(void)k_mutex_lock(&time_mutex, K_FOREVER);
+	int64_t ep_us = base_epoch_us + (target_uptime_us - base_uptime_us);
+
+	(void)k_mutex_unlock(&time_mutex);
+	return ep_us;
+}
+
+int time_mgr_set_unix_us(int64_t unix_us, enum watch_time_source src)
+{
+	if (unix_us < 1700000000000000LL) {
+		return -EINVAL;
+	}
+
+	uint32_t unix_ts = (uint32_t)(unix_us / 1000000LL);
+
+	(void)k_mutex_lock(&time_mutex, K_FOREVER);
+	uint32_t prev_ts = (cur_time_src == WATCH_TIME_SRC_UNSET)
+				   ? 0U
+				   : (uint32_t)(current_epoch_us_locked() / 1000000LL);
+
+	base_uptime_us = now_uptime_us();
+	base_epoch_us = unix_us;
+	cur_time_src = src;
+	schedule_next_minute_locked();
+	(void)k_mutex_unlock(&time_mutex);
+
+	save_epoch_setting((int64_t)unix_ts);
+	int64_t diff_s = (int64_t)unix_ts - (int64_t)prev_ts;
+
+	if (diff_s < 0) {
+		diff_s = -diff_s;
+	}
+	if (prev_ts == 0U || diff_s >= 2LL) {
+		(void)flash_log_append_time_anchor(unix_ts, prev_ts, (uint8_t)src);
+	}
+	sensor_mgr_notify_date_changed();
+	publish_now(true);
+	return 0;
+}
+
 int time_mgr_set_unix_ms(int64_t unix_ms, enum watch_time_source src)
 {
 	if (unix_ms < 1700000000000LL) {
 		return -EINVAL;
 	}
+	return time_mgr_set_unix_us(unix_ms * 1000LL, src);
+}
 
-	uint32_t unix_ts = (uint32_t)(unix_ms / 1000LL);
-
+int time_mgr_apply_delta_us(int64_t delta_us, enum watch_time_source src)
+{
 	(void)k_mutex_lock(&time_mutex, K_FOREVER);
+	int64_t prev_us = current_epoch_us_locked();
+	int64_t new_us = prev_us + delta_us;
+
+	if (new_us < 1700000000000000LL) {
+		(void)k_mutex_unlock(&time_mutex);
+		return -EINVAL;
+	}
+
 	uint32_t prev_ts = (cur_time_src == WATCH_TIME_SRC_UNSET)
 				   ? 0U
-				   : (uint32_t)(current_epoch_ms_locked() / 1000LL);
+				   : (uint32_t)(prev_us / 1000000LL);
+	uint32_t unix_ts = (uint32_t)(new_us / 1000000LL);
 
-	base_uptime_ms = k_uptime_get();
-	base_epoch_ms = unix_ms;
+	base_epoch_us += delta_us;
 	cur_time_src = src;
 	schedule_next_minute_locked();
 	(void)k_mutex_unlock(&time_mutex);

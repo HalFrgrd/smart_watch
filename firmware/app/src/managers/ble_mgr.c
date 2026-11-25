@@ -2,18 +2,13 @@
  * Copyright (c) 2026 SmartWatch Project
  * SPDX-License-Identifier: Apache-2.0
  *
- * Bluetooth LE 5.4 Status, Two-Gear Power Manager & Standard Current Time Service (CTS 0x1805)
+ * Bluetooth LE 5.4 Status, Two-Gear Power Manager & Hasio Precision Time Sync (4F05)
  *
  * States published on `chan_ble`:
  *   - WATCH_BLE_STATE_OFF         : Radio disabled (`bt_disable()` / `sdc_disable()`, 0 uA)
  *   - WATCH_BLE_STATE_ON          : Host & Controller enabled, non-advertising standby
- *   - WATCH_BLE_STATE_ADVERTISING : Connectable BLE 5.4 advertising ("SW-rev13" + BAS + CTS)
+ *   - WATCH_BLE_STATE_ADVERTISING : Connectable BLE 5.4 advertising ("Hasio Rev13 A" + BAS)
  *   - WATCH_BLE_STATE_CONNECTED   : Central connected (2-gear conn params: USB vs Battery)
- *
- * Current Time Service (0x1805 / 0x2A2B) works in BOTH directions for nRF Connect / iOS:
- *   1. GATT Server (Read/Write): Write 10-byte CTS directly from nRF Connect to set watch time.
- *   2. GATT Client (Auto-Read): On connect, discovers peer's 0x2A2B (e.g. nRF Connect's built-in
- *      CTS GATT Server or iOS) and automatically syncs the watch's clock!
  */
 
 #include "managers/ble_mgr.h"
@@ -53,8 +48,7 @@ static const struct bt_data ad_packets[] = {
 		      (CONFIG_BT_DEVICE_APPEARANCE & 0xFFU),
 		      ((CONFIG_BT_DEVICE_APPEARANCE >> 8) & 0xFFU)),
 	BT_DATA_BYTES(BT_DATA_UUID16_ALL,
-		      BT_UUID_16_ENCODE(BT_UUID_BAS_VAL),
-		      BT_UUID_16_ENCODE(BT_UUID_CTS_VAL)),
+		      BT_UUID_16_ENCODE(BT_UUID_BAS_VAL)),
 	BT_DATA(BT_DATA_NAME_COMPLETE, CONFIG_BT_DEVICE_NAME,
 		sizeof(CONFIG_BT_DEVICE_NAME) - 1U),
 };
@@ -117,152 +111,19 @@ static void ble_adv_slowdown_work_fn(struct k_work *work);
 static void ble_adv_retry_work_fn(struct k_work *work);
 static void ble_disc_watchdog_work_fn(struct k_work *work);
 static void ble_rssi_work_fn(struct k_work *work);
-static void cts_client_work_fn(struct k_work *work);
 static K_WORK_DEFINE(ble_sm_work, ble_sm_work_fn);
 static K_WORK_DELAYABLE_DEFINE(ble_adv_slowdown_work, ble_adv_slowdown_work_fn);
 static K_WORK_DELAYABLE_DEFINE(ble_adv_retry_work, ble_adv_retry_work_fn);
 static K_WORK_DELAYABLE_DEFINE(ble_disc_watchdog_work, ble_disc_watchdog_work_fn);
 static K_WORK_DELAYABLE_DEFINE(ble_rssi_work, ble_rssi_work_fn);
-static K_WORK_DELAYABLE_DEFINE(cts_client_work, cts_client_work_fn);
-
-/* =========================================================================
- * Standard Bluetooth SIG Current Time Service (0x1805 / 0x2A2B)
- * ========================================================================= */
-static int apply_cts_payload(const uint8_t *data, uint16_t len)
-{
-	if (data == NULL || len < 7U) {
-		return -EINVAL;
-	}
-	uint16_t year = sys_get_le16(&data[0]);
-	uint8_t month = data[2];
-	uint8_t mday  = data[3];
-	uint8_t hour  = data[4];
-	uint8_t min   = data[5];
-	uint8_t sec   = data[6];
-	/* Optional byte 8 is CTS Fractions256 (1/256 s steps -> ~3.9 ms resolution) */
-	uint16_t msec = (len >= 9U) ? (uint16_t)(((uint32_t)data[8] * 1000U + 128U) / 256U) : 0U;
-
-	if (msec > 999U) {
-		msec = 999U;
-	}
-
-	int err = time_mgr_set_datetime_ms_src(year, month, mday, hour, min, sec, msec,
-					       WATCH_TIME_SRC_BLE);
-
-	if (err == 0) {
-		int16_t tz_m = time_mgr_get_tz_offset_min();
-
-		printk("[BLE][CTS] Synced local -> %04u-%02u-%02u %02u:%02u:%02u.%03u (tz=%+d min, utc=%u)\n",
-		       year, month, mday, hour, min, sec, msec, (int)tz_m,
-		       (unsigned int)time_mgr_get_unix_sec());
-	}
-	return err;
-}
-
-static int apply_lti_payload(const uint8_t *data, uint16_t len)
-{
-	if (data == NULL || len < 2U) {
-		return -EINVAL;
-	}
-	int8_t tz_15m = (int8_t)data[0];
-	uint8_t dst_15m = data[1];
-	int err = time_mgr_set_local_time_info(tz_15m, dst_15m);
-
-	if (err == 0) {
-		printk("[BLE][CTS] Local Time Info (0x2A0F) -> tz=%+d min (raw tz=%d dst=%u)\n",
-		       (int)time_mgr_get_tz_offset_min(), (int)tz_15m, (unsigned int)dst_15m);
-	}
-	return err;
-}
-
-static ssize_t cts_read_cb(struct bt_conn *conn, const struct bt_gatt_attr *attr,
-			   void *buf, uint16_t len, uint16_t offset)
-{
-	struct watch_time_msg tm;
-	uint8_t cts[10] = { 0 };
-
-	time_mgr_get_now(&tm);
-	sys_put_le16(tm.year, &cts[0]);
-	cts[2] = tm.month;
-	cts[3] = tm.mday;
-	cts[4] = tm.hour;
-	cts[5] = tm.min;
-	cts[6] = tm.sec;
-	/* CTS day_of_week: 1=Mon..7=Sun (time_mgr wday: 0=Sun..6=Sat) */
-	cts[7] = (tm.wday == 0U) ? 7U : tm.wday;
-	uint32_t rem_ms = (uint32_t)(time_mgr_get_utc_epoch_ms() % 1000LL);
-
-	cts[8] = (uint8_t)CLAMP((rem_ms * 256U) / 1000U, 0U, 255U); /* fractions256 */
-	cts[9] = 0U; /* adjust_reason */
-
-	return bt_gatt_attr_read(conn, attr, buf, len, offset, cts, sizeof(cts));
-}
-
-static ssize_t cts_write_cb(struct bt_conn *conn, const struct bt_gatt_attr *attr,
-			    const void *buf, uint16_t len, uint16_t offset, uint8_t flags)
-{
-	ARG_UNUSED(conn);
-	ARG_UNUSED(attr);
-	ARG_UNUSED(flags);
-
-	if (offset != 0U || len < 7U) {
-		return BT_GATT_ERR(BT_ATT_ERR_INVALID_ATTRIBUTE_LEN);
-	}
-	if (apply_cts_payload((const uint8_t *)buf, len) != 0) {
-		return BT_GATT_ERR(BT_ATT_ERR_VALUE_NOT_ALLOWED);
-	}
-	/* Companion app pushed CTS directly; cancel fallback GATT client discovery */
-	(void)k_work_cancel_delayable(&cts_client_work);
-	return len;
-}
-
-static ssize_t lti_read_cb(struct bt_conn *conn, const struct bt_gatt_attr *attr,
-			   void *buf, uint16_t len, uint16_t offset)
-{
-	int8_t tz_15m = 0;
-	uint8_t dst_15m = 0U;
-
-	time_mgr_get_local_time_info(&tz_15m, &dst_15m);
-	uint8_t lti[2] = { (uint8_t)tz_15m, dst_15m };
-
-	return bt_gatt_attr_read(conn, attr, buf, len, offset, lti, sizeof(lti));
-}
-
-static ssize_t lti_write_cb(struct bt_conn *conn, const struct bt_gatt_attr *attr,
-			    const void *buf, uint16_t len, uint16_t offset, uint8_t flags)
-{
-	ARG_UNUSED(conn);
-	ARG_UNUSED(attr);
-	ARG_UNUSED(flags);
-
-	if (offset != 0U || len != 2U) {
-		return BT_GATT_ERR(BT_ATT_ERR_INVALID_ATTRIBUTE_LEN);
-	}
-	if (apply_lti_payload((const uint8_t *)buf, len) != 0) {
-		return BT_GATT_ERR(BT_ATT_ERR_VALUE_NOT_ALLOWED);
-	}
-	(void)k_work_cancel_delayable(&cts_client_work);
-	return len;
-}
-
-BT_GATT_SERVICE_DEFINE(watch_cts_svc,
-	BT_GATT_PRIMARY_SERVICE(BT_UUID_CTS),
-	BT_GATT_CHARACTERISTIC(BT_UUID_CTS_CURRENT_TIME,
-			       BT_GATT_CHRC_READ | BT_GATT_CHRC_WRITE,
-			       BT_GATT_PERM_READ | BT_GATT_PERM_WRITE_AUTHEN,
-			       cts_read_cb, cts_write_cb, NULL),
-	BT_GATT_CHARACTERISTIC(BT_UUID_DECLARE_16(BT_UUID_GATT_LTI_VAL),
-			       BT_GATT_CHRC_READ | BT_GATT_CHRC_WRITE,
-			       BT_GATT_PERM_READ | BT_GATT_PERM_WRITE_AUTHEN,
-			       lti_read_cb, lti_write_cb, NULL),
-);
 
 /* =========================================================================
  * Hasio Companion GATT Service ("HASIO\x01REV13HALFR")
  *   Service UUID : 48415349-4F01-5245-5631-3348414C4652
- *   1. Live Telemetry (Read + Notify)   : 48415349-4F02-5245-5631-3348414C4652
- *   2. Hasio Command  (Write / WriteNR) : 48415349-4F03-5245-5631-3348414C4652
- *   3. Log Sync Stream(Notify)          : 48415349-4F04-5245-5631-3348414C4652
+ *   1. Live Telemetry (Read + Notify)          : 48415349-4F02-5245-5631-3348414C4652
+ *   2. Hasio Command  (Write / WriteNR)        : 48415349-4F03-5245-5631-3348414C4652
+ *   3. Log Sync Stream(Notify)                 : 48415349-4F04-5245-5631-3348414C4652
+ *   4. Precision Time Sync (WriteNR + Notify)  : 48415349-4F05-5245-5631-3348414C4652
  * ========================================================================= */
 #define HASIO_SVC_UUID_VAL \
 	BT_UUID_128_ENCODE(0x48415349, 0x4F01, 0x5245, 0x5631, 0x3348414C4652)
@@ -272,14 +133,18 @@ BT_GATT_SERVICE_DEFINE(watch_cts_svc,
 	BT_UUID_128_ENCODE(0x48415349, 0x4F03, 0x5245, 0x5631, 0x3348414C4652)
 #define HASIO_LOG_CHRC_UUID_VAL \
 	BT_UUID_128_ENCODE(0x48415349, 0x4F04, 0x5245, 0x5631, 0x3348414C4652)
+#define HASIO_TSYNC_CHRC_UUID_VAL \
+	BT_UUID_128_ENCODE(0x48415349, 0x4F05, 0x5245, 0x5631, 0x3348414C4652)
 
 static struct bt_uuid_128 hasio_svc_uuid   = BT_UUID_INIT_128(HASIO_SVC_UUID_VAL);
 static struct bt_uuid_128 hasio_telem_uuid = BT_UUID_INIT_128(HASIO_TELEM_CHRC_UUID_VAL);
 static struct bt_uuid_128 hasio_cmd_uuid   = BT_UUID_INIT_128(HASIO_CMD_CHRC_UUID_VAL);
 static struct bt_uuid_128 hasio_log_uuid   = BT_UUID_INIT_128(HASIO_LOG_CHRC_UUID_VAL);
+static struct bt_uuid_128 hasio_tsync_uuid = BT_UUID_INIT_128(HASIO_TSYNC_CHRC_UUID_VAL);
 
 static bool hasio_telem_notify_en;
 static bool hasio_log_notify_en;
+static bool hasio_tsync_notify_en;
 static bool log_sync_active;
 static bool log_sync_needs_init;
 static bool pairing_pin_popup_active;
@@ -287,6 +152,83 @@ static uint32_t log_sync_min_seq;
 static uint32_t log_sync_file_idx;
 static uint32_t log_sync_file_offset;
 static uint32_t log_sync_sent_count;
+
+/* =========================================================================
+ * Hasio Precision Time Sync (4F05) State Machine & BLE Quiet Window
+ *
+ * Opcodes:
+ *   Phone -> Watch (WriteNR):
+ *     0x01 REQ_LOCK (3 B) : [0x01, session_id(u8), beacon_count(u8)]
+ *     0x02 PROBE    (11 B): [0x02, session_id(u8), seq(u8), phone_t1_us(i64 LE)]
+ *     0x03 COMMIT   (12 B): [0x03, session_id(u8), tz_offset_min(i16 LE), delta_us(i64 LE)]
+ *   Watch -> Phone (Notify):
+ *     0x81 BEACON   (8 B) : [0x81, session_id(u8), seq(u8), flags(u8), conn_interval_us(u32 LE)]
+ *     0x82 REPORT   (24 B): [0x82, session_id(u8), best_seq(u8), flags(u8),
+ *                            phone_t1_us(i64 LE), watch_utc_t2_us(i64 LE), hold_us(u32 LE)]
+ *     0x83 ACK      (11 B): [0x83, session_id(u8), status(u8), new_watch_utc_us(i64 LE)]
+ * ========================================================================= */
+#define TSYNC_OP_REQ_LOCK 0x01U
+#define TSYNC_OP_PROBE    0x02U
+#define TSYNC_OP_COMMIT   0x03U
+#define TSYNC_OP_BEACON   0x81U
+#define TSYNC_OP_REPORT   0x82U
+#define TSYNC_OP_ACK      0x83U
+
+#define TSYNC_FLAG_BOUNDARY_HIT BIT(0)
+#define TSYNC_FLAG_CLOCK_UNSET  BIT(1)
+
+enum tsync_state {
+	TSYNC_ST_IDLE = 0,
+	TSYNC_ST_BEACONING,      /* Emitting phase beacons spaced by 1 CI */
+	TSYNC_ST_COLLECT_PROBES, /* Collecting burst probes & watching for >CI/2 gap */
+	TSYNC_ST_WAIT_PRE_EVENT, /* Waiting until ~3.5 ms before next CI to queue REPORT */
+	TSYNC_ST_AWAIT_COMMIT,   /* REPORT sent; awaiting optional COMMIT or session timeout */
+};
+
+static enum tsync_state tsync_st = TSYNC_ST_IDLE;
+static uint8_t tsync_session;
+static uint8_t tsync_beacon_sent;
+static uint8_t tsync_beacon_target;
+static uint32_t tsync_ci_us = 45000U;
+static uint8_t tsync_probe_count;
+static uint8_t tsync_best_seq;
+static bool tsync_boundary_hit;
+static int64_t tsync_prev_rx_up_us;
+static int64_t tsync_best_t1_us;
+static int64_t tsync_best_t2_up_us;
+static int64_t tsync_best_t2_utc_us;
+
+static void tsync_step_work_fn(struct k_work *work);
+static void tsync_watchdog_work_fn(struct k_work *work);
+static void tsync_timer_expiry_fn(struct k_timer *timer);
+static K_WORK_DEFINE(tsync_step_work, tsync_step_work_fn);
+static K_WORK_DELAYABLE_DEFINE(tsync_watchdog_work, tsync_watchdog_work_fn);
+static K_TIMER_DEFINE(tsync_timer, tsync_timer_expiry_fn, NULL);
+
+static bool tsync_is_quiet_window_active_locked(void)
+{
+	return (tsync_st == TSYNC_ST_BEACONING ||
+		tsync_st == TSYNC_ST_COLLECT_PROBES ||
+		tsync_st == TSYNC_ST_WAIT_PRE_EVENT);
+}
+
+static bool tsync_is_quiet_window_active(void)
+{
+	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
+	bool active = tsync_is_quiet_window_active_locked();
+
+	(void)k_mutex_unlock(&ble_mutex);
+	return active;
+}
+
+static void tsync_reset_locked(void)
+{
+	k_timer_stop(&tsync_timer);
+	(void)k_work_cancel_delayable(&tsync_watchdog_work);
+	tsync_st = TSYNC_ST_IDLE;
+	tsync_probe_count = 0U;
+	tsync_boundary_hit = false;
+}
 
 static void hasio_telem_work_fn(struct k_work *work);
 static void hasio_log_sync_work_fn(struct k_work *work);
@@ -385,8 +327,21 @@ static void hasio_log_ccc_changed(const struct bt_gatt_attr *attr, uint16_t valu
 	}
 }
 
+static void hasio_tsync_ccc_changed(const struct bt_gatt_attr *attr, uint16_t value)
+{
+	ARG_UNUSED(attr);
+	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
+	hasio_tsync_notify_en = (value == BT_GATT_CCC_NOTIFY);
+	if (!hasio_tsync_notify_en) {
+		tsync_reset_locked();
+	}
+	(void)k_mutex_unlock(&ble_mutex);
+}
+
 static ssize_t hasio_cmd_write_cb(struct bt_conn *conn, const struct bt_gatt_attr *attr,
 				  const void *buf, uint16_t len, uint16_t offset, uint8_t flags);
+static ssize_t hasio_tsync_write_cb(struct bt_conn *conn, const struct bt_gatt_attr *attr,
+				    const void *buf, uint16_t len, uint16_t offset, uint8_t flags);
 
 BT_GATT_SERVICE_DEFINE(hasio_companion_svc,
 	BT_GATT_PRIMARY_SERVICE(&hasio_svc_uuid),
@@ -406,14 +361,265 @@ BT_GATT_SERVICE_DEFINE(hasio_companion_svc,
 			       NULL, NULL, NULL),
 	BT_GATT_CCC(hasio_log_ccc_changed,
 		    BT_GATT_PERM_READ_AUTHEN | BT_GATT_PERM_WRITE_AUTHEN),
+	BT_GATT_CHARACTERISTIC(&hasio_tsync_uuid.uuid,
+			       BT_GATT_CHRC_WRITE | BT_GATT_CHRC_WRITE_WITHOUT_RESP |
+			       BT_GATT_CHRC_NOTIFY,
+			       BT_GATT_PERM_WRITE_AUTHEN,
+			       NULL, hasio_tsync_write_cb, NULL),
+	BT_GATT_CCC(hasio_tsync_ccc_changed,
+		    BT_GATT_PERM_READ_AUTHEN | BT_GATT_PERM_WRITE_AUTHEN),
 );
 
 #define HASIO_ATTR_TELEM (&hasio_companion_svc.attrs[1])
 #define HASIO_ATTR_LOG   (&hasio_companion_svc.attrs[6])
+#define HASIO_ATTR_TSYNC (&hasio_companion_svc.attrs[9])
+
+static void tsync_timer_expiry_fn(struct k_timer *timer)
+{
+	ARG_UNUSED(timer);
+	(void)k_work_submit(&tsync_step_work);
+}
+
+static void tsync_watchdog_work_fn(struct k_work *work)
+{
+	ARG_UNUSED(work);
+	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
+	if (tsync_st != TSYNC_ST_IDLE) {
+		tsync_reset_locked();
+	}
+	(void)k_mutex_unlock(&ble_mutex);
+}
+
+static void tsync_step_work_fn(struct k_work *work)
+{
+	ARG_UNUSED(work);
+
+	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
+	struct bt_conn *conn = (active_conn != NULL && hasio_tsync_notify_en)
+		? bt_conn_ref(active_conn)
+		: NULL;
+
+	if (conn == NULL) {
+		tsync_reset_locked();
+		(void)k_mutex_unlock(&ble_mutex);
+		return;
+	}
+
+	if (tsync_st == TSYNC_ST_BEACONING) {
+		uint8_t seq = tsync_beacon_sent;
+		uint8_t sess = tsync_session;
+		uint32_t ci_us = tsync_ci_us;
+		uint8_t flags = (time_mgr_get_source() == WATCH_TIME_SRC_UNSET)
+			? TSYNC_FLAG_CLOCK_UNSET
+			: 0U;
+
+		tsync_beacon_sent++;
+		if (tsync_beacon_sent < tsync_beacon_target) {
+			k_timer_start(&tsync_timer, K_USEC(ci_us), K_NO_WAIT);
+		} else {
+			tsync_st = TSYNC_ST_COLLECT_PROBES;
+			/* Fallback timeout if probes don't straddle a boundary */
+			k_timer_start(&tsync_timer, K_MSEC(450), K_NO_WAIT);
+		}
+		(void)k_mutex_unlock(&ble_mutex);
+
+		uint8_t pkt[8];
+
+		pkt[0] = TSYNC_OP_BEACON;
+		pkt[1] = sess;
+		pkt[2] = seq;
+		pkt[3] = flags;
+		sys_put_le32(ci_us, &pkt[4]);
+		(void)bt_gatt_notify(conn, HASIO_ATTR_TSYNC, pkt, sizeof(pkt));
+		bt_conn_unref(conn);
+		return;
+	}
+
+	if (tsync_st == TSYNC_ST_COLLECT_PROBES) {
+		/* Burst timeout fired before seeing an Event #2 gap -> use last received probe */
+		if (tsync_probe_count == 0U) {
+			tsync_reset_locked();
+			(void)k_mutex_unlock(&ble_mutex);
+			bt_conn_unref(conn);
+			return;
+		}
+		tsync_boundary_hit = false;
+		tsync_st = TSYNC_ST_WAIT_PRE_EVENT;
+		int64_t now_up = time_mgr_get_uptime_us();
+		int64_t elapsed = CLAMP(now_up - tsync_best_t2_up_us, 0LL, 500000LL);
+		uint32_t ci_us = CLAMP(tsync_ci_us, 7500U, 200000U);
+		uint32_t guard_us = MIN(3500U, ci_us / 3U);
+		uint32_t into_ci = (uint32_t)(elapsed % (int64_t)ci_us);
+		uint32_t rem_to_evt = ci_us - into_ci;
+		uint32_t wait_us = (rem_to_evt > (guard_us + 500U))
+			? (rem_to_evt - guard_us)
+			: (rem_to_evt + ci_us - guard_us);
+
+		k_timer_start(&tsync_timer, K_USEC(wait_us), K_NO_WAIT);
+		(void)k_mutex_unlock(&ble_mutex);
+		bt_conn_unref(conn);
+		return;
+	}
+
+	if (tsync_st == TSYNC_ST_WAIT_PRE_EVENT) {
+		int64_t t3_up_us = time_mgr_get_uptime_us();
+		uint32_t hold_us = (uint32_t)CLAMP(t3_up_us - tsync_best_t2_up_us,
+						   0LL, 2000000LL);
+		uint8_t flags = (tsync_boundary_hit ? TSYNC_FLAG_BOUNDARY_HIT : 0U) |
+				((time_mgr_get_source() == WATCH_TIME_SRC_UNSET)
+					 ? TSYNC_FLAG_CLOCK_UNSET
+					 : 0U);
+		uint8_t pkt[24];
+
+		pkt[0] = TSYNC_OP_REPORT;
+		pkt[1] = tsync_session;
+		pkt[2] = tsync_best_seq;
+		pkt[3] = flags;
+		sys_put_le64((uint64_t)tsync_best_t1_us, &pkt[4]);
+		sys_put_le64((uint64_t)tsync_best_t2_utc_us, &pkt[12]);
+		sys_put_le32(hold_us, &pkt[20]);
+
+		tsync_st = TSYNC_ST_AWAIT_COMMIT;
+		(void)k_work_reschedule(&tsync_watchdog_work, K_MSEC(600));
+		(void)k_mutex_unlock(&ble_mutex);
+
+		(void)bt_gatt_notify(conn, HASIO_ATTR_TSYNC, pkt, sizeof(pkt));
+		bt_conn_unref(conn);
+		return;
+	}
+
+	(void)k_mutex_unlock(&ble_mutex);
+	bt_conn_unref(conn);
+}
+
+static ssize_t hasio_tsync_write_cb(struct bt_conn *conn, const struct bt_gatt_attr *attr,
+				    const void *buf, uint16_t len, uint16_t offset, uint8_t flags)
+{
+	/* Capture watch GRTC uptime & UTC on the very first instruction of ATT write callback */
+	int64_t rx_up_us = time_mgr_get_uptime_us();
+	int64_t rx_utc_us = time_mgr_epoch_us_at_uptime_us(rx_up_us);
+
+	ARG_UNUSED(attr);
+	ARG_UNUSED(flags);
+
+	if (offset != 0U || len < 3U) {
+		return BT_GATT_ERR(BT_ATT_ERR_INVALID_ATTRIBUTE_LEN);
+	}
+
+	const uint8_t *p = (const uint8_t *)buf;
+	uint8_t op = p[0];
+	uint8_t sess = p[1];
+
+	if (op == TSYNC_OP_REQ_LOCK) {
+		uint8_t count = CLAMP(p[2], 2U, 5U);
+
+		(void)k_mutex_lock(&ble_mutex, K_FOREVER);
+		refresh_conn_info_locked(conn);
+		tsync_reset_locked();
+		tsync_ci_us = (conn_interval_1p25ms > 0U)
+			? ((uint32_t)conn_interval_1p25ms * 1250U)
+			: 45000U;
+		tsync_session = sess;
+		tsync_beacon_sent = 0U;
+		tsync_beacon_target = count;
+		tsync_st = TSYNC_ST_BEACONING;
+		(void)k_work_reschedule(&tsync_watchdog_work, K_MSEC(1500));
+		(void)k_mutex_unlock(&ble_mutex);
+
+		(void)k_work_submit(&tsync_step_work);
+		return len;
+	}
+
+	if (op == TSYNC_OP_PROBE && len >= 11U) {
+		uint8_t seq = p[2];
+		int64_t phone_t1_us = (int64_t)sys_get_le64(&p[3]);
+
+		(void)k_mutex_lock(&ble_mutex, K_FOREVER);
+		if (sess != tsync_session ||
+		    (tsync_st != TSYNC_ST_BEACONING && tsync_st != TSYNC_ST_COLLECT_PROBES)) {
+			(void)k_mutex_unlock(&ble_mutex);
+			return len;
+		}
+		if (tsync_st == TSYNC_ST_BEACONING) {
+			k_timer_stop(&tsync_timer);
+			tsync_st = TSYNC_ST_COLLECT_PROBES;
+		}
+
+		uint32_t ci_us = CLAMP(tsync_ci_us, 7500U, 200000U);
+		int64_t gap_thresh_us = (int64_t)MAX(6000U, ci_us / 2U);
+		int64_t gap_us = (tsync_probe_count > 0U) ? (rx_up_us - tsync_prev_rx_up_us) : 0LL;
+
+		if (tsync_probe_count > 0U && gap_us >= gap_thresh_us) {
+			/*
+			 * Connection-event boundary detected!
+			 * `tsync_best_*` is the last packet of Event #1, and `rx_up_us` is the
+			 * start of Event #2. Schedule pre-event REPORT for `CI - 3.5 ms` before
+			 * Event #3.
+			 */
+			tsync_boundary_hit = true;
+			tsync_st = TSYNC_ST_WAIT_PRE_EVENT;
+			uint32_t guard_us = MIN(3500U, ci_us / 3U);
+			uint32_t wait_us = (ci_us > (guard_us + 500U))
+				? (ci_us - guard_us)
+				: (ci_us / 2U);
+
+			k_timer_start(&tsync_timer, K_USEC(wait_us), K_NO_WAIT);
+		} else {
+			tsync_best_seq = seq;
+			tsync_best_t1_us = phone_t1_us;
+			tsync_best_t2_up_us = rx_up_us;
+			tsync_best_t2_utc_us = rx_utc_us;
+			tsync_prev_rx_up_us = rx_up_us;
+			tsync_probe_count++;
+			/* Fallback if remaining probes never cross into a second connection event */
+			k_timer_start(&tsync_timer, K_USEC(ci_us + 22000U), K_NO_WAIT);
+		}
+		(void)k_mutex_unlock(&ble_mutex);
+		return len;
+	}
+
+	if (op == TSYNC_OP_COMMIT && len >= 12U) {
+		int16_t tz_min = (int16_t)sys_get_le16(&p[2]);
+		int64_t delta_us = (int64_t)sys_get_le64(&p[4]);
+
+		(void)k_mutex_lock(&ble_mutex, K_FOREVER);
+		bool can_notify = hasio_tsync_notify_en;
+
+		tsync_reset_locked();
+		(void)k_mutex_unlock(&ble_mutex);
+
+		(void)time_mgr_set_tz_offset_min(tz_min);
+		int err = time_mgr_apply_delta_us(delta_us, WATCH_TIME_SRC_BLE);
+		int64_t new_utc_us = time_mgr_get_utc_epoch_us();
+
+		printk("[BLE][TSYNC] Committed delta=%+lld us (tz=%+d min, utc=%u, err=%d)\n",
+		       (long long)delta_us, (int)tz_min,
+		       (unsigned int)time_mgr_get_unix_sec(), err);
+
+		if (can_notify) {
+			uint8_t ack[11];
+
+			ack[0] = TSYNC_OP_ACK;
+			ack[1] = sess;
+			ack[2] = (err == 0) ? 0U : 1U;
+			sys_put_le64((uint64_t)new_utc_us, &ack[3]);
+			(void)bt_gatt_notify(conn, HASIO_ATTR_TSYNC, ack, sizeof(ack));
+		}
+		(void)k_work_reschedule(&hasio_telem_work, K_MSEC(35));
+		return len;
+	}
+
+	return len;
+}
 
 static void hasio_telem_work_fn(struct k_work *work)
 {
 	ARG_UNUSED(work);
+
+	if (tsync_is_quiet_window_active()) {
+		(void)k_work_reschedule(&hasio_telem_work, K_MSEC(120));
+		return;
+	}
 
 	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
 	struct bt_conn *conn = (active_conn != NULL) ? bt_conn_ref(active_conn) : NULL;
@@ -457,6 +663,11 @@ static void hasio_telem_work_fn(struct k_work *work)
 static void hasio_log_sync_work_fn(struct k_work *work)
 {
 	ARG_UNUSED(work);
+
+	if (tsync_is_quiet_window_active()) {
+		(void)k_work_reschedule(&hasio_log_sync_work, K_MSEC(120));
+		return;
+	}
 
 	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
 	struct bt_conn *conn = (active_conn != NULL) ? bt_conn_ref(active_conn) : NULL;
@@ -714,132 +925,6 @@ static ssize_t hasio_cmd_write_cb(struct bt_conn *conn, const struct bt_gatt_att
 	return len;
 }
 
-/*
- * CTS GATT Client: on connect, discovers & reads peer's 0x2A0F (Local Time Info) FIRST
- * so TZ/DST offset is known, then discovers & reads 0x2A2B (Current Time -> UTC).
- */
-static struct bt_uuid_16 lti_disc_uuid = BT_UUID_INIT_16(BT_UUID_GATT_LTI_VAL);
-static struct bt_uuid_16 cts_disc_uuid = BT_UUID_INIT_16(BT_UUID_CTS_CURRENT_TIME_VAL);
-static struct bt_gatt_discover_params cts_disc_params;
-static struct bt_gatt_read_params cts_read_params;
-static bool cts_client_busy;
-
-static uint8_t cts_client_read_cb(struct bt_conn *conn, uint8_t err,
-				  struct bt_gatt_read_params *params,
-				  const void *data, uint16_t length)
-{
-	ARG_UNUSED(conn);
-	ARG_UNUSED(params);
-
-	cts_client_busy = false;
-	if (err == 0U && data != NULL && length >= 7U) {
-		(void)apply_cts_payload((const uint8_t *)data, length);
-	}
-	return BT_GATT_ITER_STOP;
-}
-
-static uint8_t cts_client_discover_cb(struct bt_conn *conn, const struct bt_gatt_attr *attr,
-				      struct bt_gatt_discover_params *params)
-{
-	ARG_UNUSED(params);
-
-	if (attr == NULL) {
-		cts_client_busy = false;
-		return BT_GATT_ITER_STOP;
-	}
-
-	uint16_t val_handle = bt_gatt_attr_value_handle(attr);
-
-	memset(&cts_read_params, 0, sizeof(cts_read_params));
-	cts_read_params.func = cts_client_read_cb;
-	cts_read_params.handle_count = 1U;
-	cts_read_params.single.handle = val_handle;
-	cts_read_params.single.offset = 0U;
-	if (bt_gatt_read(conn, &cts_read_params) != 0) {
-		cts_client_busy = false;
-	}
-	return BT_GATT_ITER_STOP;
-}
-
-static void start_discover_current_time(struct bt_conn *conn)
-{
-	memset(&cts_disc_params, 0, sizeof(cts_disc_params));
-	cts_disc_params.uuid = &cts_disc_uuid.uuid;
-	cts_disc_params.func = cts_client_discover_cb;
-	cts_disc_params.start_handle = BT_ATT_FIRST_ATTRIBUTE_HANDLE;
-	cts_disc_params.end_handle = BT_ATT_LAST_ATTRIBUTE_HANDLE;
-	cts_disc_params.type = BT_GATT_DISCOVER_CHARACTERISTIC;
-	if (bt_gatt_discover(conn, &cts_disc_params) != 0) {
-		cts_client_busy = false;
-	}
-}
-
-static uint8_t lti_client_read_cb(struct bt_conn *conn, uint8_t err,
-				  struct bt_gatt_read_params *params,
-				  const void *data, uint16_t length)
-{
-	ARG_UNUSED(params);
-
-	if (err == 0U && data != NULL && length >= 2U) {
-		(void)apply_lti_payload((const uint8_t *)data, length);
-	}
-	start_discover_current_time(conn);
-	return BT_GATT_ITER_STOP;
-}
-
-static uint8_t lti_client_discover_cb(struct bt_conn *conn, const struct bt_gatt_attr *attr,
-				      struct bt_gatt_discover_params *params)
-{
-	ARG_UNUSED(params);
-
-	if (attr == NULL) {
-		/* Peer doesn't expose 0x2A0F: proceed straight to 0x2A2B using saved TZ */
-		start_discover_current_time(conn);
-		return BT_GATT_ITER_STOP;
-	}
-
-	uint16_t val_handle = bt_gatt_attr_value_handle(attr);
-
-	memset(&cts_read_params, 0, sizeof(cts_read_params));
-	cts_read_params.func = lti_client_read_cb;
-	cts_read_params.handle_count = 1U;
-	cts_read_params.single.handle = val_handle;
-	cts_read_params.single.offset = 0U;
-	if (bt_gatt_read(conn, &cts_read_params) != 0) {
-		start_discover_current_time(conn);
-	}
-	return BT_GATT_ITER_STOP;
-}
-
-static void cts_client_work_fn(struct k_work *work)
-{
-	ARG_UNUSED(work);
-
-	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
-	struct bt_conn *conn = (active_conn != NULL && !cts_client_busy)
-		? bt_conn_ref(active_conn)
-		: NULL;
-	if (conn != NULL) {
-		cts_client_busy = true;
-	}
-	(void)k_mutex_unlock(&ble_mutex);
-
-	if (conn == NULL) {
-		return;
-	}
-
-	memset(&cts_disc_params, 0, sizeof(cts_disc_params));
-	cts_disc_params.uuid = &lti_disc_uuid.uuid;
-	cts_disc_params.func = lti_client_discover_cb;
-	cts_disc_params.start_handle = BT_ATT_FIRST_ATTRIBUTE_HANDLE;
-	cts_disc_params.end_handle = BT_ATT_LAST_ATTRIBUTE_HANDLE;
-	cts_disc_params.type = BT_GATT_DISCOVER_CHARACTERISTIC;
-	if (bt_gatt_discover(conn, &cts_disc_params) != 0) {
-		start_discover_current_time(conn);
-	}
-	bt_conn_unref(conn);
-}
-
 /* =========================================================================
  * BLE State Machine & Connection Management
  * ========================================================================= */
@@ -1000,6 +1085,10 @@ static bool read_conn_rssi_hci(struct bt_conn *conn, int8_t *rssi_out)
 static void ble_rssi_work_fn(struct k_work *work)
 {
 	ARG_UNUSED(work);
+
+	if (tsync_is_quiet_window_active()) {
+		return;
+	}
 
 	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
 	struct bt_conn *conn = (active_conn != NULL) ? bt_conn_ref(active_conn) : NULL;
@@ -1478,9 +1567,6 @@ static void st_connected_entry(void *obj)
 	/* Take initial RSSI sample on connect */
 	(void)k_work_reschedule(&ble_rssi_work, K_MSEC(100));
 
-	/* Fallback GATT Client CTS discovery if peer doesn't push 0x2A2B within 2.5s */
-	(void)k_work_reschedule(&cts_client_work, K_MSEC(2500));
-
 	/* If user switched mode to ON or OFF right as connection completed, disconnect cleanly */
 	if (target_mode != WATCH_BLE_MODE_ADV) {
 		ble_sm_post_event(BLE_EVT_TARGET_MODE, 0U);
@@ -1521,10 +1607,10 @@ static enum smf_state_result st_connected_run(void *obj)
 static void st_connected_exit(void *obj)
 {
 	ARG_UNUSED(obj);
-	(void)k_work_cancel_delayable(&cts_client_work);
 	(void)k_work_cancel_delayable(&hasio_telem_work);
 	(void)k_work_cancel_delayable(&hasio_log_sync_work);
 	(void)k_work_cancel_delayable(&ble_disc_watchdog_work);
+	tsync_reset_locked();
 	dismiss_pairing_pin_popup_if_active();
 	media_app_clear();
 
@@ -1534,9 +1620,9 @@ static void st_connected_exit(void *obj)
 	}
 	hasio_telem_notify_en = false;
 	hasio_log_notify_en = false;
+	hasio_tsync_notify_en = false;
 	log_sync_active = false;
 	log_sync_needs_init = false;
-	cts_client_busy = false;
 	cur_rssi_dbm = -127;
 	conn_interval_1p25ms = 0U;
 	conn_latency = 0U;
@@ -1648,7 +1734,7 @@ static void st_conn_secured_exit(void *obj)
 static void st_conn_disconnecting_entry(void *obj)
 {
 	ARG_UNUSED(obj);
-	(void)k_work_cancel_delayable(&cts_client_work);
+	tsync_reset_locked();
 	if (active_conn != NULL) {
 		(void)bt_conn_disconnect(active_conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
 	}

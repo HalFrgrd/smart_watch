@@ -511,6 +511,13 @@ enum watch_time_source time_mgr_get_source(void)
 	return WATCH_TIME_SRC_BLE;
 }
 
+uint32_t time_mgr_get_unix_sec(void)
+{
+	int64_t ms = time_mgr_get_utc_epoch_ms();
+
+	return (ms > 0) ? (uint32_t)(ms / 1000LL) : 0U;
+}
+
 int64_t time_mgr_get_utc_epoch_ms(void)
 {
 	struct timespec ts;
@@ -1113,6 +1120,52 @@ void sensor_mgr_get_env_history(uint16_t span_min, struct sensor_env_history *ou
 	out->temp_max = t_max;
 	out->rh_min = h_min;
 	out->rh_max = h_max;
+}
+
+void sensor_mgr_get_batt_history(uint16_t span_min, struct sensor_batt_history *out)
+{
+	if (out == NULL) {
+		return;
+	}
+	memset(out, 0, sizeof(*out));
+	out->span_min = (span_min == 0U) ? 15U : span_min;
+
+	const uint16_t sim_avail_min = 480U;
+	uint16_t cov = (sim_avail_min < out->span_min) ? sim_avail_min : out->span_min;
+	uint16_t max_intervals = (out->span_min <= 15U) ? 15U : 60U;
+	uint16_t step_min = (out->span_min <= 60U) ? 1U : (uint16_t)(out->span_min / 60U);
+	uint16_t pts = (uint16_t)(cov / step_min) + 1U;
+
+	if (pts > (uint16_t)(max_intervals + 1U)) {
+		pts = (uint16_t)(max_intervals + 1U);
+	}
+
+	float s_min = 100.0f, s_max = 0.0f;
+
+	for (uint16_t i = 0U; i < pts; i++) {
+		float age_min = (float)((uint16_t)(pts - 1U - i) * step_min);
+		/* Simulate gentle discharge slope (~1.2% per hour) leading to current SoC */
+		float soc = sim_pwr.soc_pct + (age_min / 60.0f) * 1.2f;
+
+		if (soc < 0.0f) {
+			soc = 0.0f;
+		}
+		if (soc > 100.0f) {
+			soc = 100.0f;
+		}
+		out->soc_pct[i] = soc;
+		if (soc < s_min) {
+			s_min = soc;
+		}
+		if (soc > s_max) {
+			s_max = soc;
+		}
+	}
+
+	out->count = pts;
+	out->covered_min = (pts > 1U) ? (uint16_t)((pts - 1U) * step_min) : 0U;
+	out->soc_min = s_min;
+	out->soc_max = s_max;
 }
 
 static bool cube_autospin = true;

@@ -105,26 +105,20 @@ void gfx_draw_battery_icon(uint16_t x, uint16_t y, int soc_pct, bool charging)
 
 	if (charging) {
 		/*
-		 * Animated energy particles streaming left -> right across the 22x11 interior:
-		 * bright white glints over the cyan fill, crisp blue-headed cyan streaks over white.
+		 * Animated 2x2 black energy particles streaming left -> right
+		 * across 5 non-overlapping vertical lanes in the 22x11 interior.
 		 */
 		static const struct {
-			uint8_t y_off;    /* 0..10 vertical lane */
+			uint8_t y_off;    /* 0..9 top row of 2x2 block */
 			uint8_t phase;    /* starting X phase */
 			uint8_t period;   /* wrap length (> 22 for natural spacing) */
 			uint8_t speed_x2; /* half-pixels per 75 ms frame */
-			uint8_t len;      /* horizontal streak length (1..3 px) */
-			uint8_t h;        /* vertical thickness (1..2 px) */
 		} particles[] = {
-			{ 0U, 21U, 29U, 2U, 1U, 1U },
-			{ 1U,  0U, 26U, 2U, 2U, 1U },
-			{ 2U, 16U, 25U, 3U, 1U, 1U },
-			{ 3U,  8U, 28U, 3U, 2U, 2U },
-			{ 5U,  3U, 24U, 4U, 3U, 1U },
-			{ 6U, 19U, 27U, 2U, 2U, 2U },
-			{ 8U, 12U, 26U, 3U, 2U, 1U },
-			{ 9U,  1U, 23U, 4U, 2U, 1U },
-			{ 10U, 9U, 28U, 2U, 1U, 1U },
+			{ 0U, 19U, 27U, 2U },
+			{ 2U,  4U, 25U, 3U },
+			{ 5U, 13U, 24U, 4U },
+			{ 7U,  0U, 26U, 2U },
+			{ 9U,  9U, 28U, 3U },
 		};
 
 		uint32_t tick = (uint32_t)(k_uptime_get() / 75LL);
@@ -132,27 +126,22 @@ void gfx_draw_battery_icon(uint16_t x, uint16_t y, int soc_pct, bool charging)
 		for (size_t i = 0U; i < ARRAY_SIZE(particles); i++) {
 			uint32_t travel = (tick * (uint32_t)particles[i].speed_x2) / 2U;
 			int32_t head_x = (int32_t)((travel + particles[i].phase) %
-						   particles[i].period) - 1;
+						   particles[i].period);
 
-			for (uint8_t k = 0U; k < particles[i].len; k++) {
+			for (uint8_t k = 0U; k < 2U; k++) {
 				int32_t px_off = head_x - (int32_t)k;
 
 				if (px_off < 0 || px_off >= (int32_t)inner_w) {
 					continue;
 				}
-				bool in_fill = ((uint16_t)px_off < fill_w);
-				uint8_t col = in_fill
-					? LPM_WHITE
-					: ((k == 0U) ? LPM_BLUE : LPM_CYAN);
-
-				for (uint8_t dy = 0U; dy < particles[i].h; dy++) {
+				for (uint8_t dy = 0U; dy < 2U; dy++) {
 					uint16_t py_off = (uint16_t)(particles[i].y_off + dy);
 
 					if (py_off < inner_h) {
 						lpm_fb_set_pixel(
 							(uint16_t)(inner_x + (uint16_t)px_off),
 							(uint16_t)(inner_y + py_off),
-							col);
+							LPM_BLACK);
 					}
 				}
 			}

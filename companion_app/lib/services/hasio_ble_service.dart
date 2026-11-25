@@ -414,7 +414,37 @@ class HasioBleService extends ChangeNotifier {
 
     if (_autoReconnect) {
       unawaited(startScanOrAutoConnect());
+    } else {
+      unawaited(_attachIfAlreadyConnectedInOs());
     }
+  }
+
+  /// If Android OS already holds an open ACL connection to the watch (e.g. across
+  /// an app restart or APK reinstall), attach to it even when autoReconnect is off
+  /// so the phone app and watch `BLE: CONN` state never disagree.
+  Future<void> _attachIfAlreadyConnectedInOs() async {
+    if (!await _ensurePermissions()) return;
+    if (_connectInFlight || isConnected || isConnecting) return;
+    try {
+      final sysDevs = await FlutterBluePlus.systemDevices([
+        Guid(HasioUuids.hasioService),
+        Guid(HasioUuids.basService),
+      ]).timeout(
+        const Duration(seconds: 3),
+        onTimeout: () => <BluetoothDevice>[],
+      );
+      for (final d in sysDevs) {
+        if (HasioUuids.matchesWatchName(d.platformName) ||
+            (_savedDeviceId != null && d.remoteId.str == _savedDeviceId)) {
+          _log(
+            'BLE',
+            'Watch already connected at Android OS layer (${d.remoteId.str}); attaching GATT client...',
+          );
+          await _connectToDevice(d, useAutoConnect: false);
+          return;
+        }
+      }
+    } catch (_) {}
   }
 
   Future<dynamic> _onNativeNotifCall(MethodCall call) async {
@@ -911,7 +941,6 @@ class HasioBleService extends ChangeNotifier {
 
   Future<void> disconnect() async {
     _connectAttemptGen++;
-    await setAutoReconnect(false);
     _wasConnected = false;
     _connectInFlight = false;
     _periodicSyncTimer?.cancel();

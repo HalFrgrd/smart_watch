@@ -67,6 +67,55 @@ uint16_t lpm_get_rotation(void)
 	return sim_rot_deg;
 }
 
+static uint8_t sim_spi_speed_idx;
+
+static const struct {
+	uint32_t freq_hz;
+	const char *label;
+} sim_spi_presets[LPM_SPI_SPEED_COUNT] = {
+	[0] = { 2000000U, "2.0M" },
+	[1] = { 2560000U, "2.5M" },
+	[2] = { 3047619U, "3.0M" },
+	[3] = { 4000000U, "4.0M" },
+	[4] = { 5333333U, "5.3M" },
+	[5] = { 6400000U, "6.4M" },
+};
+
+uint8_t lpm_get_spi_speed_idx(void)
+{
+	return sim_spi_speed_idx;
+}
+
+uint32_t lpm_get_spi_freq_hz(void)
+{
+	return sim_spi_presets[sim_spi_speed_idx].freq_hz;
+}
+
+const char *lpm_get_spi_speed_label(uint8_t idx)
+{
+	if (idx >= LPM_SPI_SPEED_COUNT) {
+		return "2.0M";
+	}
+	return sim_spi_presets[idx].label;
+}
+
+int lpm_set_spi_speed_idx(uint8_t idx)
+{
+	if (idx >= LPM_SPI_SPEED_COUNT) {
+		return -1;
+	}
+	sim_spi_speed_idx = idx;
+	return 0;
+}
+
+uint8_t lpm_cycle_spi_speed(void)
+{
+	uint8_t next = (uint8_t)((sim_spi_speed_idx + 1U) % LPM_SPI_SPEED_COUNT);
+
+	(void)lpm_set_spi_speed_idx(next);
+	return next;
+}
+
 void lpm_fb_set_pixel(uint16_t x, uint16_t y, uint8_t color)
 {
 	if (x >= LPM_WIDTH || y >= LPM_HEIGHT) {

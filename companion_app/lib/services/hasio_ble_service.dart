@@ -1421,7 +1421,8 @@ class HasioBleService extends ChangeNotifier {
         );
 
         try {
-          await beaconCompleter.future.timeout(const Duration(milliseconds: 1200));
+          // 2400 ms covers worst-case idle wake at CI=100 ms with peripheral latency=14 (15*100 + 3*100 = 1800 ms)
+          await beaconCompleter.future.timeout(const Duration(milliseconds: 2400));
         } catch (_) {}
         await beaconSub.cancel();
 
@@ -1434,16 +1435,23 @@ class HasioBleService extends ChangeNotifier {
         final ciUs = lastBeacon.ciUs.clamp(7500, 200000);
         _lastClockConnIntervalMs = ciUs / 1000.0;
 
-        // --- State 2: Cutoff-Straddling Probe Burst (10 x WriteNR spanning ~1.05 * CI) ---
+        // --- State 2: Cutoff-Straddling Probe Burst (8 x WriteNR over fixed ~30 ms window) ---
         _timeSyncState = HasioTimeSyncState.probingCutoff;
         notifyListeners();
 
-        // Account for ~18 ms uplink+downlink HCI pipeline delay between physical radio anchor
-        // and Dart timestamps, and span slightly over 1 full CI across 10 probes so the burst
-        // is guaranteed to straddle a connection-event cutoff even on 60 ms battery gear.
-        const int probeCount = 10;
-        const int hciPipelineUs = 18000;
-        final leadUs = (ciUs * 0.55).round().clamp(12000, 42000) + attempt * 7000;
+        // Keep probe spacing tight (~4.2 ms -> ~29.4 ms window across 8 probes) regardless of
+        // whether CI is 30 ms, 60 ms, or 100 ms, centered on the HCI-compensated phase cutoff.
+        // On retries, bracket the predicted cutoff earlier (-8 ms) then later (+8 ms).
+        const int probeCount = 8;
+        const int targetSpacingUs = 4200;
+        const int burstSpanUs = (probeCount - 1) * targetSpacingUs; // 29,400 us
+        const int hciPipelineUs = 16000;
+        final retryShiftUs = switch (attempt) {
+          1 => -8000,
+          2 => 8000,
+          _ => 0,
+        };
+        final leadUs = (burstSpanUs ~/ 2) + retryShiftUs;
         var nextCutoffUs = lastBeacon.rxUtcUs + ciUs - hciPipelineUs;
         while ((nextCutoffUs - leadUs) <= (nowUtcUs() + 1500)) {
           nextCutoffUs += ciUs;
@@ -1464,9 +1472,6 @@ class HasioBleService extends ChangeNotifier {
           }
         });
 
-        // Target spacing across the 10 probes so the burst spans ~1.05 * CI across the cutoff
-        final targetSpacingUs =
-            (ciUs * 1.05 ~/ (probeCount - 1)).clamp(2500, 8000);
         for (int seq = 0; seq < probeCount; seq++) {
           if (reportCompleter.isCompleted) break;
           final probeStartUs = nowUtcUs();
@@ -1494,7 +1499,7 @@ class HasioBleService extends ChangeNotifier {
         Uint8List? reportPkt;
         try {
           reportPkt = await reportCompleter.future.timeout(
-            const Duration(milliseconds: 650),
+            Duration(milliseconds: ((ciUs * 4) ~/ 1000).clamp(650, 1200)),
           );
         } catch (_) {}
         await reportSub.cancel();
@@ -1516,9 +1521,14 @@ class HasioBleService extends ChangeNotifier {
 
         final rawRttUs = (phoneT4Us - phoneT1Us) - holdUs;
         final rttUs = rawRttUs.clamp(500, 1000000);
-        final watchT3UtcUs = watchT2UtcUs + holdUs;
-        final deltaUs =
-            (((phoneT1Us - watchT2UtcUs) + (phoneT4Us - watchT3UtcUs)) ~/ 2);
+        // When boundaryHit is true, the winning probe crossed the cutoff with bounded
+        // downlink delay (~6..12 ms). Using min(rttUs/2, 12000) equals exact symmetric
+        // NTP whenever RTT <= 24 ms, while preventing any asymmetric uplink delay from
+        // biasing the offset by -RTT/2.
+        final estDownlinkUs = boundaryHit
+            ? (rttUs ~/ 2).clamp(3500, 12000)
+            : (rttUs ~/ 2);
+        final deltaUs = (phoneT1Us + estDownlinkUs) - watchT2UtcUs;
 
         final sample = (
           sessionId: sessionId,

@@ -177,11 +177,13 @@ static uint32_t log_sync_sent_count;
 #define TSYNC_FLAG_BOUNDARY_HIT BIT(0)
 #define TSYNC_FLAG_CLOCK_UNSET  BIT(1)
 
+#define TSYNC_PROBE_BURST_LEN 8U
+
 enum tsync_state {
 	TSYNC_ST_IDLE = 0,
 	TSYNC_ST_BEACONING,      /* Emitting phase beacons spaced by 1 CI */
 	TSYNC_ST_COLLECT_PROBES, /* Collecting burst probes & watching for >CI/2 gap */
-	TSYNC_ST_WAIT_PRE_EVENT, /* Waiting until ~3.5 ms before next CI to queue REPORT */
+	TSYNC_ST_WAIT_PRE_EVENT, /* Waiting until ~5.0 ms before next CI to queue REPORT */
 	TSYNC_ST_AWAIT_COMMIT,   /* REPORT sent; awaiting optional COMMIT or session timeout */
 };
 
@@ -194,6 +196,7 @@ static uint8_t tsync_probe_count;
 static uint8_t tsync_best_seq;
 static bool tsync_boundary_hit;
 static int64_t tsync_prev_rx_up_us;
+static int64_t tsync_evt2_anchor_up_us;
 static int64_t tsync_best_t1_us;
 static int64_t tsync_best_t2_up_us;
 static int64_t tsync_best_t2_utc_us;
@@ -228,6 +231,26 @@ static void tsync_reset_locked(void)
 	tsync_st = TSYNC_ST_IDLE;
 	tsync_probe_count = 0U;
 	tsync_boundary_hit = false;
+	tsync_evt2_anchor_up_us = 0LL;
+}
+
+static void tsync_schedule_pre_event_report_locked(void)
+{
+	tsync_st = TSYNC_ST_WAIT_PRE_EVENT;
+	int64_t now_up = time_mgr_get_uptime_us();
+	int64_t anchor_up = (tsync_boundary_hit && tsync_evt2_anchor_up_us > 0LL)
+		? tsync_evt2_anchor_up_us
+		: tsync_best_t2_up_us;
+	int64_t elapsed = CLAMP(now_up - anchor_up, 0LL, 1000000LL);
+	uint32_t ci_us = CLAMP(tsync_ci_us, 7500U, 200000U);
+	uint32_t guard_us = MIN(5500U, ci_us / 4U);
+	uint32_t into_ci = (uint32_t)(elapsed % (int64_t)ci_us);
+	uint32_t rem_to_evt = ci_us - into_ci;
+	uint32_t wait_us = (rem_to_evt > (guard_us + 1500U))
+		? (rem_to_evt - guard_us)
+		: (rem_to_evt + ci_us - guard_us);
+
+	k_timer_start(&tsync_timer, K_USEC(wait_us), K_NO_WAIT);
 }
 
 static void hasio_telem_work_fn(struct k_work *work);
@@ -418,8 +441,8 @@ static void tsync_step_work_fn(struct k_work *work)
 			k_timer_start(&tsync_timer, K_USEC(ci_us), K_NO_WAIT);
 		} else {
 			tsync_st = TSYNC_ST_COLLECT_PROBES;
-			/* Fallback timeout if probes don't straddle a boundary */
-			k_timer_start(&tsync_timer, K_MSEC(450), K_NO_WAIT);
+			/* Fallback timeout scaled with CI if probes don't finish */
+			k_timer_start(&tsync_timer, K_USEC(ci_us * 4U + 150000U), K_NO_WAIT);
 		}
 		(void)k_mutex_unlock(&ble_mutex);
 
@@ -436,26 +459,14 @@ static void tsync_step_work_fn(struct k_work *work)
 	}
 
 	if (tsync_st == TSYNC_ST_COLLECT_PROBES) {
-		/* Burst timeout fired before seeing an Event #2 gap -> use last received probe */
+		/* Burst quiet timer fired after probes finished arriving -> arm pre-event REPORT */
 		if (tsync_probe_count == 0U) {
 			tsync_reset_locked();
 			(void)k_mutex_unlock(&ble_mutex);
 			bt_conn_unref(conn);
 			return;
 		}
-		tsync_boundary_hit = false;
-		tsync_st = TSYNC_ST_WAIT_PRE_EVENT;
-		int64_t now_up = time_mgr_get_uptime_us();
-		int64_t elapsed = CLAMP(now_up - tsync_best_t2_up_us, 0LL, 500000LL);
-		uint32_t ci_us = CLAMP(tsync_ci_us, 7500U, 200000U);
-		uint32_t guard_us = MIN(8500U, ci_us / 3U);
-		uint32_t into_ci = (uint32_t)(elapsed % (int64_t)ci_us);
-		uint32_t rem_to_evt = ci_us - into_ci;
-		uint32_t wait_us = (rem_to_evt > (guard_us + 1500U))
-			? (rem_to_evt - guard_us)
-			: (rem_to_evt + ci_us - guard_us);
-
-		k_timer_start(&tsync_timer, K_USEC(wait_us), K_NO_WAIT);
+		tsync_schedule_pre_event_report_locked();
 		(void)k_mutex_unlock(&ble_mutex);
 		bt_conn_unref(conn);
 		return;
@@ -523,7 +534,7 @@ static ssize_t hasio_tsync_write_cb(struct bt_conn *conn, const struct bt_gatt_a
 		tsync_beacon_sent = 0U;
 		tsync_beacon_target = count;
 		tsync_st = TSYNC_ST_BEACONING;
-		(void)k_work_reschedule(&tsync_watchdog_work, K_MSEC(1500));
+		(void)k_work_reschedule(&tsync_watchdog_work, K_MSEC(2600));
 		(void)k_mutex_unlock(&ble_mutex);
 
 		(void)k_work_submit(&tsync_step_work);
@@ -549,31 +560,37 @@ static ssize_t hasio_tsync_write_cb(struct bt_conn *conn, const struct bt_gatt_a
 		int64_t gap_thresh_us = (int64_t)MAX(6000U, ci_us / 2U);
 		int64_t gap_us = (tsync_probe_count > 0U) ? (rx_up_us - tsync_prev_rx_up_us) : 0LL;
 
-		if (tsync_probe_count > 0U && gap_us >= gap_thresh_us) {
-			/*
-			 * Connection-event boundary detected!
-			 * `tsync_best_*` is the last packet of Event #1, and `rx_up_us` is the
-			 * start of Event #2 (already ~2-3 ms after the physical LL anchor).
-			 * Schedule pre-event REPORT for `CI - 8.5 ms` so it always queues ahead
-			 * of the SoftDevice Controller's Event #3 TX cutoff.
-			 */
-			tsync_boundary_hit = true;
-			tsync_st = TSYNC_ST_WAIT_PRE_EVENT;
-			uint32_t guard_us = MIN(8500U, ci_us / 3U);
-			uint32_t wait_us = (ci_us > (guard_us + 1500U))
-				? (ci_us - guard_us)
-				: (ci_us / 2U);
+		if (!tsync_boundary_hit) {
+			if (tsync_probe_count > 0U && gap_us >= gap_thresh_us) {
+				/*
+				 * Connection-event boundary detected!
+				 * `tsync_best_*` is locked in as the last packet of Event #1,
+				 * and `rx_up_us` is the exact start of Event #2.
+				 * Continue absorbing remaining Event #2 probes so phone TX
+				 * finishes completely before we send REPORT.
+				 */
+				tsync_boundary_hit = true;
+				tsync_evt2_anchor_up_us = rx_up_us;
+			} else {
+				tsync_best_seq = seq;
+				tsync_best_t1_us = phone_t1_us;
+				tsync_best_t2_up_us = rx_up_us;
+				tsync_best_t2_utc_us = rx_utc_us;
+			}
+		}
 
-			k_timer_start(&tsync_timer, K_USEC(wait_us), K_NO_WAIT);
+		tsync_prev_rx_up_us = rx_up_us;
+		tsync_probe_count++;
+
+		if (seq + 1U >= TSYNC_PROBE_BURST_LEN) {
+			/* Final probe of the 8-packet burst arrived -> arm pre-event REPORT now */
+			tsync_schedule_pre_event_report_locked();
+		} else if (tsync_boundary_hit) {
+			/* Already in Event #2: wait up to 10 ms for rest of Event #2 burst */
+			k_timer_start(&tsync_timer, K_MSEC(10), K_NO_WAIT);
 		} else {
-			tsync_best_seq = seq;
-			tsync_best_t1_us = phone_t1_us;
-			tsync_best_t2_up_us = rx_up_us;
-			tsync_best_t2_utc_us = rx_utc_us;
-			tsync_prev_rx_up_us = rx_up_us;
-			tsync_probe_count++;
-			/* Fallback if remaining probes never cross into a second connection event */
-			k_timer_start(&tsync_timer, K_USEC(ci_us + 35000U), K_NO_WAIT);
+			/* Still in Event #1: fallback if no Event #2 packet arrives */
+			k_timer_start(&tsync_timer, K_USEC(ci_us + 25000U), K_NO_WAIT);
 		}
 		(void)k_mutex_unlock(&ble_mutex);
 		return len;

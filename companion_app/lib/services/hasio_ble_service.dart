@@ -1402,7 +1402,10 @@ class HasioBleService extends ChangeNotifier {
         final beacons = <({int seq, int flags, int ciUs, int rxUtcUs})>[];
         final beaconCompleter = Completer<void>();
         final beaconSub = ctrl.stream.listen((pkt) {
-          if (pkt.length >= 8 && pkt[0] == 0x81 && pkt[1] == sessionId) {
+          if (pkt.length >= 8 &&
+              pkt[0] == 0x81 &&
+              pkt[1] == sessionId &&
+              beacons.length < 3) {
             final rxUs = nowUtcUs();
             final bd = ByteData.sublistView(pkt);
             final seq = pkt[2];

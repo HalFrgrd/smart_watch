@@ -255,7 +255,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final now = DateTime.now();
     final lastPt =
         ble.clockErrorHistory.isNotEmpty ? ble.clockErrorHistory.last : null;
-    final displayErrSec = lastPt?.errorSec ?? ble.lastClockErrorSec;
+    final displayErrSec = ble.lastClockErrorSec ?? lastPt?.errorSec;
     final rttMs = ble.lastClockRttMs ?? lastPt?.rttMs;
     final bHit = ble.lastClockBoundaryHit ?? lastPt?.boundaryHit;
     final ciMs = ble.lastClockConnIntervalMs ??

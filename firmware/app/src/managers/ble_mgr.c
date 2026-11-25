@@ -441,8 +441,12 @@ static void tsync_step_work_fn(struct k_work *work)
 			k_timer_start(&tsync_timer, K_USEC(ci_us), K_NO_WAIT);
 		} else {
 			tsync_st = TSYNC_ST_COLLECT_PROBES;
-			/* Fallback timeout scaled with CI if probes don't finish */
-			k_timer_start(&tsync_timer, K_USEC(ci_us * 4U + 150000U), K_NO_WAIT);
+			/*
+			 * Continue emitting keepalive beacons every 1 x CI while waiting
+			 * for the probe burst so the SoftDevice Controller never applies
+			 * peripheral latency = 14 (840 ms sleep) between BEACON #2 and PROBE #0!
+			 */
+			k_timer_start(&tsync_timer, K_USEC(ci_us), K_NO_WAIT);
 		}
 		(void)k_mutex_unlock(&ble_mutex);
 
@@ -459,13 +463,40 @@ static void tsync_step_work_fn(struct k_work *work)
 	}
 
 	if (tsync_st == TSYNC_ST_COLLECT_PROBES) {
-		/* Burst quiet timer fired after probes finished arriving -> arm pre-event REPORT */
 		if (tsync_probe_count == 0U) {
+			/*
+			 * No probes have arrived yet: emit up to 4 keepalive beacons (spaced
+			 * by 1 x CI) to keep peripheral latency = 0 active until the phone's
+			 * scheduled burst arrives.
+			 */
+			if (tsync_beacon_sent < (uint8_t)(tsync_beacon_target + 4U)) {
+				uint8_t seq = tsync_beacon_sent++;
+				uint8_t sess = tsync_session;
+				uint32_t ci_us = tsync_ci_us;
+				uint8_t flags = (time_mgr_get_source() == WATCH_TIME_SRC_UNSET)
+					? TSYNC_FLAG_CLOCK_UNSET
+					: 0U;
+
+				k_timer_start(&tsync_timer, K_USEC(ci_us), K_NO_WAIT);
+				(void)k_mutex_unlock(&ble_mutex);
+
+				uint8_t pkt[8];
+
+				pkt[0] = TSYNC_OP_BEACON;
+				pkt[1] = sess;
+				pkt[2] = seq;
+				pkt[3] = flags;
+				sys_put_le32(ci_us, &pkt[4]);
+				(void)bt_gatt_notify(conn, HASIO_ATTR_TSYNC, pkt, sizeof(pkt));
+				bt_conn_unref(conn);
+				return;
+			}
 			tsync_reset_locked();
 			(void)k_mutex_unlock(&ble_mutex);
 			bt_conn_unref(conn);
 			return;
 		}
+		/* Burst quiet timer fired after probes finished arriving -> arm pre-event REPORT */
 		tsync_schedule_pre_event_report_locked();
 		(void)k_mutex_unlock(&ble_mutex);
 		bt_conn_unref(conn);
@@ -579,6 +610,11 @@ static ssize_t hasio_tsync_write_cb(struct bt_conn *conn, const struct bt_gatt_a
 			}
 		}
 
+		bool send_wake_keepalive = (tsync_probe_count == 0U);
+		uint8_t wake_sess = tsync_session;
+		uint8_t wake_seq = tsync_beacon_sent++;
+		uint32_t wake_ci_us = tsync_ci_us;
+
 		tsync_prev_rx_up_us = rx_up_us;
 		tsync_probe_count++;
 
@@ -593,6 +629,24 @@ static ssize_t hasio_tsync_write_cb(struct bt_conn *conn, const struct bt_gatt_a
 			k_timer_start(&tsync_timer, K_USEC(ci_us + 25000U), K_NO_WAIT);
 		}
 		(void)k_mutex_unlock(&ble_mutex);
+
+		/*
+		 * CRITICAL for Battery Gear (peripheral latency = 14):
+		 * When the first probe of Event #1 arrives, queue a keepalive BEACON TX PDU
+		 * immediately so the SoftDevice Controller has pending TX data for Event #2
+		 * and is forced by the BLE LL spec to wake up at Event #2 (+1 x CI) instead
+		 * of sleeping for 14 connection events (840 ms)!
+		 */
+		if (send_wake_keepalive) {
+			uint8_t pkt[8];
+
+			pkt[0] = TSYNC_OP_BEACON;
+			pkt[1] = wake_sess;
+			pkt[2] = wake_seq;
+			pkt[3] = 0U;
+			sys_put_le32(wake_ci_us, &pkt[4]);
+			(void)bt_gatt_notify(conn, HASIO_ATTR_TSYNC, pkt, sizeof(pkt));
+		}
 		return len;
 	}
 

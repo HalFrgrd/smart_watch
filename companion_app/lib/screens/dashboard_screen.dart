@@ -761,25 +761,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 ),
                                 child: Stack(
                                   children: [
-                                    Container(
-                                      decoration: BoxDecoration(
-                                        border: Border.all(
-                                          color: isLatest
-                                              ? WatchTheme.textPrimary
-                                              : WatchTheme.plotBlue,
-                                          width: 2,
-                                        ),
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      clipBehavior: Clip.antiAlias,
-                                      child: Image.memory(
-                                        activePng,
-                                        width: imgSize,
-                                        height: imgSize,
-                                        fit: BoxFit.fill,
-                                        filterQuality: FilterQuality.none,
-                                        gaplessPlayback: true,
-                                      ),
+                                    Image.memory(
+                                      activePng,
+                                      width: imgSize,
+                                      height: imgSize,
+                                      fit: BoxFit.fill,
+                                      filterQuality: FilterQuality.none,
+                                      gaplessPlayback: true,
                                     ),
                                     Positioned(
                                       top: 6,
@@ -1897,23 +1885,11 @@ class _RadarZoomViewerScreenState extends State<_RadarZoomViewerScreen> {
                               padding: const EdgeInsets.all(16),
                               child: AspectRatio(
                                 aspectRatio: 1.0,
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    border: Border.all(
-                                      color: pageIdx == frames.length - 1
-                                          ? Colors.white70
-                                          : Colors.lightBlueAccent,
-                                      width: 2,
-                                    ),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  clipBehavior: Clip.antiAlias,
-                                  child: Image.memory(
-                                    item.previewPng,
-                                    fit: BoxFit.contain,
-                                    filterQuality: FilterQuality.none,
-                                    gaplessPlayback: true,
-                                  ),
+                                child: Image.memory(
+                                  item.previewPng,
+                                  fit: BoxFit.contain,
+                                  filterQuality: FilterQuality.none,
+                                  gaplessPlayback: true,
                                 ),
                               ),
                             ),

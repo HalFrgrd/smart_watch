@@ -5,7 +5,7 @@
  * JDI LPM013M126A 176x176 8-Color RGB Memory-In-Pixel (MIP) Display HAL Driver
  *
  * Verified against JDI LPM013M126A Specification Ver.02:
- *   - FPC1 Pin 1 (SCLK)     = P2.06 (SPIM00 @ 3.05 MHz OC; datasheet max 2.00 MHz)
+ *   - FPC1 Pin 1 (SCLK)     = P2.06 (SPIM00 @ 2.00 MHz stock, selectable OC presets)
  *   - FPC1 Pin 2 (SI)       = P2.08 (SPIM00)
  *   - FPC1 Pin 3 (SCS)      = P2.10 (Active HIGH CS)
  *   - FPC1 Pin 4 (EXTCOMIN) = GND
@@ -34,23 +34,57 @@
 #include <zephyr/device.h>
 #include <zephyr/drivers/gpio.h>
 #include <zephyr/drivers/spi.h>
+#include <zephyr/settings/settings.h>
 #include <hal/nrf_spim.h>
 
-#define USER_NODE DT_PATH(zephyr_user)
+#define USER_NODE          DT_PATH(zephyr_user)
+#define LCD_SPI_SPEED_KEY  "sw/lcd_spi"
 
-/* Compile-time proof matching nrfx_spim.c spim_frequency_valid_check() for SPIM00 */
-#define LPM_SPI_FREQ_HZ  ((uint32_t)DT_PROP(DT_NODELABEL(lpm013m126a_spi), spi_max_frequency))
-#define LPM_SPI_BASE_HZ  ((uint32_t)NRF_SPIM_BASE_FREQUENCY_GET(NRF_SPIM00))
-#define LPM_SPI_PRESCALE ((uint32_t)NRF_SPIM_PRESCALER_CALCULATE(NRF_SPIM00, LPM_SPI_FREQ_HZ))
-BUILD_ASSERT(((LPM_SPI_BASE_HZ % LPM_SPI_FREQ_HZ) < LPM_SPI_PRESCALE) &&
-	     NRFX_IS_EVEN(LPM_SPI_PRESCALE) &&
-	     (LPM_SPI_PRESCALE >= NRF_SPIM_PRESCALER_MIN_GET(NRF_SPIM00)) &&
-	     (LPM_SPI_PRESCALE <= NRF_SPIM_PRESCALER_MAX_GET(NRF_SPIM00)),
-	     "lpm013m126a_spi spi-max-frequency is rejected by SPIM00 prescaler check");
+struct lpm_spi_speed_preset {
+	uint32_t freq_hz;
+	const char *label;
+};
 
-static const struct spi_dt_spec lcd_spi = SPI_DT_SPEC_GET(
+/*
+ * All presets are valid nRF54L15 SPIM00 rates (128 MHz / even prescaler in [4..126],
+ * passing nrfx_spim.c spim_frequency_valid_check(): (base % freq) < prescaler).
+ */
+static const struct lpm_spi_speed_preset lpm_spi_presets[LPM_SPI_SPEED_COUNT] = {
+	[0] = { 2000000U, "2.0M" }, /* 128 MHz / 64 (JDI datasheet spec max) */
+	[1] = { 2560000U, "2.5M" }, /* 128 MHz / 50 (2.56 MHz) */
+	[2] = { 3047619U, "3.0M" }, /* 128 MHz / 42 (3.05 MHz) */
+	[3] = { 4000000U, "4.0M" }, /* 128 MHz / 32 (4.00 MHz) */
+	[4] = { 5333333U, "5.3M" }, /* 128 MHz / 24 (5.33 MHz) */
+	[5] = { 6400000U, "6.4M" }, /* 128 MHz / 20 (6.40 MHz) */
+	[6] = { 8000000U, "8.0M" }, /* 128 MHz / 16 (8.00 MHz) */
+};
+
+#define LPM_SPIM_ASSERT_VALID_FREQ(hz)                                                             \
+	BUILD_ASSERT(                                                                              \
+		(((uint32_t)NRF_SPIM_BASE_FREQUENCY_GET(NRF_SPIM00) % (uint32_t)(hz)) <            \
+		 (uint32_t)NRF_SPIM_PRESCALER_CALCULATE(NRF_SPIM00, (hz))) &&                      \
+		NRFX_IS_EVEN(NRF_SPIM_PRESCALER_CALCULATE(NRF_SPIM00, (hz))) &&                    \
+		(NRF_SPIM_PRESCALER_CALCULATE(NRF_SPIM00, (hz)) >=                                 \
+		 NRF_SPIM_PRESCALER_MIN_GET(NRF_SPIM00)) &&                                        \
+		(NRF_SPIM_PRESCALER_CALCULATE(NRF_SPIM00, (hz)) <=                                 \
+		 NRF_SPIM_PRESCALER_MAX_GET(NRF_SPIM00)) &&                                        \
+		((uint32_t)(hz) <= (uint32_t)DT_PROP(DT_NODELABEL(spi00), max_frequency)),         \
+		"SPIM00 frequency preset rejected by hardware prescaler rules")
+
+LPM_SPIM_ASSERT_VALID_FREQ(DT_PROP(DT_NODELABEL(lpm013m126a_spi), spi_max_frequency));
+LPM_SPIM_ASSERT_VALID_FREQ(2000000U);
+LPM_SPIM_ASSERT_VALID_FREQ(2560000U);
+LPM_SPIM_ASSERT_VALID_FREQ(3047619U);
+LPM_SPIM_ASSERT_VALID_FREQ(4000000U);
+LPM_SPIM_ASSERT_VALID_FREQ(5333333U);
+LPM_SPIM_ASSERT_VALID_FREQ(6400000U);
+LPM_SPIM_ASSERT_VALID_FREQ(8000000U);
+
+static struct spi_dt_spec lcd_spi = SPI_DT_SPEC_GET(
 	DT_NODELABEL(lpm013m126a_spi),
 	SPI_OP_MODE_MASTER | SPI_WORD_SET(8) | SPI_TRANSFER_MSB);
+
+static uint8_t spi_speed_idx;
 
 static const struct gpio_dt_spec lcd_disp = GPIO_DT_SPEC_GET(USER_NODE, lcd_disp_gpios);
 
@@ -79,6 +113,52 @@ void lpm_set_rotation(uint16_t deg_cw)
 uint16_t lpm_get_rotation(void)
 {
 	return rot_deg_cw;
+}
+
+uint8_t lpm_get_spi_speed_idx(void)
+{
+	return spi_speed_idx;
+}
+
+uint32_t lpm_get_spi_freq_hz(void)
+{
+	return lpm_spi_presets[spi_speed_idx].freq_hz;
+}
+
+const char *lpm_get_spi_speed_label(uint8_t idx)
+{
+	if (idx >= LPM_SPI_SPEED_COUNT) {
+		return "2.0M";
+	}
+	return lpm_spi_presets[idx].label;
+}
+
+int lpm_set_spi_speed_idx(uint8_t idx)
+{
+	if (idx >= LPM_SPI_SPEED_COUNT) {
+		return -EINVAL;
+	}
+
+	(void)k_mutex_lock(&lcd_spi_mutex, K_FOREVER);
+	spi_speed_idx = idx;
+	lcd_spi.config.frequency = lpm_spi_presets[idx].freq_hz;
+	/* Force full-frame flush on next redraw so visual stability at new clock is obvious */
+	prev_fb_valid = false;
+	(void)k_mutex_unlock(&lcd_spi_mutex);
+
+	if (IS_ENABLED(CONFIG_SETTINGS)) {
+		(void)settings_save_one(LCD_SPI_SPEED_KEY, &idx, sizeof(idx));
+	}
+
+	return 0;
+}
+
+uint8_t lpm_cycle_spi_speed(void)
+{
+	uint8_t next = (uint8_t)((spi_speed_idx + 1U) % LPM_SPI_SPEED_COUNT);
+
+	(void)lpm_set_spi_speed_idx(next);
+	return next;
 }
 
 static inline void fb_set_phys_px(uint16_t px, uint16_t py, uint8_t c)
@@ -708,6 +788,18 @@ int lpm013m126a_init(void)
 	if (!spi_is_ready_dt(&lcd_spi) || !gpio_is_ready_dt(&lcd_disp)) {
 		return -ENODEV;
 	}
+
+	spi_speed_idx = 0U;
+	if (IS_ENABLED(CONFIG_SETTINGS)) {
+		uint8_t saved_idx = 0U;
+
+		if (settings_load_one(LCD_SPI_SPEED_KEY, &saved_idx, sizeof(saved_idx)) ==
+			    (ssize_t)sizeof(saved_idx) &&
+		    saved_idx < LPM_SPI_SPEED_COUNT) {
+			spi_speed_idx = saved_idx;
+		}
+	}
+	lcd_spi.config.frequency = lpm_spi_presets[spi_speed_idx].freq_hz;
 
 	prev_fb_valid = false;
 

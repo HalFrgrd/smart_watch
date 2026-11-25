@@ -6,6 +6,7 @@
  */
 
 #include "app_mgr/watch_app.h"
+#include "hal/lpm013m126a.h"
 #include "managers/ble_mgr.h"
 #include "managers/feedback_mgr.h"
 #include "managers/power_mgr.h"
@@ -27,10 +28,11 @@ enum settings_item_id {
 	SET_ITEM_BLE      = 0,
 	SET_ITEM_SOUND    = 1,
 	SET_ITEM_LIGHT    = 2,
-	SET_ITEM_TZ       = 3,
-	SET_ITEM_POWEROFF = 4,
-	SET_ITEM_REBOOT   = 5,
-	SET_ITEM_COUNT    = 6,
+	SET_ITEM_LCD_SPI  = 3,
+	SET_ITEM_TZ       = 4,
+	SET_ITEM_POWEROFF = 5,
+	SET_ITEM_REBOOT   = 6,
+	SET_ITEM_COUNT    = 7,
 };
 
 enum settings_picker_mode {
@@ -128,6 +130,10 @@ static void activate_selected_item(void)
 	case SET_ITEM_LIGHT:
 		feedback_mgr_click();
 		feedback_mgr_cycle_light_level();
+		break;
+	case SET_ITEM_LCD_SPI:
+		feedback_mgr_click();
+		(void)lpm_cycle_spi_speed();
 		break;
 	case SET_ITEM_TZ:
 		feedback_mgr_click();
@@ -463,6 +469,21 @@ static void format_row_strings(enum settings_item_id id,
 		snprintf(label_out, label_cap, "LIGHT");
 		snprintf(val_out, val_cap, "%s", feedback_mgr_light_level_str(lvl));
 		*badge_color_out = LPM_CYAN;
+		break;
+	}
+
+	case SET_ITEM_LCD_SPI: {
+		uint8_t idx = lpm_get_spi_speed_idx();
+
+		snprintf(label_out, label_cap, "LCD SPI");
+		snprintf(val_out, val_cap, "%s", lpm_get_spi_speed_label(idx));
+		if (idx == 0U) {
+			*badge_color_out = LPM_GREEN;
+		} else if (idx <= 3U) {
+			*badge_color_out = LPM_YELLOW;
+		} else {
+			*badge_color_out = LPM_RED;
+		}
 		break;
 	}
 

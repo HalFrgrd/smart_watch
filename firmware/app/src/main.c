@@ -44,6 +44,7 @@ static void print_rtt_help(void)
 	printk("  status                : Show Power, Fuel Gauge, BLE, Time & Screen\n");
 	printk("  next / screen [0..6]  : Cycle or jump to screen (Clock/Weather/Cube/Tunes/Media/Settings/Sensors)\n");
 	printk("  ble [adv|on|off]      : Cycle or set BLE mode\n");
+	printk("  spi [0..6]            : Cycle or set LCD SPI clock (2.0M..8.0M)\n");
 	printk("  bl                    : Trigger 5-second white cutout backlight\n");
 	printk("  beep / tune           : Play buzzer chirp or 'Morning Mood' startup tune\n");
 	printk("  dangerous_time_set YYYY-MM-DD HH:MM : Override clock & save to RRAM (may skew logs)\n");
@@ -79,12 +80,13 @@ static void print_rtt_status(void)
 	       ble_mgr_mode_str(ble.mode),
 	       ble_mgr_state_short_str(ble.state),
 	       ble.fast_gear ? "FAST(USB)" : "LOW-PWR(BAT)");
-	printk("  Screen    : [%u/%u] %s | Sound=%s | Light=%s\n",
+	printk("  Screen    : [%u/%u] %s | Sound=%s | Light=%s | SPI=%s\n",
 	       (unsigned int)app_mgr_get_active_index(),
 	       (unsigned int)app_mgr_get_app_count(),
 	       app_mgr_get_active_name(),
 	       feedback_mgr_get_sound_enabled() ? "ON" : "OFF",
-	       feedback_mgr_light_level_str(feedback_mgr_get_light_level()));
+	       feedback_mgr_light_level_str(feedback_mgr_get_light_level()),
+	       lpm_get_spi_speed_label(lpm_get_spi_speed_idx()));
 	int16_t tz_m = time_mgr_get_tz_offset_min();
 	int tz_abs = (tz_m < 0) ? -tz_m : tz_m;
 
@@ -166,6 +168,24 @@ static void handle_rtt_cmd(char *line)
 			ble_mgr_set_mode(WATCH_BLE_MODE_OFF);
 		}
 		printk("[BLE] Target mode -> %s\n", ble_mgr_mode_str(ble_mgr_get_mode()));
+	} else if (strcmp(line, "spi") == 0 || strncmp(line, "spi ", 4) == 0) {
+		const char *arg = line + 3;
+
+		while (*arg != '\0' && isspace((unsigned char)*arg)) {
+			arg++;
+		}
+		if (*arg == '\0') {
+			(void)lpm_cycle_spi_speed();
+		} else {
+			int idx = atoi(arg);
+
+			if (idx >= 0 && idx < (int)LPM_SPI_SPEED_COUNT) {
+				(void)lpm_set_spi_speed_idx((uint8_t)idx);
+			}
+		}
+		printk("[LCD] SPI clock -> %s (%u Hz)\n",
+		       lpm_get_spi_speed_label(lpm_get_spi_speed_idx()),
+		       (unsigned int)lpm_get_spi_freq_hz());
 	} else if (strcmp(line, "bl") == 0) {
 		feedback_mgr_trigger_backlight_5s();
 		printk("[BL] 5-second white cutout backlight ON.\n");

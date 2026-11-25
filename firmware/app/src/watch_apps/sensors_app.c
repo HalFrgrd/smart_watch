@@ -73,6 +73,7 @@ static const struct ble_span_cfg ble_spans[] = {
 /* Persisted in RAM across screen switches so returning restores exact view */
 static uint8_t cur_mode = (uint8_t)SDBG_MODE_BMI_LOG;
 static uint8_t env_span_idx = 1U; /* Default: 1H */
+static uint8_t pwr_span_idx = 3U; /* Default: 24H */
 static uint8_t ble_span_idx = 0U; /* Default: 30S */
 static uint8_t led_focus = (uint8_t)LED_FOCUS_PAGE;
 
@@ -434,9 +435,12 @@ static void draw_kv_row(uint16_t y, const char *key, const char *val, uint8_t va
 
 static void render_power_debug(void)
 {
+	const struct env_span_cfg *span = &env_spans[pwr_span_idx % ARRAY_SIZE(env_spans)];
 	struct watch_power_msg pwr;
+	struct sensor_batt_history bhist;
 
 	power_mgr_get_snapshot(&pwr);
+	sensor_mgr_get_batt_history(span->span_min, &bhist);
 
 	uint8_t badge_bg = pwr.vbus_present ? LPM_CYAN : LPM_GREEN;
 
@@ -446,8 +450,8 @@ static void render_power_debug(void)
 	int soc = CLAMP((int)lroundf(pwr.soc_pct), 0, 100);
 	int soh = CLAMP((int)lroundf(pwr.soh_pct), 0, 100);
 
-	/* Top Summary Card: Large SoC% + SoH% + Charge Bar */
-	gfx_draw_rect(9U, 22U, 164U, 42U, 1U, LPM_BLACK);
+	/* Top Summary Card (`y = 21..53`): Large SoC% + SoH% + Charge Bar */
+	gfx_draw_rect(9U, 21U, 164U, 32U, 1U, LPM_BLACK);
 
 	char soc_buf[12];
 	char soh_buf[16];
@@ -455,18 +459,17 @@ static void render_power_debug(void)
 	snprintf(soc_buf, sizeof(soc_buf), "%d%%", soc);
 	snprintf(soh_buf, sizeof(soh_buf), "SOH %d%%", soh);
 
-	ui_draw_text(13U, 26U, "SOC", LPM_BLACK, LPM_WHITE, 1U);
-	ui_draw_text(13U, 36U, soc_buf, LPM_BLACK, LPM_WHITE, 2U);
+	ui_draw_text(13U, 29U, soc_buf, LPM_BLACK, LPM_WHITE, 2U);
 
 	uint16_t sw = ui_text_width(soh_buf, 1U);
 
-	ui_draw_text((uint16_t)(169U - sw), 26U, soh_buf, LPM_BLUE, LPM_WHITE, 1U);
+	ui_draw_text((uint16_t)(169U - sw), 24U, soh_buf, LPM_BLUE, LPM_WHITE, 1U);
 
 	/* Horizontal SoC progress bar inside summary card */
-	const uint16_t bar_x = 80U;
-	const uint16_t bar_y = 39U;
-	const uint16_t bar_w = 88U;
-	const uint16_t bar_h = 12U;
+	const uint16_t bar_x = 76U;
+	const uint16_t bar_y = 37U;
+	const uint16_t bar_w = 92U;
+	const uint16_t bar_h = 11U;
 
 	gfx_draw_rect(bar_x, bar_y, bar_w, bar_h, 1U, LPM_BLACK);
 	uint16_t fill_w = (uint16_t)(((uint32_t)(bar_w - 4U) * (uint32_t)soc) / 100U);
@@ -477,41 +480,76 @@ static void render_power_debug(void)
 			      fill_w, (uint16_t)(bar_h - 4U), fill_col);
 	}
 
-	/* Detailed Electrical & Fuel Gauge Rows */
+	/* Compact Electrical & Fuel Gauge Rows (`y = 57, 70, 83`) */
 	char vbat_buf[24];
-	char ibat_buf[24];
 	char est_buf[24];
 
 	int v_mv = CLAMP((int)lroundf(pwr.vbat_v * 1000.0f), 0, 9999);
-	int i_10 = CLAMP((int)lroundf(pwr.ibat_ma * 10.0f), -9999, 9999);
-	int i_abs = (i_10 < 0) ? -i_10 : i_10;
 
 	snprintf(vbat_buf, sizeof(vbat_buf), "%d.%02d V", v_mv / 1000, (v_mv % 1000) / 10);
-	snprintf(ibat_buf, sizeof(ibat_buf), "%c%d.%d mA",
-		 (i_10 < 0) ? '-' : '+', i_abs / 10, i_abs % 10);
 
-	draw_kv_row(70U,  "VBAT", vbat_buf, LPM_BLACK);
-	draw_kv_row(86U,  "IBAT", ibat_buf, (i_10 > 0) ? LPM_GREEN : LPM_BLACK);
-	draw_kv_row(102U, "VBUS", pwr.vbus_present ? "USB 5V" : "BATTERY",
-		    pwr.vbus_present ? LPM_BLUE : LPM_BLACK);
-	draw_kv_row(118U, "CHARGER", chg_long_str(pwr.chg_state), LPM_BLACK);
+	draw_kv_row(57U, "VBAT", vbat_buf, LPM_BLACK);
+	draw_kv_row(70U, "CHARGER", chg_long_str(pwr.chg_state), LPM_BLACK);
 
 	if (pwr.vbus_present && pwr.ttf_min >= 0) {
 		int mins = CLAMP((int)pwr.ttf_min, 0, 99999);
 
 		snprintf(est_buf, sizeof(est_buf), "%dh %02dm", mins / 60, mins % 60);
-		draw_kv_row(134U, "TIME FULL", est_buf, LPM_BLUE);
+		draw_kv_row(83U, "TIME FULL", est_buf, LPM_BLUE);
 	} else if (!pwr.vbus_present && pwr.tte_min >= 0) {
 		int mins = CLAMP((int)pwr.tte_min, 0, 99999);
 
 		snprintf(est_buf, sizeof(est_buf), "%dh %02dm", mins / 60, mins % 60);
-		draw_kv_row(134U, "TIME LEFT", est_buf, LPM_BLACK);
+		draw_kv_row(83U, "TIME LEFT", est_buf, LPM_BLACK);
 	} else {
-		draw_kv_row(134U, pwr.vbus_present ? "TIME FULL" : "TIME LEFT", "---", LPM_BLACK);
+		draw_kv_row(83U, pwr.vbus_present ? "TIME FULL" : "TIME LEFT", "---", LPM_BLACK);
 	}
 
-	/* Bottom note */
-	ui_draw_text(12U, 152U, "PMIC: NPM1300 FG", LPM_BLACK, LPM_WHITE, 1U);
+	/* Battery % History Chart Header (`y = 97..107`) */
+	ui_draw_text(10U, 99U, "BATT %", LPM_RED, LPM_WHITE, 1U);
+
+	/* Yellow timescale badge (`15M`, `1H`, `6H`, `24H`) cycled via Top-Right SW_1 */
+	uint16_t sbw = (uint16_t)(ui_text_width(span->badge, 1U) + 6U);
+
+	gfx_fill_rect(52U, 97U, sbw, 11U, LPM_YELLOW);
+	gfx_draw_rect(52U, 97U, sbw, 11U, 1U, LPM_BLACK);
+	ui_draw_text(55U, 99U, span->badge, LPM_BLACK, LPM_YELLOW, 1U);
+
+	float chart_min = bhist.soc_min;
+	float chart_max = bhist.soc_max;
+
+	if (bhist.count > 0U) {
+		char rng_buf[20];
+		int slo = CLAMP((int)lroundf(bhist.soc_min), 0, 100);
+		int shi = CLAMP((int)lroundf(bhist.soc_max), 0, 100);
+
+		snprintf(rng_buf, sizeof(rng_buf), "%d-%d%%", slo, shi);
+		uint16_t rw = ui_text_width(rng_buf, 1U);
+
+		ui_draw_text((uint16_t)(172U - rw), 99U, rng_buf, LPM_BLACK, LPM_WHITE, 1U);
+
+		/* Keep Y-axis bounds sensible inside [0, 100]% */
+		if ((chart_max - chart_min) < 10.0f) {
+			float mid = 0.5f * (chart_min + chart_max);
+
+			chart_min = mid - 5.0f;
+			chart_max = mid + 5.0f;
+			if (chart_max > 100.0f) {
+				chart_max = 100.0f;
+				chart_min = 90.0f;
+			}
+			if (chart_min < 0.0f) {
+				chart_min = 0.0f;
+				chart_max = 10.0f;
+			}
+		}
+	}
+
+	/* Battery % Chart (`x = 10..171`, `y = 109..162`, red plotted line + X-axis labels at y = 165) */
+	draw_series_chart(10U, 109U, 162U, 54U,
+			  bhist.soc_pct, bhist.count,
+			  chart_min, chart_max, 10.0f,
+			  LPM_RED, span);
 }
 
 static void format_bytes_short(uint32_t bytes, char *out, size_t cap)
@@ -1673,6 +1711,8 @@ static bool sensors_on_input(const struct watch_input_msg *in)
 				return true;
 			}
 			if (cur_mode == (uint8_t)SDBG_MODE_POWER) {
+				pwr_span_idx = (uint8_t)((pwr_span_idx + 1U) %
+							 ARRAY_SIZE(env_spans));
 				power_mgr_request_immediate_publish();
 				feedback_mgr_click();
 				return true;
@@ -1728,6 +1768,7 @@ static bool sensors_on_event(const struct watch_app_event *evt)
 	case WATCH_EVT_SENSOR:
 		return (cur_mode == (uint8_t)SDBG_MODE_BMI_LOG ||
 			cur_mode == (uint8_t)SDBG_MODE_ENV_GRAPHS ||
+			cur_mode == (uint8_t)SDBG_MODE_POWER ||
 			cur_mode == (uint8_t)SDBG_MODE_COMPASS ||
 			cur_mode == (uint8_t)SDBG_MODE_SYSTEM);
 	default:

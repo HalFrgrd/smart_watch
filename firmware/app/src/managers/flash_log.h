@@ -51,8 +51,9 @@ int flash_log_flush(void);
 void flash_log_get_info(struct flash_log_info *out);
 void flash_log_refresh_stats(void);
 
-/* Reloads up to `max_samples` most recent valid Temp/RH points (oldest..newest) from `/lfs` */
-size_t flash_log_load_recent_env(int16_t *temp_x10_out, uint8_t *rh_out, size_t max_samples);
+/* Reloads up to `max_samples` most recent valid Temp/RH/SoC points (oldest..newest) from `/lfs` */
+size_t flash_log_load_recent_env(int16_t *temp_x10_out, uint8_t *rh_out,
+				 uint8_t *soc_out, size_t max_samples);
 
 /*
  * Computes the optimal `(file_idx, file_offset)` starting point for syncing records

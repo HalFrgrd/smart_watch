@@ -64,9 +64,10 @@ static struct sensor_bmi_debug_state bmi_dbg = {
 	.log_count = 0U,
 };
 
-/* SHT41 24-hour 1-minute History Ring Buffer */
+/* SHT41 + Battery SoC 24-hour 1-minute History Ring Buffer */
 static int16_t hist_temp_x10[ENV_HIST_CAPACITY];
 static uint8_t hist_rh[ENV_HIST_CAPACITY];
+static uint8_t hist_soc[ENV_HIST_CAPACITY];
 static uint16_t hist_head;
 static uint16_t hist_count;
 static uint32_t hist_total_seq;
@@ -327,9 +328,14 @@ static void fetch_sht41_once(bool publish)
 
 	int32_t t_x10 = (int32_t)lroundf(t_c * 10.0f);
 	int32_t rh_i  = (int32_t)lroundf(rh);
+	struct watch_power_msg p_snap;
+
+	power_mgr_get_snapshot(&p_snap);
+	int32_t soc_i = (int32_t)lroundf(p_snap.soc_pct);
 
 	t_x10 = CLAMP(t_x10, -400, 1250);
 	rh_i  = CLAMP(rh_i, 0, 100);
+	soc_i = CLAMP(soc_i, 0, 100);
 
 	(void)k_mutex_lock(&sensor_mutex, K_FOREVER);
 	latest_sensor.temp_c = t_c;
@@ -338,6 +344,7 @@ static void fetch_sht41_once(bool publish)
 
 	hist_temp_x10[hist_head] = (int16_t)t_x10;
 	hist_rh[hist_head] = (uint8_t)rh_i;
+	hist_soc[hist_head] = (uint8_t)soc_i;
 	hist_head = (uint16_t)((hist_head + 1U) % ENV_HIST_CAPACITY);
 	if (hist_count < ENV_HIST_CAPACITY) {
 		hist_count++;
@@ -487,8 +494,9 @@ int sensor_mgr_init(void)
 	}
 
 	(void)k_mutex_lock(&sensor_mutex, K_FOREVER);
-	/* Reload up to last 24H of Temp/RH history from 16 MB external flash */
-	size_t restored = flash_log_load_recent_env(hist_temp_x10, hist_rh, ENV_HIST_CAPACITY);
+	/* Reload up to last 24H of Temp/RH/SoC history from 16 MB external flash */
+	size_t restored = flash_log_load_recent_env(hist_temp_x10, hist_rh, hist_soc,
+						    ENV_HIST_CAPACITY);
 
 	hist_head = (uint16_t)(restored % ENV_HIST_CAPACITY);
 	hist_count = (uint16_t)restored;
@@ -730,6 +738,88 @@ void sensor_mgr_get_env_history(uint16_t span_min, struct sensor_env_history *ou
 	out->temp_max = t_max;
 	out->rh_min = h_min;
 	out->rh_max = h_max;
+
+	(void)k_mutex_unlock(&sensor_mutex);
+}
+
+void sensor_mgr_get_batt_history(uint16_t span_min, struct sensor_batt_history *out)
+{
+	if (out == NULL) {
+		return;
+	}
+	memset(out, 0, sizeof(*out));
+	out->span_min = (span_min == 0U) ? 15U : span_min;
+
+	(void)k_mutex_lock(&sensor_mutex, K_FOREVER);
+
+	uint16_t avail = hist_count;
+
+	if (avail == 0U) {
+		(void)k_mutex_unlock(&sensor_mutex);
+		return;
+	}
+
+	uint16_t max_intervals = (out->span_min <= 15U) ? 15U : 60U;
+	uint16_t step_min = (out->span_min <= 60U) ? 1U : (uint16_t)(out->span_min / 60U);
+	uint16_t max_pts = (uint16_t)(max_intervals + 1U);
+
+	uint32_t newest_seq = hist_total_seq - 1U;
+	uint32_t oldest_avail_seq = hist_total_seq - (uint32_t)avail;
+	uint32_t newest_bucket = newest_seq / (uint32_t)step_min;
+	uint32_t oldest_avail_bucket = oldest_avail_seq / (uint32_t)step_min;
+	uint32_t avail_buckets = newest_bucket - oldest_avail_bucket + 1U;
+	uint16_t pts = (avail_buckets < (uint32_t)max_pts)
+		? (uint16_t)avail_buckets
+		: max_pts;
+	uint32_t first_bucket = newest_bucket - (uint32_t)(pts - 1U);
+
+	float s_min = 999.0f;
+	float s_max = -999.0f;
+	uint16_t valid_pts = 0U;
+
+	for (uint16_t i = 0U; i < pts; i++) {
+		uint32_t b = first_bucket + (uint32_t)i;
+		uint32_t b_seq_start = b * (uint32_t)step_min;
+		uint32_t b_seq_end   = b_seq_start + (uint32_t)step_min - 1U;
+
+		if (b_seq_start < oldest_avail_seq) {
+			b_seq_start = oldest_avail_seq;
+		}
+		if (b_seq_end > newest_seq) {
+			b_seq_end = newest_seq;
+		}
+
+		int32_t s_sum = 0;
+		uint16_t cnt = 0U;
+
+		for (uint32_t s = b_seq_start; s <= b_seq_end; s++) {
+			uint32_t back = newest_seq - s;
+			uint16_t idx = (uint16_t)((hist_head + ENV_HIST_CAPACITY - 1U -
+						   (uint16_t)back) % ENV_HIST_CAPACITY);
+
+			if (hist_soc[idx] <= 100U) {
+				s_sum += (int32_t)hist_soc[idx];
+				cnt++;
+			}
+		}
+
+		if (cnt > 0U) {
+			float sc = (float)s_sum / (float)cnt;
+
+			out->soc_pct[valid_pts++] = sc;
+			if (sc < s_min) {
+				s_min = sc;
+			}
+			if (sc > s_max) {
+				s_max = sc;
+			}
+		}
+	}
+
+	out->count = valid_pts;
+	out->covered_min = (valid_pts > 1U) ? (uint16_t)((valid_pts - 1U) * step_min) : 0U;
+	out->soc_min = (valid_pts > 0U) ? s_min : 0.0f;
+	out->soc_max = (valid_pts > 0U) ? s_max : 100.0f;
 
 	(void)k_mutex_unlock(&sensor_mutex);
 }

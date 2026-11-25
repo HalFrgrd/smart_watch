@@ -500,6 +500,7 @@ void flash_log_refresh_stats(void)
 
 static void parse_jsonl_file_env(const char *path, uint32_t tail_max_bytes,
 				 int16_t *temp_x10_ring, uint8_t *rh_ring,
+				 uint8_t *soc_ring,
 				 size_t cap, size_t *head, size_t *count)
 {
 	struct fs_file_t f;
@@ -542,6 +543,7 @@ static void parse_jsonl_file_env(const char *path, uint32_t tail_max_bytes,
 				line_scratch[line_len] = '\0';
 				const char *pt = strstr(line_scratch, "\"temp_c\":");
 				const char *ph = strstr(line_scratch, "\"rh_pct\":");
+				const char *ps = strstr(line_scratch, "\"soc_pct\":");
 
 				if (pt != NULL && ph != NULL) {
 					float tc = strtof(pt + 9, NULL);
@@ -551,6 +553,15 @@ static void parse_jsonl_file_env(const char *path, uint32_t tail_max_bytes,
 						(int32_t)lroundf(tc * 10.0f), -400, 1250);
 					rh_ring[*head] = (uint8_t)CLAMP(
 						(int32_t)lroundf(rh), 0, 100);
+					if (soc_ring != NULL) {
+						if (ps != NULL) {
+							long sc = strtol(ps + 10, NULL, 10);
+
+							soc_ring[*head] = (uint8_t)CLAMP(sc, 0L, 100L);
+						} else {
+							soc_ring[*head] = 0xFFU;
+						}
+					}
 					*head = (*head + 1U) % cap;
 					if (*count < cap) {
 						(*count)++;
@@ -566,7 +577,30 @@ static void parse_jsonl_file_env(const char *path, uint32_t tail_max_bytes,
 	(void)fs_close(&f);
 }
 
-size_t flash_log_load_recent_env(int16_t *temp_x10_out, uint8_t *rh_out, size_t max_samples)
+static void reverse_env_slice(int16_t *temp_x10_out, uint8_t *rh_out,
+			      uint8_t *soc_out, size_t a, size_t b)
+{
+	while (a < b) {
+		int16_t tt = temp_x10_out[a];
+		uint8_t tr = rh_out[a];
+
+		temp_x10_out[a] = temp_x10_out[b];
+		temp_x10_out[b] = tt;
+		rh_out[a] = rh_out[b];
+		rh_out[b] = tr;
+		if (soc_out != NULL) {
+			uint8_t ts = soc_out[a];
+
+			soc_out[a] = soc_out[b];
+			soc_out[b] = ts;
+		}
+		a++;
+		b--;
+	}
+}
+
+size_t flash_log_load_recent_env(int16_t *temp_x10_out, uint8_t *rh_out,
+				 uint8_t *soc_out, size_t max_samples)
 {
 	if (!flog_ready || temp_x10_out == NULL || rh_out == NULL || max_samples == 0U) {
 		return 0U;
@@ -584,57 +618,20 @@ size_t flash_log_load_recent_env(int16_t *temp_x10_out, uint8_t *rh_out, size_t 
 		uint32_t prev_tail = max_window_bytes - active_file_bytes;
 
 		format_log_path(active_file_idx - 1U, path, sizeof(path));
-		parse_jsonl_file_env(path, prev_tail, temp_x10_out, rh_out, max_samples,
+		parse_jsonl_file_env(path, prev_tail, temp_x10_out, rh_out, soc_out, max_samples,
 				     &ring_head, &ring_cnt);
 	}
 	format_log_path(active_file_idx, path, sizeof(path));
-	parse_jsonl_file_env(path, max_window_bytes, temp_x10_out, rh_out, max_samples,
+	parse_jsonl_file_env(path, max_window_bytes, temp_x10_out, rh_out, soc_out, max_samples,
 			     &ring_head, &ring_cnt);
 
 	(void)k_mutex_unlock(&flog_mutex);
 
 	/* If ring wrapped, rotate left in-place so oldest is at index 0 */
 	if (ring_cnt == max_samples && ring_head != 0U) {
-		/* Reverse [0..head-1], reverse [head..N-1], reverse [0..N-1] */
-		size_t a = 0U, b = ring_head - 1U;
-
-		while (a < b) {
-			int16_t tt = temp_x10_out[a];
-			uint8_t tr = rh_out[a];
-
-			temp_x10_out[a] = temp_x10_out[b];
-			temp_x10_out[b] = tt;
-			rh_out[a] = rh_out[b];
-			rh_out[b] = tr;
-			a++;
-			b--;
-		}
-		a = ring_head;
-		b = max_samples - 1U;
-		while (a < b) {
-			int16_t tt = temp_x10_out[a];
-			uint8_t tr = rh_out[a];
-
-			temp_x10_out[a] = temp_x10_out[b];
-			temp_x10_out[b] = tt;
-			rh_out[a] = rh_out[b];
-			rh_out[b] = tr;
-			a++;
-			b--;
-		}
-		a = 0U;
-		b = max_samples - 1U;
-		while (a < b) {
-			int16_t tt = temp_x10_out[a];
-			uint8_t tr = rh_out[a];
-
-			temp_x10_out[a] = temp_x10_out[b];
-			temp_x10_out[b] = tt;
-			rh_out[a] = rh_out[b];
-			rh_out[b] = tr;
-			a++;
-			b--;
-		}
+		reverse_env_slice(temp_x10_out, rh_out, soc_out, 0U, ring_head - 1U);
+		reverse_env_slice(temp_x10_out, rh_out, soc_out, ring_head, max_samples - 1U);
+		reverse_env_slice(temp_x10_out, rh_out, soc_out, 0U, max_samples - 1U);
 	}
 
 	return ring_cnt;

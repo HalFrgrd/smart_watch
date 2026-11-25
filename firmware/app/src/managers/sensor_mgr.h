@@ -62,6 +62,15 @@ struct sensor_env_history {
 	float rh_max;
 };
 
+struct sensor_batt_history {
+	uint16_t count;       /* 0..SENSOR_ENV_HIST_MAX_PTS, oldest [0] .. newest [count-1] */
+	uint16_t span_min;    /* Requested X-axis window in minutes (15, 60, 360, 1440) */
+	uint16_t covered_min; /* Actual minutes spanned by [0..count-1] (0..span_min) */
+	float soc_pct[SENSOR_ENV_HIST_MAX_PTS];
+	float soc_min;
+	float soc_max;
+};
+
 int sensor_mgr_init(void);
 
 void sensor_mgr_acquire(uint32_t lease_mask);
@@ -77,6 +86,7 @@ void sensor_mgr_notify_date_changed(void);
 void sensor_mgr_log_partial_before_shutdown(void);
 void sensor_mgr_get_bmi_debug(struct sensor_bmi_debug_state *out);
 void sensor_mgr_get_env_history(uint16_t span_min, struct sensor_env_history *out);
+void sensor_mgr_get_batt_history(uint16_t span_min, struct sensor_batt_history *out);
 void sensor_mgr_reset_daily_steps(uint32_t new_steps);
 void sensor_mgr_rtt_diag(void);
 

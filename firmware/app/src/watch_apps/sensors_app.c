@@ -245,9 +245,88 @@ static void render_bmi_log(void)
 	}
 }
 
+static void snap_int_axis_bounds(float raw_min, float raw_max,
+				 int step, int min_span,
+				 bool clamp_bounds, int bound_lo, int bound_hi,
+				 int *lo_out, int *hi_out)
+{
+	if (step < 1) {
+		step = 1;
+	}
+	int lo = (int)floorf(raw_min / (float)step) * step;
+	int hi = (int)ceilf(raw_max / (float)step) * step;
+
+	/* Widen step if range is large so ticks stay clean */
+	if ((hi - lo) > (step * 8)) {
+		step *= 2;
+		lo = (int)floorf(raw_min / (float)step) * step;
+		hi = (int)ceilf(raw_max / (float)step) * step;
+	}
+
+	if ((hi - lo) < min_span) {
+		int mid = (lo + hi) / 2;
+
+		lo = mid - (min_span / 2);
+		hi = lo + min_span;
+		/* Snap back onto step grid */
+		lo = (lo >= 0) ? ((lo / step) * step) : (((lo - step + 1) / step) * step);
+		hi = lo + min_span;
+	}
+
+	/* Ensure (hi - lo) is an even multiple of step so midline tick is exact */
+	int steps = (hi - lo) / step;
+
+	if ((steps & 1) != 0) {
+		hi += step;
+	}
+
+	if (clamp_bounds) {
+		int span = hi - lo;
+
+		if (hi > bound_hi) {
+			hi = bound_hi;
+			lo = hi - span;
+		}
+		if (lo < bound_lo) {
+			lo = bound_lo;
+			hi = lo + span;
+			if (hi > bound_hi) {
+				hi = bound_hi;
+			}
+		}
+	}
+
+	*lo_out = lo;
+	*hi_out = hi;
+}
+
+static void draw_y_axis_labels(uint16_t plot_x, uint16_t y, uint16_t h,
+			       int y_lo, int y_hi)
+{
+	int y_mid = (y_lo + y_hi) / 2;
+	int vals[3] = { y_hi, y_mid, y_lo };
+	uint16_t ys[3] = {
+		y,
+		(uint16_t)(y + h / 2U - 3U),
+		(uint16_t)(y + h - 7U),
+	};
+
+	for (int i = 0; i < 3; i++) {
+		char buf[12];
+
+		snprintf(buf, sizeof(buf), "%d", vals[i]);
+		uint16_t lw = ui_text_width(buf, 1U);
+		uint16_t lx = (plot_x > (uint16_t)(lw + 2U))
+			? (uint16_t)(plot_x - lw - 2U)
+			: 9U;
+
+		ui_draw_text(lx, ys[i], buf, LPM_BLACK, LPM_WHITE, 1U);
+	}
+}
+
 static void draw_series_chart(uint16_t x, uint16_t y, uint16_t w, uint16_t h,
 			      const float *vals, uint16_t count,
-			      float v_min, float v_max, float min_span,
+			      int y_lo, int y_hi,
 			      uint8_t line_col,
 			      const struct env_span_cfg *span)
 {
@@ -260,22 +339,18 @@ static void draw_series_chart(uint16_t x, uint16_t y, uint16_t w, uint16_t h,
 	}
 
 	if (count == 0U) {
-		ui_draw_text((uint16_t)(x + 56U), (uint16_t)(y + (h / 2U) - 3U),
+		uint16_t ndw = ui_text_width("NO DATA", 1U);
+
+		ui_draw_text((uint16_t)(x + (w - ndw) / 2U), (uint16_t)(y + (h / 2U) - 3U),
 			     "NO DATA", LPM_BLACK, LPM_WHITE, 1U);
 	} else {
-		float lo = v_min;
-		float hi = v_max;
+		draw_y_axis_labels(x, y, h, y_lo, y_hi);
 
-		if ((hi - lo) < min_span) {
-			float mid = 0.5f * (lo + hi);
+		float lo = (float)y_lo;
+		float hi = (float)y_hi;
 
-			lo = mid - 0.5f * min_span;
-			hi = mid + 0.5f * min_span;
-		} else {
-			float pad = (hi - lo) * 0.10f;
-
-			lo -= pad;
-			hi += pad;
+		if (hi <= lo) {
+			hi = lo + 1.0f;
 		}
 
 		int plot_x0    = (int)x + 3;
@@ -348,7 +423,6 @@ static void render_env_graphs(void)
 
 	/* --- Top Chart: Temperature (C) --- */
 	char live_t[16];
-	char rng_t[32];
 	int t10 = (int)lroundf(snap.temp_c * 10.0f);
 
 	t10 = CLAMP(t10, -400, 1250);
@@ -357,26 +431,21 @@ static void render_env_graphs(void)
 	ui_draw_text(10U, 22U, "TEMP", LPM_RED, LPM_WHITE, 1U);
 	ui_draw_text(40U, 22U, live_t, LPM_BLACK, LPM_WHITE, 1U);
 
+	int t_lo = 15;
+	int t_hi = 30;
+
 	if (hist.count > 0U) {
-		int lo10 = CLAMP((int)lroundf(hist.temp_min * 10.0f), -400, 1250);
-		int hi10 = CLAMP((int)lroundf(hist.temp_max * 10.0f), -400, 1250);
-
-		snprintf(rng_t, sizeof(rng_t), "%d.%d-%d.%d",
-			 lo10 / 10, (lo10 < 0 ? -lo10 : lo10) % 10,
-			 hi10 / 10, (hi10 < 0 ? -hi10 : hi10) % 10);
-		uint16_t rw = ui_text_width(rng_t, 1U);
-
-		ui_draw_text((uint16_t)(172U - rw), 22U, rng_t, LPM_BLACK, LPM_WHITE, 1U);
+		snap_int_axis_bounds(hist.temp_min, hist.temp_max, 1, 4,
+				     false, -40, 125, &t_lo, &t_hi);
 	}
 
-	draw_series_chart(10U, 32U, 162U, 50U,
+	draw_series_chart(31U, 32U, 141U, 50U,
 			  hist.temp_c, hist.count,
-			  hist.temp_min, hist.temp_max, 2.0f,
+			  t_lo, t_hi,
 			  LPM_RED, span);
 
 	/* --- Bottom Chart: Relative Humidity (%RH) --- */
 	char live_h[16];
-	char rng_h[20];
 	int hi_now = CLAMP((int)lroundf(snap.rh_pct), 0, 100);
 
 	snprintf(live_h, sizeof(live_h), "%d%%", hi_now);
@@ -384,19 +453,17 @@ static void render_env_graphs(void)
 	ui_draw_text(10U, 97U, "HUMID", LPM_BLUE, LPM_WHITE, 1U);
 	ui_draw_text(46U, 97U, live_h, LPM_BLACK, LPM_WHITE, 1U);
 
+	int h_lo = 0;
+	int h_hi = 100;
+
 	if (hist.count > 0U) {
-		int hlo = CLAMP((int)lroundf(hist.rh_min), 0, 100);
-		int hhi = CLAMP((int)lroundf(hist.rh_max), 0, 100);
-
-		snprintf(rng_h, sizeof(rng_h), "%d-%d%%", hlo, hhi);
-		uint16_t rw = ui_text_width(rng_h, 1U);
-
-		ui_draw_text((uint16_t)(172U - rw), 97U, rng_h, LPM_BLACK, LPM_WHITE, 1U);
+		snap_int_axis_bounds(hist.rh_min, hist.rh_max, 5, 10,
+				     true, 0, 100, &h_lo, &h_hi);
 	}
 
-	draw_series_chart(10U, 107U, 162U, 50U,
+	draw_series_chart(31U, 107U, 141U, 50U,
 			  hist.rh_pct, hist.count,
-			  hist.rh_min, hist.rh_max, 10.0f,
+			  h_lo, h_hi,
 			  LPM_BLUE, span);
 }
 
@@ -515,40 +582,18 @@ static void render_power_debug(void)
 	gfx_draw_rect(52U, 97U, sbw, 11U, 1U, LPM_BLACK);
 	ui_draw_text(55U, 99U, span->badge, LPM_BLACK, LPM_YELLOW, 1U);
 
-	float chart_min = bhist.soc_min;
-	float chart_max = bhist.soc_max;
+	int b_lo = 0;
+	int b_hi = 100;
 
 	if (bhist.count > 0U) {
-		char rng_buf[20];
-		int slo = CLAMP((int)lroundf(bhist.soc_min), 0, 100);
-		int shi = CLAMP((int)lroundf(bhist.soc_max), 0, 100);
-
-		snprintf(rng_buf, sizeof(rng_buf), "%d-%d%%", slo, shi);
-		uint16_t rw = ui_text_width(rng_buf, 1U);
-
-		ui_draw_text((uint16_t)(172U - rw), 99U, rng_buf, LPM_BLACK, LPM_WHITE, 1U);
-
-		/* Keep Y-axis bounds sensible inside [0, 100]% */
-		if ((chart_max - chart_min) < 10.0f) {
-			float mid = 0.5f * (chart_min + chart_max);
-
-			chart_min = mid - 5.0f;
-			chart_max = mid + 5.0f;
-			if (chart_max > 100.0f) {
-				chart_max = 100.0f;
-				chart_min = 90.0f;
-			}
-			if (chart_min < 0.0f) {
-				chart_min = 0.0f;
-				chart_max = 10.0f;
-			}
-		}
+		snap_int_axis_bounds(bhist.soc_min, bhist.soc_max, 5, 10,
+				     true, 0, 100, &b_lo, &b_hi);
 	}
 
-	/* Battery % Chart (`x = 10..171`, `y = 109..162`, red plotted line + X-axis labels at y = 165) */
-	draw_series_chart(10U, 109U, 162U, 54U,
+	/* Battery % Chart (`x = 31..171`, `y = 109..162`, Y-axis ticks on left, red line) */
+	draw_series_chart(31U, 109U, 141U, 54U,
 			  bhist.soc_pct, bhist.count,
-			  chart_min, chart_max, 10.0f,
+			  b_lo, b_hi,
 			  LPM_RED, span);
 }
 
@@ -901,18 +946,9 @@ static void render_ble_debug(void)
 	gfx_draw_rect(63U, 85U, sbw, 11U, 1U, LPM_BLACK);
 	ui_draw_text(66U, 87U, span->badge, LPM_BLACK, LPM_YELLOW, 1U);
 
-	if (bd.hist_count > 0U && bd.min_rssi_dbm > -120) {
-		char rng_buf[24];
-
-		snprintf(rng_buf, sizeof(rng_buf), "%d..%dDBM",
-			 (int)bd.min_rssi_dbm, (int)bd.max_rssi_dbm);
-		ui_draw_text((uint16_t)(172U - ui_text_width(rng_buf, 1U)), 87U,
-			     rng_buf, LPM_BLACK, LPM_WHITE, 1U);
-	}
-
-	const uint16_t cx = 10U;
+	const uint16_t cx = 35U;
 	const uint16_t cy = 97U;
-	const uint16_t cw = 162U;
+	const uint16_t cw = 137U;
 	const uint16_t ch = 64U;
 
 	gfx_draw_rect(cx, cy, cw, ch, 1U, LPM_BLACK);
@@ -934,30 +970,15 @@ static void render_ble_debug(void)
 			     (uint16_t)(cy + ch / 2U - 3U),
 			     msg, LPM_BLACK, LPM_WHITE, 1U);
 	} else {
-		float lo = (float)bd.min_rssi_dbm;
-		float hi = (float)bd.max_rssi_dbm;
+		int y_lo = -90;
+		int y_hi = -50;
 
-		if ((hi - lo) < 16.0f) {
-			float mid = 0.5f * (lo + hi);
+		snap_int_axis_bounds((float)bd.min_rssi_dbm, (float)bd.max_rssi_dbm,
+				     5, 20, true, -110, -20, &y_lo, &y_hi);
+		draw_y_axis_labels(cx, cy, ch, y_lo, y_hi);
 
-			lo = mid - 8.0f;
-			hi = mid + 8.0f;
-		} else {
-			lo -= 2.0f;
-			hi += 2.0f;
-		}
-		if (hi > -20.0f) {
-			hi = -20.0f;
-			if (lo > hi - 16.0f) {
-				lo = hi - 16.0f;
-			}
-		}
-		if (lo < -110.0f) {
-			lo = -110.0f;
-			if (hi < lo + 16.0f) {
-				hi = lo + 16.0f;
-			}
-		}
+		float lo = (float)y_lo;
+		float hi = (float)y_hi;
 
 		int plot_x0    = (int)cx + 3;
 		int plot_w     = (int)cw - 6;

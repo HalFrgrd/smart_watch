@@ -33,6 +33,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <zephyr/kernel.h>
+#include <zephyr/smf.h>
 #include <zephyr/bluetooth/bluetooth.h>
 #include <zephyr/bluetooth/conn.h>
 #include <zephyr/bluetooth/gatt.h>
@@ -108,12 +109,16 @@ static uint32_t conn_count_total;
 static int64_t conn_start_uptime_ms;
 static char last_peer_addr[18] = "NONE";
 
-static void ble_apply_work_fn(struct k_work *work);
+static void ble_sm_work_fn(struct k_work *work);
 static void ble_adv_slowdown_work_fn(struct k_work *work);
+static void ble_adv_retry_work_fn(struct k_work *work);
+static void ble_disc_watchdog_work_fn(struct k_work *work);
 static void ble_rssi_work_fn(struct k_work *work);
 static void cts_client_work_fn(struct k_work *work);
-static K_WORK_DELAYABLE_DEFINE(ble_apply_work, ble_apply_work_fn);
+static K_WORK_DEFINE(ble_sm_work, ble_sm_work_fn);
 static K_WORK_DELAYABLE_DEFINE(ble_adv_slowdown_work, ble_adv_slowdown_work_fn);
+static K_WORK_DELAYABLE_DEFINE(ble_adv_retry_work, ble_adv_retry_work_fn);
+static K_WORK_DELAYABLE_DEFINE(ble_disc_watchdog_work, ble_disc_watchdog_work_fn);
 static K_WORK_DELAYABLE_DEFINE(ble_rssi_work, ble_rssi_work_fn);
 static K_WORK_DELAYABLE_DEFINE(cts_client_work, cts_client_work_fn);
 
@@ -1035,62 +1040,87 @@ static void ble_rssi_work_fn(struct k_work *work)
 	}
 }
 
-static void on_bt_le_param_updated(struct bt_conn *conn, uint16_t interval,
-				   uint16_t latency, uint16_t timeout)
+/* =========================================================================
+ * Event-Driven Hierarchical State Machine (Zephyr SMF + Ancestor Support)
+ *
+ * Hierarchy:
+ *   - BLE_ST_BOOT_INIT
+ *   - BLE_ST_DISABLED          (WATCH_BLE_STATE_OFF)
+ *   - BLE_ST_STANDBY           (WATCH_BLE_STATE_ON)
+ *   - BLE_ST_ADVERTISING       (Parent -> WATCH_BLE_STATE_ADVERTISING)
+ *       ├── BLE_ST_ADV_FAST    (100..150 ms USB or 30 s boost window)
+ *       ├── BLE_ST_ADV_SLOW    (800..1200 ms ultra-low-power battery)
+ *       └── BLE_ST_ADV_BACKOFF (250 ms retry timer on controller busy)
+ *   - BLE_ST_CONNECTED         (Parent -> WATCH_BLE_STATE_CONNECTED)
+ *       ├── BLE_ST_CONN_HANDSHAKE     (Unencrypted L1 / awaiting SMP)
+ *       ├── BLE_ST_CONN_PAIRING_PIN   (6-digit passkey popup active)
+ *       ├── BLE_ST_CONN_SECURED       (Encrypted L2+ -> telemetry & log sync)
+ *       └── BLE_ST_CONN_DISCONNECTING (bt_conn_disconnect in flight + 3 s watchdog)
+ * ========================================================================= */
+enum ble_sm_state_id {
+	BLE_ST_BOOT_INIT = 0,
+	BLE_ST_DISABLED,
+	BLE_ST_STANDBY,
+	BLE_ST_ADVERTISING,
+	BLE_ST_ADV_FAST,
+	BLE_ST_ADV_SLOW,
+	BLE_ST_ADV_BACKOFF,
+	BLE_ST_CONNECTED,
+	BLE_ST_CONN_HANDSHAKE,
+	BLE_ST_CONN_PAIRING_PIN,
+	BLE_ST_CONN_SECURED,
+	BLE_ST_CONN_DISCONNECTING,
+	BLE_ST_COUNT
+};
+
+enum ble_sm_evt_type {
+	BLE_EVT_NONE = 0,
+	BLE_EVT_INIT,
+	BLE_EVT_TARGET_MODE,
+	BLE_EVT_GEAR_CHANGED,
+	BLE_EVT_ADV_BOOST_EXPIRED,
+	BLE_EVT_ADV_START_ERR,
+	BLE_EVT_ADV_RETRY_TIMER,
+	BLE_EVT_BT_CONNECTED,
+	BLE_EVT_BT_CONNECT_ERR,
+	BLE_EVT_BT_DISCONNECTED,
+	BLE_EVT_AUTH_PIN_DISPLAY,
+	BLE_EVT_AUTH_CANCEL,
+	BLE_EVT_SECURITY_OK,
+	BLE_EVT_SECURITY_RETRY,
+	BLE_EVT_SECURITY_FAIL,
+	BLE_EVT_DISC_TIMEOUT,
+};
+
+struct ble_sm_event {
+	enum ble_sm_evt_type type;
+	uint32_t param;
+};
+
+struct ble_sm_ctx {
+	struct smf_ctx ctx;
+	struct ble_sm_event evt;
+	uint32_t pending_passkey;
+};
+
+K_MSGQ_DEFINE(ble_sm_msgq, sizeof(struct ble_sm_event), 16, 4);
+static struct ble_sm_ctx ble_sm;
+static const struct smf_state ble_states[BLE_ST_COUNT];
+
+static void ble_sm_post_event(enum ble_sm_evt_type type, uint32_t param)
 {
-	ARG_UNUSED(conn);
+	struct ble_sm_event evt = {
+		.type = type,
+		.param = param,
+	};
 
-	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
-	conn_interval_1p25ms = interval;
-	conn_latency = latency;
-	conn_timeout_10ms = timeout;
-	bool fast_ui = debug_fast_poll;
+	if (k_msgq_put(&ble_sm_msgq, &evt, K_NO_WAIT) != 0) {
+		struct ble_sm_event dropped;
 
-	(void)k_mutex_unlock(&ble_mutex);
-
-	if (fast_ui) {
-		(void)zbus_chan_notify(&chan_ble, K_MSEC(10));
+		(void)k_msgq_get(&ble_sm_msgq, &dropped, K_NO_WAIT);
+		(void)k_msgq_put(&ble_sm_msgq, &evt, K_NO_WAIT);
 	}
-}
-
-static void on_bt_connected(struct bt_conn *conn, uint8_t err)
-{
-	if (err != 0U) {
-		(void)k_work_reschedule(&ble_apply_work, K_MSEC(50));
-		return;
-	}
-
-	(void)k_work_cancel_delayable(&ble_adv_slowdown_work);
-
-	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
-	if (active_conn != NULL) {
-		bt_conn_unref(active_conn);
-	}
-	active_conn = bt_conn_ref(conn);
-	adv_running = false;
-	adv_retry_count = 0U;
-	cur_state = WATCH_BLE_STATE_CONNECTED;
-	conn_count_total++;
-	conn_start_uptime_ms = k_uptime_get();
-	refresh_conn_info_locked(conn);
-	bool fast = want_fast_gear;
-	enum watch_ble_mode mode = target_mode;
-
-	publish_ble_if_changed_locked(false);
-	(void)k_mutex_unlock(&ble_mutex);
-
-	update_conn_gear(conn, fast);
-
-	/* Take initial RSSI sample on connect */
-	(void)k_work_reschedule(&ble_rssi_work, K_MSEC(100));
-
-	/* Fallback GATT Client CTS discovery if peer doesn't push 0x2A2B within 2.5s */
-	(void)k_work_reschedule(&cts_client_work, K_MSEC(2500));
-
-	/* If user switched mode to ON or OFF right as connection completed, apply cleanly */
-	if (mode != WATCH_BLE_MODE_ADV) {
-		(void)k_work_reschedule(&ble_apply_work, K_MSEC(20));
-	}
+	(void)k_work_submit(&ble_sm_work);
 }
 
 static void dismiss_pairing_pin_popup_if_active(void)
@@ -1102,58 +1132,399 @@ static void dismiss_pairing_pin_popup_if_active(void)
 	}
 }
 
-static void on_auth_passkey_display(struct bt_conn *conn, unsigned int passkey)
+static bool ensure_controller_enabled_locked(void)
 {
-	ARG_UNUSED(conn);
-	printk("[BLE][SMP] Passkey display -> %06u\n", passkey);
-	pairing_pin_popup_active = true;
-	notif_popup_show_pairing_pin((uint32_t)passkey);
-	(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
+	if (!controller_enabled) {
+		int err = bt_enable(NULL);
+
+		if (err != 0 && err != -EALREADY) {
+			printk("[BLE][ERR] bt_enable failed (%d)\n", err);
+			return false;
+		}
+		controller_enabled = true;
+		if (IS_ENABLED(CONFIG_BT_SETTINGS) && !bt_settings_loaded) {
+			int serr = settings_load_subtree("bt");
+
+			if (serr != 0) {
+				printk("[BLE][ERR] settings_load_subtree(bt) failed (%d)\n", serr);
+			}
+			bt_settings_loaded = true;
+		}
+	}
+	return true;
 }
 
-static void on_auth_cancel(struct bt_conn *conn)
+static void disable_controller_locked(void)
 {
-	ARG_UNUSED(conn);
-	printk("[BLE][SMP] Pairing cancelled\n");
-	dismiss_pairing_pin_popup_if_active();
+	if (controller_enabled) {
+		int err = bt_disable();
+
+		if (err == 0 || err == -EALREADY) {
+			controller_enabled = false;
+			/*
+			 * Zephyr bt_disable() clears BT_DEV_READY, bt_dev.id_count,
+			 * and RAM bond keys; bt_settings MUST be reloaded on next
+			 * bt_enable() before advertising can start again.
+			 */
+			bt_settings_loaded = false;
+			adv_running = false;
+		} else {
+			printk("[BLE][ERR] bt_disable failed (%d)\n", err);
+		}
+	}
 }
 
-static void on_pairing_complete(struct bt_conn *conn, bool bonded)
+static bool should_use_fast_adv_locked(void)
 {
-	ARG_UNUSED(conn);
-	printk("[BLE][SMP] Pairing complete (bonded=%u)\n", bonded ? 1U : 0U);
-	dismiss_pairing_pin_popup_if_active();
+	int64_t now_ms = k_uptime_get();
+	bool boost_active = (!want_fast_gear && now_ms < adv_boost_until_ms);
+
+	return want_fast_gear || boost_active;
 }
 
-static void on_pairing_failed(struct bt_conn *conn, enum bt_security_err reason)
+static void schedule_adv_boost_timer_if_needed_locked(void)
 {
-	ARG_UNUSED(conn);
-	printk("[BLE][SMP] Pairing failed (reason=%d)\n", (int)reason);
-	dismiss_pairing_pin_popup_if_active();
+	int64_t now_ms = k_uptime_get();
+	bool boost_active = (!want_fast_gear && now_ms < adv_boost_until_ms);
+
+	if (boost_active) {
+		int64_t rem_ms = (adv_boost_until_ms - now_ms) + 25LL;
+
+		(void)k_work_reschedule(&ble_adv_slowdown_work,
+					K_MSEC((uint32_t)CLAMP(rem_ms, 50LL, 31000LL)));
+	} else {
+		(void)k_work_cancel_delayable(&ble_adv_slowdown_work);
+	}
 }
 
-static struct bt_conn_auth_cb watch_auth_cbs = {
-	.passkey_display = on_auth_passkey_display,
-	.cancel = on_auth_cancel,
-};
-
-static struct bt_conn_auth_info_cb watch_auth_info_cbs = {
-	.pairing_complete = on_pairing_complete,
-	.pairing_failed = on_pairing_failed,
-};
-
-static void on_bt_disconnected(struct bt_conn *conn, uint8_t reason)
+static const struct smf_state *target_disconnected_state_locked(void)
 {
-	ARG_UNUSED(conn);
-	ARG_UNUSED(reason);
+	if (target_mode == WATCH_BLE_MODE_OFF) {
+		return &ble_states[BLE_ST_DISABLED];
+	}
+	if (target_mode == WATCH_BLE_MODE_ON) {
+		return &ble_states[BLE_ST_STANDBY];
+	}
+	return &ble_states[should_use_fast_adv_locked() ? BLE_ST_ADV_FAST : BLE_ST_ADV_SLOW];
+}
 
+/* --- 1. BLE_ST_BOOT_INIT --- */
+static void st_boot_init_entry(void *obj)
+{
+	ARG_UNUSED(obj);
+	cur_state = WATCH_BLE_STATE_OFF;
+	ble_sm_post_event(BLE_EVT_INIT, 0U);
+}
+
+static enum smf_state_result st_boot_init_run(void *obj)
+{
+	struct ble_sm_ctx *s = (struct ble_sm_ctx *)obj;
+
+	if (active_conn != NULL) {
+		smf_set_state(SMF_CTX(s), &ble_states[BLE_ST_CONN_HANDSHAKE]);
+	} else {
+		smf_set_state(SMF_CTX(s), target_disconnected_state_locked());
+	}
+	return SMF_EVENT_HANDLED;
+}
+
+/* --- 2. BLE_ST_DISABLED (WATCH_BLE_STATE_OFF) --- */
+static void st_disabled_entry(void *obj)
+{
+	ARG_UNUSED(obj);
+	if (adv_running) {
+		(void)bt_le_adv_stop();
+		adv_running = false;
+	}
+	disable_controller_locked();
+	cur_state = WATCH_BLE_STATE_OFF;
+	publish_ble_if_changed_locked(false);
+}
+
+static enum smf_state_result st_disabled_run(void *obj)
+{
+	struct ble_sm_ctx *s = (struct ble_sm_ctx *)obj;
+
+	if (s->evt.type == BLE_EVT_BT_CONNECTED && active_conn != NULL) {
+		smf_set_state(SMF_CTX(s), &ble_states[BLE_ST_CONN_HANDSHAKE]);
+		return SMF_EVENT_HANDLED;
+	}
+	if (target_mode != WATCH_BLE_MODE_OFF) {
+		smf_set_state(SMF_CTX(s), target_disconnected_state_locked());
+	}
+	return SMF_EVENT_HANDLED;
+}
+
+/* --- 3. BLE_ST_STANDBY (WATCH_BLE_STATE_ON) --- */
+static void st_standby_entry(void *obj)
+{
+	ARG_UNUSED(obj);
+	if (adv_running) {
+		(void)bt_le_adv_stop();
+		adv_running = false;
+	}
+	if (ensure_controller_enabled_locked()) {
+		cur_state = WATCH_BLE_STATE_ON;
+	} else {
+		cur_state = WATCH_BLE_STATE_OFF;
+	}
+	publish_ble_if_changed_locked(false);
+}
+
+static enum smf_state_result st_standby_run(void *obj)
+{
+	struct ble_sm_ctx *s = (struct ble_sm_ctx *)obj;
+
+	if (s->evt.type == BLE_EVT_BT_CONNECTED && active_conn != NULL) {
+		smf_set_state(SMF_CTX(s), &ble_states[BLE_ST_CONN_HANDSHAKE]);
+		return SMF_EVENT_HANDLED;
+	}
+	if (target_mode != WATCH_BLE_MODE_ON) {
+		smf_set_state(SMF_CTX(s), target_disconnected_state_locked());
+	}
+	return SMF_EVENT_HANDLED;
+}
+
+/* --- 4. BLE_ST_ADVERTISING (Parent of ADV_FAST, ADV_SLOW, ADV_BACKOFF) --- */
+static void st_advertising_entry(void *obj)
+{
+	ARG_UNUSED(obj);
+	(void)ensure_controller_enabled_locked();
+	adv_retry_count = 0U;
+}
+
+static enum smf_state_result st_advertising_run(void *obj)
+{
+	struct ble_sm_ctx *s = (struct ble_sm_ctx *)obj;
+
+	if (s->evt.type == BLE_EVT_BT_CONNECTED && active_conn != NULL) {
+		smf_set_state(SMF_CTX(s), &ble_states[BLE_ST_CONN_HANDSHAKE]);
+		return SMF_EVENT_HANDLED;
+	}
+	if (target_mode != WATCH_BLE_MODE_ADV) {
+		smf_set_state(SMF_CTX(s), target_disconnected_state_locked());
+		return SMF_EVENT_HANDLED;
+	}
+	if (s->evt.type == BLE_EVT_BT_CONNECT_ERR) {
+		smf_set_state(SMF_CTX(s), target_disconnected_state_locked());
+		return SMF_EVENT_HANDLED;
+	}
+	return SMF_EVENT_HANDLED;
+}
+
+static void st_advertising_exit(void *obj)
+{
+	ARG_UNUSED(obj);
+	(void)k_work_cancel_delayable(&ble_adv_slowdown_work);
+	(void)k_work_cancel_delayable(&ble_adv_retry_work);
+	adv_retry_count = 0U;
+	if (adv_running) {
+		(void)bt_le_adv_stop();
+		adv_running = false;
+	}
+}
+
+/* --- 4a. BLE_ST_ADV_FAST (Child of BLE_ST_ADVERTISING) --- */
+static void st_adv_fast_entry(void *obj)
+{
+	ARG_UNUSED(obj);
+	if (!ensure_controller_enabled_locked()) {
+		cur_state = WATCH_BLE_STATE_OFF;
+		publish_ble_if_changed_locked(false);
+		return;
+	}
+	if (adv_running && !active_adv_fast) {
+		(void)bt_le_adv_stop();
+		adv_running = false;
+	}
+	int err = adv_running ? 0 : start_adv_with_gear(true);
+
+	if (err == 0) {
+		adv_retry_count = 0U;
+		cur_state = WATCH_BLE_STATE_ADVERTISING;
+		schedule_adv_boost_timer_if_needed_locked();
+	} else {
+		cur_state = WATCH_BLE_STATE_ON;
+		printk("[BLE][ERR] bt_le_adv_start(fast) failed (%d) (retry %u/12)\n",
+		       err, (unsigned int)adv_retry_count);
+		ble_sm_post_event(BLE_EVT_ADV_START_ERR, 0U);
+	}
+	publish_ble_if_changed_locked(false);
+}
+
+static enum smf_state_result st_adv_fast_run(void *obj)
+{
+	struct ble_sm_ctx *s = (struct ble_sm_ctx *)obj;
+
+	if (s->evt.type == BLE_EVT_ADV_START_ERR) {
+		smf_set_state(SMF_CTX(s), &ble_states[BLE_ST_ADV_BACKOFF]);
+		return SMF_EVENT_HANDLED;
+	}
+	if (target_mode == WATCH_BLE_MODE_ADV &&
+	    s->evt.type != BLE_EVT_BT_CONNECTED &&
+	    s->evt.type != BLE_EVT_BT_CONNECT_ERR) {
+		if (!should_use_fast_adv_locked()) {
+			smf_set_state(SMF_CTX(s), &ble_states[BLE_ST_ADV_SLOW]);
+			return SMF_EVENT_HANDLED;
+		}
+		schedule_adv_boost_timer_if_needed_locked();
+	}
+	return SMF_EVENT_PROPAGATE;
+}
+
+static void st_adv_fast_exit(void *obj)
+{
+	ARG_UNUSED(obj);
+	(void)k_work_cancel_delayable(&ble_adv_slowdown_work);
+}
+
+/* --- 4b. BLE_ST_ADV_SLOW (Child of BLE_ST_ADVERTISING) --- */
+static void st_adv_slow_entry(void *obj)
+{
+	ARG_UNUSED(obj);
+	if (!ensure_controller_enabled_locked()) {
+		cur_state = WATCH_BLE_STATE_OFF;
+		publish_ble_if_changed_locked(false);
+		return;
+	}
+	if (adv_running && active_adv_fast) {
+		(void)bt_le_adv_stop();
+		adv_running = false;
+	}
+	int err = adv_running ? 0 : start_adv_with_gear(false);
+
+	if (err == 0) {
+		adv_retry_count = 0U;
+		cur_state = WATCH_BLE_STATE_ADVERTISING;
+	} else {
+		cur_state = WATCH_BLE_STATE_ON;
+		printk("[BLE][ERR] bt_le_adv_start(slow) failed (%d) (retry %u/12)\n",
+		       err, (unsigned int)adv_retry_count);
+		ble_sm_post_event(BLE_EVT_ADV_START_ERR, 0U);
+	}
+	publish_ble_if_changed_locked(false);
+}
+
+static enum smf_state_result st_adv_slow_run(void *obj)
+{
+	struct ble_sm_ctx *s = (struct ble_sm_ctx *)obj;
+
+	if (s->evt.type == BLE_EVT_ADV_START_ERR) {
+		smf_set_state(SMF_CTX(s), &ble_states[BLE_ST_ADV_BACKOFF]);
+		return SMF_EVENT_HANDLED;
+	}
+	if (target_mode == WATCH_BLE_MODE_ADV &&
+	    s->evt.type != BLE_EVT_BT_CONNECTED &&
+	    s->evt.type != BLE_EVT_BT_CONNECT_ERR) {
+		if (should_use_fast_adv_locked()) {
+			smf_set_state(SMF_CTX(s), &ble_states[BLE_ST_ADV_FAST]);
+			return SMF_EVENT_HANDLED;
+		}
+	}
+	return SMF_EVENT_PROPAGATE;
+}
+
+/* --- 4c. BLE_ST_ADV_BACKOFF (Child of BLE_ST_ADVERTISING) --- */
+static void st_adv_backoff_entry(void *obj)
+{
+	ARG_UNUSED(obj);
+	cur_state = WATCH_BLE_STATE_ON;
+	if (adv_retry_count < 12U) {
+		adv_retry_count++;
+		(void)k_work_reschedule(&ble_adv_retry_work, K_MSEC(250));
+	}
+	publish_ble_if_changed_locked(false);
+}
+
+static enum smf_state_result st_adv_backoff_run(void *obj)
+{
+	struct ble_sm_ctx *s = (struct ble_sm_ctx *)obj;
+
+	if (target_mode == WATCH_BLE_MODE_ADV &&
+	    (s->evt.type == BLE_EVT_ADV_RETRY_TIMER || s->evt.type == BLE_EVT_TARGET_MODE)) {
+		smf_set_state(SMF_CTX(s),
+			      &ble_states[should_use_fast_adv_locked() ? BLE_ST_ADV_FAST
+								       : BLE_ST_ADV_SLOW]);
+		return SMF_EVENT_HANDLED;
+	}
+	return SMF_EVENT_PROPAGATE;
+}
+
+static void st_adv_backoff_exit(void *obj)
+{
+	ARG_UNUSED(obj);
+	(void)k_work_cancel_delayable(&ble_adv_retry_work);
+}
+
+/* --- 5. BLE_ST_CONNECTED (Parent of HANDSHAKE, PAIRING_PIN, SECURED, DISCONNECTING) --- */
+static void st_connected_entry(void *obj)
+{
+	ARG_UNUSED(obj);
+	adv_running = false;
+	adv_retry_count = 0U;
+	cur_state = WATCH_BLE_STATE_CONNECTED;
+	conn_count_total++;
+	conn_start_uptime_ms = k_uptime_get();
+
+	if (active_conn != NULL) {
+		refresh_conn_info_locked(active_conn);
+		update_conn_gear(active_conn, want_fast_gear);
+	}
+	publish_ble_if_changed_locked(false);
+
+	/* Take initial RSSI sample on connect */
+	(void)k_work_reschedule(&ble_rssi_work, K_MSEC(100));
+
+	/* Fallback GATT Client CTS discovery if peer doesn't push 0x2A2B within 2.5s */
+	(void)k_work_reschedule(&cts_client_work, K_MSEC(2500));
+
+	/* If user switched mode to ON or OFF right as connection completed, disconnect cleanly */
+	if (target_mode != WATCH_BLE_MODE_ADV) {
+		ble_sm_post_event(BLE_EVT_TARGET_MODE, 0U);
+	}
+}
+
+static enum smf_state_result st_connected_run(void *obj)
+{
+	struct ble_sm_ctx *s = (struct ble_sm_ctx *)obj;
+
+	if (s->evt.type == BLE_EVT_BT_DISCONNECTED || active_conn == NULL) {
+		smf_set_state(SMF_CTX(s), target_disconnected_state_locked());
+		return SMF_EVENT_HANDLED;
+	}
+	if (target_mode != WATCH_BLE_MODE_ADV) {
+		smf_set_state(SMF_CTX(s), &ble_states[BLE_ST_CONN_DISCONNECTING]);
+		return SMF_EVENT_HANDLED;
+	}
+	if (s->evt.type == BLE_EVT_GEAR_CHANGED && active_conn != NULL) {
+		update_conn_gear(active_conn, want_fast_gear);
+		publish_ble_if_changed_locked(false);
+		return SMF_EVENT_HANDLED;
+	}
+	if (s->evt.type == BLE_EVT_SECURITY_RETRY && active_conn != NULL) {
+		const bt_addr_le_t *dst = bt_conn_get_dst(active_conn);
+
+		if (dst != NULL) {
+			printk("[BLE][SMP] Key missing or unauthenticated (%u); clearing bond and requesting L3 PIN pairing\n",
+			       (unsigned int)s->evt.param);
+			(void)bt_unpair(BT_ID_DEFAULT, dst);
+			(void)bt_conn_set_security(active_conn, BT_SECURITY_L3);
+		}
+		return SMF_EVENT_HANDLED;
+	}
+	return SMF_EVENT_HANDLED;
+}
+
+static void st_connected_exit(void *obj)
+{
+	ARG_UNUSED(obj);
 	(void)k_work_cancel_delayable(&cts_client_work);
 	(void)k_work_cancel_delayable(&hasio_telem_work);
 	(void)k_work_cancel_delayable(&hasio_log_sync_work);
+	(void)k_work_cancel_delayable(&ble_disc_watchdog_work);
 	dismiss_pairing_pin_popup_if_active();
 	media_app_clear();
 
-	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
 	if (active_conn != NULL) {
 		bt_conn_unref(active_conn);
 		active_conn = NULL;
@@ -1176,37 +1547,294 @@ static void on_bt_disconnected(struct bt_conn *conn, uint8_t reason)
 		/* Burst fast advertising (100..150 ms) for 30 s to reconnect quickly */
 		adv_boost_until_ms = k_uptime_get() + 30000LL;
 	}
-	if (controller_enabled) {
-		cur_state = WATCH_BLE_STATE_ON;
-	} else {
-		cur_state = WATCH_BLE_STATE_OFF;
+}
+
+/* --- 5a. BLE_ST_CONN_HANDSHAKE (Child of BLE_ST_CONNECTED) --- */
+static void st_conn_handshake_entry(void *obj)
+{
+	ARG_UNUSED(obj);
+	if (active_conn != NULL && bt_conn_get_security(active_conn) >= BT_SECURITY_L2) {
+		ble_sm_post_event(BLE_EVT_SECURITY_OK,
+				  (uint32_t)bt_conn_get_security(active_conn));
 	}
-	publish_ble_if_changed_locked(false);
+}
+
+static enum smf_state_result st_conn_handshake_run(void *obj)
+{
+	struct ble_sm_ctx *s = (struct ble_sm_ctx *)obj;
+
+	if (s->evt.type == BLE_EVT_AUTH_PIN_DISPLAY) {
+		smf_set_state(SMF_CTX(s), &ble_states[BLE_ST_CONN_PAIRING_PIN]);
+		return SMF_EVENT_HANDLED;
+	}
+	if (s->evt.type == BLE_EVT_SECURITY_OK) {
+		smf_set_state(SMF_CTX(s), &ble_states[BLE_ST_CONN_SECURED]);
+		return SMF_EVENT_HANDLED;
+	}
+	return SMF_EVENT_PROPAGATE;
+}
+
+/* --- 5b. BLE_ST_CONN_PAIRING_PIN (Child of BLE_ST_CONNECTED) --- */
+static void st_conn_pairing_pin_entry(void *obj)
+{
+	struct ble_sm_ctx *s = (struct ble_sm_ctx *)obj;
+
+	pairing_pin_popup_active = true;
+	notif_popup_show_pairing_pin(s->pending_passkey);
+	(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
+}
+
+static enum smf_state_result st_conn_pairing_pin_run(void *obj)
+{
+	struct ble_sm_ctx *s = (struct ble_sm_ctx *)obj;
+
+	if (s->evt.type == BLE_EVT_AUTH_PIN_DISPLAY) {
+		pairing_pin_popup_active = true;
+		notif_popup_show_pairing_pin(s->pending_passkey);
+		(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
+		return SMF_EVENT_HANDLED;
+	}
+	if (s->evt.type == BLE_EVT_SECURITY_OK) {
+		smf_set_state(SMF_CTX(s), &ble_states[BLE_ST_CONN_SECURED]);
+		return SMF_EVENT_HANDLED;
+	}
+	if (s->evt.type == BLE_EVT_AUTH_CANCEL || s->evt.type == BLE_EVT_SECURITY_FAIL) {
+		smf_set_state(SMF_CTX(s), &ble_states[BLE_ST_CONN_HANDSHAKE]);
+		return SMF_EVENT_HANDLED;
+	}
+	return SMF_EVENT_PROPAGATE;
+}
+
+static void st_conn_pairing_pin_exit(void *obj)
+{
+	ARG_UNUSED(obj);
+	dismiss_pairing_pin_popup_if_active();
+}
+
+/* --- 5c. BLE_ST_CONN_SECURED (Child of BLE_ST_CONNECTED) --- */
+static void st_conn_secured_entry(void *obj)
+{
+	ARG_UNUSED(obj);
+	if (hasio_telem_notify_en) {
+		(void)k_work_reschedule(&hasio_telem_work, K_MSEC(50));
+	}
+	if (hasio_log_notify_en && log_sync_active) {
+		(void)k_work_reschedule(&hasio_log_sync_work, K_MSEC(15));
+	}
+}
+
+static enum smf_state_result st_conn_secured_run(void *obj)
+{
+	struct ble_sm_ctx *s = (struct ble_sm_ctx *)obj;
+
+	if (s->evt.type == BLE_EVT_AUTH_PIN_DISPLAY) {
+		smf_set_state(SMF_CTX(s), &ble_states[BLE_ST_CONN_PAIRING_PIN]);
+		return SMF_EVENT_HANDLED;
+	}
+	return SMF_EVENT_PROPAGATE;
+}
+
+static void st_conn_secured_exit(void *obj)
+{
+	ARG_UNUSED(obj);
+	(void)k_work_cancel_delayable(&hasio_telem_work);
+	(void)k_work_cancel_delayable(&hasio_log_sync_work);
+}
+
+/* --- 5d. BLE_ST_CONN_DISCONNECTING (Child of BLE_ST_CONNECTED) --- */
+static void st_conn_disconnecting_entry(void *obj)
+{
+	ARG_UNUSED(obj);
+	(void)k_work_cancel_delayable(&cts_client_work);
+	if (active_conn != NULL) {
+		(void)bt_conn_disconnect(active_conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+	}
+	(void)k_work_reschedule(&ble_disc_watchdog_work, K_MSEC(3000));
+}
+
+static enum smf_state_result st_conn_disconnecting_run(void *obj)
+{
+	struct ble_sm_ctx *s = (struct ble_sm_ctx *)obj;
+
+	if (s->evt.type == BLE_EVT_BT_DISCONNECTED ||
+	    s->evt.type == BLE_EVT_DISC_TIMEOUT ||
+	    active_conn == NULL) {
+		smf_set_state(SMF_CTX(s), target_disconnected_state_locked());
+	}
+	return SMF_EVENT_HANDLED;
+}
+
+static void st_conn_disconnecting_exit(void *obj)
+{
+	ARG_UNUSED(obj);
+	(void)k_work_cancel_delayable(&ble_disc_watchdog_work);
+}
+
+static const struct smf_state ble_states[BLE_ST_COUNT] = {
+	[BLE_ST_BOOT_INIT] = SMF_CREATE_STATE(
+		st_boot_init_entry, st_boot_init_run, NULL, NULL, NULL),
+	[BLE_ST_DISABLED] = SMF_CREATE_STATE(
+		st_disabled_entry, st_disabled_run, NULL, NULL, NULL),
+	[BLE_ST_STANDBY] = SMF_CREATE_STATE(
+		st_standby_entry, st_standby_run, NULL, NULL, NULL),
+	[BLE_ST_ADVERTISING] = SMF_CREATE_STATE(
+		st_advertising_entry, st_advertising_run, st_advertising_exit, NULL, NULL),
+	[BLE_ST_ADV_FAST] = SMF_CREATE_STATE(
+		st_adv_fast_entry, st_adv_fast_run, st_adv_fast_exit,
+		&ble_states[BLE_ST_ADVERTISING], NULL),
+	[BLE_ST_ADV_SLOW] = SMF_CREATE_STATE(
+		st_adv_slow_entry, st_adv_slow_run, NULL,
+		&ble_states[BLE_ST_ADVERTISING], NULL),
+	[BLE_ST_ADV_BACKOFF] = SMF_CREATE_STATE(
+		st_adv_backoff_entry, st_adv_backoff_run, st_adv_backoff_exit,
+		&ble_states[BLE_ST_ADVERTISING], NULL),
+	[BLE_ST_CONNECTED] = SMF_CREATE_STATE(
+		st_connected_entry, st_connected_run, st_connected_exit, NULL, NULL),
+	[BLE_ST_CONN_HANDSHAKE] = SMF_CREATE_STATE(
+		st_conn_handshake_entry, st_conn_handshake_run, NULL,
+		&ble_states[BLE_ST_CONNECTED], NULL),
+	[BLE_ST_CONN_PAIRING_PIN] = SMF_CREATE_STATE(
+		st_conn_pairing_pin_entry, st_conn_pairing_pin_run, st_conn_pairing_pin_exit,
+		&ble_states[BLE_ST_CONNECTED], NULL),
+	[BLE_ST_CONN_SECURED] = SMF_CREATE_STATE(
+		st_conn_secured_entry, st_conn_secured_run, st_conn_secured_exit,
+		&ble_states[BLE_ST_CONNECTED], NULL),
+	[BLE_ST_CONN_DISCONNECTING] = SMF_CREATE_STATE(
+		st_conn_disconnecting_entry, st_conn_disconnecting_run, st_conn_disconnecting_exit,
+		&ble_states[BLE_ST_CONNECTED], NULL),
+};
+
+static void ble_sm_work_fn(struct k_work *work)
+{
+	ARG_UNUSED(work);
+	struct ble_sm_event evt;
+
+	while (k_msgq_get(&ble_sm_msgq, &evt, K_NO_WAIT) == 0) {
+		(void)k_mutex_lock(&ble_mutex, K_FOREVER);
+		ble_sm.evt = evt;
+		(void)smf_run_state(SMF_CTX(&ble_sm));
+		publish_ble_if_changed_locked(false);
+		(void)k_mutex_unlock(&ble_mutex);
+	}
+}
+
+static void ble_adv_slowdown_work_fn(struct k_work *work)
+{
+	ARG_UNUSED(work);
+	ble_sm_post_event(BLE_EVT_ADV_BOOST_EXPIRED, 0U);
+}
+
+static void ble_adv_retry_work_fn(struct k_work *work)
+{
+	ARG_UNUSED(work);
+	ble_sm_post_event(BLE_EVT_ADV_RETRY_TIMER, 0U);
+}
+
+static void ble_disc_watchdog_work_fn(struct k_work *work)
+{
+	ARG_UNUSED(work);
+	ble_sm_post_event(BLE_EVT_DISC_TIMEOUT, 0U);
+}
+
+/* =========================================================================
+ * Zephyr Bluetooth Stack Callbacks (enqueue events onto BLE HSM)
+ * ========================================================================= */
+static void on_bt_le_param_updated(struct bt_conn *conn, uint16_t interval,
+				   uint16_t latency, uint16_t timeout)
+{
+	ARG_UNUSED(conn);
+
+	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
+	conn_interval_1p25ms = interval;
+	conn_latency = latency;
+	conn_timeout_10ms = timeout;
+	bool fast_ui = debug_fast_poll;
+
 	(void)k_mutex_unlock(&ble_mutex);
 
-	/* Transition to ADVERTISING (if mode==ADV) or complete bt_disable() (if mode==OFF) */
-	(void)k_work_reschedule(&ble_apply_work, K_MSEC(30));
+	if (fast_ui) {
+		(void)zbus_chan_notify(&chan_ble, K_MSEC(10));
+	}
+}
+
+static void on_bt_connected(struct bt_conn *conn, uint8_t err)
+{
+	if (err != 0U) {
+		ble_sm_post_event(BLE_EVT_BT_CONNECT_ERR, err);
+		return;
+	}
+
+	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
+	if (active_conn != NULL) {
+		bt_conn_unref(active_conn);
+	}
+	active_conn = bt_conn_ref(conn);
+	adv_running = false;
+	(void)k_mutex_unlock(&ble_mutex);
+
+	ble_sm_post_event(BLE_EVT_BT_CONNECTED, 0U);
+}
+
+static void on_auth_passkey_display(struct bt_conn *conn, unsigned int passkey)
+{
+	ARG_UNUSED(conn);
+	printk("[BLE][SMP] Passkey display -> %06u\n", passkey);
+	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
+	ble_sm.pending_passkey = (uint32_t)passkey;
+	(void)k_mutex_unlock(&ble_mutex);
+	ble_sm_post_event(BLE_EVT_AUTH_PIN_DISPLAY, (uint32_t)passkey);
+}
+
+static void on_auth_cancel(struct bt_conn *conn)
+{
+	ARG_UNUSED(conn);
+	printk("[BLE][SMP] Pairing cancelled\n");
+	ble_sm_post_event(BLE_EVT_AUTH_CANCEL, 0U);
+}
+
+static void on_pairing_complete(struct bt_conn *conn, bool bonded)
+{
+	ARG_UNUSED(conn);
+	printk("[BLE][SMP] Pairing complete (bonded=%u)\n", bonded ? 1U : 0U);
+	ble_sm_post_event(BLE_EVT_SECURITY_OK, bonded ? 1U : 0U);
+}
+
+static void on_pairing_failed(struct bt_conn *conn, enum bt_security_err reason)
+{
+	ARG_UNUSED(conn);
+	printk("[BLE][SMP] Pairing failed (reason=%d)\n", (int)reason);
+	ble_sm_post_event(BLE_EVT_SECURITY_FAIL, (uint32_t)reason);
+}
+
+static struct bt_conn_auth_cb watch_auth_cbs = {
+	.passkey_display = on_auth_passkey_display,
+	.cancel = on_auth_cancel,
+};
+
+static struct bt_conn_auth_info_cb watch_auth_info_cbs = {
+	.pairing_complete = on_pairing_complete,
+	.pairing_failed = on_pairing_failed,
+};
+
+static void on_bt_disconnected(struct bt_conn *conn, uint8_t reason)
+{
+	ARG_UNUSED(conn);
+	ble_sm_post_event(BLE_EVT_BT_DISCONNECTED, reason);
 }
 
 static void on_bt_security_changed(struct bt_conn *conn, bt_security_t level,
 				   enum bt_security_err err)
 {
+	ARG_UNUSED(conn);
 	if (err == BT_SECURITY_ERR_PIN_OR_KEY_MISSING ||
 	    err == BT_SECURITY_ERR_AUTH_REQUIREMENT) {
-		const bt_addr_le_t *dst = bt_conn_get_dst(conn);
-
-		if (dst != NULL) {
-			printk("[BLE][SMP] Key missing or unauthenticated (%d); clearing bond and requesting L3 PIN pairing\n",
-			       (int)err);
-			(void)bt_unpair(BT_ID_DEFAULT, dst);
-			(void)bt_conn_set_security(conn, BT_SECURITY_L3);
-		}
+		ble_sm_post_event(BLE_EVT_SECURITY_RETRY, (uint32_t)err);
 		return;
 	}
 
 	if (err == BT_SECURITY_ERR_SUCCESS && level >= BT_SECURITY_L2) {
-		dismiss_pairing_pin_popup_if_active();
 		printk("[BLE][SMP] Link encrypted (L%u)\n", (unsigned int)level);
+		ble_sm_post_event(BLE_EVT_SECURITY_OK, (uint32_t)level);
 	}
 }
 
@@ -1216,156 +1844,6 @@ BT_CONN_CB_DEFINE(watch_bt_conn_cbs) = {
 	.le_param_updated = on_bt_le_param_updated,
 	.security_changed = on_bt_security_changed,
 };
-
-static void ble_adv_slowdown_work_fn(struct k_work *work)
-{
-	ARG_UNUSED(work);
-	(void)k_work_reschedule(&ble_apply_work, K_NO_WAIT);
-}
-
-static void ble_apply_work_fn(struct k_work *work)
-{
-	ARG_UNUSED(work);
-
-	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
-
-	if (target_mode == WATCH_BLE_MODE_OFF) {
-		(void)k_work_cancel_delayable(&ble_adv_slowdown_work);
-		(void)k_work_cancel_delayable(&cts_client_work);
-		(void)k_work_cancel_delayable(&hasio_telem_work);
-		(void)k_work_cancel_delayable(&hasio_log_sync_work);
-		adv_retry_count = 0U;
-
-		if (adv_running) {
-			(void)bt_le_adv_stop();
-			adv_running = false;
-		}
-		if (active_conn != NULL) {
-			/* Disconnect asynchronously first; on_bt_disconnected will finish OFF */
-			(void)bt_conn_disconnect(active_conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
-			(void)k_mutex_unlock(&ble_mutex);
-			return;
-		}
-		if (controller_enabled) {
-			int err = bt_disable();
-
-			if (err == 0 || err == -EALREADY) {
-				controller_enabled = false;
-				/*
-				 * Zephyr bt_disable() clears BT_DEV_READY, bt_dev.id_count,
-				 * and RAM bond keys; bt_settings MUST be reloaded on next
-				 * bt_enable() before advertising can start again.
-				 */
-				bt_settings_loaded = false;
-				adv_running = false;
-			} else {
-				printk("[BLE][ERR] bt_disable failed (%d)\n", err);
-			}
-		}
-		cur_state = WATCH_BLE_STATE_OFF;
-		publish_ble_if_changed_locked(false);
-		(void)k_mutex_unlock(&ble_mutex);
-		return;
-	}
-
-	/* Modes WATCH_BLE_MODE_ON and WATCH_BLE_MODE_ADV require the BLE stack enabled */
-	if (!controller_enabled) {
-		int err = bt_enable(NULL);
-
-		if (err != 0 && err != -EALREADY) {
-			printk("[BLE][ERR] bt_enable failed (%d)\n", err);
-			cur_state = WATCH_BLE_STATE_OFF;
-			publish_ble_if_changed_locked(false);
-			(void)k_mutex_unlock(&ble_mutex);
-			return;
-		}
-		controller_enabled = true;
-		if (IS_ENABLED(CONFIG_BT_SETTINGS) && !bt_settings_loaded) {
-			int serr = settings_load_subtree("bt");
-
-			if (serr != 0) {
-				printk("[BLE][ERR] settings_load_subtree(bt) failed (%d)\n", serr);
-			}
-			bt_settings_loaded = true;
-		}
-	}
-
-	if (target_mode == WATCH_BLE_MODE_ON) {
-		(void)k_work_cancel_delayable(&ble_adv_slowdown_work);
-		adv_retry_count = 0U;
-		if (adv_running) {
-			(void)bt_le_adv_stop();
-			adv_running = false;
-		}
-		if (active_conn != NULL) {
-			(void)bt_conn_disconnect(active_conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
-			(void)k_mutex_unlock(&ble_mutex);
-			return;
-		}
-		cur_state = WATCH_BLE_STATE_ON;
-		publish_ble_if_changed_locked(false);
-		(void)k_mutex_unlock(&ble_mutex);
-		return;
-	}
-
-	/* WATCH_BLE_MODE_ADV */
-	if (active_conn != NULL) {
-		(void)k_work_cancel_delayable(&ble_adv_slowdown_work);
-		adv_retry_count = 0U;
-		cur_state = WATCH_BLE_STATE_CONNECTED;
-		update_conn_gear(active_conn, want_fast_gear);
-		publish_ble_if_changed_locked(false);
-		(void)k_mutex_unlock(&ble_mutex);
-		return;
-	}
-
-	int64_t now_ms = k_uptime_get();
-	bool boost_active = (!want_fast_gear && now_ms < adv_boost_until_ms);
-	bool use_fast_adv = want_fast_gear || boost_active;
-
-	if (adv_running && active_adv_fast != use_fast_adv) {
-		(void)bt_le_adv_stop();
-		adv_running = false;
-	}
-
-	if (!adv_running) {
-		int adv_err = start_adv_with_gear(use_fast_adv);
-
-		if (adv_err == 0) {
-			adv_retry_count = 0U;
-			cur_state = WATCH_BLE_STATE_ADVERTISING;
-			if (boost_active) {
-				int64_t rem_ms = (adv_boost_until_ms - now_ms) + 25LL;
-
-				(void)k_work_reschedule(&ble_adv_slowdown_work,
-							K_MSEC((uint32_t)CLAMP(rem_ms, 50LL, 31000LL)));
-			} else {
-				(void)k_work_cancel_delayable(&ble_adv_slowdown_work);
-			}
-		} else {
-			cur_state = WATCH_BLE_STATE_ON;
-			printk("[BLE][ERR] bt_le_adv_start failed (%d) (retry %u/12)\n",
-			       adv_err, (unsigned int)adv_retry_count);
-			if (adv_retry_count < 12U) {
-				adv_retry_count++;
-				(void)k_work_reschedule(&ble_apply_work, K_MSEC(250));
-			}
-		}
-	} else {
-		cur_state = WATCH_BLE_STATE_ADVERTISING;
-		if (boost_active) {
-			int64_t rem_ms = (adv_boost_until_ms - now_ms) + 25LL;
-
-			(void)k_work_reschedule(&ble_adv_slowdown_work,
-						K_MSEC((uint32_t)CLAMP(rem_ms, 50LL, 31000LL)));
-		} else {
-			(void)k_work_cancel_delayable(&ble_adv_slowdown_work);
-		}
-	}
-
-	publish_ble_if_changed_locked(false);
-	(void)k_mutex_unlock(&ble_mutex);
-}
 
 int ble_mgr_init(void)
 {
@@ -1385,10 +1863,10 @@ int ble_mgr_init(void)
 	if (target_mode == WATCH_BLE_MODE_ADV) {
 		adv_boost_until_ms = k_uptime_get() + 30000LL;
 	}
+	smf_set_initial(SMF_CTX(&ble_sm), &ble_states[BLE_ST_BOOT_INIT]);
 	publish_ble_if_changed_locked(true);
 	(void)k_mutex_unlock(&ble_mutex);
 
-	(void)k_work_reschedule(&ble_apply_work, K_NO_WAIT);
 	return 0;
 }
 
@@ -1413,7 +1891,7 @@ void ble_mgr_set_mode(enum watch_ble_mode mode)
 		(void)settings_save_one(BLE_MODE_SETTINGS_KEY, &v, sizeof(v));
 	}
 
-	(void)k_work_reschedule(&ble_apply_work, K_NO_WAIT);
+	ble_sm_post_event(BLE_EVT_TARGET_MODE, (uint32_t)mode);
 }
 
 void ble_mgr_cycle_mode(void)
@@ -1567,7 +2045,7 @@ void ble_mgr_set_power_state(enum watch_power_state pwr_state)
 	(void)k_mutex_unlock(&ble_mutex);
 
 	if (changed) {
-		(void)k_work_reschedule(&ble_apply_work, K_MSEC(10));
+		ble_sm_post_event(BLE_EVT_GEAR_CHANGED, fast ? 1U : 0U);
 	}
 }
 

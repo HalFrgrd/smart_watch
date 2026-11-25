@@ -35,8 +35,8 @@ int lpm013m126a_toggle_vcom(void);
 void lpm_set_rotation(uint16_t deg_cw);
 uint16_t lpm_get_rotation(void);
 
-/* Runtime selectable SPIM00 display clock presets (2.0 MHz stock .. 8.0 MHz OC) */
-#define LPM_SPI_SPEED_COUNT 7U
+/* Runtime selectable SPIM00 display clock presets (2.0 MHz stock .. 6.4 MHz OC) */
+#define LPM_SPI_SPEED_COUNT 6U
 
 uint8_t lpm_get_spi_speed_idx(void);
 uint32_t lpm_get_spi_freq_hz(void);

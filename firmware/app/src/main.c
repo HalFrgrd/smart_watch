@@ -44,7 +44,7 @@ static void print_rtt_help(void)
 	printk("  status                : Show Power, Fuel Gauge, BLE, Time & Screen\n");
 	printk("  next / screen [0..6]  : Cycle or jump to screen (Clock/Weather/Cube/Tunes/Media/Settings/Sensors)\n");
 	printk("  ble [adv|on|off]      : Cycle or set BLE mode\n");
-	printk("  spi [0..6]            : Cycle or set LCD SPI clock (2.0M..8.0M)\n");
+	printk("  spi [0..5]            : Cycle or set LCD SPI clock (2.0M..6.4M)\n");
 	printk("  bl                    : Trigger 5-second white cutout backlight\n");
 	printk("  beep / tune           : Play buzzer chirp or 'Morning Mood' startup tune\n");
 	printk("  dangerous_time_set YYYY-MM-DD HH:MM : Override clock & save to RRAM (may skew logs)\n");

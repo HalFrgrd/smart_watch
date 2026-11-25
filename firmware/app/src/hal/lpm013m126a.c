@@ -56,7 +56,6 @@ static const struct lpm_spi_speed_preset lpm_spi_presets[LPM_SPI_SPEED_COUNT] = 
 	[3] = { 4000000U, "4.0M" }, /* 128 MHz / 32 (4.00 MHz) */
 	[4] = { 5333333U, "5.3M" }, /* 128 MHz / 24 (5.33 MHz) */
 	[5] = { 6400000U, "6.4M" }, /* 128 MHz / 20 (6.40 MHz) */
-	[6] = { 8000000U, "8.0M" }, /* 128 MHz / 16 (8.00 MHz) */
 };
 
 #define LPM_SPIM_ASSERT_VALID_FREQ(hz)                                                             \
@@ -78,7 +77,6 @@ LPM_SPIM_ASSERT_VALID_FREQ(3047619U);
 LPM_SPIM_ASSERT_VALID_FREQ(4000000U);
 LPM_SPIM_ASSERT_VALID_FREQ(5333333U);
 LPM_SPIM_ASSERT_VALID_FREQ(6400000U);
-LPM_SPIM_ASSERT_VALID_FREQ(8000000U);
 
 static struct spi_dt_spec lcd_spi = SPI_DT_SPEC_GET(
 	DT_NODELABEL(lpm013m126a_spi),

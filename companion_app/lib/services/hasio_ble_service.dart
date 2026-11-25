@@ -394,7 +394,9 @@ class HasioBleService extends ChangeNotifier {
                   boundaryHit: bHit,
                   committed: comm,
                 );
-                _clockErrorHistory.add(pt);
+                if (bHit != false && (pt.rttMs == null || pt.rttMs! <= 35.0)) {
+                  _clockErrorHistory.add(pt);
+                }
               }
             }
           }
@@ -1432,14 +1434,17 @@ class HasioBleService extends ChangeNotifier {
         final ciUs = lastBeacon.ciUs.clamp(7500, 200000);
         _lastClockConnIntervalMs = ciUs / 1000.0;
 
-        // --- State 2: Cutoff-Straddling Probe Burst (8 x WriteNR) ---
+        // --- State 2: Cutoff-Straddling Probe Burst (10 x WriteNR spanning ~1.05 * CI) ---
         _timeSyncState = HasioTimeSyncState.probingCutoff;
         notifyListeners();
 
-        // Aim to start the 8-packet burst ~42% of a CI before the next predicted event cutoff
-        // (shifting phase lead on retry if the previous burst missed the cutoff).
-        final leadUs = (ciUs * 0.42).round().clamp(7000, 25000) + attempt * 5500;
-        var nextCutoffUs = lastBeacon.rxUtcUs + ciUs;
+        // Account for ~18 ms uplink+downlink HCI pipeline delay between physical radio anchor
+        // and Dart timestamps, and span slightly over 1 full CI across 10 probes so the burst
+        // is guaranteed to straddle a connection-event cutoff even on 60 ms battery gear.
+        const int probeCount = 10;
+        const int hciPipelineUs = 18000;
+        final leadUs = (ciUs * 0.55).round().clamp(12000, 42000) + attempt * 7000;
+        var nextCutoffUs = lastBeacon.rxUtcUs + ciUs - hciPipelineUs;
         while ((nextCutoffUs - leadUs) <= (nowUtcUs() + 1500)) {
           nextCutoffUs += ciUs;
         }
@@ -1459,9 +1464,10 @@ class HasioBleService extends ChangeNotifier {
           }
         });
 
-        // Target spacing across the 8 probes so the burst spans ~0.75 * CI across the cutoff
-        final targetSpacingUs = (ciUs * 0.75 ~/ 7).clamp(2000, 6500);
-        for (int seq = 0; seq < 8; seq++) {
+        // Target spacing across the 10 probes so the burst spans ~1.05 * CI across the cutoff
+        final targetSpacingUs =
+            (ciUs * 1.05 ~/ (probeCount - 1)).clamp(2500, 8000);
+        for (int seq = 0; seq < probeCount; seq++) {
           if (reportCompleter.isCompleted) break;
           final probeStartUs = nowUtcUs();
           final pkt = Uint8List(11);
@@ -1474,7 +1480,9 @@ class HasioBleService extends ChangeNotifier {
 
           final elapsedWriteUs = nowUtcUs() - probeStartUs;
           final remStepUs = targetSpacingUs - elapsedWriteUs;
-          if (seq < 7 && remStepUs > 400 && !reportCompleter.isCompleted) {
+          if (seq < (probeCount - 1) &&
+              remStepUs > 400 &&
+              !reportCompleter.isCompleted) {
             await Future<void>.delayed(Duration(microseconds: remStepUs));
           }
         }
@@ -1550,7 +1558,9 @@ class HasioBleService extends ChangeNotifier {
       final measuredAt = DateTime.now();
       final errorSec = -bestSample.deltaUs / 1000000.0;
       final rttMs = bestSample.rttUs / 1000.0;
-      final shouldCommit = commit || bestSample.clockUnset;
+      final isCleanSample = bestSample.boundaryHit && rttMs <= 32.0;
+      final shouldCommit =
+          (commit && isCleanSample) || bestSample.clockUnset;
 
       _lastClockMeasuredAt = measuredAt;
       _lastClockErrorSec = errorSec;
@@ -1558,7 +1568,9 @@ class HasioBleService extends ChangeNotifier {
       _lastClockBoundaryHit = bestSample.boundaryHit;
       _lastClockConnIntervalMs = bestSample.ciUs / 1000.0;
 
-      if (errorSec.abs() <= 86400.0 && !bestSample.clockUnset) {
+      if (isCleanSample &&
+          errorSec.abs() <= 86400.0 &&
+          !bestSample.clockUnset) {
         final cutoff = measuredAt.subtract(const Duration(hours: 24));
         _clockErrorHistory.removeWhere((p) => p.timestamp.isBefore(cutoff));
         _clockErrorHistory.add(
@@ -1574,6 +1586,11 @@ class HasioBleService extends ChangeNotifier {
           _clockErrorHistory.removeRange(0, _clockErrorHistory.length - 1500);
         }
         unawaited(_persistClockErrorHistory());
+      } else if (!isCleanSample) {
+        _log(
+          'CTS',
+          'Rejected noisy sample from chart/commit (boundary=${bestSample.boundaryHit}, RTT=${rttMs.toStringAsFixed(1)} ms)',
+        );
       }
 
       // --- State 4: Optional Latency-Immune Relative COMMIT (0x03) ---

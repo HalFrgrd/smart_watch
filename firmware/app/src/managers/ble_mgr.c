@@ -448,10 +448,10 @@ static void tsync_step_work_fn(struct k_work *work)
 		int64_t now_up = time_mgr_get_uptime_us();
 		int64_t elapsed = CLAMP(now_up - tsync_best_t2_up_us, 0LL, 500000LL);
 		uint32_t ci_us = CLAMP(tsync_ci_us, 7500U, 200000U);
-		uint32_t guard_us = MIN(3500U, ci_us / 3U);
+		uint32_t guard_us = MIN(8500U, ci_us / 3U);
 		uint32_t into_ci = (uint32_t)(elapsed % (int64_t)ci_us);
 		uint32_t rem_to_evt = ci_us - into_ci;
-		uint32_t wait_us = (rem_to_evt > (guard_us + 500U))
+		uint32_t wait_us = (rem_to_evt > (guard_us + 1500U))
 			? (rem_to_evt - guard_us)
 			: (rem_to_evt + ci_us - guard_us);
 
@@ -553,13 +553,14 @@ static ssize_t hasio_tsync_write_cb(struct bt_conn *conn, const struct bt_gatt_a
 			/*
 			 * Connection-event boundary detected!
 			 * `tsync_best_*` is the last packet of Event #1, and `rx_up_us` is the
-			 * start of Event #2. Schedule pre-event REPORT for `CI - 3.5 ms` before
-			 * Event #3.
+			 * start of Event #2 (already ~2-3 ms after the physical LL anchor).
+			 * Schedule pre-event REPORT for `CI - 8.5 ms` so it always queues ahead
+			 * of the SoftDevice Controller's Event #3 TX cutoff.
 			 */
 			tsync_boundary_hit = true;
 			tsync_st = TSYNC_ST_WAIT_PRE_EVENT;
-			uint32_t guard_us = MIN(3500U, ci_us / 3U);
-			uint32_t wait_us = (ci_us > (guard_us + 500U))
+			uint32_t guard_us = MIN(8500U, ci_us / 3U);
+			uint32_t wait_us = (ci_us > (guard_us + 1500U))
 				? (ci_us - guard_us)
 				: (ci_us / 2U);
 
@@ -572,7 +573,7 @@ static ssize_t hasio_tsync_write_cb(struct bt_conn *conn, const struct bt_gatt_a
 			tsync_prev_rx_up_us = rx_up_us;
 			tsync_probe_count++;
 			/* Fallback if remaining probes never cross into a second connection event */
-			k_timer_start(&tsync_timer, K_USEC(ci_us + 22000U), K_NO_WAIT);
+			k_timer_start(&tsync_timer, K_USEC(ci_us + 35000U), K_NO_WAIT);
 		}
 		(void)k_mutex_unlock(&ble_mutex);
 		return len;

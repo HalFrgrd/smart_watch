@@ -75,6 +75,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
   Widget _buildSyncCard(BuildContext context, int totalCount) {
     final syncing = widget.ble.syncInProgress;
     final lastTime = widget.ble.lastLogSyncTime;
+    final showFullSync = _subTab == 1;
     final subtitleText = syncing
         ? 'Last synced ${DateFormat('HH:mm:ss').format(DateTime.now())} (+${widget.ble.syncReceivedThisRun} records)'
         : lastTime != null
@@ -82,34 +83,79 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
             : 'Synced from watch flash storage';
 
     return SettingsGroupCard(
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 2,
-        ),
-        leading: const CircleAvatar(
-          backgroundColor: Color(0xFFD3E3FD),
-          foregroundColor: WatchTheme.plotBlue,
-          child: Icon(Icons.storage_outlined),
-        ),
-        title: Text('$totalCount records cached'),
-        subtitle: Text(subtitleText),
-        trailing: FilledButton.tonalIcon(
-          onPressed: syncing
-              ? null
-              : () => widget.ble.syncLogsIncremental(),
-          icon: syncing
-              ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: WatchTheme.plotBlue,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 2,
+            ),
+            leading: const CircleAvatar(
+              backgroundColor: Color(0xFFD3E3FD),
+              foregroundColor: WatchTheme.plotBlue,
+              child: Icon(Icons.storage_outlined),
+            ),
+            title: Text('$totalCount records cached'),
+            subtitle: Text(subtitleText),
+            trailing: showFullSync
+                ? null
+                : FilledButton.tonalIcon(
+                    onPressed: syncing
+                        ? null
+                        : () => widget.ble.syncLogsIncremental(),
+                    icon: syncing
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: WatchTheme.plotBlue,
+                            ),
+                          )
+                        : const Icon(Icons.refresh, size: 18),
+                    label: Text(syncing ? 'Syncing' : 'Sync'),
                   ),
-                )
-              : const Icon(Icons.refresh, size: 18),
-          label: Text(syncing ? 'Syncing' : 'Sync'),
-        ),
+          ),
+          if (showFullSync)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: syncing
+                          ? null
+                          : () => widget.ble.syncLogsIncremental(
+                                fullResync: true,
+                              ),
+                      icon: const Icon(Icons.download, size: 18),
+                      label: const Text('Full Sync'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      onPressed: syncing
+                          ? null
+                          : () => widget.ble.syncLogsIncremental(),
+                      icon: syncing
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: WatchTheme.plotBlue,
+                              ),
+                            )
+                          : const Icon(Icons.refresh, size: 18),
+                      label: Text(syncing ? 'Syncing' : 'Sync'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }

@@ -45,19 +45,6 @@ class _DebugLogScreenState extends State<DebugLogScreen> {
                   scrollDirection: Axis.horizontal,
                   child: Row(
                     children: [
-                      FilledButton.tonalIcon(
-                        onPressed: widget.ble.syncTimeNow,
-                        icon: const Icon(Icons.schedule, size: 18),
-                        label: const Text('Sync CTS'),
-                      ),
-                      const SizedBox(width: 8),
-                      FilledButton.tonalIcon(
-                        onPressed: () =>
-                            widget.ble.syncLogsIncremental(fullResync: true),
-                        icon: const Icon(Icons.download, size: 18),
-                        label: const Text('Full Sync'),
-                      ),
-                      const SizedBox(width: 8),
                       OutlinedButton.icon(
                         onPressed: () {
                           final text = entries

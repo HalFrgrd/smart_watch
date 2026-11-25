@@ -636,15 +636,26 @@ class HasioBleService extends ChangeNotifier {
 
   Future<bool> _ensurePermissions() async {
     if (defaultTargetPlatform == TargetPlatform.android) {
-      final statuses = await [
-        Permission.bluetoothScan,
-        Permission.bluetoothConnect,
-      ].request();
-      final ok = statuses.values.every((s) => s.isGranted || s.isLimited);
-      if (!ok) {
-        _log('ERR', 'Bluetooth scan/connect permissions denied on Android.');
+      final scanGranted = await Permission.bluetoothScan.isGranted;
+      final connGranted = await Permission.bluetoothConnect.isGranted;
+      if (scanGranted && connGranted) {
+        return true;
       }
-      return ok;
+      try {
+        final statuses = await [
+          Permission.bluetoothScan,
+          Permission.bluetoothConnect,
+        ].request().timeout(const Duration(seconds: 8));
+        final ok = statuses.values.every((s) => s.isGranted || s.isLimited);
+        if (!ok) {
+          _log('ERR', 'Bluetooth scan/connect permissions denied on Android.');
+        }
+        return ok;
+      } catch (e) {
+        _log('BLE', 'Permission request deferred (app not in foreground): $e');
+        return await Permission.bluetoothScan.isGranted &&
+            await Permission.bluetoothConnect.isGranted;
+      }
     }
     return true;
   }
@@ -661,10 +672,16 @@ class HasioBleService extends ChangeNotifier {
       final sysDevs = await FlutterBluePlus.systemDevices([
         Guid(HasioUuids.hasioService),
         Guid(HasioUuids.basService),
-      ]);
+      ]).timeout(
+        const Duration(seconds: 3),
+        onTimeout: () => <BluetoothDevice>[],
+      );
       if (gen != _connectAttemptGen) return;
       final bondedDevs = defaultTargetPlatform == TargetPlatform.android
-          ? await FlutterBluePlus.bondedDevices
+          ? await FlutterBluePlus.bondedDevices.timeout(
+              const Duration(seconds: 3),
+              onTimeout: () => <BluetoothDevice>[],
+            )
           : <BluetoothDevice>[];
       if (gen != _connectAttemptGen) return;
       for (final d in [...sysDevs, ...bondedDevs]) {

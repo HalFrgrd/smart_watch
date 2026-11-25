@@ -373,15 +373,15 @@
 
 	/*
 	 * Note: SPIM00 on nRF54L15 runs from the 128 MHz MCU clock with an even
-	 * prescaler in [4..126], so minimum valid clock is 128 MHz / 126 = 1.016 MHz
-	 * (1.00 MHz -> prescaler 128 -> rejected with -EINVAL!).
-	 * 2,000,000 Hz = exact 128 MHz / 64 (2.00 MHz = JDI Table 4.2 max fSCLK for
-	 * high-FPS Multiple-Lines DMA updates).
+	 * prescaler in [4..126], and nrfx_spim requires (128 MHz % f) < prescaler
+	 * (so exact 3,000,000 Hz is rejected with -EINVAL!).
+	 * 3,047,619 Hz = 128 MHz / 42 (3.05 MHz overclock test; JDI Table 4.2
+	 * datasheet max is 2.00 MHz = 128 MHz / 64).
 	 */
 	lpm013m126a_spi: lpm013m126a@0 {
 		compatible = "vnd,spi-device";
 		reg = <0>;
-		spi-max-frequency = <2000000>;
+		spi-max-frequency = <3047619>;
 		spi-cs-setup-delay-ns = <8000>; /* JDI Table 4.2: tsSCS >= 6.0 us */
 		spi-cs-hold-delay-ns = <4000>;  /* JDI Table 4.2: thSCS >= 2.0 us */
 	};

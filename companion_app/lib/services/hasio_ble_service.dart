@@ -614,8 +614,7 @@ class HasioBleService extends ChangeNotifier {
           : <BluetoothDevice>[];
       if (gen != _connectAttemptGen) return;
       for (final d in [...sysDevs, ...bondedDevs]) {
-        if (d.platformName == HasioUuids.watchDeviceName ||
-            d.platformName == HasioUuids.legacyWatchDeviceName ||
+        if (HasioUuids.matchesWatchName(d.platformName) ||
             (_savedDeviceId != null && d.remoteId.str == _savedDeviceId)) {
           _log('BLE', 'Found ${HasioUuids.watchDeviceName} in OS connected/bonded devices (${d.remoteId.str})');
           await _connectToDevice(d, useAutoConnect: _autoReconnect, attemptGen: gen);
@@ -639,10 +638,8 @@ class HasioBleService extends ChangeNotifier {
       for (final r in results) {
         final advName = r.advertisementData.advName;
         final platformName = r.device.platformName;
-        if (advName == HasioUuids.watchDeviceName ||
-            platformName == HasioUuids.watchDeviceName ||
-            advName == HasioUuids.legacyWatchDeviceName ||
-            platformName == HasioUuids.legacyWatchDeviceName ||
+        if (HasioUuids.matchesWatchName(advName) ||
+            HasioUuids.matchesWatchName(platformName) ||
             (_savedDeviceId != null && r.device.remoteId.str == _savedDeviceId)) {
           found = true;
           await _scanSub?.cancel();

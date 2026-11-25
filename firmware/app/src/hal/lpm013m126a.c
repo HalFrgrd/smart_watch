@@ -5,7 +5,7 @@
  * JDI LPM013M126A 176x176 8-Color RGB Memory-In-Pixel (MIP) Display HAL Driver
  *
  * Verified against JDI LPM013M126A Specification Ver.02:
- *   - FPC1 Pin 1 (SCLK)     = P2.06 (SPIM00 @ 2.00 MHz max)
+ *   - FPC1 Pin 1 (SCLK)     = P2.06 (SPIM00 @ 3.05 MHz OC; datasheet max 2.00 MHz)
  *   - FPC1 Pin 2 (SI)       = P2.08 (SPIM00)
  *   - FPC1 Pin 3 (SCS)      = P2.10 (Active HIGH CS)
  *   - FPC1 Pin 4 (EXTCOMIN) = GND
@@ -38,9 +38,15 @@
 
 #define USER_NODE DT_PATH(zephyr_user)
 
-/* Compile-time proof that SPIM00 (128 MHz base, prescaler 4..126) accepts DTS freq */
-NRF_SPIM_FREQUENCY_STATIC_CHECK(NRF_SPIM00,
-				DT_PROP(DT_NODELABEL(lpm013m126a_spi), spi_max_frequency));
+/* Compile-time proof matching nrfx_spim.c spim_frequency_valid_check() for SPIM00 */
+#define LPM_SPI_FREQ_HZ  ((uint32_t)DT_PROP(DT_NODELABEL(lpm013m126a_spi), spi_max_frequency))
+#define LPM_SPI_BASE_HZ  ((uint32_t)NRF_SPIM_BASE_FREQUENCY_GET(NRF_SPIM00))
+#define LPM_SPI_PRESCALE ((uint32_t)NRF_SPIM_PRESCALER_CALCULATE(NRF_SPIM00, LPM_SPI_FREQ_HZ))
+BUILD_ASSERT(((LPM_SPI_BASE_HZ % LPM_SPI_FREQ_HZ) < LPM_SPI_PRESCALE) &&
+	     NRFX_IS_EVEN(LPM_SPI_PRESCALE) &&
+	     (LPM_SPI_PRESCALE >= NRF_SPIM_PRESCALER_MIN_GET(NRF_SPIM00)) &&
+	     (LPM_SPI_PRESCALE <= NRF_SPIM_PRESCALER_MAX_GET(NRF_SPIM00)),
+	     "lpm013m126a_spi spi-max-frequency is rejected by SPIM00 prescaler check");
 
 static const struct spi_dt_spec lcd_spi = SPI_DT_SPEC_GET(
 	DT_NODELABEL(lpm013m126a_spi),

@@ -2,8 +2,16 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 class HasioUuids {
-  static const String watchDeviceName = 'Hasio Rev13 Alpha';
+  static const String watchDeviceName = 'Hasio Rev13 A';
+  static const String prevWatchDeviceName = 'Hasio Rev13 Alpha';
   static const String legacyWatchDeviceName = 'SW-rev13';
+
+  static bool matchesWatchName(String? name) {
+    if (name == null || name.isEmpty) return false;
+    return name == watchDeviceName ||
+        name == prevWatchDeviceName ||
+        name == legacyWatchDeviceName;
+  }
 
   // Standard Bluetooth SIG Services
   static const String ctsService = '1805';

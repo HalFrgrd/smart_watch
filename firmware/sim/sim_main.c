@@ -230,13 +230,15 @@ static int run_headless_snap(const char *out_dir)
 			if (sim_fb_save_bmp(path, 3, false) == 0) {
 				printf("[SIM] Saved %s\n", path);
 			}
-			/* Press SW_1 Top-Right on Rain Radar to request fresh data + show spinner */
+			/* Press SW_1 Top-Right on Rain Radar to request fresh data + show spinner & white next-block bar */
 			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			sim_mocks_preview_radar_sync(56U);
 			cur_app->on_render(current_pwr_state());
 			snprintf(path, sizeof(path), "%s/01_weather_radar_sync.bmp", out_dir);
 			if (sim_fb_save_bmp(path, 3, false) == 0) {
 				printf("[SIM] Saved %s\n", path);
 			}
+			sim_mocks_finish_radar_sync();
 			/* Flip back to Stats mode */
 			dispatch_button(WATCH_BTN_SW2_TOP_LEFT, WATCH_INPUT_SHORT_PRESS);
 		}

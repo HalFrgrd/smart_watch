@@ -35,6 +35,8 @@ void sim_mocks_advance_minute(void);
 void sim_mocks_set_cube_drag_gyro(float gx_rads, float gy_rads, float gz_rads, bool dragging);
 void sim_mocks_toggle_cube_autospin(void);
 void sim_mocks_inject_bmi_event(void);
+void sim_mocks_preview_radar_sync(uint16_t loaded_rows);
+void sim_mocks_finish_radar_sync(void);
 
 /* SDL2 buzzer synthesizer (`sim_audio.c`) */
 void sim_audio_init(void);

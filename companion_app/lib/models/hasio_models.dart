@@ -289,6 +289,7 @@ class HasioClockErrorPoint {
   final DateTime timestamp;
   final double errorSec;
   final double? rttMs;
+  final double? uncertaintyMs;
   final bool? boundaryHit;
   final bool? committed;
 
@@ -296,6 +297,7 @@ class HasioClockErrorPoint {
     required this.timestamp,
     required this.errorSec,
     this.rttMs,
+    this.uncertaintyMs,
     this.boundaryHit,
     this.committed,
   });

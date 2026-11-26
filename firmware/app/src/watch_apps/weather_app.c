@@ -50,6 +50,8 @@ static bool wt_meta_valid;
 static bool wt_radar_valid;
 static bool wt_sync_requested;
 static bool wt_radar_sync_pending;
+static uint16_t wt_radar_next_row;
+static uint8_t wt_radar_chunk_rows = 2U;
 static int64_t wt_sync_req_ms;
 
 static int16_t wt_temp_x10;
@@ -99,6 +101,8 @@ void weather_app_clear(void)
 	wt_radar_valid = false;
 	wt_sync_requested = false;
 	wt_radar_sync_pending = false;
+	wt_radar_next_row = 0U;
+	wt_radar_chunk_rows = 2U;
 	wt_icon[0] = '\0';
 	wt_place[0] = '\0';
 	wt_summary_24h[0] = '\0';
@@ -110,6 +114,8 @@ static void request_weather_sync(void)
 {
 	wt_sync_requested = true;
 	wt_radar_sync_pending = true;
+	wt_radar_next_row = 0U;
+	wt_radar_chunk_rows = 2U;
 	wt_sync_req_ms = k_uptime_get();
 	ble_mgr_send_weather_cmd("SYNC");
 }
@@ -287,16 +293,23 @@ bool weather_app_handle_radar_chunk(const uint8_t *data, size_t len)
 		rows = WEATHER_RADAR_H - start_row;
 	}
 
+	if (start_row == 0U && !wt_radar_valid) {
+		memset(wt_radar_packed, 0x00, sizeof(wt_radar_packed));
+	}
+
 	for (size_t r = 0U; r < rows; r++) {
 		memcpy(wt_radar_packed[start_row + r],
 		       &data[4U + r * WEATHER_RADAR_ROW_BYTES],
 		       WEATHER_RADAR_ROW_BYTES);
 	}
 
+	wt_radar_valid = true;
+	wt_radar_chunk_rows = (uint8_t)CLAMP(rows, 1U, 16U);
+
 	if ((size_t)start_row + rows >= WEATHER_RADAR_H) {
 		uint32_t now_s = time_mgr_get_unix_sec();
 
-		wt_radar_valid = true;
+		wt_radar_next_row = WEATHER_RADAR_H;
 		if (wt_fetch_unix_s > wt_radar_unix_s) {
 			wt_radar_unix_s = wt_fetch_unix_s;
 		} else if (now_s > 1700000000U) {
@@ -309,7 +322,11 @@ bool weather_app_handle_radar_chunk(const uint8_t *data, size_t len)
 		wt_radar_sync_pending = false;
 		return true;
 	}
-	return false;
+
+	wt_radar_next_row = (uint16_t)(start_row + rows);
+	wt_radar_sync_pending = true;
+	wt_sync_req_ms = k_uptime_get();
+	return true;
 }
 
 void weather_app_load_demo_radar(const uint8_t *packed_4bpp, size_t len, uint32_t fetch_unix_s)
@@ -324,6 +341,7 @@ void weather_app_load_demo_radar(const uint8_t *packed_4bpp, size_t len, uint32_
 	}
 	wt_radar_valid = true;
 	wt_radar_sync_pending = false;
+	wt_radar_next_row = WEATHER_RADAR_H;
 }
 
 /* =========================================================================
@@ -871,6 +889,16 @@ static void render_radar_view(void)
 			lpm_fb_set_pixel((uint16_t)(xb * 2U), y, (uint8_t)(byte & 0x07U));
 			lpm_fb_set_pixel((uint16_t)(xb * 2U + 1U), y, (uint8_t)((byte >> 4U) & 0x07U));
 		}
+	}
+
+	/* While loading a new radar frame, highlight the next block to be loaded in white */
+	if (is_sync_in_flight(true) && wt_radar_next_row < WEATHER_RADAR_H) {
+		uint16_t blk_h = (wt_radar_chunk_rows > 0U) ? wt_radar_chunk_rows : 2U;
+
+		if ((uint16_t)(wt_radar_next_row + blk_h) > WEATHER_RADAR_H) {
+			blk_h = (uint16_t)(WEATHER_RADAR_H - wt_radar_next_row);
+		}
+		gfx_fill_rect(0U, wt_radar_next_row, WEATHER_RADAR_W, blk_h, LPM_WHITE);
 	}
 
 	/* Bottom-left Inky-Frame-style timestamp + data age/spinner pill bordering y = 175 */

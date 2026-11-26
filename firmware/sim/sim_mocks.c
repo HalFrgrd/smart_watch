@@ -288,9 +288,44 @@ void ble_mgr_send_media_cmd(const char *action)
 	printf("[SIM][BLE] Media command -> Phone: %s\n", (action != NULL) ? action : "");
 }
 
+static bool sim_radar_tx_active;
+static uint16_t sim_radar_tx_row;
+static int64_t sim_last_radar_chunk_ms;
+
 void ble_mgr_send_weather_cmd(const char *action)
 {
 	printf("[SIM][BLE] Weather command -> Phone: %s\n", (action != NULL) ? action : "");
+	if (action != NULL && strcmp(action, "SYNC") == 0) {
+		sim_radar_tx_active = true;
+		sim_radar_tx_row = 0U;
+		sim_last_radar_chunk_ms = k_uptime_get();
+	}
+}
+
+void sim_mocks_preview_radar_sync(uint16_t loaded_rows)
+{
+	for (uint16_t r = 0U; r + 2U <= loaded_rows && r + 2U <= WEATHER_RADAR_H;
+	     r = (uint16_t)(r + 2U)) {
+		uint8_t pkt[4U + 2U * WEATHER_RADAR_ROW_BYTES];
+
+		pkt[0] = 'R';
+		pkt[1] = 'A';
+		pkt[2] = 'D';
+		pkt[3] = (uint8_t)r;
+		memcpy(&pkt[4],
+		       &sim_weather_radar_4bpp[r * WEATHER_RADAR_ROW_BYTES],
+		       2U * WEATHER_RADAR_ROW_BYTES);
+		(void)weather_app_handle_radar_chunk(pkt, sizeof(pkt));
+	}
+	sim_radar_tx_row = loaded_rows;
+}
+
+void sim_mocks_finish_radar_sync(void)
+{
+	sim_radar_tx_active = false;
+	sim_radar_tx_row = 0U;
+	weather_app_load_demo_radar(
+		sim_weather_radar_4bpp, sizeof(sim_weather_radar_4bpp), 1795467435U);
 }
 
 const char *ble_mgr_state_short_str(enum watch_ble_state state)
@@ -1308,6 +1343,27 @@ void sim_mocks_tick(void)
 
 		buf.sensor = sim_sensor;
 		sim_notify_event(WATCH_EVT_SENSOR, &buf);
+	}
+	if (sim_radar_tx_active && (now_ms - sim_last_radar_chunk_ms) >= 35LL) {
+		sim_last_radar_chunk_ms = now_ms;
+		uint8_t pkt[4U + 2U * WEATHER_RADAR_ROW_BYTES];
+		uint16_t rows = (sim_radar_tx_row + 2U <= WEATHER_RADAR_H)
+			? 2U
+			: (uint16_t)(WEATHER_RADAR_H - sim_radar_tx_row);
+
+		pkt[0] = 'R';
+		pkt[1] = 'A';
+		pkt[2] = 'D';
+		pkt[3] = (uint8_t)sim_radar_tx_row;
+		memcpy(&pkt[4],
+		       &sim_weather_radar_4bpp[sim_radar_tx_row * WEATHER_RADAR_ROW_BYTES],
+		       rows * WEATHER_RADAR_ROW_BYTES);
+		(void)weather_app_handle_radar_chunk(pkt, 4U + rows * WEATHER_RADAR_ROW_BYTES);
+		sim_radar_tx_row = (uint16_t)(sim_radar_tx_row + rows);
+		if (sim_radar_tx_row >= WEATHER_RADAR_H) {
+			sim_radar_tx_active = false;
+		}
+		emit_time(false);
 	}
 }
 

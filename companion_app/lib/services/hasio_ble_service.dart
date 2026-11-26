@@ -32,6 +32,8 @@ class HasioBleService extends ChangeNotifier {
   static const String _prefKeyLogReceivedTimes = 'hasio_log_received_ms_v1';
   static const String _prefKeyClockErrorHistory = 'hasio_clock_error_hist_v2';
   static const String _prefKeyAutoSyncClock = 'hasio_auto_sync_clock_v1';
+  static const String _prefKeyAutoMeasureMin = 'hasio_auto_measure_min_v1';
+  static const String _prefKeyAutoSyncMin = 'hasio_auto_sync_min_v1';
   static const String _prefKeyEnabledNotifApps = 'hasio_enabled_notif_apps';
   static const String _prefKeySeenNotifApps = 'hasio_seen_notif_apps';
   static const String _prefKeyQuietEnabled = 'hasio_quiet_enabled';
@@ -59,9 +61,14 @@ class HasioBleService extends ChangeNotifier {
   DateTime? _lastClockMeasuredAt;
   double? _lastClockErrorSec;
   double? _lastClockRttMs;
+  double? _lastClockUncertaintyMs;
   bool? _lastClockBoundaryHit;
   double? _lastClockConnIntervalMs;
   bool _autoSyncClock = true;
+  int _autoMeasureMinutes = 15; // 5, 15, 60, 360, or 0 (never)
+  int _autoSyncMinutes = 60; // 5, 15, 60, 360, or 0 (never)
+  Timer? _autoMeasureTimer;
+  Timer? _autoSyncTimer;
   HasioTimeSyncState _timeSyncState = HasioTimeSyncState.idle;
   int _timeSyncSessionSeq = 0;
   StreamController<Uint8List>? _tsyncNotifyCtrl;
@@ -144,9 +151,12 @@ class HasioBleService extends ChangeNotifier {
   DateTime? get lastClockMeasuredAt => _lastClockMeasuredAt;
   double? get lastClockErrorSec => _lastClockErrorSec;
   double? get lastClockRttMs => _lastClockRttMs;
+  double? get lastClockUncertaintyMs => _lastClockUncertaintyMs;
   bool? get lastClockBoundaryHit => _lastClockBoundaryHit;
   double? get lastClockConnIntervalMs => _lastClockConnIntervalMs;
   bool get autoSyncClock => _autoSyncClock;
+  int get autoMeasureMinutes => _autoMeasureMinutes;
+  int get autoSyncMinutes => _autoSyncMinutes;
   HasioTimeSyncState get timeSyncState => _timeSyncState;
   bool get timeSyncInFlight =>
       _ctsSyncInFlight || _timeSyncState != HasioTimeSyncState.idle;
@@ -331,6 +341,9 @@ class HasioBleService extends ChangeNotifier {
     _quietEndMinutes = (prefs.getInt(_prefKeyQuietEndMin) ?? (7 * 60)) % 1440;
     _periodicSyncMinutes = prefs.getInt(_prefKeyPeriodicSyncMin) ?? 15;
     _autoSyncClock = prefs.getBool(_prefKeyAutoSyncClock) ?? true;
+    _autoMeasureMinutes = prefs.getInt(_prefKeyAutoMeasureMin) ?? 15;
+    _autoSyncMinutes =
+        prefs.getInt(_prefKeyAutoSyncMin) ?? (_autoSyncClock ? 60 : 0);
     _seenNotifApps
       ..clear()
       ..addAll(prefs.getStringList(_prefKeySeenNotifApps) ?? const []);
@@ -387,10 +400,14 @@ class HasioBleService extends ChangeNotifier {
                 final comm = (item.length >= 5 && item[4] is num)
                     ? ((item[4] as num).toInt() != 0)
                     : null;
+                final uncUs = (item.length >= 6 && item[5] is num)
+                    ? (item[5] as num).toDouble()
+                    : null;
                 final pt = HasioClockErrorPoint(
                   timestamp: ts,
                   errorSec: errUs / 1000000.0,
                   rttMs: rttUs != null ? (rttUs / 1000.0) : null,
+                  uncertaintyMs: uncUs != null ? (uncUs / 1000.0) : null,
                   boundaryHit: bHit,
                   committed: comm,
                 );
@@ -404,13 +421,14 @@ class HasioBleService extends ChangeNotifier {
       } catch (_) {}
     }
 
-      if (_clockErrorHistory.isNotEmpty) {
-        final lastPt = _clockErrorHistory.last;
-        _lastClockMeasuredAt = lastPt.timestamp;
-        _lastClockErrorSec = lastPt.errorSec;
-        _lastClockRttMs = lastPt.rttMs;
-        _lastClockBoundaryHit = lastPt.boundaryHit;
-      }
+    if (_clockErrorHistory.isNotEmpty) {
+      final lastPt = _clockErrorHistory.last;
+      _lastClockMeasuredAt = lastPt.timestamp;
+      _lastClockErrorSec = lastPt.errorSec;
+      _lastClockRttMs = lastPt.rttMs;
+      _lastClockUncertaintyMs = lastPt.uncertaintyMs;
+      _lastClockBoundaryHit = lastPt.boundaryHit;
+    }
 
     _log('BLE', 'Hasio Companion initialized (${_logRecords.length} cached log records).');
 
@@ -829,6 +847,10 @@ class HasioBleService extends ChangeNotifier {
 
         _periodicSyncTimer?.cancel();
         _periodicSyncTimer = null;
+        _autoMeasureTimer?.cancel();
+        _autoMeasureTimer = null;
+        _autoSyncTimer?.cancel();
+        _autoSyncTimer = null;
         _rssiPollTimer?.cancel();
         _rssiPollTimer = null;
         _curRssiDbm = null;
@@ -947,6 +969,10 @@ class HasioBleService extends ChangeNotifier {
     _connectInFlight = false;
     _periodicSyncTimer?.cancel();
     _periodicSyncTimer = null;
+    _autoMeasureTimer?.cancel();
+    _autoMeasureTimer = null;
+    _autoSyncTimer?.cancel();
+    _autoSyncTimer = null;
     _rssiPollTimer?.cancel();
     _rssiPollTimer = null;
     _curRssiDbm = null;
@@ -1094,7 +1120,11 @@ class HasioBleService extends ChangeNotifier {
         });
         await _hasioTimeSyncChar!.setNotifyValue(true);
         _log('BLE', 'Subscribed to Hasio Precision Time Sync (4F05) notifications');
-        await runPrecisionTimeSync(commit: _autoSyncClock);
+        if (_autoSyncMinutes > 0) {
+          await runPrecisionTimeSync(commit: true);
+        } else if (_autoMeasureMinutes > 0) {
+          await runPrecisionTimeSync(commit: false);
+        }
       }
 
       await syncQuietHoursToWatch();
@@ -1134,8 +1164,9 @@ class HasioBleService extends ChangeNotifier {
         } catch (_) {}
       });
 
-      // 6. Periodic auto-sync (CTS clock + incremental flash logs + weather) while connected
+      // 6. Periodic auto-sync (flash logs + weather + independent clock measure/sync timers)
       _reschedulePeriodicSyncTimer();
+      _rescheduleClockTimers();
       _gattSetupCompletedThisConn = true;
     } catch (e) {
       _log('ERR', 'GATT setup error: $e');
@@ -1169,6 +1200,7 @@ class HasioBleService extends ChangeNotifier {
               p.rttMs != null ? (p.rttMs! * 1000.0).round() : null,
               (p.boundaryHit == true) ? 1 : 0,
               (p.committed == true) ? 1 : 0,
+              p.uncertaintyMs != null ? (p.uncertaintyMs! * 1000.0).round() : null,
             ])
         .toList();
     await prefs.setString(_prefKeyClockErrorHistory, jsonEncode(encoded));
@@ -1335,15 +1367,65 @@ class HasioBleService extends ChangeNotifier {
     await prefs.setString(_prefKeyLogReceivedTimes, jsonEncode(_logReceivedAtMs));
   }
 
-  Future<void> setAutoSyncClock(bool value) async {
-    _autoSyncClock = value;
+  static String _formatScheduleMinutes(int min) {
+    if (min <= 0) return 'Never';
+    if (min < 60) return 'every $min min';
+    if (min == 60) return 'hourly';
+    return 'every ${min ~/ 60} hours';
+  }
+
+  void _rescheduleClockTimers() {
+    _autoMeasureTimer?.cancel();
+    _autoMeasureTimer = null;
+    _autoSyncTimer?.cancel();
+    _autoSyncTimer = null;
+    if (!isConnected) return;
+
+    if (_autoMeasureMinutes > 0) {
+      _autoMeasureTimer = Timer.periodic(
+        Duration(minutes: _autoMeasureMinutes),
+        (_) async {
+          if (!isConnected || timeSyncInFlight) return;
+          _log('CTS', 'Running scheduled auto-measure (${_formatScheduleMinutes(_autoMeasureMinutes)})...');
+          await runPrecisionTimeSync(commit: false);
+        },
+      );
+    }
+
+    if (_autoSyncMinutes > 0) {
+      _autoSyncTimer = Timer.periodic(
+        Duration(minutes: _autoSyncMinutes),
+        (_) async {
+          if (!isConnected || timeSyncInFlight) return;
+          _log('CTS', 'Running scheduled auto-sync (${_formatScheduleMinutes(_autoSyncMinutes)})...');
+          await runPrecisionTimeSync(commit: true);
+        },
+      );
+    }
+  }
+
+  Future<void> setAutoMeasureMinutes(int minutes) async {
+    _autoMeasureMinutes = minutes;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_prefKeyAutoSyncClock, value);
-    _log(
-      'CTS',
-      'Auto-Sync Clock set to ${value ? "ENABLED (periodic syncs step clock)" : "MEASURE ONLY (periodic syncs log drift without stepping clock)"}',
-    );
+    await prefs.setInt(_prefKeyAutoMeasureMin, minutes);
+    _rescheduleClockTimers();
+    _log('CTS', 'Auto-Measure set to ${_formatScheduleMinutes(minutes)}');
     notifyListeners();
+  }
+
+  Future<void> setAutoSyncMinutes(int minutes) async {
+    _autoSyncMinutes = minutes;
+    _autoSyncClock = minutes > 0;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_prefKeyAutoSyncMin, minutes);
+    await prefs.setBool(_prefKeyAutoSyncClock, _autoSyncClock);
+    _rescheduleClockTimers();
+    _log('CTS', 'Auto-Sync set to ${_formatScheduleMinutes(minutes)}');
+    notifyListeners();
+  }
+
+  Future<void> setAutoSyncClock(bool value) async {
+    await setAutoSyncMinutes(value ? 60 : 0);
   }
 
   Future<void> measureClockOffsetOnly() async {
@@ -1385,6 +1467,7 @@ class HasioBleService extends ChangeNotifier {
         bool clockUnset,
         int deltaUs,
         int rttUs,
+        int uncertaintyUs,
         int ciUs,
       })? bestSample;
 
@@ -1475,9 +1558,11 @@ class HasioBleService extends ChangeNotifier {
           }
         });
 
+        final probeSentTxUs = List<int>.filled(probeCount, 0);
         for (int seq = 0; seq < probeCount; seq++) {
           if (reportCompleter.isCompleted) break;
           final probeStartUs = nowUtcUs();
+          probeSentTxUs[seq] = probeStartUs;
           final pkt = Uint8List(11);
           final bd = ByteData.sublistView(pkt);
           pkt[0] = 0x02;
@@ -1533,6 +1618,27 @@ class HasioBleService extends ChangeNotifier {
             : (rttUs ~/ 2);
         final deltaUs = (phoneT1Us + estDownlinkUs) - watchT2UtcUs;
 
+        // Compute physical 1-sigma uncertainty (us) combining:
+        //  1. Probe cutoff step half-width: (t1[bestSeq+1] - t1[bestSeq]) / 2
+        //  2. Downlink/RTT path asymmetry bound around baseline 16 ms HCI floor
+        int stepGapUs = targetSpacingUs;
+        if (boundaryHit &&
+            bestSeq + 1 < probeCount &&
+            probeSentTxUs[bestSeq + 1] > probeSentTxUs[bestSeq] &&
+            probeSentTxUs[bestSeq] > 0) {
+          stepGapUs = (probeSentTxUs[bestSeq + 1] - probeSentTxUs[bestSeq])
+              .clamp(1000, 25000);
+        }
+        final int uncertaintyUs;
+        if (boundaryHit) {
+          final halfStepUs = stepGapUs / 2.0;
+          final asymUs = ((rttUs - 16000).abs() / 4.0).clamp(800.0, 6000.0);
+          uncertaintyUs =
+              math.sqrt(halfStepUs * halfStepUs + asymUs * asymUs).round();
+        } else {
+          uncertaintyUs = (ciUs ~/ 2).clamp(5000, 100000);
+        }
+
         final sample = (
           sessionId: sessionId,
           bestSeq: bestSeq,
@@ -1540,6 +1646,7 @@ class HasioBleService extends ChangeNotifier {
           clockUnset: clockUnset,
           deltaUs: deltaUs,
           rttUs: rttUs,
+          uncertaintyUs: uncertaintyUs,
           ciUs: ciUs,
         );
 
@@ -1553,7 +1660,7 @@ class HasioBleService extends ChangeNotifier {
         _log(
           'CTS',
           'Attempt ${attempt + 1}: probe #$bestSeq (${boundaryHit ? "boundary lock" : "no gap"}) · '
-          'offset=${(-deltaUs / 1000.0).toStringAsFixed(2)} ms · '
+          'offset=${(-deltaUs / 1000.0).toStringAsFixed(2)} ± ${(uncertaintyUs / 1000.0).toStringAsFixed(2)} ms · '
           'RTT=${(rttUs / 1000.0).toStringAsFixed(2)} ms · '
           'CI=${(ciUs / 1000.0).toStringAsFixed(2)} ms',
         );
@@ -1571,6 +1678,7 @@ class HasioBleService extends ChangeNotifier {
       final measuredAt = DateTime.now();
       final errorSec = -bestSample.deltaUs / 1000000.0;
       final rttMs = bestSample.rttUs / 1000.0;
+      final uncertaintyMs = bestSample.uncertaintyUs / 1000.0;
       final isCleanSample = bestSample.boundaryHit && rttMs <= 32.0;
       final shouldCommit =
           (commit && isCleanSample) || bestSample.clockUnset;
@@ -1578,6 +1686,7 @@ class HasioBleService extends ChangeNotifier {
       _lastClockMeasuredAt = measuredAt;
       _lastClockErrorSec = errorSec;
       _lastClockRttMs = rttMs;
+      _lastClockUncertaintyMs = uncertaintyMs;
       _lastClockBoundaryHit = bestSample.boundaryHit;
       _lastClockConnIntervalMs = bestSample.ciUs / 1000.0;
 
@@ -1591,6 +1700,7 @@ class HasioBleService extends ChangeNotifier {
             timestamp: measuredAt,
             errorSec: errorSec,
             rttMs: rttMs,
+            uncertaintyMs: uncertaintyMs,
             boundaryHit: bestSample.boundaryHit,
             committed: shouldCommit,
           ),
@@ -2108,9 +2218,8 @@ class HasioBleService extends ChangeNotifier {
         if (!isConnected) return;
         _log(
           'SYNC',
-          'Running scheduled $_periodicSyncMinutes-minute periodic time & flash log sync...',
+          'Running scheduled $_periodicSyncMinutes-minute periodic flash log & weather sync...',
         );
-        await runPrecisionTimeSync(commit: _autoSyncClock);
         if (!_syncInProgress) {
           await syncLogsIncremental();
         }

@@ -236,11 +236,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
-  String _formatClockOffsetVal(double errSec) {
+  static const List<({int minutes, String label})> _clockScheduleOptions = [
+    (minutes: 5, label: '5 min'),
+    (minutes: 15, label: '15 min'),
+    (minutes: 60, label: 'Hourly'),
+    (minutes: 360, label: '6 Hourly'),
+    (minutes: 0, label: 'Never'),
+  ];
+
+  String _formatClockOffsetVal(double errSec, {double? uncertaintyMs}) {
     final absMs = errSec.abs() * 1000.0;
     final sign = errSec > 0.00005 ? '+' : (errSec < -0.00005 ? '-' : '');
+    final uncSuffix = (uncertaintyMs != null && absMs < 1000.0)
+        ? ' ±${uncertaintyMs.toStringAsFixed(1)}'
+        : '';
     if (absMs < 1000.0) {
-      return '$sign${absMs.toStringAsFixed(1)} ms';
+      return '$sign${absMs.toStringAsFixed(1)}$uncSuffix ms';
     }
     if (errSec.abs() < 10.0) {
       return '$sign${errSec.abs().toStringAsFixed(2)} s';
@@ -257,6 +268,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ble.clockErrorHistory.isNotEmpty ? ble.clockErrorHistory.last : null;
     final displayErrSec = ble.lastClockErrorSec ?? lastPt?.errorSec;
     final rttMs = ble.lastClockRttMs ?? lastPt?.rttMs;
+    final uncMs = ble.lastClockUncertaintyMs ?? lastPt?.uncertaintyMs;
     final bHit = ble.lastClockBoundaryHit ?? lastPt?.boundaryHit;
     final ciMs = ble.lastClockConnIntervalMs ??
         ((live != null && live.connIntervalMs > 0)
@@ -266,7 +278,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     String errStr = '--';
     Color errColor = WatchTheme.textPrimary;
     if (displayErrSec != null) {
-      errStr = _formatClockOffsetVal(displayErrSec);
+      errStr = _formatClockOffsetVal(displayErrSec, uncertaintyMs: uncMs);
       if (displayErrSec.abs() > 0.5) {
         errColor = WatchTheme.alertRed;
       } else if (displayErrSec.abs() <= 0.015) {
@@ -296,6 +308,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
             '${bHit != null ? (bHit ? " · Boundary lock" : " · Single-CI") : ""}',
     };
 
+    final validMeasureVal = _clockScheduleOptions
+            .any((o) => o.minutes == ble.autoMeasureMinutes)
+        ? ble.autoMeasureMinutes
+        : 15;
+    final validSyncVal =
+        _clockScheduleOptions.any((o) => o.minutes == ble.autoSyncMinutes)
+            ? ble.autoSyncMinutes
+            : 60;
+
     return SettingsGroupCard(
       child: Column(
         children: [
@@ -324,8 +345,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed:
-                        (!ble.isConnected || busy) ? null : ble.measureClockOffsetOnly,
+                    onPressed: (!ble.isConnected || busy)
+                        ? null
+                        : ble.measureClockOffsetOnly,
                     icon: const Icon(Icons.straighten, size: 17),
                     label: const Text('Measure'),
                   ),
@@ -348,19 +370,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: Row(
               children: [
                 Expanded(
+                  flex: 4,
                   child: _buildSubMetric(
-                    'Clock Offset',
+                    'Clock Offset (±1σ)',
                     errStr,
                     valueColor: errColor,
                   ),
                 ),
                 Expanded(
+                  flex: 3,
                   child: _buildSubMetric(
                     'Round-Trip (RTT)',
                     rttStr,
                   ),
                 ),
                 Expanded(
+                  flex: 3,
                   child: _buildSubMetric('Last Checked', sinceCheckStr),
                 ),
               ],
@@ -383,19 +408,65 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ),
           const Divider(indent: 18, endIndent: 18),
-          SwitchListTile(
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 18,
-              vertical: 0,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: DropdownButtonFormField<int>(
+                    value: validMeasureVal,
+                    decoration: InputDecoration(
+                      labelText: 'Auto-Measure',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                    ),
+                    items: _clockScheduleOptions
+                        .map(
+                          (o) => DropdownMenuItem<int>(
+                            value: o.minutes,
+                            child: Text(o.label),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) ble.setAutoMeasureMinutes(v);
+                    },
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: DropdownButtonFormField<int>(
+                    value: validSyncVal,
+                    decoration: InputDecoration(
+                      labelText: 'Auto-Sync',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                    ),
+                    items: _clockScheduleOptions
+                        .map(
+                          (o) => DropdownMenuItem<int>(
+                            value: o.minutes,
+                            child: Text(o.label),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) ble.setAutoSyncMinutes(v);
+                    },
+                  ),
+                ),
+              ],
             ),
-            title: const Text('Auto-Sync Clock'),
-            subtitle: Text(
-              ble.autoSyncClock
-                  ? 'Periodic syncs measure offset and correct watch clock'
-                  : 'Measure-only mode: plots raw crystal drift without fixing clock',
-            ),
-            value: ble.autoSyncClock,
-            onChanged: ble.setAutoSyncClock,
           ),
         ],
       ),
@@ -1121,48 +1192,31 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return 43200 * 1000.0;
   }
 
-  double _pickClockErrYInterval(double yRange) {
-    const steps = <double>[
-      0.001,
-      0.002,
-      0.005,
-      0.01,
-      0.02,
-      0.05,
-      0.1,
-      0.2,
-      0.5,
-      1.0,
-      2.0,
-      5.0,
-      10.0,
-      20.0,
-      30.0,
-      60.0,
-    ];
-    for (final s in steps) {
-      if ((yRange / s) <= 4.5) {
-        return s;
-      }
+  /// Signed logarithmic transform (piecewise linear inside ±1 ms, exact log10 decades outside):
+  ///   0 -> 0 ms, ±1 -> ±1 ms, ±2 -> ±10 ms, ±3 -> ±100 ms, ±4 -> ±1 s, ±5 -> ±10 s
+  double _clockErrSecToLogY(double errSec) {
+    final ms = errSec * 1000.0;
+    if (ms.abs() <= 1.0) {
+      return ms;
     }
-    return (yRange / 4.0).clamp(1.0, 3600.0);
+    final log10Val = math.log(ms.abs()) / math.ln10;
+    return ms.sign * (1.0 + log10Val);
   }
 
-  String _formatSignedSec(double val, int decimals, {bool useMs = false}) {
-    if (useMs) {
-      final ms = val * 1000.0;
-      final msDec = decimals >= 3 ? 1 : 0;
-      if (ms.abs() < 0.05) {
-        return '${0.0.toStringAsFixed(msDec)}ms';
-      }
-      final sign = ms > 0 ? '+' : '';
-      return '$sign${ms.toStringAsFixed(msDec)}ms';
-    }
-    if (val.abs() < 0.0005) {
-      return '${0.0.toStringAsFixed(decimals)}s';
-    }
-    final sign = val > 0 ? '+' : '';
-    return '$sign${val.toStringAsFixed(decimals)}s';
+  String _formatLogYTick(double logY) {
+    final k = logY.round();
+    if ((logY - k).abs() > 0.08) return '';
+    if (k == 0) return '0';
+    final sign = k > 0 ? '+' : '-';
+    return switch (k.abs()) {
+      1 => '${sign}1ms',
+      2 => '${sign}10ms',
+      3 => '${sign}100ms',
+      4 => '${sign}1s',
+      5 => '${sign}10s',
+      6 => '${sign}100s',
+      _ => '$sign${math.pow(10, k.abs() - 1)}ms',
+    };
   }
 
   Widget _buildInlineClockErrorChart(BuildContext context) {
@@ -1174,26 +1228,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final spanMs = maxX - minX;
     final xInterval = _pickClockErrTimeIntervalMs(spanMs);
 
-    double rawMin = pts.first.errorSec;
-    double rawMax = pts.first.errorSec;
+    double rawMinSec = pts.first.errorSec;
+    double rawMaxSec = pts.first.errorSec;
+    double maxAbsLogY = 2.0; // Always show at least ±10 ms decade on log scale
     for (final p in pts) {
-      if (p.errorSec < rawMin) rawMin = p.errorSec;
-      if (p.errorSec > rawMax) rawMax = p.errorSec;
+      if (p.errorSec < rawMinSec) rawMinSec = p.errorSec;
+      if (p.errorSec > rawMaxSec) rawMaxSec = p.errorSec;
+      final ly = _clockErrSecToLogY(p.errorSec).abs();
+      if (ly > maxAbsLogY) maxAbsLogY = ly;
     }
 
-    // Always include 0.0 s in range so drift polarity (+fast / -slow) is clear
-    final boundMin = math.min(0.0, rawMin);
-    final boundMax = math.max(0.0, rawMax);
-    final halfSpan = math.max(0.004, (boundMax - boundMin) * 0.5);
-    final pad = math.max(0.002, halfSpan * 0.35);
-    final minY = boundMin - pad;
-    final maxY = boundMax + pad;
-    final yInterval = _pickClockErrYInterval(maxY - minY);
-    final useMsAxis = (maxY - minY) < 1.0;
-    final yDecimals = yInterval < 0.01
-        ? 3
-        : (yInterval < 0.1 ? 2 : (yInterval < 1.0 ? 1 : 0));
+    final topDecade = (maxAbsLogY.ceil()).clamp(2, 6).toDouble();
+    final minY = -topDecade - 0.25;
+    final maxY = topDecade + 0.25;
+    const double yInterval = 1.0;
     final showSecondsOnX = spanMs < 5 * 60 * 1000.0;
+    final syncPts = pts.where((p) => p.committed == true).toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1202,13 +1252,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              useMsAxis
-                  ? 'Clock Offset Over Time (ms)'
-                  : 'Clock Offset Over Time (s)',
+              'Clock Offset Over Time (log scale)',
               style: WatchTheme.label(fontSize: 13.5),
             ),
             Text(
-              '${_formatSignedSec(rawMin, yDecimals, useMs: useMsAxis)} .. ${_formatSignedSec(rawMax, yDecimals, useMs: useMsAxis)}',
+              '${_formatClockOffsetVal(rawMinSec)} .. ${_formatClockOffsetVal(rawMaxSec)}',
               style: WatchTheme.monoMicro(
                 fontSize: 12.5,
                 color: WatchTheme.textMuted,
@@ -1216,9 +1264,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ],
         ),
+        if (syncPts.isNotEmpty) ...[
+          const SizedBox(height: 3),
+          Row(
+            children: [
+              Container(
+                width: 10,
+                height: 2,
+                color: WatchTheme.accentAmber,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'Vertical dashed lines = Clock Sync (${syncPts.length})',
+                style: WatchTheme.monoMicro(
+                  fontSize: 11.5,
+                  color: WatchTheme.textMuted,
+                ),
+              ),
+            ],
+          ),
+        ],
         const SizedBox(height: 8),
         SizedBox(
-          height: 152,
+          height: 164,
           child: Padding(
             padding: const EdgeInsets.only(right: 12, top: 4, bottom: 4),
             child: LineChart(
@@ -1237,6 +1305,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       strokeWidth: 1,
                       dashArray: [4, 4],
                     ),
+                  ],
+                  verticalLines: [
+                    for (final sp in syncPts)
+                      VerticalLine(
+                        x: sp.timestamp.millisecondsSinceEpoch.toDouble(),
+                        color: WatchTheme.accentAmber.withValues(alpha: 0.8),
+                        strokeWidth: 1.4,
+                        dashArray: [3, 3],
+                      ),
                   ],
                 ),
                 lineTouchData: LineTouchData(
@@ -1288,8 +1365,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       final rttSuffix = pt.rttMs != null
                           ? ' · RTT ${pt.rttMs!.toStringAsFixed(1)}ms'
                           : '';
+                      final syncSuffix = pt.committed == true ? ' · SYNC' : '';
                       return LineTooltipItem(
-                        '${_formatClockOffsetVal(s.y)}\n',
+                        '${_formatClockOffsetVal(pt.errorSec, uncertaintyMs: pt.uncertaintyMs)}\n',
                         const TextStyle(
                           color: WatchTheme.plotBlue,
                           fontWeight: FontWeight.w700,
@@ -1297,7 +1375,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         ),
                         children: [
                           TextSpan(
-                            text: '$timeStr$rttSuffix',
+                            text: '$timeStr$rttSuffix$syncSuffix',
                             style: const TextStyle(
                               color: WatchTheme.textMuted,
                               fontWeight: FontWeight.w500,
@@ -1334,13 +1412,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   leftTitles: AxisTitles(
                     sideTitles: SideTitles(
                       showTitles: true,
-                      reservedSize: 48,
+                      reservedSize: 52,
                       interval: yInterval,
                       minIncluded: false,
                       maxIncluded: false,
                       getTitlesWidget: (val, meta) {
+                        final label = _formatLogYTick(val);
+                        if (label.isEmpty) return const SizedBox.shrink();
                         return Text(
-                          _formatSignedSec(val, yDecimals, useMs: useMsAxis),
+                          label,
                           style: WatchTheme.monoMicro(fontSize: 11.5),
                         );
                       },
@@ -1382,13 +1462,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       for (final p in pts)
                         FlSpot(
                           p.timestamp.millisecondsSinceEpoch.toDouble(),
-                          p.errorSec,
+                          _clockErrSecToLogY(p.errorSec),
                         ),
                     ],
                     isCurved: false,
                     color: WatchTheme.plotBlue,
                     barWidth: 2.2,
-                    dotData: FlDotData(show: pts.length <= 20),
+                    dotData: FlDotData(show: pts.length <= 24),
                     belowBarData: BarAreaData(show: false),
                   ),
                 ],

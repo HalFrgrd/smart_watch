@@ -40,6 +40,9 @@ class HasioBleService extends ChangeNotifier {
   static const String _prefKeyQuietStartMin = 'hasio_quiet_start_min';
   static const String _prefKeyQuietEndMin = 'hasio_quiet_end_min';
   static const String _prefKeyPeriodicSyncMin = 'hasio_periodic_sync_min';
+  static const String _prefKeyPersistedDebugLogs = 'hasio_persisted_debug_logs_v1';
+  static const Duration _debugLogMaxAge = Duration(days: 7);
+  static const int _debugLogMaxEntries = 4000;
   static const double batteryNominalCapacityMah = 180.0;
   static const MethodChannel _notifChannel =
       MethodChannel('com.hasio.hasio_companion/notifications');
@@ -113,6 +116,7 @@ class HasioBleService extends ChangeNotifier {
   Timer? _syncSuccessTimer;
   Timer? _periodicSyncTimer;
   Timer? _rssiPollTimer;
+  Timer? _debugLogSaveTimer;
   HasioTune _selectedFindTune = HasioTune.maxLoud4k;
   int _lastSentArtHash = 0;
   int _artTxGeneration = 0;
@@ -430,7 +434,15 @@ class HasioBleService extends ChangeNotifier {
       _lastClockBoundaryHit = lastPt.boundaryHit;
     }
 
-    _log('BLE', 'Hasio Companion initialized (${_logRecords.length} cached log records).');
+    _loadPersistedDebugLogs(prefs);
+
+    _log(
+      'BLE',
+      '--- App Session Started (savedDeviceId=${_savedDeviceId ?? "none"}, '
+      'autoReconnect=$_autoReconnect, cachedTelemetry=${_logRecords.length}, '
+      'loadedConsoleLogs=${_debugLogs.length}) ---',
+      flushImmediate: true,
+    );
 
     if (_autoReconnect) {
       unawaited(startScanOrAutoConnect());
@@ -453,6 +465,10 @@ class HasioBleService extends ChangeNotifier {
         const Duration(seconds: 3),
         onTimeout: () => <BluetoothDevice>[],
       );
+      final sysSummary = sysDevs.isEmpty
+          ? 'none'
+          : sysDevs.map((d) => '${d.remoteId.str}("${d.platformName}")').join(', ');
+      _log('BLE', 'Startup OS connection check (autoReconnect=false): systemDevices=[$sysSummary]');
       for (final d in sysDevs) {
         if (HasioUuids.matchesWatchName(d.platformName) ||
             (_savedDeviceId != null && d.remoteId.str == _savedDeviceId)) {
@@ -464,7 +480,9 @@ class HasioBleService extends ChangeNotifier {
           return;
         }
       }
-    } catch (_) {}
+    } catch (e) {
+      _log('ERR', 'Startup OS connection check failed: $e');
+    }
   }
 
   Future<dynamic> _onNativeNotifCall(MethodCall call) async {
@@ -710,9 +728,21 @@ class HasioBleService extends ChangeNotifier {
     return true;
   }
 
+  static String _formatDisconnectReason(DisconnectReason? r) {
+    if (r == null) return 'none';
+    return 'platform=${r.platform}, code=${r.code}, desc="${r.description}"';
+  }
+
   Future<void> startScanOrAutoConnect() async {
     if (!await _ensurePermissions()) return;
-    if (_connectInFlight || isConnected || isConnecting) return;
+    if (_connectInFlight || isConnected || isConnecting) {
+      _log(
+        'BLE',
+        'startScanOrAutoConnect skipped (connectInFlight=$_connectInFlight, '
+        'isConnected=$isConnected, isConnecting=$isConnecting, stage=${_stage.name})',
+      );
+      return;
+    }
 
     final gen = ++_connectAttemptGen;
 
@@ -734,10 +764,35 @@ class HasioBleService extends ChangeNotifier {
             )
           : <BluetoothDevice>[];
       if (gen != _connectAttemptGen) return;
+
+      final sysIds = sysDevs.map((d) => d.remoteId.str).toSet();
+      final bondedIds = bondedDevs.map((d) => d.remoteId.str).toSet();
+      final sysSummary = sysDevs.isEmpty
+          ? 'none'
+          : sysDevs.map((d) => '${d.remoteId.str}("${d.platformName}")').join(', ');
+      final bondedSummary = bondedDevs.isEmpty
+          ? 'none'
+          : bondedDevs.map((d) => '${d.remoteId.str}("${d.platformName}")').join(', ');
+      final savedInBonded = _savedDeviceId != null && bondedIds.contains(_savedDeviceId);
+      final savedInSys = _savedDeviceId != null && sysIds.contains(_savedDeviceId);
+
+      _log(
+        'BLE',
+        'startScanOrAutoConnect(gen=$gen): savedId=${_savedDeviceId ?? "none"} '
+        '(inOsConnected=$savedInSys, inOsBonded=$savedInBonded), '
+        'autoReconnect=$_autoReconnect, systemDevices=[$sysSummary], bondedDevices=[$bondedSummary]',
+      );
+
       for (final d in [...sysDevs, ...bondedDevs]) {
         if (HasioUuids.matchesWatchName(d.platformName) ||
             (_savedDeviceId != null && d.remoteId.str == _savedDeviceId)) {
-          _log('BLE', 'Found ${HasioUuids.watchDeviceName} in OS connected/bonded devices (${d.remoteId.str})');
+          final id = d.remoteId.str;
+          _log(
+            'BLE',
+            'Found ${HasioUuids.watchDeviceName} ($id, name="${d.platformName}", '
+            'inOsConnected=${sysIds.contains(id)}, inOsBonded=${bondedIds.contains(id)}) '
+            '-> calling _connectToDevice(useAutoConnect=$_autoReconnect)',
+          );
           await _connectToDevice(d, useAutoConnect: _autoReconnect, attemptGen: gen);
           return;
         }
@@ -750,7 +805,11 @@ class HasioBleService extends ChangeNotifier {
 
     _stage = HasioConnectionStage.scanning;
     notifyListeners();
-    _log('BLE', 'Scanning for ${HasioUuids.watchDeviceName}...');
+    _log(
+      'BLE',
+      'Watch not found in OS connected/bonded list (savedId=${_savedDeviceId ?? "none"}); '
+      'starting BLE scan (gen=$gen)...',
+    );
 
     var found = false;
     await _scanSub?.cancel();
@@ -766,8 +825,13 @@ class HasioBleService extends ChangeNotifier {
           await _scanSub?.cancel();
           _scanSub = null;
           if (gen != _connectAttemptGen) return;
-          _log('BLE',
-              'Discovered ${HasioUuids.watchDeviceName} (${r.device.remoteId.str}, RSSI ${r.rssi} dBm)');
+          _log(
+            'BLE',
+            'Discovered ${HasioUuids.watchDeviceName} via BLE scan '
+            '(id=${r.device.remoteId.str}, advName="$advName", platformName="$platformName", '
+            'RSSI=${r.rssi} dBm, connectable=${r.advertisementData.connectable}) '
+            '-> calling _connectToDevice(useAutoConnect=false)',
+          );
           await FlutterBluePlus.stopScan();
           if (gen != _connectAttemptGen) return;
           await _connectToDevice(r.device, useAutoConnect: false, attemptGen: gen);
@@ -785,12 +849,12 @@ class HasioBleService extends ChangeNotifier {
         await _scanSub?.cancel();
         _scanSub = null;
         _stage = HasioConnectionStage.disconnected;
-        _log('BLE', 'Scan timed out without finding ${HasioUuids.watchDeviceName}.');
+        _log('BLE', 'Scan timed out (15s) without finding ${HasioUuids.watchDeviceName} (gen=$gen).');
         notifyListeners();
       }
     } catch (e) {
       if (gen == _connectAttemptGen) {
-        _log('ERR', 'BLE scan error: $e');
+        _log('ERR', 'BLE scan error (gen=$gen): $e');
         if (_stage == HasioConnectionStage.scanning) {
           _stage = HasioConnectionStage.disconnected;
           notifyListeners();
@@ -804,7 +868,10 @@ class HasioBleService extends ChangeNotifier {
     required bool useAutoConnect,
     int? attemptGen,
   }) async {
-    if (_connectInFlight) return;
+    if (_connectInFlight) {
+      _log('BLE', '_connectToDevice skipped because _connectInFlight=true (id=${device.remoteId.str})');
+      return;
+    }
     final gen = attemptGen ?? ++_connectAttemptGen;
     _connectInFlight = true;
     _device = device;
@@ -817,10 +884,34 @@ class HasioBleService extends ChangeNotifier {
       return;
     }
 
+    final prevStage = _stage;
     _stage = useAutoConnect
         ? HasioConnectionStage.autoReconnecting
         : HasioConnectionStage.connecting;
     notifyListeners();
+
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      await _bondSub?.cancel();
+      _bondSub = device.bondState.listen((bs) {
+        final prev = _bondState;
+        _bondState = bs;
+        if (prev != bs) {
+          _log(
+            'BLE',
+            'OS bondState transition for ${device.remoteId.str}: '
+            '${prev.name} -> ${bs.name} (stage=${_stage.name}, wasConnected=$_wasConnected, '
+            'gattSetupInFlight=$_gattSetupInFlight, gattSetupDone=$_gattSetupCompletedThisConn)',
+          );
+        }
+        notifyListeners();
+      });
+    }
+
+    _log(
+      'BLE',
+      '_connectToDevice(gen=$gen, id=${device.remoteId.str}, useAutoConnect=$useAutoConnect, '
+      'stage: ${prevStage.name} -> ${_stage.name}, currentBondState=${_bondState.name})',
+    );
 
     await _connSub?.cancel();
     _connSub = device.connectionState.listen((state) async {
@@ -832,18 +923,39 @@ class HasioBleService extends ChangeNotifier {
         _lastConnectedAt = DateTime.now();
         _sessionConnectCount++;
         _stage = HasioConnectionStage.connected;
-        _log('BLE', 'Connected to ${device.remoteId.str} (autoConnect=$useAutoConnect)');
+        _log(
+          'BLE',
+          'CONNECTED to ${device.remoteId.str} (gen=$gen, autoConnect=$useAutoConnect, '
+          'sessionConn=#$_sessionConnectCount, bondState=${_bondState.name})',
+        );
         notifyListeners();
         await _onConnectedSetup(device);
       } else if (state == BluetoothConnectionState.disconnected) {
+        final reasonStr = _formatDisconnectReason(device.disconnectReason);
         // Ignore the initial BehaviorSubject 'disconnected' replay before we have ever connected
-        if (!_wasConnected) return;
+        if (!_wasConnected) {
+          _log(
+            'BLE',
+            'Connection state event: disconnected while _wasConnected=false '
+            '(id=${device.remoteId.str}, gen=$gen, stage=${_stage.name}, '
+            'bondState=${_bondState.name}, reason=[$reasonStr])',
+          );
+          return;
+        }
         _wasConnected = false;
 
         final connMs = _lastConnectedAt != null
             ? DateTime.now().difference(_lastConnectedAt!).inMilliseconds
             : 999999;
         final droppedDuringAuth = !_gattSetupCompletedThisConn && connMs < 1500;
+
+        _log(
+          'BLE',
+          'DISCONNECTED from ${device.remoteId.str} (gen=$gen): '
+          'connDuration=${connMs}ms, gattSetupCompleted=$_gattSetupCompletedThisConn, '
+          'gattSetupInFlight=$_gattSetupInFlight, droppedDuringAuth=$droppedDuringAuth, '
+          'bondState=${_bondState.name}, autoReconnect=$_autoReconnect, reason=[$reasonStr]',
+        );
 
         _periodicSyncTimer?.cancel();
         _periodicSyncTimer = null;
@@ -867,10 +979,18 @@ class HasioBleService extends ChangeNotifier {
         _hasioTimeSyncChar = null;
 
         if (droppedDuringAuth && defaultTargetPlatform == TargetPlatform.android) {
-          _log('BLE', 'Link dropped during encryption handshake (${connMs}ms); clearing stale phone bond...');
+          _log(
+            'BLE',
+            'ACTION[removeBond]: Link dropped during early setup '
+            '(connMs=${connMs}ms < 1500ms, gattSetupCompleted=$_gattSetupCompletedThisConn, '
+            'reason=[$reasonStr], bondState=${_bondState.name}); calling device.removeBond()...',
+          );
           try {
             await device.removeBond();
-          } catch (_) {}
+            _log('BLE', 'ACTION[removeBond] completed (droppedDuringAuth).');
+          } catch (e) {
+            _log('ERR', 'ACTION[removeBond] exception (droppedDuringAuth): $e');
+          }
           if (_autoReconnect) {
             Future<void>.delayed(const Duration(milliseconds: 400), () {
               if (_autoReconnect && !isConnected && !isConnecting) {
@@ -883,8 +1003,11 @@ class HasioBleService extends ChangeNotifier {
 
         if (_autoReconnect) {
           _stage = HasioConnectionStage.autoReconnecting;
-          _log('BLE',
-              'Link dropped; waiting for ${device.remoteId.str} to return in range (autoConnect active)...');
+          _log(
+            'BLE',
+            'Link dropped; waiting for ${device.remoteId.str} to return in range '
+            '(autoConnect active, bondState=${_bondState.name})...',
+          );
           notifyListeners();
           // Queue a background autoConnect request after a brief settle delay (with retry if transient error)
           void scheduleAutoConnectRetry(Duration delay) {
@@ -893,15 +1016,31 @@ class HasioBleService extends ChangeNotifier {
                   !_autoReconnect ||
                   _wasConnected ||
                   _connectInFlight) {
+                _log(
+                  'BLE',
+                  'autoConnect retry skipped (gen=$gen/$_connectAttemptGen, '
+                  'autoReconnect=$_autoReconnect, wasConnected=$_wasConnected, '
+                  'connectInFlight=$_connectInFlight)',
+                );
                 return;
               }
               _connectInFlight = true;
               var failed = false;
               try {
+                _log(
+                  'BLE',
+                  'Invoking background device.connect(autoConnect: true) for ${device.remoteId.str} '
+                  '(gen=$gen, bondState=${_bondState.name})...',
+                );
                 await device.connect(autoConnect: true, mtu: null);
+                _log(
+                  'BLE',
+                  'Background device.connect(autoConnect: true) call returned '
+                  '(gen=$gen, wasConnected=$_wasConnected, stage=${_stage.name})',
+                );
               } catch (e) {
                 failed = true;
-                _log('ERR', 'autoConnect retry failed: $e (retrying in 5s)');
+                _log('ERR', 'autoConnect retry failed (gen=$gen): $e (retrying in 5s)');
               } finally {
                 _connectInFlight = false;
               }
@@ -917,20 +1056,34 @@ class HasioBleService extends ChangeNotifier {
           scheduleAutoConnectRetry(const Duration(milliseconds: 350));
         } else {
           _stage = HasioConnectionStage.disconnected;
-          _log('BLE', 'Disconnected from ${device.remoteId.str}');
+          _log('BLE', 'Disconnected from ${device.remoteId.str} (autoReconnect=false)');
           notifyListeners();
         }
       }
     });
 
     try {
+      _log(
+        'BLE',
+        'Calling device.connect(autoConnect: $useAutoConnect, mtu: ${useAutoConnect ? "null" : "247"}) '
+        'for ${device.remoteId.str} (gen=$gen)...',
+      );
       await device.connect(
         autoConnect: useAutoConnect,
         mtu: useAutoConnect ? null : 247,
       );
+      _log(
+        'BLE',
+        'device.connect(autoConnect: $useAutoConnect) returned for ${device.remoteId.str} '
+        '(gen=$gen, wasConnected=$_wasConnected, stage=${_stage.name})',
+      );
     } catch (e) {
       if (gen == _connectAttemptGen) {
-        _log('ERR', 'connect() exception: $e');
+        _log(
+          'ERR',
+          'connect(autoConnect: $useAutoConnect) exception for ${device.remoteId.str} '
+          '(gen=$gen, reason=[${_formatDisconnectReason(device.disconnectReason)}]): $e',
+        );
         if (!useAutoConnect && !_wasConnected) {
           _stage = HasioConnectionStage.disconnected;
           notifyListeners();
@@ -964,6 +1117,11 @@ class HasioBleService extends ChangeNotifier {
   }
 
   Future<void> disconnect() async {
+    _log(
+      'BLE',
+      'User/app invoked disconnect() (device=${_device?.remoteId.str ?? "none"}, '
+      'stage=${_stage.name}, autoReconnect=$_autoReconnect)',
+    );
     _connectAttemptGen++;
     _wasConnected = false;
     _connectInFlight = false;
@@ -997,6 +1155,7 @@ class HasioBleService extends ChangeNotifier {
     try {
       var bs = await device.bondState.first;
       _bondState = bs;
+      _log('BLE', '_ensureBondedAndEncrypted(${device.remoteId.str}): initial bondState=${bs.name}');
       notifyListeners();
 
       if (bs == BluetoothBondState.none) {
@@ -1004,18 +1163,25 @@ class HasioBleService extends ChangeNotifier {
         await Future<void>.delayed(const Duration(milliseconds: 350));
         bs = await device.bondState.first;
         _bondState = bs;
+        _log('BLE', '_ensureBondedAndEncrypted(${device.remoteId.str}): bondState after 350ms settle=${bs.name}');
         notifyListeners();
       }
 
       if (bs == BluetoothBondState.none) {
-        _log('BLE', 'Link unbonded; requesting 6-digit PIN pairing (createBond)...');
+        _log(
+          'BLE',
+          'ACTION[createBond]: Link unbonded (bondState=none) for ${device.remoteId.str}; '
+          'requesting 6-digit PIN pairing via device.createBond(timeout: 60)...',
+        );
         await device.createBond(timeout: 60);
         bs = await device.bondState.first;
+        _log('BLE', 'ACTION[createBond] returned for ${device.remoteId.str}: bondState=${bs.name}');
       } else if (bs == BluetoothBondState.bonding) {
-        _log('BLE', 'Waiting for 6-digit PIN entry on phone...');
+        _log('BLE', 'Waiting for ongoing 6-digit PIN entry on phone (bondState=bonding)...');
         bs = await device.bondState
             .firstWhere((s) => s != BluetoothBondState.bonding)
             .timeout(const Duration(seconds: 60));
+        _log('BLE', 'Ongoing bonding finished for ${device.remoteId.str}: bondState=${bs.name}');
       }
 
       _bondState = bs;
@@ -1024,35 +1190,48 @@ class HasioBleService extends ChangeNotifier {
         _log('BLE', 'Link bonded and encrypted (AES-128-CCM authenticated).');
         return true;
       }
-      _log('ERR', 'BLE pairing did not complete (bondState=$bs).');
+      _log('ERR', 'BLE pairing did not complete (bondState=${bs.name}).');
       return false;
     } catch (e) {
-      _log('ERR', 'BLE pairing error: $e');
+      _log('ERR', 'BLE pairing error in _ensureBondedAndEncrypted: $e');
       return false;
     }
   }
 
   Future<void> _onConnectedSetup(BluetoothDevice device) async {
-    if (_gattSetupInFlight) return;
+    if (_gattSetupInFlight) {
+      _log('BLE', '_onConnectedSetup skipped because _gattSetupInFlight=true');
+      return;
+    }
     _gattSetupInFlight = true;
+    final setupSw = Stopwatch()..start();
     try {
       if (defaultTargetPlatform == TargetPlatform.android) {
         await _bondSub?.cancel();
         _bondSub = device.bondState.listen((bs) {
+          final prev = _bondState;
           _bondState = bs;
+          if (prev != bs) {
+            _log(
+              'BLE',
+              'OS bondState transition for ${device.remoteId.str}: '
+              '${prev.name} -> ${bs.name} (stage=${_stage.name}, wasConnected=$_wasConnected, '
+              'gattSetupInFlight=$_gattSetupInFlight, gattSetupDone=$_gattSetupCompletedThisConn)',
+            );
+          }
           notifyListeners();
         });
         try {
           final mtu = await device.requestMtu(247);
           _negotiatedMtu = mtu;
-          _log('BLE', 'Negotiated ATT MTU: $mtu bytes');
+          _log('BLE', 'Negotiated ATT MTU: $mtu bytes (+${setupSw.elapsedMilliseconds}ms)');
         } catch (e) {
-          _log('BLE', 'MTU request note: $e');
+          _log('BLE', 'MTU request note (+${setupSw.elapsedMilliseconds}ms): $e');
         }
       }
 
       final services = await device.discoverServices();
-      _log('BLE', 'Discovered ${services.length} GATT services');
+      _log('BLE', 'Discovered ${services.length} GATT services (+${setupSw.elapsedMilliseconds}ms)');
       _discoveredServices = services.map(_buildGattServiceInfo).toList();
       _discoveredServiceNames =
           _discoveredServices.map((s) => s.name).toList();
@@ -1092,13 +1271,21 @@ class HasioBleService extends ChangeNotifier {
         try {
           await _hasioTelemChar!.setNotifyValue(true);
         } catch (e) {
-          _log('BLE', 'Refreshing bond for authenticated L3 encryption ($e)...');
+          _log(
+            'BLE',
+            'ACTION[removeBond]: _hasioTelemChar.setNotifyValue(true) failed (+${setupSw.elapsedMilliseconds}ms, err=$e); '
+            'refreshing bond for authenticated L3 encryption...',
+          );
           if (defaultTargetPlatform == TargetPlatform.android) {
             final bs = await device.bondState.first;
+            _log('BLE', 'Current bondState before L3 retry removeBond: ${bs.name}');
             if (bs == BluetoothBondState.bonded) {
               try {
                 await device.removeBond();
-              } catch (_) {}
+                _log('BLE', 'ACTION[removeBond] completed (L3 setNotifyValue retry).');
+              } catch (re) {
+                _log('ERR', 'ACTION[removeBond] exception (L3 setNotifyValue retry): $re');
+              }
             }
             await _ensureBondedAndEncrypted(device);
             await _hasioTelemChar!.setNotifyValue(true);
@@ -1106,7 +1293,7 @@ class HasioBleService extends ChangeNotifier {
         }
         final initBytes = await _hasioTelemChar!.read();
         _onTelemetryBytes(initBytes);
-        _log('BLE', 'Subscribed to Hasio Live Telemetry notifications');
+        _log('BLE', 'Subscribed to Hasio Live Telemetry notifications (+${setupSw.elapsedMilliseconds}ms)');
       }
 
       // 2. Subscribe to Hasio Precision Time Sync (4F05) and run quiet-window measure/sync
@@ -1119,7 +1306,7 @@ class HasioBleService extends ChangeNotifier {
           }
         });
         await _hasioTimeSyncChar!.setNotifyValue(true);
-        _log('BLE', 'Subscribed to Hasio Precision Time Sync (4F05) notifications');
+        _log('BLE', 'Subscribed to Hasio Precision Time Sync (4F05) notifications (+${setupSw.elapsedMilliseconds}ms)');
         if (_autoSyncMinutes > 0) {
           await runPrecisionTimeSync(commit: true);
         } else if (_autoMeasureMinutes > 0) {
@@ -1134,7 +1321,7 @@ class HasioBleService extends ChangeNotifier {
         await _logSub?.cancel();
         _logSub = _hasioLogChar!.onValueReceived.listen(_onLogStreamBytes);
         await _hasioLogChar!.setNotifyValue(true);
-        _log('BLE', 'Subscribed to Hasio Log Sync Stream notifications');
+        _log('BLE', 'Subscribed to Hasio Log Sync Stream notifications (+${setupSw.elapsedMilliseconds}ms)');
         final sensorCount =
             _logRecords.where((r) => r.type == 'sensor').length;
         await syncLogsIncremental(fullResync: sensorCount < 5);
@@ -1168,8 +1355,13 @@ class HasioBleService extends ChangeNotifier {
       _reschedulePeriodicSyncTimer();
       _rescheduleClockTimers();
       _gattSetupCompletedThisConn = true;
+      _log('BLE', 'GATT setup completed cleanly (+${setupSw.elapsedMilliseconds}ms, gattSetupCompleted=true)');
     } catch (e) {
-      _log('ERR', 'GATT setup error: $e');
+      _log(
+        'ERR',
+        'GATT setup error after ${setupSw.elapsedMilliseconds}ms '
+        '(wasConnected=$_wasConnected, bondState=${_bondState.name}): $e',
+      );
     } finally {
       _gattSetupInFlight = false;
     }
@@ -2355,7 +2547,11 @@ class HasioBleService extends ChangeNotifier {
   Future<void> rePairWithPin() async {
     final dev = _device;
     if (dev == null) return;
-    _log('BLE', 'Requesting fresh 6-digit PIN pairing (clearing watch & phone bonds)...');
+    _log(
+      'BLE',
+      'ACTION[removeBond]: User triggered rePairWithPin() for ${dev.remoteId.str} '
+      '(clearing watch & phone bonds)...',
+    );
     if (isConnected && _hasioCmdChar != null) {
       try {
         await sendHasioCommand('UNPAIR');
@@ -2364,7 +2560,10 @@ class HasioBleService extends ChangeNotifier {
     if (defaultTargetPlatform == TargetPlatform.android) {
       try {
         await dev.removeBond();
-      } catch (_) {}
+        _log('BLE', 'ACTION[removeBond] completed (rePairWithPin).');
+      } catch (e) {
+        _log('ERR', 'ACTION[removeBond] exception (rePairWithPin): $e');
+      }
       _bondState = BluetoothBondState.none;
       notifyListeners();
       await Future<void>.delayed(const Duration(milliseconds: 500));
@@ -2441,8 +2640,63 @@ class HasioBleService extends ChangeNotifier {
     return (avgCurrentUa: avgUa, avgPowerMw: avgMw, hoursCovered: dtHours);
   }
 
-  void clearDebugLogs() {
+  void _loadPersistedDebugLogs(SharedPreferences prefs) {
     _debugLogs.clear();
+    final raw = prefs.getString(_prefKeyPersistedDebugLogs);
+    if (raw == null || raw.isEmpty) return;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return;
+      final cutoff = DateTime.now().subtract(_debugLogMaxAge);
+      for (final item in decoded) {
+        if (item is List &&
+            item.length >= 3 &&
+            item[0] is num &&
+            item[1] is String &&
+            item[2] is String) {
+          final ts = DateTime.fromMillisecondsSinceEpoch((item[0] as num).toInt());
+          if (ts.isAfter(cutoff)) {
+            _debugLogs.add(
+              HasioDebugLogEntry(
+                timestamp: ts,
+                category: item[1] as String,
+                message: item[2] as String,
+              ),
+            );
+            if (_debugLogs.length >= _debugLogMaxEntries) break;
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _persistDebugLogsToPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final cutoff = DateTime.now().subtract(_debugLogMaxAge);
+      final encoded = <List<dynamic>>[];
+      for (final e in _debugLogs) {
+        if (e.timestamp.isAfter(cutoff)) {
+          encoded.add([
+            e.timestamp.millisecondsSinceEpoch,
+            e.category,
+            e.message,
+          ]);
+          if (encoded.length >= _debugLogMaxEntries) break;
+        }
+      }
+      await prefs.setString(_prefKeyPersistedDebugLogs, jsonEncode(encoded));
+    } catch (_) {}
+  }
+
+  void clearDebugLogs() {
+    _debugLogSaveTimer?.cancel();
+    _debugLogSaveTimer = null;
+    _debugLogs.clear();
+    unawaited(() async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_prefKeyPersistedDebugLogs);
+    }());
     notifyListeners();
   }
 
@@ -2451,18 +2705,34 @@ class HasioBleService extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _log(String category, String message) {
+  void _log(String category, String message, {bool flushImmediate = false}) {
+    final now = DateTime.now();
     _debugLogs.insert(
       0,
       HasioDebugLogEntry(
-        timestamp: DateTime.now(),
+        timestamp: now,
         category: category,
         message: message,
       ),
     );
-    if (_debugLogs.length > 500) {
+    if (_debugLogs.length > _debugLogMaxEntries) {
+      _debugLogs.removeRange(_debugLogMaxEntries, _debugLogs.length);
+    }
+    final cutoff = now.subtract(_debugLogMaxAge);
+    while (_debugLogs.isNotEmpty && _debugLogs.last.timestamp.isBefore(cutoff)) {
       _debugLogs.removeLast();
     }
     debugPrint('[$category] $message');
+
+    if (flushImmediate || category == 'BLE' || category == 'ERR') {
+      _debugLogSaveTimer?.cancel();
+      _debugLogSaveTimer = null;
+      unawaited(_persistDebugLogsToPrefs());
+    } else {
+      _debugLogSaveTimer?.cancel();
+      _debugLogSaveTimer = Timer(const Duration(milliseconds: 500), () {
+        unawaited(_persistDebugLogsToPrefs());
+      });
+    }
   }
 }

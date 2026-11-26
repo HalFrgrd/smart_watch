@@ -49,12 +49,14 @@ class _DebugLogScreenState extends State<DebugLogScreen> {
                         onPressed: () {
                           final text = entries
                               .map((e) =>
-                                  '${DateFormat('HH:mm:ss.SSS').format(e.timestamp)} [${e.category}] ${e.message}')
+                                  '${DateFormat('yyyy-MM-dd HH:mm:ss.SSS').format(e.timestamp)} [${e.category}] ${e.message}')
                               .join('\n');
                           Clipboard.setData(ClipboardData(text: text));
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Copied log to clipboard'),
+                            SnackBar(
+                              content: Text(
+                                'Copied ${entries.length} log entries to clipboard',
+                              ),
                             ),
                           );
                         },
@@ -66,6 +68,14 @@ class _DebugLogScreenState extends State<DebugLogScreen> {
                         onPressed: widget.ble.clearDebugLogs,
                         icon: const Icon(Icons.delete_outline, size: 18),
                         label: const Text('Clear'),
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        '${entries.length} events · 7-day disk log',
+                        style: WatchTheme.monoMicro(
+                          fontSize: 12,
+                          color: WatchTheme.textMuted,
+                        ),
                       ),
                     ],
                   ),
@@ -107,7 +117,7 @@ class _DebugLogScreenState extends State<DebugLogScreen> {
                   itemCount: entries.length,
                   itemBuilder: (context, idx) {
                     final e = entries[idx];
-                    final ts = DateFormat('HH:mm:ss.SSS').format(e.timestamp);
+                    final ts = DateFormat('MM-dd HH:mm:ss.SSS').format(e.timestamp);
                     final isErr = e.category == 'ERR';
                     final isTx = e.category == 'CMD' ||
                         e.category == 'CTS' ||

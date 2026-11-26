@@ -269,7 +269,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final displayErrSec = ble.lastClockErrorSec ?? lastPt?.errorSec;
     final rttMs = ble.lastClockRttMs ?? lastPt?.rttMs;
     final uncMs = ble.lastClockUncertaintyMs ?? lastPt?.uncertaintyMs;
-    final bHit = ble.lastClockBoundaryHit ?? lastPt?.boundaryHit;
     final ciMs = ble.lastClockConnIntervalMs ??
         ((live != null && live.connIntervalMs > 0)
             ? live.connIntervalMs.toDouble()
@@ -294,19 +293,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final checkTime = ble.lastClockMeasuredAt ?? ble.lastCtsSync;
     final sinceCheckStr =
         checkTime != null ? _formatAgo(now, checkTime) : 'Not measured';
+    final sinceSyncStr = ble.lastCtsSync != null
+        ? _formatAgo(now, ble.lastCtsSync!)
+        : 'Not synced';
     final busy = ble.timeSyncInFlight;
-    final stateSubtitle = switch (ble.timeSyncState) {
-      HasioTimeSyncState.lockingPhase => 'Locking connection interval phase...',
-      HasioTimeSyncState.probingCutoff =>
-        'Sending 8-packet cutoff probe burst...',
-      HasioTimeSyncState.awaitingReport =>
-        'Awaiting pre-event watch report...',
-      HasioTimeSyncState.committing => 'Committing relative delta...',
-      HasioTimeSyncState.idle =>
-        '${ble.lastCtsSync != null ? "Synced ${_formatAgo(now, ble.lastCtsSync!)}" : "Checked $sinceCheckStr"}'
-            '${ciMs != null ? " · CI ${ciMs.toStringAsFixed(1)} ms" : ""}'
-            '${bHit != null ? (bHit ? " · Boundary lock" : " · Single-CI") : ""}',
-    };
+    final stateSubtitle =
+        ciMs != null ? 'CI ${ciMs.toStringAsFixed(1)} ms' : 'CI -- ms';
 
     final validMeasureVal = _clockScheduleOptions
             .any((o) => o.minutes == ble.autoMeasureMinutes)
@@ -367,26 +359,35 @@ class _DashboardScreenState extends State<DashboardScreen> {
           const Divider(indent: 18, endIndent: 18),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-            child: Row(
+            child: Column(
               children: [
-                Expanded(
-                  flex: 4,
-                  child: _buildSubMetric(
-                    'Clock Offset (±1σ)',
-                    errStr,
-                    valueColor: errColor,
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildSubMetric(
+                        'Clock Offset',
+                        errStr,
+                        valueColor: errColor,
+                      ),
+                    ),
+                    Expanded(
+                      child: _buildSubMetric(
+                        'Round Trip Time',
+                        rttStr,
+                      ),
+                    ),
+                  ],
                 ),
-                Expanded(
-                  flex: 3,
-                  child: _buildSubMetric(
-                    'Round-Trip (RTT)',
-                    rttStr,
-                  ),
-                ),
-                Expanded(
-                  flex: 3,
-                  child: _buildSubMetric('Last Checked', sinceCheckStr),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildSubMetric('Last Checked', sinceCheckStr),
+                    ),
+                    Expanded(
+                      child: _buildSubMetric('Last Synced', sinceSyncStr),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -1228,12 +1229,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final spanMs = maxX - minX;
     final xInterval = _pickClockErrTimeIntervalMs(spanMs);
 
-    double rawMinSec = pts.first.errorSec;
-    double rawMaxSec = pts.first.errorSec;
     double maxAbsLogY = 2.0; // Always show at least ±10 ms decade on log scale
     for (final p in pts) {
-      if (p.errorSec < rawMinSec) rawMinSec = p.errorSec;
-      if (p.errorSec > rawMaxSec) rawMaxSec = p.errorSec;
       final ly = _clockErrSecToLogY(p.errorSec).abs();
       if (ly > maxAbsLogY) maxAbsLogY = ly;
     }
@@ -1245,51 +1242,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final showSecondsOnX = spanMs < 5 * 60 * 1000.0;
     final syncPts = pts.where((p) => p.committed == true).toList();
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              'Clock Offset Over Time (log scale)',
-              style: WatchTheme.label(fontSize: 13.5),
-            ),
-            Text(
-              '${_formatClockOffsetVal(rawMinSec)} .. ${_formatClockOffsetVal(rawMaxSec)}',
-              style: WatchTheme.monoMicro(
-                fontSize: 12.5,
-                color: WatchTheme.textMuted,
-              ),
-            ),
-          ],
-        ),
-        if (syncPts.isNotEmpty) ...[
-          const SizedBox(height: 3),
-          Row(
-            children: [
-              Container(
-                width: 10,
-                height: 2,
-                color: WatchTheme.accentAmber,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                'Vertical dashed lines = Clock Sync (${syncPts.length})',
-                style: WatchTheme.monoMicro(
-                  fontSize: 11.5,
-                  color: WatchTheme.textMuted,
-                ),
-              ),
-            ],
-          ),
-        ],
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 164,
-          child: Padding(
-            padding: const EdgeInsets.only(right: 12, top: 4, bottom: 4),
-            child: LineChart(
+    return SizedBox(
+      height: 164,
+      child: Padding(
+        padding: const EdgeInsets.only(right: 12, top: 4, bottom: 4),
+        child: LineChart(
               duration: Duration.zero,
               LineChartData(
                 clipData: const FlClipData.horizontal(),
@@ -1475,9 +1432,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ),
           ),
-        ),
-      ],
-    );
+        );
   }
 
   Widget _buildInlineRssiChart(BuildContext context) {

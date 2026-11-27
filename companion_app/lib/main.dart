@@ -79,18 +79,23 @@ class _HasioCompanionAppState extends State<HasioCompanionApp> {
       home: AnimatedBuilder(
         animation: Listenable.merge([widget.ble, widget.weather]),
         builder: (context, _) {
-          final (statusText, statusColor, statusBg) = switch (widget.ble.stage) {
-            HasioConnectionStage.connected => (
+          final (statusText, statusColor, statusBg) = switch (widget.ble.hsmState) {
+            HasioBleHsmState.connBonding ||
+            HasioBleHsmState.connGattSetup ||
+            HasioBleHsmState.connInitialTimeSync ||
+            HasioBleHsmState.connReady => (
               'Connected',
               WatchTheme.statusGreen,
               const Color(0xFFE6F4EA),
             ),
-            HasioConnectionStage.disconnected => (
+            HasioBleHsmState.discIdle => (
               'Disconnected',
               WatchTheme.alertRed,
               const Color(0xFFFCE8E6),
             ),
-            _ => (
+            HasioBleHsmState.discScanning ||
+            HasioBleHsmState.discDirectConnecting ||
+            HasioBleHsmState.discAutoConnectArmed => (
               'Connecting',
               WatchTheme.accentAmber,
               const Color(0xFFFEF7E0),

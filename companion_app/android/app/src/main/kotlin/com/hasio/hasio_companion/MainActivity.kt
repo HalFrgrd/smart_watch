@@ -791,13 +791,18 @@ class MainActivity : FlutterActivity() {
             intArrayOf(15, 7, 13, 5)
         )
 
-        val indices = IntArray(outW * outH)
-        val waterMask = BooleanArray(outW * outH)
+        val totalPx = outW * outH
+        val indices = IntArray(totalPx)
+        val baseIdx = IntArray(totalPx)
+        val waterMask = BooleanArray(totalPx)
+        val nowMask = FloatArray(totalPx)
+        val fcstDbz = FloatArray(totalPx)
+        val snowMask = FloatArray(totalPx)
         var rainNowPixels = 0
         var rainFcstPixels = 0
 
         // Pre-classify blue water pixels in OpenStreetMap PNG tiles (#AAD3DF)
-        for (i in 0 until (outW * outH)) {
+        for (i in 0 until totalPx) {
             val mp = mapPx[i]
             val mr = Color.red(mp)
             val mg = Color.green(mp)
@@ -830,7 +835,7 @@ class MainActivity : FlutterActivity() {
                 val isARoad = !isWater && !isMotorway &&
                         (mr >= mb + 18) && (mr >= mg + 2) && luma < 246 && chroma >= 22
 
-                var colIdx = when {
+                baseIdx[i] = when {
                     isWater -> if (bayer4[y and 3][x and 3] < 10) 1 else 0 // deep blue-black water
                     isCoastEdge -> 1 // LPM_BLUE shoreline
                     isMotorway -> 7 // LPM_WHITE motorways
@@ -838,18 +843,15 @@ class MainActivity : FlutterActivity() {
                     else -> 0 // LPM_BLACK land
                 }
 
-                // 2. Two-layer Rainbow.ai dbz_u8 precipitation overlay (matches rain_radar/server/main.py):
-                //    - Layer A: 'now' precipitation flattened to light intensity (LPM_GREEN)
+                // 2. Extract continuous Rainbow.ai dbz_u8 fields (matches rain_radar/server/main.py):
                 val np = nowPx[i]
                 val na = Color.alpha(np)
-                val nr = Color.red(np)
-                val nowInt = nr and 127
+                val nowInt = Color.red(np) and 127
                 if (na > 0 && nowInt >= 22) {
                     rainNowPixels++
-                    colIdx = 2 // LPM_GREEN (light "now" rain footprint)
+                    nowMask[i] = 1f
                 }
 
-                //    - Layer B: '+30 min' forecast drawn on top with vivid rain_radar color ramp
                 val fp = fcstPx[i]
                 val fa = Color.alpha(fp)
                 val fr = Color.red(fp)
@@ -857,21 +859,157 @@ class MainActivity : FlutterActivity() {
                 val fcstInt = fr and 127
                 if (fa > 0 && fcstInt >= 22) {
                     rainFcstPixels++
-                    colIdx = if (fcstSnow) {
-                        if (((x + y) and 1) == 0) 7 else 3 // White/Cyan snow stipple on dark map
-                    } else {
-                        when {
-                            fcstInt < 32 -> 2 // LPM_GREEN  (light)
-                            fcstInt < 45 -> 3 // LPM_CYAN   (light-moderate)
-                            fcstInt < 60 -> 1 // LPM_BLUE   (moderate)
-                            fcstInt < 82 -> 6 // LPM_YELLOW (heavy)
-                            fcstInt < 105 -> 4 // LPM_RED   (very heavy)
-                            else -> 5          // LPM_MAGENTA (extreme)
+                    // Map [22..127] -> [15..127] so outer rain boundary feathers smoothly from 0..26
+                    val clamped = fcstInt.coerceIn(22, 127)
+                    fcstDbz[i] = 15f + (clamped - 22f) * (112f / 105f)
+                    if (fcstSnow) {
+                        snowMask[i] = 1f
+                    }
+                }
+            }
+        }
+
+        // Separable 3x3 binomial smoothing ([1, 2, 1] / 4) to emulate main.py's bilinear resize
+        fun blur3x3(src: FloatArray, passes: Int): FloatArray {
+            var cur = src.copyOf()
+            val tmp = FloatArray(totalPx)
+            val dst = FloatArray(totalPx)
+            repeat(passes) {
+                for (y in 0 until outH) {
+                    val rOff = y * outW
+                    for (x in 0 until outW) {
+                        val xm = if (x > 0) cur[rOff + x - 1] else cur[rOff + x]
+                        val xc = cur[rOff + x]
+                        val xp = if (x + 1 < outW) cur[rOff + x + 1] else cur[rOff + x]
+                        tmp[rOff + x] = (xm + 2f * xc + xp) * 0.25f
+                    }
+                }
+                for (y in 0 until outH) {
+                    val ymOff = if (y > 0) (y - 1) * outW else y * outW
+                    val ycOff = y * outW
+                    val ypOff = if (y + 1 < outH) (y + 1) * outW else y * outW
+                    for (x in 0 until outW) {
+                        dst[ycOff + x] = (tmp[ymOff + x] + 2f * tmp[ycOff + x] + tmp[ypOff + x]) * 0.25f
+                    }
+                }
+                System.arraycopy(dst, 0, cur, 0, totalPx)
+            }
+            return cur
+        }
+
+        val fcstSmooth = blur3x3(fcstDbz, 3)
+        val nowSmooth = blur3x3(nowMask, 2)
+        val snowSmooth = blur3x3(snowMask, 2)
+
+        // Serpentine Floyd-Steinberg error-diffusion dithering along the rain_radar color stops:
+        //   0  -> 0 (LPM_BLACK / basemap roads & water shine through outer halo)
+        //   26 -> 1 (LPM_BLUE outer halo & moderate rain)
+        //   48 -> 6 (LPM_YELLOW heavy rain)
+        //   92 -> 4 (LPM_RED very heavy rain; dithers 50/50 with YELLOW around 70 to form ORANGE!)
+        //   127-> 7 (LPM_WHITE extreme peak)
+        val rainStopV = floatArrayOf(0f, 26f, 48f, 92f, 127f)
+        val rainStopC = intArrayOf(0, 1, 6, 4, 7)
+        val snowStopV = floatArrayOf(0f, 26f, 75f, 127f)
+        val snowStopC = intArrayOf(0, 3, 7, 7)
+
+        val valBuf = fcstSmooth.copyOf()
+        val nowErrB = FloatArray(totalPx)
+        val nowErrG = FloatArray(totalPx)
+
+        for (y in 0 until outH) {
+            val leftToRight = (y and 1) == 0
+            val xStart = if (leftToRight) 0 else (outW - 1)
+            val xEnd = if (leftToRight) outW else -1
+            val step = if (leftToRight) 1 else -1
+
+            var x = xStart
+            while (x != xEnd) {
+                val i = y * outW + x
+                val rawV = fcstSmooth[i]
+
+                if (rawV < 2.2f) {
+                    val nw = nowSmooth[i]
+                    if (nw >= 0.12f) {
+                        // Organic Floyd-Steinberg dither of "now" footprint:
+                        // matches main.py intensity_to_color(INTENSITY_MIN=22) = (0, 102, 153)
+                        val tb = nw * 0.48f + nowErrB[i]
+                        val tg = nw * 0.22f + nowErrG[i]
+                        val c: Int
+                        val eb: Float
+                        val eg: Float
+                        if (tb >= 0.5f && tb >= tg) {
+                            c = 1 // LPM_BLUE
+                            eb = tb - 1f
+                            eg = tg
+                        } else if (tg >= 0.5f) {
+                            c = 2 // LPM_GREEN
+                            eb = tb
+                            eg = tg - 1f
+                        } else {
+                            c = baseIdx[i]
+                            eb = tb
+                            eg = tg
                         }
+                        indices[i] = c
+
+                        fun diffuseNow(nx: Int, ny: Int, w: Float) {
+                            if (nx in 0 until outW && ny in 0 until outH) {
+                                val ni = ny * outW + nx
+                                nowErrB[ni] += eb * w
+                                nowErrG[ni] += eg * w
+                            }
+                        }
+                        diffuseNow(x + step, y, 7f / 16f)
+                        diffuseNow(x - step, y + 1, 3f / 16f)
+                        diffuseNow(x, y + 1, 5f / 16f)
+                        diffuseNow(x + step, y + 1, 1f / 16f)
+                    } else {
+                        indices[i] = baseIdx[i]
+                    }
+                    x += step
+                    continue
+                }
+
+                val v = valBuf[i].coerceIn(0f, 127f)
+                val isSnow = snowSmooth[i] >= 0.4f
+                val stopV = if (isSnow) snowStopV else rainStopV
+                val stopC = if (isSnow) snowStopC else rainStopC
+
+                var chosenV = stopV[0]
+                var chosenC = stopC[0]
+                for (s in 0 until (stopV.size - 1)) {
+                    val v0 = stopV[s]
+                    val v1 = stopV[s + 1]
+                    if (v <= v1 || s == stopV.size - 2) {
+                        val mid = 0.5f * (v0 + v1)
+                        if (v >= mid) {
+                            chosenV = v1
+                            chosenC = stopC[s + 1]
+                        } else {
+                            chosenV = v0
+                            chosenC = stopC[s]
+                        }
+                        break
                     }
                 }
 
-                indices[i] = colIdx
+                indices[i] = if (chosenC == 0) baseIdx[i] else chosenC
+                val err = v - chosenV
+
+                fun diffuseFcst(nx: Int, ny: Int, w: Float) {
+                    if (nx in 0 until outW && ny in 0 until outH) {
+                        val ni = ny * outW + nx
+                        if (fcstSmooth[ni] >= 2.2f) {
+                            valBuf[ni] += err * w
+                        }
+                    }
+                }
+                diffuseFcst(x + step, y, 7f / 16f)
+                diffuseFcst(x - step, y + 1, 3f / 16f)
+                diffuseFcst(x, y + 1, 5f / 16f)
+                diffuseFcst(x + step, y + 1, 1f / 16f)
+
+                x += step
             }
         }
 

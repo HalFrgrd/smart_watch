@@ -159,10 +159,10 @@ class HasioWeatherService extends ChangeNotifier {
   static const String _keyPirateWeather = 'pirate_weather_api_key';
   static const String _keyRainbowAi = 'rainbow_ai_api_key';
   static const String _prefCachedForecast = 'hasio_cached_weather_forecast';
-  static const String _prefCachedRadarPreview = 'hasio_cached_radar_preview_v5_b64';
-  static const String _prefCachedRadarPacked = 'hasio_cached_radar_packed_v5_b64';
-  static const String _prefCachedRadarMeta = 'hasio_cached_radar_meta_v5';
-  static const String _prefRadarHistory = 'hasio_radar_history_24h_v2';
+  static const String _prefCachedRadarPreview = 'hasio_cached_radar_preview_v6_b64';
+  static const String _prefCachedRadarPacked = 'hasio_cached_radar_packed_v6_b64';
+  static const String _prefCachedRadarMeta = 'hasio_cached_radar_meta_v6';
+  static const String _prefRadarHistory = 'hasio_radar_history_24h_v3';
   static const String _prefLastScheduledSlot = 'hasio_weather_last_sched_slot';
   static const String _prefLastWatchPushMs = 'hasio_weather_last_watch_push_ms';
 

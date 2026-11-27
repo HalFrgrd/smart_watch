@@ -81,22 +81,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _buildConnectionCard(BuildContext context, HasioLiveTelemetry? live) {
-    final (stageLabel, stageColor) = switch (ble.stage) {
-      HasioConnectionStage.connected => ble.isBonding
-          ? ('Pairing — Enter 6-digit PIN from watch...', WatchTheme.accentAmber)
-          : ble.isEncryptedBond
-              ? ('Connected · Encrypted & Bonded', WatchTheme.statusGreen)
-              : ('Connected', WatchTheme.statusGreen),
-      HasioConnectionStage.autoReconnecting => (
+    final (stageLabel, stageColor) = switch (ble.hsmState) {
+      HasioBleHsmState.connBonding => (
+        'Pairing — Enter 6-digit PIN from watch...',
+        WatchTheme.accentAmber,
+      ),
+      HasioBleHsmState.connGattSetup => (
+        'Connected · Setting up GATT...',
+        WatchTheme.accentAmber,
+      ),
+      HasioBleHsmState.connInitialTimeSync => (
+        ble.autoSyncMinutes > 0
+            ? 'Connected · Syncing clock...'
+            : 'Connected · Measuring clock...',
+        WatchTheme.accentAmber,
+      ),
+      HasioBleHsmState.connReady => ble.isEncryptedBond
+          ? ('Connected · Encrypted & Bonded', WatchTheme.statusGreen)
+          : ('Connected', WatchTheme.statusGreen),
+      HasioBleHsmState.discAutoConnectArmed => (
         'Auto-reconnecting...',
         WatchTheme.accentAmber,
       ),
-      HasioConnectionStage.scanning => ('Scanning...', WatchTheme.accentAmber),
-      HasioConnectionStage.connecting => (
+      HasioBleHsmState.discScanning => ('Scanning...', WatchTheme.accentAmber),
+      HasioBleHsmState.discDirectConnecting => (
         'Connecting...',
         WatchTheme.accentAmber,
       ),
-      HasioConnectionStage.disconnected => (
+      HasioBleHsmState.discIdle => (
         'Disconnected',
         WatchTheme.alertRed,
       ),
@@ -247,16 +259,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
   String _formatClockOffsetVal(double errSec, {double? uncertaintyMs}) {
     final absMs = errSec.abs() * 1000.0;
     final sign = errSec > 0.00005 ? '+' : (errSec < -0.00005 ? '-' : '');
-    final uncSuffix = (uncertaintyMs != null && absMs < 1000.0)
-        ? ' ±${uncertaintyMs.toStringAsFixed(1)}'
-        : '';
     if (absMs < 1000.0) {
+      final uncSuffix = uncertaintyMs != null
+          ? ' ±${uncertaintyMs.toStringAsFixed(1)}'
+          : '';
       return '$sign${absMs.toStringAsFixed(1)}$uncSuffix ms';
     }
+    final uncSecSuffix = uncertaintyMs != null
+        ? ' ±${uncertaintyMs.toStringAsFixed(1)} ms'
+        : '';
     if (errSec.abs() < 10.0) {
-      return '$sign${errSec.abs().toStringAsFixed(2)} s';
+      return '$sign${errSec.abs().toStringAsFixed(2)} s$uncSecSuffix';
     }
-    return '$sign${errSec.abs().toStringAsFixed(1)} s';
+    return '$sign${errSec.abs().toStringAsFixed(1)} s$uncSecSuffix';
   }
 
   Widget _buildClockCtsSyncCard(

@@ -8,14 +8,6 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/hasio_models.dart';
 
-enum HasioConnectionStage {
-  disconnected,
-  scanning,
-  connecting,
-  connected,
-  autoReconnecting,
-}
-
 enum HasioBleHsmState {
   discIdle,
   discScanning,
@@ -153,19 +145,6 @@ class HasioBleService extends ChangeNotifier {
   bool _ctsSyncInFlight = false;
 
   HasioBleHsmState get hsmState => _hsmState;
-  HasioConnectionStage get stage => switch (_hsmState) {
-        HasioBleHsmState.discIdle => HasioConnectionStage.disconnected,
-        HasioBleHsmState.discScanning => HasioConnectionStage.scanning,
-        HasioBleHsmState.discDirectConnecting =>
-          HasioConnectionStage.connecting,
-        HasioBleHsmState.discAutoConnectArmed =>
-          HasioConnectionStage.autoReconnecting,
-        HasioBleHsmState.connBonding ||
-        HasioBleHsmState.connGattSetup ||
-        HasioBleHsmState.connInitialTimeSync ||
-        HasioBleHsmState.connReady =>
-          HasioConnectionStage.connected,
-      };
   bool get isConnected => _hsmState.isConnectedSuperState;
   bool get isConnecting =>
       _hsmState == HasioBleHsmState.discScanning ||

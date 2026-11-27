@@ -16,6 +16,23 @@ enum HasioConnectionStage {
   autoReconnecting,
 }
 
+enum HasioBleHsmState {
+  discIdle,
+  discScanning,
+  discDirectConnecting,
+  discAutoConnectArmed,
+  connBonding,
+  connGattSetup,
+  connInitialTimeSync,
+  connReady;
+
+  bool get isConnectedSuperState =>
+      this == HasioBleHsmState.connBonding ||
+      this == HasioBleHsmState.connGattSetup ||
+      this == HasioBleHsmState.connInitialTimeSync ||
+      this == HasioBleHsmState.connReady;
+}
+
 enum HasioTimeSyncState {
   idle,
   lockingPhase,
@@ -47,7 +64,10 @@ class HasioBleService extends ChangeNotifier {
   static const MethodChannel _notifChannel =
       MethodChannel('com.hasio.hasio_companion/notifications');
 
-  HasioConnectionStage _stage = HasioConnectionStage.disconnected;
+  HasioBleHsmState _hsmState = HasioBleHsmState.discIdle;
+  int _stateEpoch = 0;
+  String? _boundStreamDeviceId;
+  BluetoothConnectionState? _lastRawOsConnState;
   bool _autoReconnect = true;
   bool _forwardPhoneNotifs = true;
   bool _notifListenerGranted = false;
@@ -124,31 +144,44 @@ class HasioBleService extends ChangeNotifier {
   String _lastMediaWire = '';
   Future<void> Function()? onConnectedWeatherPush;
   Future<void> Function()? onWeatherSyncRequested;
-  bool _wasConnected = false;
-  bool _gattSetupCompletedThisConn = false;
   DateTime? _lastConnectedAt;
   int _sessionConnectCount = 0;
   int? _negotiatedMtu;
   List<String> _discoveredServiceNames = [];
   List<HasioGattServiceInfo> _discoveredServices = [];
   int _periodicSyncMinutes = 15; // 15, 30, 60, or 0 (manual only)
-  bool _connectInFlight = false;
-  bool _gattSetupInFlight = false;
   bool _ctsSyncInFlight = false;
-  int _connectAttemptGen = 0;
 
-  HasioConnectionStage get stage => _stage;
-  bool get isConnected => _stage == HasioConnectionStage.connected;
+  HasioBleHsmState get hsmState => _hsmState;
+  HasioConnectionStage get stage => switch (_hsmState) {
+        HasioBleHsmState.discIdle => HasioConnectionStage.disconnected,
+        HasioBleHsmState.discScanning => HasioConnectionStage.scanning,
+        HasioBleHsmState.discDirectConnecting =>
+          HasioConnectionStage.connecting,
+        HasioBleHsmState.discAutoConnectArmed =>
+          HasioConnectionStage.autoReconnecting,
+        HasioBleHsmState.connBonding ||
+        HasioBleHsmState.connGattSetup ||
+        HasioBleHsmState.connInitialTimeSync ||
+        HasioBleHsmState.connReady =>
+          HasioConnectionStage.connected,
+      };
+  bool get isConnected => _hsmState.isConnectedSuperState;
   bool get isConnecting =>
-      _stage == HasioConnectionStage.scanning ||
-      _stage == HasioConnectionStage.connecting ||
-      _stage == HasioConnectionStage.autoReconnecting;
+      _hsmState == HasioBleHsmState.discScanning ||
+      _hsmState == HasioBleHsmState.discDirectConnecting ||
+      _hsmState == HasioBleHsmState.discAutoConnectArmed;
   bool get autoReconnect => _autoReconnect;
   bool get forwardPhoneNotifs => _forwardPhoneNotifs;
   bool get notifListenerGranted => _notifListenerGranted;
   BluetoothBondState get bondState => _bondState;
-  bool get isBonding => isConnected && _bondState == BluetoothBondState.bonding;
-  bool get isEncryptedBond => isConnected && _bondState == BluetoothBondState.bonded;
+  bool get isBonding =>
+      isConnected &&
+      (_hsmState == HasioBleHsmState.connBonding &&
+              _bondState != BluetoothBondState.bonded ||
+          _bondState == BluetoothBondState.bonding);
+  bool get isEncryptedBond =>
+      isConnected && _bondState == BluetoothBondState.bonded;
   String get deviceLabel =>
       _device?.remoteId.str ?? _savedDeviceId ?? HasioUuids.watchDeviceName;
   DateTime? get lastCtsSync => _lastCtsSync;
@@ -456,7 +489,7 @@ class HasioBleService extends ChangeNotifier {
   /// so the phone app and watch `BLE: CONN` state never disagree.
   Future<void> _attachIfAlreadyConnectedInOs() async {
     if (!await _ensurePermissions()) return;
-    if (_connectInFlight || isConnected || isConnecting) return;
+    if (isConnected || isConnecting) return;
     try {
       final sysDevs = await FlutterBluePlus.systemDevices([
         Guid(HasioUuids.hasioService),
@@ -472,11 +505,10 @@ class HasioBleService extends ChangeNotifier {
       for (final d in sysDevs) {
         if (HasioUuids.matchesWatchName(d.platformName) ||
             (_savedDeviceId != null && d.remoteId.str == _savedDeviceId)) {
-          _log(
-            'BLE',
-            'Watch already connected at Android OS layer (${d.remoteId.str}); attaching GATT client...',
+          await _enterDirectConnecting(
+            d,
+            reason: 'watch already connected at Android OS layer',
           );
-          await _connectToDevice(d, useAutoConnect: false);
           return;
         }
       }
@@ -695,9 +727,9 @@ class HasioBleService extends ChangeNotifier {
     _log('BLE', 'Auto-Reconnect set to ${value ? "ENABLED" : "DISABLED"}');
     notifyListeners();
 
-    if (value && !isConnected && !isConnecting) {
+    if (value && _hsmState == HasioBleHsmState.discIdle) {
       await startScanOrAutoConnect();
-    } else if (!value && _stage == HasioConnectionStage.autoReconnecting) {
+    } else if (!value && _hsmState == HasioBleHsmState.discAutoConnectArmed) {
       await cancelConnection();
     }
   }
@@ -733,398 +765,26 @@ class HasioBleService extends ChangeNotifier {
     return 'platform=${r.platform}, code=${r.code}, desc="${r.description}"';
   }
 
-  Future<void> startScanOrAutoConnect() async {
-    if (!await _ensurePermissions()) return;
-    if (_connectInFlight || isConnected || isConnecting) {
-      _log(
-        'BLE',
-        'startScanOrAutoConnect skipped (connectInFlight=$_connectInFlight, '
-        'isConnected=$isConnected, isConnecting=$isConnecting, stage=${_stage.name})',
-      );
-      return;
+  // ===========================================================================
+  // Phone BLE Hierarchical State Machine (HSM)
+  // ===========================================================================
+
+  int _transitionTo(HasioBleHsmState next, {required String reason}) {
+    final prev = _hsmState;
+    final epoch = ++_stateEpoch;
+    if (prev.isConnectedSuperState && !next.isConnectedSuperState) {
+      _exitConnectedSuperState();
     }
-
-    final gen = ++_connectAttemptGen;
-
-    // 1. Check already-connected OS system devices & bonded devices first
-    // (handles the case where Android OS or nRF Connect already has the link open)
-    try {
-      final sysDevs = await FlutterBluePlus.systemDevices([
-        Guid(HasioUuids.hasioService),
-        Guid(HasioUuids.basService),
-      ]).timeout(
-        const Duration(seconds: 3),
-        onTimeout: () => <BluetoothDevice>[],
-      );
-      if (gen != _connectAttemptGen) return;
-      final bondedDevs = defaultTargetPlatform == TargetPlatform.android
-          ? await FlutterBluePlus.bondedDevices.timeout(
-              const Duration(seconds: 3),
-              onTimeout: () => <BluetoothDevice>[],
-            )
-          : <BluetoothDevice>[];
-      if (gen != _connectAttemptGen) return;
-
-      final sysIds = sysDevs.map((d) => d.remoteId.str).toSet();
-      final bondedIds = bondedDevs.map((d) => d.remoteId.str).toSet();
-      final sysSummary = sysDevs.isEmpty
-          ? 'none'
-          : sysDevs.map((d) => '${d.remoteId.str}("${d.platformName}")').join(', ');
-      final bondedSummary = bondedDevs.isEmpty
-          ? 'none'
-          : bondedDevs.map((d) => '${d.remoteId.str}("${d.platformName}")').join(', ');
-      final savedInBonded = _savedDeviceId != null && bondedIds.contains(_savedDeviceId);
-      final savedInSys = _savedDeviceId != null && sysIds.contains(_savedDeviceId);
-
-      _log(
-        'BLE',
-        'startScanOrAutoConnect(gen=$gen): savedId=${_savedDeviceId ?? "none"} '
-        '(inOsConnected=$savedInSys, inOsBonded=$savedInBonded), '
-        'autoReconnect=$_autoReconnect, systemDevices=[$sysSummary], bondedDevices=[$bondedSummary]',
-      );
-
-      for (final d in [...sysDevs, ...bondedDevs]) {
-        if (HasioUuids.matchesWatchName(d.platformName) ||
-            (_savedDeviceId != null && d.remoteId.str == _savedDeviceId)) {
-          final id = d.remoteId.str;
-          _log(
-            'BLE',
-            'Found ${HasioUuids.watchDeviceName} ($id, name="${d.platformName}", '
-            'inOsConnected=${sysIds.contains(id)}, inOsBonded=${bondedIds.contains(id)}) '
-            '-> calling _connectToDevice(useAutoConnect=$_autoReconnect)',
-          );
-          await _connectToDevice(d, useAutoConnect: _autoReconnect, attemptGen: gen);
-          return;
-        }
-      }
-    } catch (e) {
-      _log('BLE', 'System/bonded device check note: $e');
-    }
-
-    if (gen != _connectAttemptGen) return;
-
-    _stage = HasioConnectionStage.scanning;
-    notifyListeners();
+    _hsmState = next;
     _log(
       'BLE',
-      'Watch not found in OS connected/bonded list (savedId=${_savedDeviceId ?? "none"}); '
-      'starting BLE scan (gen=$gen)...',
+      'HSM: ${prev.name} -> ${next.name} ($reason) [epoch=$epoch, bond=${_bondState.name}]',
     );
-
-    var found = false;
-    await _scanSub?.cancel();
-    _scanSub = FlutterBluePlus.onScanResults.listen((results) async {
-      if (found || gen != _connectAttemptGen) return;
-      for (final r in results) {
-        final advName = r.advertisementData.advName;
-        final platformName = r.device.platformName;
-        if (HasioUuids.matchesWatchName(advName) ||
-            HasioUuids.matchesWatchName(platformName) ||
-            (_savedDeviceId != null && r.device.remoteId.str == _savedDeviceId)) {
-          found = true;
-          await _scanSub?.cancel();
-          _scanSub = null;
-          if (gen != _connectAttemptGen) return;
-          _log(
-            'BLE',
-            'Discovered ${HasioUuids.watchDeviceName} via BLE scan '
-            '(id=${r.device.remoteId.str}, advName="$advName", platformName="$platformName", '
-            'RSSI=${r.rssi} dBm, connectable=${r.advertisementData.connectable}) '
-            '-> calling _connectToDevice(useAutoConnect=false)',
-          );
-          await FlutterBluePlus.stopScan();
-          if (gen != _connectAttemptGen) return;
-          await _connectToDevice(r.device, useAutoConnect: false, attemptGen: gen);
-          break;
-        }
-      }
-    });
-
-    try {
-      await FlutterBluePlus.startScan(timeout: const Duration(seconds: 15));
-      await FlutterBluePlus.isScanning.where((s) => !s).first;
-      if (!found &&
-          gen == _connectAttemptGen &&
-          _stage == HasioConnectionStage.scanning) {
-        await _scanSub?.cancel();
-        _scanSub = null;
-        _stage = HasioConnectionStage.disconnected;
-        _log('BLE', 'Scan timed out (15s) without finding ${HasioUuids.watchDeviceName} (gen=$gen).');
-        notifyListeners();
-      }
-    } catch (e) {
-      if (gen == _connectAttemptGen) {
-        _log('ERR', 'BLE scan error (gen=$gen): $e');
-        if (_stage == HasioConnectionStage.scanning) {
-          _stage = HasioConnectionStage.disconnected;
-          notifyListeners();
-        }
-      }
-    }
-  }
-
-  Future<void> _connectToDevice(
-    BluetoothDevice device, {
-    required bool useAutoConnect,
-    int? attemptGen,
-  }) async {
-    if (_connectInFlight) {
-      _log('BLE', '_connectToDevice skipped because _connectInFlight=true (id=${device.remoteId.str})');
-      return;
-    }
-    final gen = attemptGen ?? ++_connectAttemptGen;
-    _connectInFlight = true;
-    _device = device;
-    _savedDeviceId = device.remoteId.str;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_prefKeyLastDeviceId, _savedDeviceId!);
-
-    if (gen != _connectAttemptGen) {
-      _connectInFlight = false;
-      return;
-    }
-
-    final prevStage = _stage;
-    _stage = useAutoConnect
-        ? HasioConnectionStage.autoReconnecting
-        : HasioConnectionStage.connecting;
     notifyListeners();
-
-    if (defaultTargetPlatform == TargetPlatform.android) {
-      await _bondSub?.cancel();
-      _bondSub = device.bondState.listen((bs) {
-        final prev = _bondState;
-        _bondState = bs;
-        if (prev != bs) {
-          _log(
-            'BLE',
-            'OS bondState transition for ${device.remoteId.str}: '
-            '${prev.name} -> ${bs.name} (stage=${_stage.name}, wasConnected=$_wasConnected, '
-            'gattSetupInFlight=$_gattSetupInFlight, gattSetupDone=$_gattSetupCompletedThisConn)',
-          );
-        }
-        notifyListeners();
-      });
-    }
-
-    _log(
-      'BLE',
-      '_connectToDevice(gen=$gen, id=${device.remoteId.str}, useAutoConnect=$useAutoConnect, '
-      'stage: ${prevStage.name} -> ${_stage.name}, currentBondState=${_bondState.name})',
-    );
-
-    await _connSub?.cancel();
-    _connSub = device.connectionState.listen((state) async {
-      if (gen != _connectAttemptGen) return;
-      if (state == BluetoothConnectionState.connected) {
-        if (_wasConnected) return;
-        _wasConnected = true;
-        _gattSetupCompletedThisConn = false;
-        _lastConnectedAt = DateTime.now();
-        _sessionConnectCount++;
-        _stage = HasioConnectionStage.connected;
-        _log(
-          'BLE',
-          'CONNECTED to ${device.remoteId.str} (gen=$gen, autoConnect=$useAutoConnect, '
-          'sessionConn=#$_sessionConnectCount, bondState=${_bondState.name})',
-        );
-        notifyListeners();
-        await _onConnectedSetup(device);
-      } else if (state == BluetoothConnectionState.disconnected) {
-        final reasonStr = _formatDisconnectReason(device.disconnectReason);
-        // Ignore the initial BehaviorSubject 'disconnected' replay before we have ever connected
-        if (!_wasConnected) {
-          _log(
-            'BLE',
-            'Connection state event: disconnected while _wasConnected=false '
-            '(id=${device.remoteId.str}, gen=$gen, stage=${_stage.name}, '
-            'bondState=${_bondState.name}, reason=[$reasonStr])',
-          );
-          return;
-        }
-        _wasConnected = false;
-
-        final connMs = _lastConnectedAt != null
-            ? DateTime.now().difference(_lastConnectedAt!).inMilliseconds
-            : 999999;
-        final droppedDuringAuth = !_gattSetupCompletedThisConn && connMs < 1500;
-
-        _log(
-          'BLE',
-          'DISCONNECTED from ${device.remoteId.str} (gen=$gen): '
-          'connDuration=${connMs}ms, gattSetupCompleted=$_gattSetupCompletedThisConn, '
-          'gattSetupInFlight=$_gattSetupInFlight, droppedDuringAuth=$droppedDuringAuth, '
-          'bondState=${_bondState.name}, autoReconnect=$_autoReconnect, reason=[$reasonStr]',
-        );
-
-        _periodicSyncTimer?.cancel();
-        _periodicSyncTimer = null;
-        _autoMeasureTimer?.cancel();
-        _autoMeasureTimer = null;
-        _autoSyncTimer?.cancel();
-        _autoSyncTimer = null;
-        _rssiPollTimer?.cancel();
-        _rssiPollTimer = null;
-        _curRssiDbm = null;
-        await _telemSub?.cancel();
-        _telemSub = null;
-        await _logSub?.cancel();
-        _logSub = null;
-        await _tsyncSub?.cancel();
-        _tsyncSub = null;
-        _timeSyncState = HasioTimeSyncState.idle;
-        _hasioTelemChar = null;
-        _hasioCmdChar = null;
-        _hasioLogChar = null;
-        _hasioTimeSyncChar = null;
-
-        if (droppedDuringAuth && defaultTargetPlatform == TargetPlatform.android) {
-          _log(
-            'BLE',
-            'ACTION[removeBond]: Link dropped during early setup '
-            '(connMs=${connMs}ms < 1500ms, gattSetupCompleted=$_gattSetupCompletedThisConn, '
-            'reason=[$reasonStr], bondState=${_bondState.name}); calling device.removeBond()...',
-          );
-          try {
-            await device.removeBond();
-            _log('BLE', 'ACTION[removeBond] completed (droppedDuringAuth).');
-          } catch (e) {
-            _log('ERR', 'ACTION[removeBond] exception (droppedDuringAuth): $e');
-          }
-          if (_autoReconnect) {
-            Future<void>.delayed(const Duration(milliseconds: 400), () {
-              if (_autoReconnect && !isConnected && !isConnecting) {
-                unawaited(startScanOrAutoConnect());
-              }
-            });
-            return;
-          }
-        }
-
-        if (_autoReconnect) {
-          _stage = HasioConnectionStage.autoReconnecting;
-          _log(
-            'BLE',
-            'Link dropped; waiting for ${device.remoteId.str} to return in range '
-            '(autoConnect active, bondState=${_bondState.name})...',
-          );
-          notifyListeners();
-          // Queue a background autoConnect request after a brief settle delay (with retry if transient error)
-          void scheduleAutoConnectRetry(Duration delay) {
-            Future<void>.delayed(delay, () async {
-              if (gen != _connectAttemptGen ||
-                  !_autoReconnect ||
-                  _wasConnected ||
-                  _connectInFlight) {
-                _log(
-                  'BLE',
-                  'autoConnect retry skipped (gen=$gen/$_connectAttemptGen, '
-                  'autoReconnect=$_autoReconnect, wasConnected=$_wasConnected, '
-                  'connectInFlight=$_connectInFlight)',
-                );
-                return;
-              }
-              _connectInFlight = true;
-              var failed = false;
-              try {
-                _log(
-                  'BLE',
-                  'Invoking background device.connect(autoConnect: true) for ${device.remoteId.str} '
-                  '(gen=$gen, bondState=${_bondState.name})...',
-                );
-                await device.connect(autoConnect: true, mtu: null);
-                _log(
-                  'BLE',
-                  'Background device.connect(autoConnect: true) call returned '
-                  '(gen=$gen, wasConnected=$_wasConnected, stage=${_stage.name})',
-                );
-              } catch (e) {
-                failed = true;
-                _log('ERR', 'autoConnect retry failed (gen=$gen): $e (retrying in 5s)');
-              } finally {
-                _connectInFlight = false;
-              }
-              if (failed &&
-                  gen == _connectAttemptGen &&
-                  _autoReconnect &&
-                  !_wasConnected) {
-                scheduleAutoConnectRetry(const Duration(seconds: 5));
-              }
-            });
-          }
-
-          scheduleAutoConnectRetry(const Duration(milliseconds: 350));
-        } else {
-          _stage = HasioConnectionStage.disconnected;
-          _log('BLE', 'Disconnected from ${device.remoteId.str} (autoReconnect=false)');
-          notifyListeners();
-        }
-      }
-    });
-
-    try {
-      _log(
-        'BLE',
-        'Calling device.connect(autoConnect: $useAutoConnect, mtu: ${useAutoConnect ? "null" : "247"}) '
-        'for ${device.remoteId.str} (gen=$gen)...',
-      );
-      await device.connect(
-        autoConnect: useAutoConnect,
-        mtu: useAutoConnect ? null : 247,
-      );
-      _log(
-        'BLE',
-        'device.connect(autoConnect: $useAutoConnect) returned for ${device.remoteId.str} '
-        '(gen=$gen, wasConnected=$_wasConnected, stage=${_stage.name})',
-      );
-    } catch (e) {
-      if (gen == _connectAttemptGen) {
-        _log(
-          'ERR',
-          'connect(autoConnect: $useAutoConnect) exception for ${device.remoteId.str} '
-          '(gen=$gen, reason=[${_formatDisconnectReason(device.disconnectReason)}]): $e',
-        );
-        if (!useAutoConnect && !_wasConnected) {
-          _stage = HasioConnectionStage.disconnected;
-          notifyListeners();
-        }
-      }
-    } finally {
-      _connectInFlight = false;
-    }
+    return epoch;
   }
 
-  Future<void> cancelConnection() async {
-    _connectAttemptGen++;
-    _wasConnected = false;
-    _connectInFlight = false;
-    _stage = HasioConnectionStage.disconnected;
-    notifyListeners();
-
-    await _scanSub?.cancel();
-    _scanSub = null;
-    try {
-      await FlutterBluePlus.stopScan();
-    } catch (_) {}
-
-    await _connSub?.cancel();
-    _connSub = null;
-    try {
-      await _device?.disconnect();
-    } catch (_) {}
-
-    _log('BLE', 'Connection attempt cancelled.');
-  }
-
-  Future<void> disconnect() async {
-    _log(
-      'BLE',
-      'User/app invoked disconnect() (device=${_device?.remoteId.str ?? "none"}, '
-      'stage=${_stage.name}, autoReconnect=$_autoReconnect)',
-    );
-    _connectAttemptGen++;
-    _wasConnected = false;
-    _connectInFlight = false;
+  void _exitConnectedSuperState() {
     _periodicSyncTimer?.cancel();
     _periodicSyncTimer = null;
     _autoMeasureTimer?.cancel();
@@ -1134,103 +794,445 @@ class HasioBleService extends ChangeNotifier {
     _rssiPollTimer?.cancel();
     _rssiPollTimer = null;
     _curRssiDbm = null;
-    await _scanSub?.cancel();
-    _scanSub = null;
-    try {
-      await FlutterBluePlus.stopScan();
-    } catch (_) {}
-    await _connSub?.cancel();
-    _connSub = null;
-    try {
-      await _device?.disconnect();
-    } catch (e) {
-      _log('ERR', 'disconnect() exception: $e');
-    }
-    _stage = HasioConnectionStage.disconnected;
-    notifyListeners();
+    _timeSyncState = HasioTimeSyncState.idle;
+    _ctsSyncInFlight = false;
+    _hasioTelemChar = null;
+    _hasioCmdChar = null;
+    _hasioLogChar = null;
+    _hasioTimeSyncChar = null;
+    unawaited(_telemSub?.cancel() ?? Future<void>.value());
+    _telemSub = null;
+    unawaited(_logSub?.cancel() ?? Future<void>.value());
+    _logSub = null;
+    unawaited(_tsyncSub?.cancel() ?? Future<void>.value());
+    _tsyncSub = null;
   }
 
-  Future<bool> _ensureBondedAndEncrypted(BluetoothDevice device) async {
-    if (defaultTargetPlatform != TargetPlatform.android) return true;
-    try {
-      var bs = await device.bondState.first;
-      _bondState = bs;
-      _log('BLE', '_ensureBondedAndEncrypted(${device.remoteId.str}): initial bondState=${bs.name}');
-      notifyListeners();
-
-      if (bs == BluetoothBondState.none) {
-        // Brief pause in case the watch's SMP Security Request already started bonding
-        await Future<void>.delayed(const Duration(milliseconds: 350));
-        bs = await device.bondState.first;
-        _bondState = bs;
-        _log('BLE', '_ensureBondedAndEncrypted(${device.remoteId.str}): bondState after 350ms settle=${bs.name}');
-        notifyListeners();
-      }
-
-      if (bs == BluetoothBondState.none) {
-        _log(
-          'BLE',
-          'ACTION[createBond]: Link unbonded (bondState=none) for ${device.remoteId.str}; '
-          'requesting 6-digit PIN pairing via device.createBond(timeout: 60)...',
-        );
-        await device.createBond(timeout: 60);
-        bs = await device.bondState.first;
-        _log('BLE', 'ACTION[createBond] returned for ${device.remoteId.str}: bondState=${bs.name}');
-      } else if (bs == BluetoothBondState.bonding) {
-        _log('BLE', 'Waiting for ongoing 6-digit PIN entry on phone (bondState=bonding)...');
-        bs = await device.bondState
-            .firstWhere((s) => s != BluetoothBondState.bonding)
-            .timeout(const Duration(seconds: 60));
-        _log('BLE', 'Ongoing bonding finished for ${device.remoteId.str}: bondState=${bs.name}');
-      }
-
-      _bondState = bs;
-      notifyListeners();
-      if (bs == BluetoothBondState.bonded) {
-        _log('BLE', 'Link bonded and encrypted (AES-128-CCM authenticated).');
-        return true;
-      }
-      _log('ERR', 'BLE pairing did not complete (bondState=${bs.name}).');
-      return false;
-    } catch (e) {
-      _log('ERR', 'BLE pairing error in _ensureBondedAndEncrypted: $e');
-      return false;
+  Future<void> _saveTargetDevice(BluetoothDevice device) async {
+    _device = device;
+    final id = device.remoteId.str;
+    if (_savedDeviceId != id) {
+      _savedDeviceId = id;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_prefKeyLastDeviceId, id);
     }
+    await _bindDeviceStreams(device);
   }
 
-  Future<void> _onConnectedSetup(BluetoothDevice device) async {
-    if (_gattSetupInFlight) {
-      _log('BLE', '_onConnectedSetup skipped because _gattSetupInFlight=true');
+  Future<void> _bindDeviceStreams(BluetoothDevice device) async {
+    final id = device.remoteId.str;
+    if (_boundStreamDeviceId == id && _connSub != null) {
       return;
     }
-    _gattSetupInFlight = true;
-    final setupSw = Stopwatch()..start();
+    _boundStreamDeviceId = id;
+    _lastRawOsConnState = null;
+
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      await _bondSub?.cancel();
+      _bondSub = device.bondState.listen((bs) {
+        final prev = _bondState;
+        _bondState = bs;
+        if (prev != bs) {
+          _log(
+            'BLE',
+            'OS bondState transition for $id: ${prev.name} -> ${bs.name} '
+            '(hsm=${_hsmState.name}, epoch=$_stateEpoch)',
+          );
+        }
+        notifyListeners();
+      });
+    }
+
+    await _connSub?.cancel();
+    _connSub = device.connectionState.listen((state) {
+      if (state == BluetoothConnectionState.connected) {
+        final wasOsConn = _lastRawOsConnState == BluetoothConnectionState.connected;
+        _lastRawOsConnState = BluetoothConnectionState.connected;
+        if (!wasOsConn || !_hsmState.isConnectedSuperState) {
+          _onEvOsConnected(device);
+        }
+      } else if (state == BluetoothConnectionState.disconnected) {
+        final wasOsConn = _lastRawOsConnState == BluetoothConnectionState.connected;
+        _lastRawOsConnState = BluetoothConnectionState.disconnected;
+        if (_hsmState.isConnectedSuperState ||
+            (wasOsConn && _hsmState == HasioBleHsmState.discDirectConnecting)) {
+          _onEvOsDisconnected(device);
+        }
+      }
+    });
+  }
+
+  Future<void> startScanOrAutoConnect() async {
+    if (!await _ensurePermissions()) return;
+    if (isConnected ||
+        _hsmState == HasioBleHsmState.discScanning ||
+        _hsmState == HasioBleHsmState.discDirectConnecting) {
+      _log(
+        'BLE',
+        'startScanOrAutoConnect ignored (already in hsm=${_hsmState.name})',
+      );
+      return;
+    }
+
+    final checkEpoch = _stateEpoch;
+
     try {
-      if (defaultTargetPlatform == TargetPlatform.android) {
-        await _bondSub?.cancel();
-        _bondSub = device.bondState.listen((bs) {
-          final prev = _bondState;
-          _bondState = bs;
-          if (prev != bs) {
-            _log(
-              'BLE',
-              'OS bondState transition for ${device.remoteId.str}: '
-              '${prev.name} -> ${bs.name} (stage=${_stage.name}, wasConnected=$_wasConnected, '
-              'gattSetupInFlight=$_gattSetupInFlight, gattSetupDone=$_gattSetupCompletedThisConn)',
+      final sysDevs = await FlutterBluePlus.systemDevices([
+        Guid(HasioUuids.hasioService),
+        Guid(HasioUuids.basService),
+      ]).timeout(
+        const Duration(seconds: 3),
+        onTimeout: () => <BluetoothDevice>[],
+      );
+      if (checkEpoch != _stateEpoch) return;
+      final bondedDevs = defaultTargetPlatform == TargetPlatform.android
+          ? await FlutterBluePlus.bondedDevices.timeout(
+              const Duration(seconds: 3),
+              onTimeout: () => <BluetoothDevice>[],
+            )
+          : <BluetoothDevice>[];
+      if (checkEpoch != _stateEpoch) return;
+
+      final sysIds = sysDevs.map((d) => d.remoteId.str).toSet();
+      final bondedIds = bondedDevs.map((d) => d.remoteId.str).toSet();
+      final sysSummary = sysDevs.isEmpty
+          ? 'none'
+          : sysDevs.map((d) => '${d.remoteId.str}("${d.platformName}")').join(', ');
+      final bondedSummary = bondedDevs.isEmpty
+          ? 'none'
+          : bondedDevs.map((d) => '${d.remoteId.str}("${d.platformName}")').join(', ');
+      final savedInBonded =
+          _savedDeviceId != null && bondedIds.contains(_savedDeviceId);
+      final savedInSys =
+          _savedDeviceId != null && sysIds.contains(_savedDeviceId);
+
+      _log(
+        'BLE',
+        'startScanOrAutoConnect: savedId=${_savedDeviceId ?? "none"} '
+        '(inOsConnected=$savedInSys, inOsBonded=$savedInBonded), '
+        'autoReconnect=$_autoReconnect, systemDevices=[$sysSummary], bondedDevices=[$bondedSummary]',
+      );
+
+      for (final d in [...sysDevs, ...bondedDevs]) {
+        if (HasioUuids.matchesWatchName(d.platformName) ||
+            (_savedDeviceId != null && d.remoteId.str == _savedDeviceId)) {
+          final id = d.remoteId.str;
+          final inSys = sysIds.contains(id);
+          final inBonded = bondedIds.contains(id);
+          if (inSys) {
+            await _enterDirectConnecting(
+              d,
+              reason: 'watch already connected in Android OS ($id)',
+            );
+          } else if (_autoReconnect && inBonded) {
+            await _enterAutoConnectArmed(
+              d,
+              reason: 'found bonded watch in OS ($id)',
+            );
+          } else {
+            await _enterDirectConnecting(
+              d,
+              reason: 'direct connect to known watch ($id, inBonded=$inBonded)',
             );
           }
+          return;
+        }
+      }
+    } catch (e) {
+      _log('BLE', 'System/bonded device check note: $e');
+    }
+
+    if (checkEpoch != _stateEpoch) return;
+    await _enterScanning(
+      reason: 'watch not in OS connected/bonded list (savedId=${_savedDeviceId ?? "none"})',
+    );
+  }
+
+  Future<void> _enterScanning({required String reason}) async {
+    final epoch = _transitionTo(HasioBleHsmState.discScanning, reason: reason);
+
+    var found = false;
+    await _scanSub?.cancel();
+    _scanSub = FlutterBluePlus.onScanResults.listen((results) async {
+      if (found || epoch != _stateEpoch) return;
+      for (final r in results) {
+        final advName = r.advertisementData.advName;
+        final platformName = r.device.platformName;
+        if (HasioUuids.matchesWatchName(advName) ||
+            HasioUuids.matchesWatchName(platformName) ||
+            (_savedDeviceId != null && r.device.remoteId.str == _savedDeviceId)) {
+          found = true;
+          await _scanSub?.cancel();
+          _scanSub = null;
+          if (epoch != _stateEpoch) return;
+          try {
+            await FlutterBluePlus.stopScan();
+          } catch (_) {}
+          if (epoch != _stateEpoch) return;
+          await _enterDirectConnecting(
+            r.device,
+            reason:
+                'discovered via BLE scan (id=${r.device.remoteId.str}, RSSI=${r.rssi} dBm)',
+          );
+          break;
+        }
+      }
+    });
+
+    try {
+      await FlutterBluePlus.startScan(timeout: const Duration(seconds: 15));
+      await FlutterBluePlus.isScanning.where((s) => !s).first;
+      if (!found &&
+          epoch == _stateEpoch &&
+          _hsmState == HasioBleHsmState.discScanning) {
+        await _scanSub?.cancel();
+        _scanSub = null;
+        if (_autoReconnect && _device != null) {
+          await _enterAutoConnectArmed(
+            _device!,
+            reason: '15s scan timed out; falling back to OS autoConnect',
+          );
+        } else {
+          _transitionTo(
+            HasioBleHsmState.discIdle,
+            reason: '15s scan timed out without finding ${HasioUuids.watchDeviceName}',
+          );
+        }
+      }
+    } catch (e) {
+      if (epoch == _stateEpoch && _hsmState == HasioBleHsmState.discScanning) {
+        _log('ERR', 'BLE scan error: $e');
+        _transitionTo(HasioBleHsmState.discIdle, reason: 'BLE scan error');
+      }
+    }
+  }
+
+  Future<void> _enterDirectConnecting(
+    BluetoothDevice device, {
+    required String reason,
+  }) async {
+    final epoch = _transitionTo(
+      HasioBleHsmState.discDirectConnecting,
+      reason: reason,
+    );
+    await _saveTargetDevice(device);
+    if (epoch != _stateEpoch) return;
+
+    try {
+      _log(
+        'BLE',
+        'Calling device.connect(autoConnect: false) for ${device.remoteId.str} [epoch=$epoch]...',
+      );
+      await device.connect(
+        autoConnect: false,
+        mtu: null,
+        timeout: const Duration(seconds: 15),
+      );
+    } catch (e) {
+      if (epoch != _stateEpoch) return;
+      _log(
+        'ERR',
+        'Direct connect exception for ${device.remoteId.str} '
+        '(reason=[${_formatDisconnectReason(device.disconnectReason)}]): $e',
+      );
+      if (_autoReconnect) {
+        await _enterAutoConnectArmed(
+          device,
+          reason: 'direct connect failed; arming background autoConnect',
+        );
+      } else {
+        _transitionTo(
+          HasioBleHsmState.discIdle,
+          reason: 'direct connect failed',
+        );
+      }
+    }
+  }
+
+  Future<void> _enterAutoConnectArmed(
+    BluetoothDevice device, {
+    required String reason,
+  }) async {
+    final epoch = _transitionTo(
+      HasioBleHsmState.discAutoConnectArmed,
+      reason: reason,
+    );
+    await _saveTargetDevice(device);
+    if (epoch != _stateEpoch) return;
+
+    if (device.isConnected) {
+      _onEvOsConnected(device);
+      return;
+    }
+
+    // Crucial fix for FlutterBluePlusPlugin.java: if autoConnect is already enabled for
+    // this device, Android's BluetoothGatt instance is already open in mAutoConnected.
+    // Calling connect(autoConnect: true) again would allocate & leak a duplicate BluetoothGatt.
+    if (device.isAutoConnectEnabled) {
+      _log(
+        'BLE',
+        'Android OS autoConnect BluetoothGatt already armed for ${device.remoteId.str} '
+        '(reusing existing GATT client) [epoch=$epoch]',
+      );
+      return;
+    }
+
+    try {
+      _log(
+        'BLE',
+        'Arming Android OS device.connect(autoConnect: true) for ${device.remoteId.str} [epoch=$epoch]...',
+      );
+      await device.connect(autoConnect: true, mtu: null);
+    } catch (e) {
+      if (epoch != _stateEpoch) return;
+      _log('ERR', 'autoConnect arm failed for ${device.remoteId.str}: $e');
+      // If Android hit code=257 (FAILURE_REGISTERING_CLIENT), close any stale GATT handle and retry once
+      try {
+        await device.disconnect();
+      } catch (_) {}
+      if (epoch != _stateEpoch) return;
+      Future<void>.delayed(const Duration(seconds: 3), () async {
+        if (epoch != _stateEpoch || !_autoReconnect) return;
+        await _enterAutoConnectArmed(
+          device,
+          reason: 'retry after autoConnect arm error',
+        );
+      });
+    }
+  }
+
+  void _onEvOsConnected(BluetoothDevice device) {
+    _lastConnectedAt = DateTime.now();
+    _sessionConnectCount++;
+    unawaited(_scanSub?.cancel() ?? Future<void>.value());
+    _scanSub = null;
+    unawaited(
+      _enterConnBonding(
+        device,
+        reason:
+            'EV_OS_CONNECTED to ${device.remoteId.str} (sessionConn=#$_sessionConnectCount, autoConnect=${device.isAutoConnectEnabled})',
+      ),
+    );
+  }
+
+  void _onEvOsDisconnected(BluetoothDevice device) {
+    final connMs = _lastConnectedAt != null
+        ? DateTime.now().difference(_lastConnectedAt!).inMilliseconds
+        : 0;
+    final reasonStr = _formatDisconnectReason(device.disconnectReason);
+    _log(
+      'BLE',
+      'EV_OS_DISCONNECTED from ${device.remoteId.str}: prevState=${_hsmState.name}, '
+      'connDuration=${connMs}ms, bondState=${_bondState.name}, '
+      'autoReconnect=$_autoReconnect, isAutoConnectEnabled=${device.isAutoConnectEnabled}, '
+      'reason=[$reasonStr]',
+    );
+
+    if (_autoReconnect) {
+      unawaited(
+        _enterAutoConnectArmed(
+          device,
+          reason: 'EV_OS_DISCONNECTED ($reasonStr)',
+        ),
+      );
+    } else {
+      _transitionTo(
+        HasioBleHsmState.discIdle,
+        reason: 'EV_OS_DISCONNECTED ($reasonStr)',
+      );
+    }
+  }
+
+  Future<void> _enterConnBonding(
+    BluetoothDevice device, {
+    required String reason,
+  }) async {
+    final epoch = _transitionTo(HasioBleHsmState.connBonding, reason: reason);
+
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        var bs = await device.bondState.first;
+        if (epoch != _stateEpoch) return;
+        _bondState = bs;
+        notifyListeners();
+
+        if (bs == BluetoothBondState.none) {
+          // Brief pause in case the watch's SMP Security Request already initiated bonding
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+          if (epoch != _stateEpoch) return;
+          bs = await device.bondState.first;
+          if (epoch != _stateEpoch) return;
+          _bondState = bs;
           notifyListeners();
-        });
+        }
+
+        if (bs == BluetoothBondState.none) {
+          _log(
+            'BLE',
+            'ACTION[createBond]: Link unbonded (bondState=none) for ${device.remoteId.str}; '
+            'requesting 6-digit PIN pairing via device.createBond(timeout: 60)...',
+          );
+          await device.createBond(timeout: 60);
+          if (epoch != _stateEpoch) return;
+          bs = await device.bondState.first;
+          if (epoch != _stateEpoch) return;
+        } else if (bs == BluetoothBondState.bonding) {
+          _log(
+            'BLE',
+            'Waiting for ongoing 6-digit PIN entry on phone (bondState=bonding)...',
+          );
+          bs = await device.bondState
+              .firstWhere((s) => s != BluetoothBondState.bonding)
+              .timeout(const Duration(seconds: 60));
+          if (epoch != _stateEpoch) return;
+        }
+
+        _bondState = bs;
+        notifyListeners();
+        if (bs != BluetoothBondState.bonded) {
+          _log(
+            'ERR',
+            'BLE pairing did not complete in connBonding (bondState=${bs.name}); disconnecting...',
+          );
+          await disconnect();
+          return;
+        }
+      } catch (e) {
+        if (epoch != _stateEpoch || !device.isConnected) return;
+        _log('ERR', 'BLE pairing error in connBonding: $e');
+        return;
+      }
+    }
+
+    if (epoch != _stateEpoch) return;
+    await _enterConnGattSetup(
+      device,
+      reason: 'bond verified (AES-128-CCM authenticated)',
+    );
+  }
+
+  Future<void> _enterConnGattSetup(
+    BluetoothDevice device, {
+    required String reason,
+  }) async {
+    final epoch = _transitionTo(HasioBleHsmState.connGattSetup, reason: reason);
+    final setupSw = Stopwatch()..start();
+
+    try {
+      if (defaultTargetPlatform == TargetPlatform.android) {
         try {
           final mtu = await device.requestMtu(247);
+          if (epoch != _stateEpoch) return;
           _negotiatedMtu = mtu;
           _log('BLE', 'Negotiated ATT MTU: $mtu bytes (+${setupSw.elapsedMilliseconds}ms)');
         } catch (e) {
+          if (epoch != _stateEpoch) return;
           _log('BLE', 'MTU request note (+${setupSw.elapsedMilliseconds}ms): $e');
         }
       }
 
       final services = await device.discoverServices();
+      if (epoch != _stateEpoch) return;
       _log('BLE', 'Discovered ${services.length} GATT services (+${setupSw.elapsedMilliseconds}ms)');
       _discoveredServices = services.map(_buildGattServiceInfo).toList();
       _discoveredServiceNames =
@@ -1244,7 +1246,6 @@ class HasioBleService extends ChangeNotifier {
       for (final svc in services) {
         final suuid = svc.uuid.str.toLowerCase();
         if (suuid == HasioUuids.hasioService) {
-          _log('BLE', 'Found Hasio Companion GATT Service ($suuid)');
           for (final c in svc.characteristics) {
             final cuuid = c.uuid.str.toLowerCase();
             if (cuuid == HasioUuids.hasioTelemetryChar) {
@@ -1260,44 +1261,16 @@ class HasioBleService extends ChangeNotifier {
         }
       }
 
-      // 0. Ensure 6-digit PIN pairing & AES-128 link encryption before authenticated GATT I/O
-      await _ensureBondedAndEncrypted(device);
-
-      // 1. Subscribe to Live Telemetry notifications + read initial snapshot
-      // (If the phone had a stale pre-L3 bond that the watch just rejected, retry after re-bonding)
       if (_hasioTelemChar != null) {
         await _telemSub?.cancel();
         _telemSub = _hasioTelemChar!.onValueReceived.listen(_onTelemetryBytes);
-        try {
-          await _hasioTelemChar!.setNotifyValue(true);
-        } catch (e) {
-          _log(
-            'BLE',
-            'ACTION[removeBond]: _hasioTelemChar.setNotifyValue(true) failed (+${setupSw.elapsedMilliseconds}ms, err=$e); '
-            'refreshing bond for authenticated L3 encryption...',
-          );
-          if (defaultTargetPlatform == TargetPlatform.android) {
-            final bs = await device.bondState.first;
-            _log('BLE', 'Current bondState before L3 retry removeBond: ${bs.name}');
-            if (bs == BluetoothBondState.bonded) {
-              try {
-                await device.removeBond();
-                _log('BLE', 'ACTION[removeBond] completed (L3 setNotifyValue retry).');
-              } catch (re) {
-                _log('ERR', 'ACTION[removeBond] exception (L3 setNotifyValue retry): $re');
-              }
-            }
-            await _ensureBondedAndEncrypted(device);
-            await _hasioTelemChar!.setNotifyValue(true);
-          }
-        }
+        await _hasioTelemChar!.setNotifyValue(true);
+        if (epoch != _stateEpoch) return;
         final initBytes = await _hasioTelemChar!.read();
+        if (epoch != _stateEpoch) return;
         _onTelemetryBytes(initBytes);
-        _log('BLE', 'Subscribed to Hasio Live Telemetry notifications (+${setupSw.elapsedMilliseconds}ms)');
       }
 
-      // 2. Subscribe to Hasio Precision Time Sync (4F05) and run quiet-window measure/sync
-      //    BEFORE starting log sync, media art, or rain radar traffic.
       if (_hasioTimeSyncChar != null) {
         await _tsyncSub?.cancel();
         _tsyncSub = _hasioTimeSyncChar!.onValueReceived.listen((bytes) {
@@ -1306,64 +1279,133 @@ class HasioBleService extends ChangeNotifier {
           }
         });
         await _hasioTimeSyncChar!.setNotifyValue(true);
-        _log('BLE', 'Subscribed to Hasio Precision Time Sync (4F05) notifications (+${setupSw.elapsedMilliseconds}ms)');
-        if (_autoSyncMinutes > 0) {
-          await runPrecisionTimeSync(commit: true);
-        } else if (_autoMeasureMinutes > 0) {
-          await runPrecisionTimeSync(commit: false);
-        }
+        if (epoch != _stateEpoch) return;
       }
 
-      await syncQuietHoursToWatch();
-
-      // 3. Subscribe to Log Sync Stream notifications and trigger incremental sync
       if (_hasioLogChar != null) {
         await _logSub?.cancel();
         _logSub = _hasioLogChar!.onValueReceived.listen(_onLogStreamBytes);
         await _hasioLogChar!.setNotifyValue(true);
-        _log('BLE', 'Subscribed to Hasio Log Sync Stream notifications (+${setupSw.elapsedMilliseconds}ms)');
-        final sensorCount =
-            _logRecords.where((r) => r.type == 'sensor').length;
-        await syncLogsIncremental(fullResync: sensorCount < 5);
-      }
-      // 4. Push current phone media session & dithered album art + weather/radar
-      _lastMediaWire = '';
-      _lastSentArtHash = 0;
-      await requestNativeMediaSync();
-      if (onConnectedWeatherPush != null) {
-        unawaited(onConnectedWeatherPush!());
+        if (epoch != _stateEpoch) return;
       }
 
-      // 5. Local 1 Hz phone-side RSSI polling (paused automatically during time sync quiet window)
-      _rssiPollTimer?.cancel();
-      _rssiPollTimer = Timer.periodic(const Duration(seconds: 1), (_) async {
-        if (!isConnected || _device == null || timeSyncInFlight) return;
-        try {
-          final rssi = await _device!.readRssi();
-          if (rssi > -120 && rssi <= 20) {
-            _curRssiDbm = rssi;
-            _rssiHistory.add(rssi);
-            if (_rssiHistory.length > 64) {
-              _rssiHistory.removeAt(0);
-            }
-            notifyListeners();
-          }
-        } catch (_) {}
-      });
-
-      // 6. Periodic auto-sync (flash logs + weather + independent clock measure/sync timers)
-      _reschedulePeriodicSyncTimer();
-      _rescheduleClockTimers();
-      _gattSetupCompletedThisConn = true;
-      _log('BLE', 'GATT setup completed cleanly (+${setupSw.elapsedMilliseconds}ms, gattSetupCompleted=true)');
+      _log(
+        'BLE',
+        'Subscribed to Hasio Telemetry, TimeSync (4F05), and LogStream (+${setupSw.elapsedMilliseconds}ms)',
+      );
+      await _enterConnInitialTimeSync(
+        device,
+        reason: 'GATT services & CCCDs ready (+${setupSw.elapsedMilliseconds}ms)',
+      );
     } catch (e) {
+      if (epoch != _stateEpoch || !device.isConnected) return;
       _log(
         'ERR',
-        'GATT setup error after ${setupSw.elapsedMilliseconds}ms '
-        '(wasConnected=$_wasConnected, bondState=${_bondState.name}): $e',
+        'GATT setup error in connGattSetup after ${setupSw.elapsedMilliseconds}ms '
+        '(bondState=${_bondState.name}): $e',
       );
-    } finally {
-      _gattSetupInFlight = false;
+    }
+  }
+
+  Future<void> _enterConnInitialTimeSync(
+    BluetoothDevice device, {
+    required String reason,
+  }) async {
+    final epoch = _transitionTo(
+      HasioBleHsmState.connInitialTimeSync,
+      reason: reason,
+    );
+
+    if (_hasioTimeSyncChar != null) {
+      if (_autoSyncMinutes > 0) {
+        await runPrecisionTimeSync(commit: true);
+      } else if (_autoMeasureMinutes > 0) {
+        await runPrecisionTimeSync(commit: false);
+      }
+    }
+    if (epoch != _stateEpoch) return;
+
+    await _enterConnReady(
+      device,
+      reason: 'initial quiet-window time sync complete',
+    );
+  }
+
+  Future<void> _enterConnReady(
+    BluetoothDevice device, {
+    required String reason,
+  }) async {
+    final epoch = _transitionTo(HasioBleHsmState.connReady, reason: reason);
+
+    await syncQuietHoursToWatch();
+    if (epoch != _stateEpoch) return;
+
+    if (_hasioLogChar != null) {
+      final sensorCount = _logRecords.where((r) => r.type == 'sensor').length;
+      await syncLogsIncremental(fullResync: sensorCount < 5);
+      if (epoch != _stateEpoch) return;
+    }
+
+    _lastMediaWire = '';
+    _lastSentArtHash = 0;
+    await requestNativeMediaSync();
+    if (epoch != _stateEpoch) return;
+
+    if (onConnectedWeatherPush != null) {
+      unawaited(onConnectedWeatherPush!());
+    }
+
+    _rssiPollTimer?.cancel();
+    _rssiPollTimer = Timer.periodic(const Duration(seconds: 1), (_) async {
+      if (!isConnected || _device == null || timeSyncInFlight) return;
+      try {
+        final rssi = await _device!.readRssi();
+        if (rssi > -120 && rssi <= 20) {
+          _curRssiDbm = rssi;
+          _rssiHistory.add(rssi);
+          if (_rssiHistory.length > 64) {
+            _rssiHistory.removeAt(0);
+          }
+          notifyListeners();
+        }
+      } catch (_) {}
+    });
+
+    _reschedulePeriodicSyncTimer();
+    _rescheduleClockTimers();
+  }
+
+  Future<void> cancelConnection() async {
+    _transitionTo(
+      HasioBleHsmState.discIdle,
+      reason: 'user cancelled connection / auto-reconnect',
+    );
+
+    await _scanSub?.cancel();
+    _scanSub = null;
+    try {
+      await FlutterBluePlus.stopScan();
+    } catch (_) {}
+
+    try {
+      await _device?.disconnect();
+    } catch (_) {}
+  }
+
+  Future<void> disconnect() async {
+    _transitionTo(
+      HasioBleHsmState.discIdle,
+      reason: 'user/app invoked disconnect()',
+    );
+    await _scanSub?.cancel();
+    _scanSub = null;
+    try {
+      await FlutterBluePlus.stopScan();
+    } catch (_) {}
+    try {
+      await _device?.disconnect();
+    } catch (e) {
+      _log('ERR', 'disconnect() exception: $e');
     }
   }
 
@@ -2438,17 +2480,26 @@ class HasioBleService extends ChangeNotifier {
 
   Future<void> forgetSavedWatch() async {
     final dev = _device;
-    _log('BLE', 'Forgetting saved watch and clearing Bluetooth bond...');
+    _log('BLE', 'ACTION[removeBond]: User triggered forgetSavedWatch()...');
     if (isConnected && _hasioCmdChar != null) {
       try {
         await sendHasioCommand('UNPAIR');
       } catch (_) {}
     }
     await disconnect();
+    await _connSub?.cancel();
+    _connSub = null;
+    await _bondSub?.cancel();
+    _bondSub = null;
+    _boundStreamDeviceId = null;
+    _lastRawOsConnState = null;
     if (dev != null && defaultTargetPlatform == TargetPlatform.android) {
       try {
         await dev.removeBond();
-      } catch (_) {}
+        _log('BLE', 'ACTION[removeBond] completed (forgetSavedWatch).');
+      } catch (e) {
+        _log('ERR', 'ACTION[removeBond] exception (forgetSavedWatch): $e');
+      }
     }
     _device = null;
     _savedDeviceId = null;
@@ -2570,7 +2621,10 @@ class HasioBleService extends ChangeNotifier {
       if (!isConnected && !isConnecting) {
         await startScanOrAutoConnect();
       } else if (isConnected) {
-        await _ensureBondedAndEncrypted(dev);
+        await _enterConnBonding(
+          dev,
+          reason: 'user triggered rePairWithPin()',
+        );
       }
     }
   }

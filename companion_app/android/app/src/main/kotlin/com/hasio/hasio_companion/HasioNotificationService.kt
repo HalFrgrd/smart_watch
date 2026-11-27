@@ -5,15 +5,40 @@ import android.os.Handler
 import android.os.Looper
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 
+/**
+ * PRIVACY INVARIANT (FOR FUTURE AGENTS):
+ * Treat all phone notification titles, senders, and message bodies as sensitive user data.
+ * Never store plaintext notification content in long-lived static state or write it to logs;
+ * always hash "$pkg|$rawTitle|$rawBody" with SHA-256 for deduplication.
+ */
 class HasioNotificationService : NotificationListenerService() {
     companion object {
         private val mainHandler = Handler(Looper.getMainLooper())
         var onSystemNotification: ((Map<String, Any>) -> Unit)? = null
         var onSystemCallEnded: (() -> Unit)? = null
         var onMediaNotificationUpdated: (() -> Unit)? = null
-        private var lastKey: String = ""
-        private var lastTs: Long = 0L
+
+        // Maps active Android status-bar notification key (sbn.key) -> SHA-256("$pkg|$rawTitle|$rawBody")
+        // so grouped notification refreshes (Telegram, WhatsApp, Slack) never re-emit already-visible messages.
+        private val activeHashesBySbnKey = ConcurrentHashMap<String, String>()
+
+        // Short cooldown map (SHA-256 -> timestamp ms) in case an app briefly cancels and re-posts
+        // an existing child notification while rebuilding a notification group.
+        private val recentEmittedAtByHash = ConcurrentHashMap<String, Long>()
+
+        private fun sha256Hex(input: String): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest(input.toByteArray(StandardCharsets.UTF_8))
+            val sb = StringBuilder(digest.size * 2)
+            for (b in digest) {
+                sb.append(String.format("%02x", b))
+            }
+            return sb.toString()
+        }
 
         fun emitPosted(payload: Map<String, Any>) {
             mainHandler.post {
@@ -36,7 +61,28 @@ class HasioNotificationService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        seedActiveNotificationHashes()
         emitMediaUpdated()
+    }
+
+    private fun seedActiveNotificationHashes() {
+        try {
+            val current = activeNotifications ?: return
+            for (sbn in current) {
+                val n = sbn.notification ?: continue
+                if ((n.flags and Notification.FLAG_GROUP_SUMMARY) != 0) continue
+                val extras = n.extras ?: continue
+                val rawTitle = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim() ?: ""
+                val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim()
+                val stdText = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim()
+                val rawBody = (if (!bigText.isNullOrEmpty()) bigText else stdText) ?: ""
+                if (rawTitle.isEmpty() && rawBody.isEmpty()) continue
+                val pkg = sbn.packageName ?: ""
+                val sbnKey = sbn.key ?: continue
+                activeHashesBySbnKey[sbnKey] = sha256Hex("$pkg|$rawTitle|$rawBody")
+            }
+        } catch (_: Exception) {
+        }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -73,12 +119,30 @@ class HasioNotificationService : NotificationListenerService() {
         // Ignore Android system/Bluetooth/USB ongoing noise
         if (pkg == "android" || pkg == "com.android.systemui") return
 
-        val sourceLabel = resolveSourceLabel(pkg, isCallOrAlarm)
-        val dedupKey = "$pkg|$rawTitle|$rawBody"
+        val sbnKey = sbn.key ?: "$pkg|$rawTitle"
+        val contentHash = sha256Hex("$pkg|$rawTitle|$rawBody")
         val now = System.currentTimeMillis()
-        if (dedupKey == lastKey && (now - lastTs) < 1500L) return
-        lastKey = dedupKey
-        lastTs = now
+
+        // 1. Suppress if this exact notification content is already visible in the Android shade
+        //    (e.g. Telegram/WhatsApp re-posting all active child chats when one chat receives a message).
+        val prevSlotHash = activeHashesBySbnKey[sbnKey]
+        val alreadyActiveInShade = (prevSlotHash == contentHash) ||
+                activeHashesBySbnKey.containsValue(contentHash)
+        activeHashesBySbnKey[sbnKey] = contentHash
+        if (alreadyActiveInShade && !isCallOrAlarm) {
+            return
+        }
+
+        // 2. Suppress if this exact content hash was emitted within the last 15s (e.g. if an app
+        //    briefly cancelled and re-created the notification slot while rebuilding a group).
+        recentEmittedAtByHash.entries.removeIf { (now - it.value) > 60_000L }
+        val lastEmittedAt = recentEmittedAtByHash[contentHash]
+        if (lastEmittedAt != null && (now - lastEmittedAt) < 15_000L && !isCallOrAlarm) {
+            return
+        }
+        recentEmittedAtByHash[contentHash] = now
+
+        val sourceLabel = resolveSourceLabel(pkg, isCallOrAlarm)
 
         emitPosted(
             mapOf(
@@ -93,6 +157,12 @@ class HasioNotificationService : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         if (sbn == null) return
+        sbn.key?.let { key ->
+            val removedHash = activeHashesBySbnKey.remove(key)
+            if (removedHash != null) {
+                recentEmittedAtByHash.remove(removedHash)
+            }
+        }
         val n = sbn.notification ?: return
         if (n.category == Notification.CATEGORY_CALL) {
             emitCallEnded()

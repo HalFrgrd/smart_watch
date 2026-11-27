@@ -512,7 +512,15 @@ class HasioBleService extends ChangeNotifier {
         _log('CMD', 'Muted notification from disabled app [$source] ($pkg)');
         return null;
       }
-      _log('CMD', 'Intercepted phone notification [$source] "$title": $body');
+      // PRIVACY INVARIANT (FOR FUTURE AGENTS):
+      // Treat all phone notification contents (titles, senders, message bodies) as sensitive user data.
+      // Never pass plaintext notification titles or bodies into _log() (which persists to disk for 7 days
+      // and prints to logcat).
+      _log(
+        'CMD',
+        'Intercepted phone notification [$source] '
+        '(pkg=${pkg.isEmpty ? "unknown" : pkg}, titleLen=${title.length}, bodyLen=${body.length})',
+      );
       if (_forwardPhoneNotifs && isConnected) {
         await sendNotification(
           urgent: urgent,
@@ -1984,17 +1992,29 @@ class HasioBleService extends ChangeNotifier {
     }
   }
 
+  // PRIVACY INVARIANT (FOR FUTURE AGENTS):
+  // Never log raw NOTIF:... wire payloads containing user notification titles or message bodies.
+  static String _redactSensitiveCommandForLog(String cmd) {
+    if (cmd.startsWith('NOTIF:')) {
+      final firstPipe = cmd.indexOf('|');
+      final header = firstPipe > 0 ? cmd.substring(0, firstPipe) : 'NOTIF';
+      return '$header|<redacted ${cmd.length} B>';
+    }
+    return cmd;
+  }
+
   Future<void> sendHasioCommand(String cmd) async {
+    final safeCmd = _redactSensitiveCommandForLog(cmd);
     if (_hasioCmdChar == null) {
-      _log('ERR', 'Cannot send "$cmd": Hasio Command characteristic not ready');
+      _log('ERR', 'Cannot send "$safeCmd": Hasio Command characteristic not ready');
       return;
     }
     try {
       final bytes = utf8.encode(cmd);
       await _hasioCmdChar!.write(bytes, withoutResponse: false);
-      _log('CMD', 'Sent Hasio command: $cmd');
+      _log('CMD', 'Sent Hasio command: $safeCmd');
     } catch (e) {
-      _log('ERR', 'Command "$cmd" failed: $e');
+      _log('ERR', 'Command "$safeCmd" failed: $e');
     }
   }
 
@@ -2673,6 +2693,21 @@ class HasioBleService extends ChangeNotifier {
     return (avgCurrentUa: avgUa, avgPowerMw: avgMw, hoursCovered: dtHours);
   }
 
+  static String _scrubLegacySensitiveLogMessage(String msg) {
+    if (msg.startsWith('Intercepted phone notification [') && msg.contains('": ')) {
+      final endBracket = msg.indexOf(']');
+      final src = endBracket > 0 ? msg.substring(0, endBracket + 1) : 'Intercepted phone notification';
+      return '$src (<redacted sensitive notification>)';
+    }
+    final notifIdx = msg.indexOf('NOTIF:');
+    if (notifIdx >= 0 && msg.contains('|')) {
+      final prefix = msg.substring(0, notifIdx);
+      final rest = msg.substring(notifIdx);
+      return '$prefix${_redactSensitiveCommandForLog(rest)}';
+    }
+    return msg;
+  }
+
   void _loadPersistedDebugLogs(SharedPreferences prefs) {
     _debugLogs.clear();
     final raw = prefs.getString(_prefKeyPersistedDebugLogs);
@@ -2693,7 +2728,7 @@ class HasioBleService extends ChangeNotifier {
               HasioDebugLogEntry(
                 timestamp: ts,
                 category: item[1] as String,
-                message: item[2] as String,
+                message: _scrubLegacySensitiveLogMessage(item[2] as String),
               ),
             );
             if (_debugLogs.length >= _debugLogMaxEntries) break;

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
@@ -120,6 +121,52 @@ List<({DateTime time, double cumulativeSteps})> buildCumulativeDailySteps(
   return out;
 }
 
+/// Formats a compact elapsed duration relative to [now] (e.g. `12s ago`,
+/// `4m 15s ago`, `2h 10m ago`, `3d 5h ago`).
+String formatRelativeTimeAgo(DateTime now, DateTime past) {
+  final sec = now.difference(past).inSeconds.clamp(0, 99999999);
+  if (sec < 60) return '${sec}s ago';
+  if (sec < 3600) return '${sec ~/ 60}m ${sec % 60}s ago';
+  final totalMin = sec ~/ 60;
+  if (totalMin < 1440) return '${totalMin ~/ 60}h ${totalMin % 60}m ago';
+  final totalHr = totalMin ~/ 60;
+  return '${totalHr ~/ 24}d ${totalHr % 24}h ago';
+}
+
+class _LiveLastSyncedText extends StatefulWidget {
+  final DateTime lastSync;
+
+  const _LiveLastSyncedText({required this.lastSync});
+
+  @override
+  State<_LiveLastSyncedText> createState() => _LiveLastSyncedTextState();
+}
+
+class _LiveLastSyncedTextState extends State<_LiveLastSyncedText> {
+  Timer? _ticker;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      'Last synced: ${formatRelativeTimeAgo(DateTime.now(), widget.lastSync)}',
+    );
+  }
+}
+
 class TelemetryScreen extends StatefulWidget {
   final HasioBleService ble;
 
@@ -238,16 +285,13 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
     final segCount = widget.ble.hssfSegments.length;
     final totBytes = widget.ble.hssfTotalBytes;
     final crcOk = widget.ble.hssfAllCrcsValid;
-    final showActions = _subTab == 1;
+    final showHssfActions = _subTab == 1;
 
-    final crcLabel = segCount == 0
-        ? 'No HSSF segments yet'
-        : (crcOk ? 'CRC32 verified' : 'CRC warning');
-    final subtitleText = syncing
-        ? widget.ble.syncProgressLabel
-        : lastTime != null
-            ? '$crcLabel · Synced ${DateFormat('HH:mm:ss').format(lastTime)} (+${_formatBytes(widget.ble.lastSyncBytes)})'
-            : '$crcLabel · ${NumberFormat.decimalPattern().format(widget.ble.hssfTotalRecords)} records';
+    final Widget subtitleWidget = syncing
+        ? Text(widget.ble.syncProgressLabel)
+        : (lastTime != null
+            ? _LiveLastSyncedText(lastSync: lastTime)
+            : const Text('Last synced: Never'));
 
     return SettingsGroupCard(
       child: Column(
@@ -271,27 +315,61 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
             title: Text(
               '$segCount HSSF ${segCount == 1 ? 'segment' : 'segments'} · ${_formatBytes(totBytes)}',
             ),
-            subtitle: Text(subtitleText),
-            trailing: showActions
-                ? null
-                : FilledButton.tonalIcon(
-                    onPressed: syncing
-                        ? null
-                        : () => widget.ble.syncLogsIncremental(),
-                    icon: syncing
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: WatchTheme.plotBlue,
-                            ),
-                          )
-                        : const Icon(Icons.refresh, size: 18),
-                    label: Text(syncing ? 'Syncing' : 'Sync'),
-                  ),
+            subtitle: subtitleWidget,
           ),
-          if (showActions)
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              0,
+              16,
+              showHssfActions ? 8 : 12,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: SegmentedButton<int>(
+                    showSelectedIcon: false,
+                    style: const ButtonStyle(
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    segments: const [
+                      ButtonSegment(
+                        value: 0,
+                        icon: Icon(Icons.show_chart, size: 18),
+                        label: Text('Charts'),
+                      ),
+                      ButtonSegment(
+                        value: 1,
+                        icon: Icon(Icons.memory, size: 18),
+                        label: Text('HSSF'),
+                      ),
+                    ],
+                    selected: {_subTab},
+                    onSelectionChanged: (s) =>
+                        setState(() => _subTab = s.first),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.tonalIcon(
+                  onPressed: syncing
+                      ? null
+                      : () => widget.ble.syncLogsIncremental(),
+                  icon: syncing
+                      ? const SizedBox(
+                          width: 15,
+                          height: 15,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: WatchTheme.plotBlue,
+                          ),
+                        )
+                      : const Icon(Icons.refresh, size: 18),
+                  label: Text(syncing ? 'Syncing' : 'Sync'),
+                ),
+              ],
+            ),
+          ),
+          if (showHssfActions)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
               child: Row(
@@ -312,29 +390,16 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  OutlinedButton(
-                    onPressed: syncing
-                        ? null
-                        : () =>
-                            widget.ble.syncLogsIncremental(fullResync: true),
-                    child: const Text('Full Sync'),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton.tonalIcon(
-                    onPressed: syncing
-                        ? null
-                        : () => widget.ble.syncLogsIncremental(),
-                    icon: syncing
-                        ? const SizedBox(
-                            width: 15,
-                            height: 15,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: WatchTheme.plotBlue,
-                            ),
-                          )
-                        : const Icon(Icons.refresh, size: 18),
-                    label: Text(syncing ? 'Syncing' : 'Sync'),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: syncing
+                          ? null
+                          : () => widget.ble.syncLogsIncremental(
+                                fullResync: true,
+                              ),
+                      icon: const Icon(Icons.download_outlined, size: 18),
+                      label: const Text('Full Sync'),
+                    ),
                   ),
                 ],
               ),
@@ -345,52 +410,37 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
   }
 
   Widget _buildFilterControls(BuildContext context) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          SegmentedButton<int>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(
-                value: 0,
-                icon: Icon(Icons.show_chart, size: 18),
-                label: Text('Charts'),
-              ),
-              ButtonSegment(
-                value: 1,
-                icon: Icon(Icons.memory, size: 18),
-                label: Text('HSSF'),
-              ),
-            ],
-            selected: {_subTab},
-            onSelectionChanged: (s) => setState(() => _subTab = s.first),
-          ),
-          const SizedBox(width: 12),
-          if (_subTab == 0)
-            for (int i = 0; i < TelemetrySpan.values.length; i++) ...[
-              if (i > 0) const SizedBox(width: 6),
-              ChoiceChip(
-                label: Text(TelemetrySpan.values[i].label),
-                selected: _span == TelemetrySpan.values[i],
-                showCheckmark: false,
-                onSelected: (_) =>
-                    setState(() => _span = TelemetrySpan.values[i]),
-              ),
-            ]
-          else
-            for (int i = 0; i < HssfInspectorFilter.values.length; i++) ...[
-              if (i > 0) const SizedBox(width: 6),
-              ChoiceChip(
-                label: Text(HssfInspectorFilter.values[i].label),
-                selected: _hssfFilter == HssfInspectorFilter.values[i],
-                showCheckmark: false,
-                onSelected: (_) => setState(
-                  () => _hssfFilter = HssfInspectorFilter.values[i],
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            if (_subTab == 0)
+              for (int i = 0; i < TelemetrySpan.values.length; i++) ...[
+                if (i > 0) const SizedBox(width: 6),
+                ChoiceChip(
+                  label: Text(TelemetrySpan.values[i].label),
+                  selected: _span == TelemetrySpan.values[i],
+                  showCheckmark: false,
+                  onSelected: (_) =>
+                      setState(() => _span = TelemetrySpan.values[i]),
                 ),
-              ),
-            ],
-        ],
+              ]
+            else
+              for (int i = 0; i < HssfInspectorFilter.values.length; i++) ...[
+                if (i > 0) const SizedBox(width: 6),
+                ChoiceChip(
+                  label: Text(HssfInspectorFilter.values[i].label),
+                  selected: _hssfFilter == HssfInspectorFilter.values[i],
+                  showCheckmark: false,
+                  onSelected: (_) => setState(
+                    () => _hssfFilter = HssfInspectorFilter.values[i],
+                  ),
+                ),
+              ],
+          ],
+        ),
       ),
     );
   }
@@ -577,7 +627,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                '${spots.length} samples',
+                '$displaySampleCount samples',
                 style: WatchTheme.monoMicro(
                   fontSize: 13,
                   color: WatchTheme.textMuted,
@@ -777,7 +827,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
     return 1440 * 60000.0;
   }
 
-  double _pickCleanYInterval(double yRange) {
+  double _pickCleanYInterval(double yRange, {double minStep = 0.1}) {
     const steps = <double>[
       0.1,
       0.2,
@@ -794,13 +844,20 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
       200.0,
       500.0,
       1000.0,
+      2000.0,
+      2500.0,
+      5000.0,
+      10000.0,
+      20000.0,
+      25000.0,
     ];
     for (final s in steps) {
+      if (s < minStep) continue;
       if ((yRange / s) <= 5.0) {
         return s;
       }
     }
-    return (yRange / 4.0).clamp(1.0, 10000.0);
+    return (yRange / 4.0).clamp(minStep, 50000.0);
   }
 
   // ===========================================================================
@@ -843,13 +900,18 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
           final statusColor = !s.crcValid
               ? WatchTheme.alertRed
               : (s.cleanlyClosed ? WatchTheme.statusGreen : WatchTheme.plotBlue);
+          final closeReason = s.closeReason;
           final stateBadge = !s.crcValid
               ? 'CRC ERR'
               : (s.cleanlyClosed
-                  ? 'SEALED (${s.closeReason ?? "FSSH"})'
+                  ? (closeReason != null &&
+                          closeReason.isNotEmpty &&
+                          closeReason != 'MIGRATE'
+                      ? 'SEALED ($closeReason)'
+                      : 'SEALED')
                   : 'ACTIVE');
           final spanStr = (s.firstDateTime != null && s.lastDateTime != null)
-              ? '${_formatShortTimestamp(s.firstDateTime!, now)} → ${_formatShortTimestamp(s.lastDateTime!, now)}'
+              ? formatHssfSegmentTimeSpan(s.firstDateTime!, s.lastDateTime!, now)
               : 'Boot #${s.bootId}';
 
           return SettingsGroupCard(
@@ -900,7 +962,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
                           ),
                           const SizedBox(height: 3),
                           Text(
-                            '${_formatBytes(s.byteSize)} · ${s.recordCount} recs · ${s.verifiedCheckpoints} CRC blks · fw ${s.fwVer}',
+                            '${_formatBytes(s.byteSize)} · ${s.recordCount} recs · fw ${s.fwVer}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: WatchTheme.monoMicro(
@@ -1198,7 +1260,11 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
                   'Records',
                   '${s.recordCount}',
                   subValue: s.cleanlyClosed
-                      ? 'Sealed (${s.closeReason ?? "FSSH"})'
+                      ? (s.closeReason != null &&
+                              s.closeReason!.isNotEmpty &&
+                              s.closeReason != 'MIGRATE'
+                          ? 'Sealed (${s.closeReason})'
+                          : 'Sealed')
                       : (s.truncated ? 'Truncated tail' : 'Open / Active'),
                 ),
                 const SizedBox(height: 12),

@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
+import 'package:hssf/hssf.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/hasio_models.dart';
@@ -49,6 +50,8 @@ class HasioBleService extends ChangeNotifier {
   static const String _prefKeyQuietStartMin = 'hasio_quiet_start_min';
   static const String _prefKeyQuietEndMin = 'hasio_quiet_end_min';
   static const String _prefKeyPeriodicSyncMin = 'hasio_periodic_sync_min';
+  static const String _prefKeyLastLogSyncMs = 'hasio_last_log_sync_ms_v1';
+  static const String _prefKeyLastCtsSyncMs = 'hasio_last_cts_sync_ms_v1';
   static const String _prefKeyPersistedDebugLogs = 'hasio_persisted_debug_logs_v1';
   static const Duration _debugLogMaxAge = Duration(days: 7);
   static const int _debugLogMaxEntries = 4000;
@@ -379,6 +382,22 @@ class HasioBleService extends ChangeNotifier {
     await store.initAndLoad();
     _hssfStore = store;
 
+    final savedSyncMs = prefs.getInt(_prefKeyLastLogSyncMs);
+    if (savedSyncMs != null && savedSyncMs > 0) {
+      _lastLogSyncTime = DateTime.fromMillisecondsSinceEpoch(savedSyncMs);
+    } else if (store.segments.isNotEmpty) {
+      DateTime? newestMtime;
+      for (final seg in store.segments) {
+        try {
+          final m = File(seg.filePath).lastModifiedSync();
+          if (newestMtime == null || m.isAfter(newestMtime)) {
+            newestMtime = m;
+          }
+        } catch (_) {}
+      }
+      _lastLogSyncTime = newestMtime;
+    }
+
     _clockErrorHistory.clear();
     final rawClockHist = prefs.getString(_prefKeyClockErrorHistory);
     if (rawClockHist != null && rawClockHist.isNotEmpty) {
@@ -428,6 +447,36 @@ class HasioBleService extends ChangeNotifier {
       _lastClockRttMs = lastPt.rttMs;
       _lastClockUncertaintyMs = lastPt.uncertaintyMs;
       _lastClockBoundaryHit = lastPt.boundaryHit;
+    }
+
+    final savedCtsMs = prefs.getInt(_prefKeyLastCtsSyncMs);
+    if (savedCtsMs != null && savedCtsMs > 0) {
+      _lastCtsSync = DateTime.fromMillisecondsSinceEpoch(savedCtsMs);
+    } else {
+      for (int i = _clockErrorHistory.length - 1; i >= 0; i--) {
+        if (_clockErrorHistory[i].committed == true) {
+          _lastCtsSync = _clockErrorHistory[i].timestamp;
+          break;
+        }
+      }
+      if (_lastCtsSync == null) {
+        final entries = store.inspectorEntries;
+        for (int i = entries.length - 1; i >= 0; i--) {
+          final e = entries[i];
+          if (e.recordId == HssfRecordIds.timeSync &&
+              e.utcMs != null &&
+              e.utcMs! >= 1700000000000) {
+            final src = '${e.decodeFields()['src'] ?? ''}';
+            if (src == 'BLE') {
+              _lastCtsSync = DateTime.fromMillisecondsSinceEpoch(
+                e.utcMs!,
+                isUtc: true,
+              ).toLocal();
+              break;
+            }
+          }
+        }
+      }
     }
 
     _loadPersistedDebugLogs(prefs);
@@ -1288,10 +1337,20 @@ class HasioBleService extends ChangeNotifier {
     );
 
     if (_hasioTimeSyncChar != null) {
-      if (_autoSyncMinutes > 0) {
+      final syncDue = isIntervalDue(_lastCtsSync, _autoSyncMinutes);
+      final measureDue = isIntervalDue(
+        _lastClockMeasuredAt ?? _lastCtsSync,
+        _autoMeasureMinutes,
+      );
+      if (syncDue) {
         await runPrecisionTimeSync(commit: true);
-      } else if (_autoMeasureMinutes > 0) {
+      } else if (measureDue) {
         await runPrecisionTimeSync(commit: false);
+      } else if (_autoSyncMinutes > 0 || _autoMeasureMinutes > 0) {
+        _log(
+          'CTS',
+          'Skipping initial precision time sync on reconnect (within configured schedule)',
+        );
       }
     }
     if (epoch != _stateEpoch) return;
@@ -1312,8 +1371,21 @@ class HasioBleService extends ChangeNotifier {
     if (epoch != _stateEpoch) return;
 
     if (_hasioLogChar != null) {
-      await syncLogsIncremental();
-      if (epoch != _stateEpoch) return;
+      if (isIntervalDue(_lastLogSyncTime, _periodicSyncMinutes)) {
+        await syncLogsIncremental();
+        if (epoch != _stateEpoch) return;
+      } else if (_periodicSyncMinutes > 0) {
+        final rem = remainingUntilDue(_lastLogSyncTime, _periodicSyncMinutes);
+        _log(
+          'SYNC',
+          'Skipping auto HSSF sync on reconnect (next due in ${rem.inMinutes}m ${rem.inSeconds % 60}s)',
+        );
+      } else {
+        _log(
+          'SYNC',
+          'Skipping auto HSSF sync on reconnect (periodic sync set to manual only)',
+        );
+      }
     }
 
     _lastMediaWire = '';
@@ -1425,6 +1497,15 @@ class HasioBleService extends ChangeNotifier {
         ? math.max(wireBytesSent, _syncBytesThisRun)
         : _syncBytesThisRun;
     _lastLogSyncTime = DateTime.now();
+    unawaited(
+      SharedPreferences.getInstance().then(
+        (p) => p.setInt(
+          _prefKeyLastLogSyncMs,
+          _lastLogSyncTime!.millisecondsSinceEpoch,
+        ),
+      ),
+    );
+    _reschedulePeriodicSyncTimer();
     _syncSuccessHold = true;
     _syncSuccessTimer?.cancel();
     _syncSuccessTimer = Timer(const Duration(seconds: 2), () {
@@ -1597,6 +1678,35 @@ class HasioBleService extends ChangeNotifier {
     return 'every ${min ~/ 60} hours';
   }
 
+  /// Returns true when a scheduled periodic task with [intervalMinutes] should
+  /// run immediately given its [lastRun] timestamp.
+  static bool isIntervalDue(
+    DateTime? lastRun,
+    int intervalMinutes, {
+    DateTime? now,
+  }) {
+    if (intervalMinutes <= 0) return false;
+    if (lastRun == null) return true;
+    final elapsed = (now ?? DateTime.now()).difference(lastRun);
+    if (elapsed.isNegative) return true;
+    return elapsed >= Duration(minutes: intervalMinutes);
+  }
+
+  /// Computes the delay until the next run of a periodic task with
+  /// [intervalMinutes], aligned to [lastRun] if still within the interval.
+  static Duration remainingUntilDue(
+    DateTime? lastRun,
+    int intervalMinutes, {
+    DateTime? now,
+  }) {
+    final period = Duration(minutes: intervalMinutes);
+    if (lastRun == null) return period;
+    final elapsed = (now ?? DateTime.now()).difference(lastRun);
+    if (elapsed.isNegative || elapsed >= period) return period;
+    final rem = period - elapsed;
+    return rem < const Duration(seconds: 1) ? const Duration(seconds: 1) : rem;
+  }
+
   void _rescheduleClockTimers() {
     _autoMeasureTimer?.cancel();
     _autoMeasureTimer = null;
@@ -1605,25 +1715,36 @@ class HasioBleService extends ChangeNotifier {
     if (!isConnected) return;
 
     if (_autoMeasureMinutes > 0) {
-      _autoMeasureTimer = Timer.periodic(
-        Duration(minutes: _autoMeasureMinutes),
-        (_) async {
-          if (!isConnected || timeSyncInFlight) return;
-          _log('CTS', 'Running scheduled auto-measure (${_formatScheduleMinutes(_autoMeasureMinutes)})...');
-          await runPrecisionTimeSync(commit: false);
-        },
+      final delay = remainingUntilDue(
+        _lastClockMeasuredAt ?? _lastCtsSync,
+        _autoMeasureMinutes,
       );
+      _autoMeasureTimer = Timer(delay, () async {
+        if (!isConnected || _autoMeasureMinutes <= 0) return;
+        if (!timeSyncInFlight) {
+          _log(
+            'CTS',
+            'Running scheduled auto-measure (${_formatScheduleMinutes(_autoMeasureMinutes)})...',
+          );
+          await runPrecisionTimeSync(commit: false);
+        }
+        _rescheduleClockTimers();
+      });
     }
 
     if (_autoSyncMinutes > 0) {
-      _autoSyncTimer = Timer.periodic(
-        Duration(minutes: _autoSyncMinutes),
-        (_) async {
-          if (!isConnected || timeSyncInFlight) return;
-          _log('CTS', 'Running scheduled auto-sync (${_formatScheduleMinutes(_autoSyncMinutes)})...');
+      final delay = remainingUntilDue(_lastCtsSync, _autoSyncMinutes);
+      _autoSyncTimer = Timer(delay, () async {
+        if (!isConnected || _autoSyncMinutes <= 0) return;
+        if (!timeSyncInFlight) {
+          _log(
+            'CTS',
+            'Running scheduled auto-sync (${_formatScheduleMinutes(_autoSyncMinutes)})...',
+          );
           await runPrecisionTimeSync(commit: true);
-        },
-      );
+        }
+        _rescheduleClockTimers();
+      });
     }
   }
 
@@ -1969,6 +2090,14 @@ class HasioBleService extends ChangeNotifier {
         await ackSub?.cancel();
 
         _lastCtsSync = DateTime.now();
+        unawaited(
+          SharedPreferences.getInstance().then(
+            (p) => p.setInt(
+              _prefKeyLastCtsSyncMs,
+              _lastCtsSync!.millisecondsSinceEpoch,
+            ),
+          ),
+        );
         _lastClockErrorSec = 0.0;
         _log(
           'CTS',
@@ -1982,6 +2111,7 @@ class HasioBleService extends ChangeNotifier {
           '(RTT ${rttMs.toStringAsFixed(2)} ms, watch clock untouched)',
         );
       }
+      _rescheduleClockTimers();
       notifyListeners();
     } catch (e) {
       _log('ERR', 'Precision time sync error: $e');
@@ -2447,22 +2577,22 @@ class HasioBleService extends ChangeNotifier {
     _periodicSyncTimer?.cancel();
     _periodicSyncTimer = null;
     if (!isConnected || _periodicSyncMinutes <= 0) return;
-    _periodicSyncTimer = Timer.periodic(
-      Duration(minutes: _periodicSyncMinutes),
-      (_) async {
-        if (!isConnected) return;
-        _log(
-          'SYNC',
-          'Running scheduled $_periodicSyncMinutes-minute periodic flash log & weather sync...',
-        );
-        if (!_syncInProgress) {
-          await syncLogsIncremental();
-        }
-        if (onConnectedWeatherPush != null) {
-          unawaited(onConnectedWeatherPush!());
-        }
-      },
-    );
+
+    final delay = remainingUntilDue(_lastLogSyncTime, _periodicSyncMinutes);
+    _periodicSyncTimer = Timer(delay, () async {
+      if (!isConnected || _periodicSyncMinutes <= 0) return;
+      _log(
+        'SYNC',
+        'Running scheduled $_periodicSyncMinutes-minute periodic flash log & weather sync...',
+      );
+      if (!_syncInProgress) {
+        await syncLogsIncremental();
+      }
+      if (onConnectedWeatherPush != null) {
+        unawaited(onConnectedWeatherPush!());
+      }
+      _reschedulePeriodicSyncTimer();
+    });
   }
 
   Future<void> setPeriodicSyncMinutes(int minutes) async {

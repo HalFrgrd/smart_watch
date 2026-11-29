@@ -237,14 +237,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   String _formatAgo(DateTime now, DateTime past) {
-    final sec = now.difference(past).inSeconds.clamp(0, 9999999);
+    final sec = now.difference(past).inSeconds.clamp(0, 99999999);
     if (sec < 60) {
       return '${sec}s ago';
     } else if (sec < 3600) {
       return '${sec ~/ 60}m ${sec % 60}s ago';
     } else {
       final min = sec ~/ 60;
-      return '${min ~/ 60}h ${min % 60}m ago';
+      if (min < 1440) {
+        return '${min ~/ 60}h ${min % 60}m ago';
+      }
+      final hr = min ~/ 60;
+      return '${hr ~/ 24}d ${hr % 24}h ago';
     }
   }
 

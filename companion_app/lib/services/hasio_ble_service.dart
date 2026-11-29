@@ -39,8 +39,6 @@ class HasioBleService extends ChangeNotifier {
   static const String _prefKeyAutoReconnect = 'hasio_auto_reconnect';
   static const String _prefKeyForwardNotifs = 'hasio_forward_phone_notifs';
   static const String _prefKeyLastDeviceId = 'hasio_last_device_id';
-  static const String _prefKeyCachedLogs = 'hasio_cached_jsonl_logs';
-  static const String _prefKeyLogReceivedTimes = 'hasio_log_received_ms_v1';
   static const String _prefKeyClockErrorHistory = 'hasio_clock_error_hist_v2';
   static const String _prefKeyAutoSyncClock = 'hasio_auto_sync_clock_v1';
   static const String _prefKeyAutoMeasureMin = 'hasio_auto_measure_min_v1';
@@ -380,32 +378,6 @@ class HasioBleService extends ChangeNotifier {
     final store = HssfStore(storeDir);
     await store.initAndLoad();
     _hssfStore = store;
-
-    final cachedLines = prefs.getStringList(_prefKeyCachedLogs) ?? [];
-    if (cachedLines.isNotEmpty) {
-      final tzMin = DateTime.now().timeZoneOffset.inMinutes.clamp(-720, 840);
-      final mig = await store.migrateLegacyJsonlIfNeeded(
-        cachedJsonlLines: cachedLines,
-        fallbackDeviceId: _savedDeviceId ?? 'REV13WATCH',
-        fallbackTzOffsetMins: tzMin,
-      );
-      if (mig.verified) {
-        await prefs.remove(_prefKeyCachedLogs);
-        await prefs.remove(_prefKeyLogReceivedTimes);
-        _log(
-          'SYNC',
-          'Migrated ${cachedLines.length} legacy JSONL lines -> '
-          '${mig.migratedSegments} .hssf segments (${mig.migratedRecords} HSSF records, CRC verified)',
-          flushImmediate: true,
-        );
-      } else {
-        _log(
-          'ERR',
-          'Legacy JSONL -> HSSF migration verification incomplete; preserved SharedPreferences backup',
-          flushImmediate: true,
-        );
-      }
-    }
 
     _clockErrorHistory.clear();
     final rawClockHist = prefs.getString(_prefKeyClockErrorHistory);

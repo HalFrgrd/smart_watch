@@ -1074,15 +1074,6 @@ static ssize_t hasio_cmd_write_cb(struct bt_conn *conn, const struct bt_gatt_att
 		log_sync_active = true;
 		(void)k_mutex_unlock(&ble_mutex);
 		(void)k_work_reschedule(&hasio_log_sync_work, K_MSEC(5));
-	} else if (strncmp(cmd, "SYNC", 4) == 0 && (cmd[4] == '\0' || cmd[4] == ':')) {
-		(void)k_mutex_lock(&ble_mutex, K_FOREVER);
-		log_sync_req_boot = 0U;
-		log_sync_req_fseq = 0U;
-		log_sync_req_offset = 0U;
-		log_sync_needs_init = true;
-		log_sync_active = true;
-		(void)k_mutex_unlock(&ble_mutex);
-		(void)k_work_reschedule(&hasio_log_sync_work, K_MSEC(5));
 	}
 
 	return len;

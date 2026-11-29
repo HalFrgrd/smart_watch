@@ -4,60 +4,48 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hssf/hssf.dart';
 import 'package:hasio_companion/services/hssf_store.dart';
 
+const _watchSchemas = [
+  HssfUserSchemaDef(
+    id: HasioHssfIds.sht41,
+    payloadLength: 12,
+    bodySpec: 'sht41;ts:i64;temp_c_x100:i16;rh_pct_x100:u16',
+  ),
+  HssfUserSchemaDef(
+    id: HasioHssfIds.bmi270Steps,
+    payloadLength: 12,
+    bodySpec: 'bmi270_steps;ts:i64;steps:u16;activity:u8;dur_s:u8',
+  ),
+  HssfUserSchemaDef(
+    id: HasioHssfIds.npm1300Power,
+    payloadLength: 12,
+    bodySpec: 'npm1300_power;ts:i64;vbat_mv:u16;soc_pct:u8;usb_present:bool',
+  ),
+];
+
 void main() {
   test(
-    'Historical JSONL -> HSSF conversion + Watch BLE reconciliation + Incremental append',
+    'Watch binary HSSF chunk mirroring + incremental tail append + CRC verification',
     () async {
       final tempDir = Directory.systemTemp.createTempSync('hasio_hssf_test_');
       try {
         final store = HssfStore(tempDir);
         await store.initAndLoad();
-
-        // 1. Simulate phone SharedPreferences with Boot #1 (early schema, rotated off watch)
-        //    and Boot #2 (modern schema, missing tail 2 minutes that are still on watch).
-        const int baseSec = 1795800000;
-        final cachedJsonl = <String>[
-          // Boot #1: early legacy schema ("type":"boot", "up_s", "soc")
-          '{"type":"boot","fw":"a1b2c3","boot":1,"seq":0}',
-          '{"type":"sensor","boot":1,"seq":1,"up_s":60,"unix_s":$baseSec,"time_src":"BLE","temp_c":21.35,"rh_pct":47.50,"steps":18,"act":"WALK","soc":92,"vbat_mv":4080,"dur_s":60}',
-          '{"type":"sensor","boot":1,"seq":2,"up_s":120,"unix_s":${baseSec + 60},"time_src":"BLE","steps":0,"act":"STILL","soc":91,"vbat_mv":4072,"dur_s":60}',
-          // Boot #2: modern schema ("type":"meta", "time_anchor", "sensor")
-          '{"type":"meta","hw":"HalFgrd,rev13smartwatch","fw":"deadbeef","built":"2026-11-28","boot":2,"tz_min":60,"seq":10}',
-          '{"type":"time_anchor","boot":2,"seq":11,"uptime_s":5,"unix_s":${baseSec + 3600},"prev_unix_s":0,"tz_min":60,"time_src":"BLE"}',
-          '{"type":"sensor","boot":2,"seq":12,"uptime_s":65,"unix_s":${baseSec + 3660},"time_src":"BLE","temp_c":-1.25,"rh_pct":64.10,"steps":42,"act":"RUN","soc_pct":88,"vbat_mv":4010,"dur_s":60,"usb":true}',
-        ];
-
-        final mig = await store.migrateLegacyJsonlIfNeeded(
-          cachedJsonlLines: cachedJsonl,
-          fallbackDeviceId: 'AA:BB:CC:DD:EE:FF',
-          fallbackTzOffsetMins: 0,
-        );
-
-        expect(mig.verified, isTrue);
-        expect(mig.migratedSegments, 2);
-        expect(store.segments.length, 2);
-        expect(store.allCrcsValid, isTrue);
-        expect(store.powerSamples.length, 3);
-        expect(store.envSamples.length, 2); // second Boot #1 sample omitted temp_c
-        expect(store.stepsSamples.length, 3);
-        expect(store.envSamples.last.tempC, closeTo(-1.25, 0.001));
-
-        // Cursor BEFORE watch sync must be (0, 0, 0) because all segments so far are 'migrated_jsonl'
         expect(store.watchSyncCursor, (bootId: 0, fileSeq: 0, byteOffset: 0));
 
-        // 2. Simulate watch's authoritative Boot #2 (with an extra unsynced sample!)
-        //    and active Boot #3 arriving in 234-byte BLE chunks.
-        final watchBoot2Writer = HssfWriter(
-          deviceId: 'F1C2D3E4A5B60718',
+        const int baseSec = 1795800000;
+
+        // 1. Stream a sealed segment (Boot #2) in 234-byte BLE chunks
+        final boot2Writer = HssfWriter(
+          deviceId: '56F7DE79C0307371',
           bootId: 2,
           fileSeq: 0,
           fwVer: 'deadbeef',
-          deviceDescription: HasioHssfIds.hardwareDescription,
+          deviceDescription: 'SmartWatch rev13',
           relTimeUnits: 'ms',
           tzOffsetMins: 60,
-          userSchemas: HasioHssfIds.watchSchemas,
+          userSchemas: _watchSchemas,
         );
-        watchBoot2Writer.appendTimeSync(
+        boot2Writer.appendTimeSync(
           ts: 5000,
           unixUtc: (baseSec + 3600) * 1000,
           src: 'BLE',
@@ -70,58 +58,57 @@ void main() {
             ..setUint16(8, 4010 - m * 5, Endian.little)
             ..setUint8(10, 88 - m)
             ..setUint8(11, 0);
-          watchBoot2Writer.appendPayload(HasioHssfIds.npm1300Power, pPwr);
+          boot2Writer.appendPayload(HasioHssfIds.npm1300Power, pPwr);
 
           final pEnv = Uint8List(12);
           ByteData.sublistView(pEnv)
             ..setInt64(0, ts, Endian.little)
             ..setInt16(8, -125 + m * 50, Endian.little)
             ..setUint16(10, 6410, Endian.little);
-          watchBoot2Writer.appendPayload(HasioHssfIds.sht41, pEnv);
+          boot2Writer.appendPayload(HasioHssfIds.sht41, pEnv);
         }
-        final watchBoot2Bytes = watchBoot2Writer.close(
+        final boot2Bytes = boot2Writer.close(
           ts: 130000,
           utcTs: (baseSec + 3725) * 1000,
-          reason: 'MIGRATE',
+          reason: 'REBOOT',
         );
 
-        // Stream watch Boot #2 in 234-byte chunks
         expect(
           store.beginSegmentSync(
             bootId: 2,
             fileSeq: 0,
             startOffset: 0,
-            targetSize: watchBoot2Bytes.length,
+            targetSize: boot2Bytes.length,
           ),
           isTrue,
         );
-        for (int off = 0; off < watchBoot2Bytes.length; off += 234) {
-          final end = (off + 234 < watchBoot2Bytes.length)
+        for (int off = 0; off < boot2Bytes.length; off += 234) {
+          final end = (off + 234 < boot2Bytes.length)
               ? (off + 234)
-              : watchBoot2Bytes.length;
+              : boot2Bytes.length;
           expect(
             store.appendSegmentChunk(
               bootId: 2,
               fileSeq: 0,
               offset: off,
-              data: Uint8List.sublistView(watchBoot2Bytes, off, end),
+              data: Uint8List.sublistView(boot2Bytes, off, end),
             ),
             isTrue,
           );
         }
 
-        // Stream active Watch Boot #3 (initial flush without summary)
-        final watchBoot3Writer = HssfWriter(
-          deviceId: 'F1C2D3E4A5B60718',
+        // 2. Stream active Boot #3 (initial flush without summary)
+        final boot3Writer = HssfWriter(
+          deviceId: '56F7DE79C0307371',
           bootId: 3,
           fileSeq: 0,
           fwVer: 'hssf_v1',
-          deviceDescription: HasioHssfIds.hardwareDescription,
+          deviceDescription: 'SmartWatch rev13',
           relTimeUnits: 'ms',
           tzOffsetMins: 60,
-          userSchemas: HasioHssfIds.watchSchemas,
+          userSchemas: _watchSchemas,
         );
-        watchBoot3Writer.appendTimeSync(
+        boot3Writer.appendTimeSync(
           ts: 1000,
           unixUtc: (baseSec + 7200) * 1000,
           src: 'RTC',
@@ -132,8 +119,8 @@ void main() {
           ..setUint16(8, 3990, Endian.little)
           ..setUint8(10, 85)
           ..setUint8(11, 0);
-        watchBoot3Writer.appendPayload(HasioHssfIds.npm1300Power, p3a);
-        final boot3Part1 = watchBoot3Writer.toFlushedBytes(60000);
+        boot3Writer.appendPayload(HasioHssfIds.npm1300Power, p3a);
+        final boot3Part1 = boot3Writer.toFlushedBytes(60000);
 
         expect(
           store.beginSegmentSync(
@@ -155,18 +142,10 @@ void main() {
         );
         store.finishSyncSession();
 
-        // Verify reconciliation:
-        //  - Boot #1 ('migrated_jsonl') preserved intact!
-        //  - Boot #2 replaced cleanly by watch's 2-sample version (no duplicates!)
-        //  - Boot #3 mirrored up to boot3Part1.length
-        expect(store.segments.length, 3);
-        expect(store.segments[0].bootId, 1);
-        expect(store.segments[0].origin, 'migrated_jsonl');
-        expect(store.segments[1].bootId, 2);
-        expect(store.segments[1].origin, 'watch');
-        expect(store.segments[2].bootId, 3);
-        expect(store.segments[2].origin, 'watch');
-        expect(store.powerSamples.length, 2 + 2 + 1); // Boot1(2) + Boot2(2) + Boot3(1)
+        expect(store.segments.length, 2);
+        expect(store.powerSamples.length, 3);
+        expect(store.envSamples.length, 2);
+        expect(store.envSamples.first.tempC, closeTo(-1.25, 0.001));
         expect(
           store.watchSyncCursor,
           (bootId: 3, fileSeq: 0, byteOffset: boot3Part1.length),
@@ -179,11 +158,11 @@ void main() {
           ..setUint16(8, 3985, Endian.little)
           ..setUint8(10, 84)
           ..setUint8(11, 0);
-        watchBoot3Writer.appendPayload(HasioHssfIds.npm1300Power, p3b);
-        final boot3Full = watchBoot3Writer.close(
+        boot3Writer.appendPayload(HasioHssfIds.npm1300Power, p3b);
+        final boot3Full = boot3Writer.close(
           ts: 125000,
           utcTs: (baseSec + 7325) * 1000,
-          reason: 'REBOOT',
+          reason: 'SHIPOFF',
         );
 
         final cursor = store.watchSyncCursor;
@@ -207,14 +186,13 @@ void main() {
         );
         store.finishSyncSession();
 
-        // Byte-for-byte identical on disk!
         final mirroredBoot3 =
             File('${tempDir.path}/b00003_000.hssf').readAsBytesSync();
         expect(mirroredBoot3, equals(boot3Full));
         expect(store.allCrcsValid, isTrue);
-        expect(store.segments[2].cleanlyClosed, isTrue);
-        expect(store.segments[2].closeReason, 'REBOOT');
-        expect(store.powerSamples.length, 6);
+        expect(store.segments.last.cleanlyClosed, isTrue);
+        expect(store.segments.last.closeReason, 'SHIPOFF');
+        expect(store.powerSamples.length, 4);
       } finally {
         if (tempDir.existsSync()) {
           tempDir.deleteSync(recursive: true);

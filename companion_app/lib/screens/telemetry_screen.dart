@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -30,6 +31,93 @@ enum HssfInspectorFilter {
 
   final String label;
   const HssfInspectorFilter(this.label);
+}
+
+/// Formats an HSSF segment time span without repeating the date when [first]
+/// and [last] fall on the same local calendar day.
+String formatHssfSegmentTimeSpan(DateTime first, DateTime last, DateTime now) {
+  final sameCalendarDay =
+      first.year == last.year &&
+      first.month == last.month &&
+      first.day == last.day;
+  final isToday =
+      first.year == now.year &&
+      first.month == now.month &&
+      first.day == now.day;
+
+  if (sameCalendarDay) {
+    if (isToday) {
+      return '${DateFormat('HH:mm:ss').format(first)} → ${DateFormat('HH:mm:ss').format(last)}';
+    }
+    return '${DateFormat('dd MMM HH:mm').format(first)} → ${DateFormat('HH:mm').format(last)}';
+  }
+  return '${DateFormat('dd MMM HH:mm').format(first)} → ${DateFormat('dd MMM HH:mm').format(last)}';
+}
+
+/// Converts per-interval step delta samples into a daily cumulative series
+/// resetting to 0 at each local midnight, then filters to `(cutoff, +inf)`.
+///
+/// Accumulates from the start of each calendar day across [allSamples] before
+/// applying [cutoff], so shorter windows (e.g. `1h`, `6h`) still display true
+/// daily cumulative totals rather than restarting from 0 at the window edge.
+List<({DateTime time, double cumulativeSteps})> buildCumulativeDailySteps(
+  List<HssfStepsSample> allSamples, {
+  DateTime? cutoff,
+}) {
+  final valid = allSamples
+      .where((s) => s.utcMs != null && s.utcMs! >= 1700000000000)
+      .toList();
+  if (valid.isEmpty) return const [];
+
+  valid.sort((a, b) => a.utcMs!.compareTo(b.utcMs!));
+
+  final out = <({DateTime time, double cumulativeSteps})>[];
+  DateTime? currentDay;
+  DateTime? lastTime;
+  int running = 0;
+
+  void addIfInWindow(DateTime time, int value) {
+    if (cutoff == null || time.isAfter(cutoff)) {
+      out.add((time: time, cumulativeSteps: value.toDouble()));
+    }
+  }
+
+  for (final s in valid) {
+    final dt = s.dateTime;
+    final day = DateTime(dt.year, dt.month, dt.day);
+
+    if (currentDay != null && day != currentDay) {
+      // Hold previous day's total until just before local midnight, then reset
+      // cleanly to 0 at 00:00:00.
+      final nextMidnight =
+          DateTime(currentDay.year, currentDay.month, currentDay.day + 1);
+      final preMidnight = nextMidnight.subtract(const Duration(seconds: 1));
+      if (lastTime != null && lastTime.isBefore(preMidnight) && running > 0) {
+        addIfInWindow(preMidnight, running);
+      }
+      addIfInWindow(nextMidnight, 0);
+
+      // Anchor 0 at the start of the new day if full day(s) had no samples.
+      if (day.isAfter(nextMidnight)) {
+        addIfInWindow(day, 0);
+      }
+
+      running = 0;
+    }
+
+    currentDay = day;
+    running += s.steps;
+
+    if (out.isNotEmpty &&
+        out.last.time.millisecondsSinceEpoch == dt.millisecondsSinceEpoch) {
+      out[out.length - 1] = (time: dt, cumulativeSteps: running.toDouble());
+    } else {
+      addIfInWindow(dt, running);
+    }
+    lastTime = dt;
+  }
+
+  return out;
 }
 
 class TelemetryScreen extends StatefulWidget {
@@ -111,6 +199,10 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
     final stepPts = widget.ble.stepsSamples
         .where((s) => inWindow(s.utcMs, s.dateTime))
         .toList();
+    final cumStepPts = buildCumulativeDailySteps(
+      widget.ble.stepsSamples,
+      cutoff: _span == TelemetrySpan.all ? null : cutoff,
+    );
 
     final drain = widget.ble.computeDischargeStats(_span.duration);
 
@@ -126,7 +218,14 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
         ),
         Expanded(
           child: _subTab == 0
-              ? _buildChartsList(context, pwrPts, envPts, stepPts, drain)
+              ? _buildChartsList(
+                  context,
+                  pwrPts,
+                  envPts,
+                  cumStepPts,
+                  stepPts.length,
+                  drain,
+                )
               : _buildHssfBrowser(context),
         ),
       ],
@@ -300,10 +399,11 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
     BuildContext context,
     List<HssfPowerSample> pwrPts,
     List<HssfEnvSample> envPts,
-    List<HssfStepsSample> stepPts,
+    List<({DateTime time, double cumulativeSteps})> cumStepPts,
+    int stepSampleCount,
     ({double avgCurrentUa, double avgPowerMw, double hoursCovered}) drain,
   ) {
-    if (pwrPts.isEmpty && envPts.isEmpty && stepPts.isEmpty) {
+    if (pwrPts.isEmpty && envPts.isEmpty && cumStepPts.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -334,7 +434,6 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
       );
     }
 
-    final totalStepsInWindow = stepPts.fold<int>(0, (acc, r) => acc + r.steps);
     final drainLabel = drain.avgCurrentUa > 0
         ? 'Avg ${drain.avgCurrentUa.toStringAsFixed(0)} µA'
         : 'No slope';
@@ -378,13 +477,15 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
           decimals: 1,
         ),
         const SizedBox(height: 12),
-        _buildSeriesChartCard<HssfStepsSample>(
-          title: 'Steps / min (Total: $totalStepsInWindow)',
-          items: stepPts,
-          timeSelector: (r) => r.dateTime,
-          valueSelector: (r) => r.steps.toDouble(),
+        _buildSeriesChartCard<({DateTime time, double cumulativeSteps})>(
+          title: 'Daily Steps',
+          items: cumStepPts,
+          timeSelector: (r) => r.time,
+          valueSelector: (r) => r.cumulativeSteps,
           unit: 'st',
           decimals: 0,
+          sampleCount: stepSampleCount,
+          clampMinZero: true,
         ),
       ],
     );
@@ -397,6 +498,8 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
     required double Function(T) valueSelector,
     required String unit,
     required int decimals,
+    int? sampleCount,
+    bool clampMinZero = false,
   }) {
     if (items.isEmpty) {
       return const SizedBox.shrink();
@@ -425,10 +528,20 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
     final ySpan = (maxY - minY) < 1.0 ? 2.0 : (maxY - minY);
     minY -= ySpan * 0.12;
     maxY += ySpan * 0.28;
+    if (clampMinZero) {
+      minY = math.max(0.0, minY);
+      if (decimals == 0 && (maxY - minY) < 4.0) {
+        maxY = minY + 4.0;
+      }
+    }
 
     final yRange = maxY - minY;
-    final yInterval = _pickCleanYInterval(yRange);
+    final yInterval = _pickCleanYInterval(
+      yRange,
+      minStep: decimals == 0 ? 1.0 : 0.1,
+    );
     final latestVal = spots.last.y;
+    final displaySampleCount = sampleCount ?? spots.length;
 
     return SettingsGroupCard(
       padding: const EdgeInsets.all(18),
@@ -1087,12 +1200,6 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
                   subValue: s.cleanlyClosed
                       ? 'Sealed (${s.closeReason ?? "FSSH"})'
                       : (s.truncated ? 'Truncated tail' : 'Open / Active'),
-                ),
-                _buildDetailRow(
-                  'Origin',
-                  s.origin == 'watch'
-                      ? 'Watch /lfs mirror'
-                      : 'Converted historical JSONL',
                 ),
                 const SizedBox(height: 12),
                 const Text(

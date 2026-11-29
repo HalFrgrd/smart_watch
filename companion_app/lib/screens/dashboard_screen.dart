@@ -708,9 +708,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       Text(
                         'Next 60m: ${f.minutelySummary}',
                         style: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w500,
-                          color: WatchTheme.plotBlue,
+                          fontSize: 14,
+                          color: WatchTheme.textPrimary,
                           height: 1.35,
                         ),
                       ),

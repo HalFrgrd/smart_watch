@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +8,7 @@ import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/hasio_models.dart';
+import 'hssf_store.dart';
 
 enum HasioBleHsmState {
   discIdle,
@@ -105,24 +107,18 @@ class HasioBleService extends ChangeNotifier {
   int? _curRssiDbm;
   final List<int> _rssiHistory = [];
   final List<HasioClockErrorPoint> _clockErrorHistory = [];
-  final List<HasioLogRecord> _logRecords = [];
-  final Set<String> _logDedupKeys = {};
-  final Map<String, int> _logReceivedAtMs = {};
+  HssfStore? _hssfStore;
   final List<HasioDebugLogEntry> _debugLogs = [];
   final List<HasioSentNotification> _sentNotifications = [];
 
   bool _syncInProgress = false;
   bool _syncSuccessHold = false;
-  int _syncReceivedThisRun = 0;
-  int _syncStreamedThisRun = 0;
+  int _syncTargetBytes = 0;
   int _syncBytesThisRun = 0;
+  int _lastSyncBytes = 0;
+  int _syncChunkCounter = 0;
   DateTime? _syncStartedAt;
   double _lastSyncKbps = 0.0;
-  int _lastSyncStreamedCount = 0;
-  int _syncMinSeq = 0;
-  int _syncTargetNextSeq = 0;
-  int _syncCurrentSeq = 0;
-  int _lastSyncCount = 0;
   DateTime? _lastLogSyncTime;
   Timer? _syncWatchdog;
   Timer? _syncSuccessTimer;
@@ -212,17 +208,23 @@ class HasioBleService extends ChangeNotifier {
   List<int> get rssiHistory => List.unmodifiable(_rssiHistory);
   List<HasioClockErrorPoint> get clockErrorHistory =>
       List.unmodifiable(_clockErrorHistory);
-  List<HasioLogRecord> get logRecords => List.unmodifiable(_logRecords);
-  HasioLogRecord? get latestLogRecord =>
-      _logRecords.isNotEmpty ? _logRecords.last : null;
-  HasioLogRecord? get latestSensorRecord {
-    for (int i = _logRecords.length - 1; i >= 0; i--) {
-      if (_logRecords[i].type == 'sensor') {
-        return _logRecords[i];
-      }
-    }
-    return null;
-  }
+  HssfStore? get hssfStore => _hssfStore;
+  List<HssfSegmentSummary> get hssfSegments =>
+      _hssfStore?.segments ?? const [];
+  List<HssfEnvSample> get envSamples => _hssfStore?.envSamples ?? const [];
+  List<HssfPowerSample> get powerSamples =>
+      _hssfStore?.powerSamples ?? const [];
+  List<HssfStepsSample> get stepsSamples =>
+      _hssfStore?.stepsSamples ?? const [];
+  List<HssfInspectorEntry> get hssfInspectorEntries =>
+      _hssfStore?.inspectorEntries ?? const [];
+  int get hssfTotalRecords => _hssfStore?.totalDecodedRecords ?? 0;
+  int get hssfTotalBytes => _hssfStore?.totalDiskBytes ?? 0;
+  bool get hssfAllCrcsValid => _hssfStore?.allCrcsValid ?? true;
+  HssfEnvSample? get latestEnvSample => _hssfStore?.latestEnv;
+  HssfPowerSample? get latestPowerSample => _hssfStore?.latestPower;
+  HssfStepsSample? get latestStepsSample => _hssfStore?.latestSteps;
+  HssfSegmentSummary? get latestHssfSegment => _hssfStore?.latestSegment;
   List<HasioDebugLogEntry> get debugLogs => List.unmodifiable(_debugLogs);
 
   static const Duration _notifHistoryMaxAge = Duration(minutes: 30);
@@ -246,22 +248,23 @@ class HasioBleService extends ChangeNotifier {
   bool get syncInProgress => _syncInProgress;
   bool get syncSuccessHold => _syncSuccessHold;
   bool get showSyncBanner => _syncInProgress || _syncSuccessHold;
-  int get syncReceivedThisRun => _syncReceivedThisRun;
-  int get syncStreamedThisRun => _syncStreamedThisRun;
-  int get lastSyncCount => _lastSyncCount;
+  int get syncBytesThisRun => _syncBytesThisRun;
+  int get lastSyncBytes => _lastSyncBytes;
   DateTime? get lastLogSyncTime => _lastLogSyncTime;
-  int get syncExpectedTotal =>
-      (_syncTargetNextSeq > _syncMinSeq) ? (_syncTargetNextSeq - _syncMinSeq) : 0;
+
+  static String _formatBytesShort(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) {
+      return '${(bytes / 1024.0).toStringAsFixed(1)} KB';
+    }
+    return '${(bytes / (1024.0 * 1024.0)).toStringAsFixed(2)} MB';
+  }
+
   double? get syncProgress {
     if (_syncSuccessHold) return 1.0;
     if (!_syncInProgress) return null;
-    final total = syncExpectedTotal;
-    if (total <= 0) return null;
-    final byCount = _syncStreamedThisRun / total;
-    final bySeq = (_syncCurrentSeq >= _syncMinSeq)
-        ? ((_syncCurrentSeq - _syncMinSeq + 1) / total)
-        : 0.0;
-    return math.max(byCount, bySeq).clamp(0.0, 1.0);
+    if (_syncTargetBytes <= 0) return null;
+    return (_syncBytesThisRun / _syncTargetBytes).clamp(0.0, 1.0);
   }
 
   double get syncDownloadKbps {
@@ -276,45 +279,36 @@ class HasioBleService extends ChangeNotifier {
 
   String get syncCompactLabel {
     if (_syncSuccessHold) {
-      final rateStr = (_lastSyncStreamedCount > 0 && _lastSyncKbps > 0.05)
+      if (_lastSyncBytes <= 0) return 'HSSF up to date';
+      final rateStr = _lastSyncKbps > 0.05
           ? ' · ${_lastSyncKbps.toStringAsFixed(1)} KB/s'
           : '';
-      return 'Synced $_lastSyncStreamedCount$rateStr';
+      return 'Synced ${_formatBytesShort(_lastSyncBytes)}$rateStr';
     }
-    final total = syncExpectedTotal;
-    final prog = syncProgress;
     final kbps = syncDownloadKbps;
     final rateSuffix = kbps > 0.05 ? ' · ${kbps.toStringAsFixed(1)} KB/s' : '';
-    if (total > 0 && prog != null) {
-      final done = math.max(
-        _syncStreamedThisRun,
-        (_syncCurrentSeq >= _syncMinSeq) ? (_syncCurrentSeq - _syncMinSeq + 1) : 0,
-      ).clamp(0, total);
-      return '$done/$total$rateSuffix';
+    if (_syncTargetBytes > 0) {
+      return '${_formatBytesShort(_syncBytesThisRun)}/${_formatBytesShort(_syncTargetBytes)}$rateSuffix';
     }
-    return 'Syncing $_syncStreamedThisRun$rateSuffix';
+    return 'Syncing ${_formatBytesShort(_syncBytesThisRun)}$rateSuffix';
   }
 
   String get syncProgressLabel {
     if (_syncSuccessHold) {
-      final rateStr = (_lastSyncStreamedCount > 0 && _lastSyncKbps > 0.05)
+      if (_lastSyncBytes <= 0) return 'HSSF flash logs already up to date!';
+      final rateStr = _lastSyncKbps > 0.05
           ? ' (${_lastSyncKbps.toStringAsFixed(1)} KB/s)'
           : '';
-      return 'Synced $_lastSyncStreamedCount / $_lastSyncStreamedCount records successfully!$rateStr';
+      return 'Synced ${_formatBytesShort(_lastSyncBytes)} HSSF data!$rateStr';
     }
-    final total = syncExpectedTotal;
     final prog = syncProgress;
     final kbps = syncDownloadKbps;
     final rateSuffix = kbps > 0.05 ? ' · ${kbps.toStringAsFixed(1)} KB/s' : '';
-    if (total > 0 && prog != null) {
+    if (_syncTargetBytes > 0 && prog != null) {
       final pct = (prog * 100).round();
-      final done = math.max(
-        _syncStreamedThisRun,
-        (_syncCurrentSeq >= _syncMinSeq) ? (_syncCurrentSeq - _syncMinSeq + 1) : 0,
-      ).clamp(0, total);
-      return 'Syncing $done / $total records ($pct%)$rateSuffix';
+      return 'Syncing ${_formatBytesShort(_syncBytesThisRun)} / ${_formatBytesShort(_syncTargetBytes)} ($pct%)$rateSuffix';
     }
-    return 'Syncing flash logs ($_syncStreamedThisRun records)$rateSuffix';
+    return 'Syncing HSSF flash logs (${_formatBytesShort(_syncBytesThisRun)})$rateSuffix';
   }
 
   HasioTune get selectedFindTune => _selectedFindTune;
@@ -374,26 +368,44 @@ class HasioBleService extends ChangeNotifier {
     _notifChannel.setMethodCallHandler(_onNativeNotifCall);
     await refreshNotifListenerStatus();
 
-    _logReceivedAtMs.clear();
-    final rawReceivedMap = prefs.getString(_prefKeyLogReceivedTimes);
-    if (rawReceivedMap != null && rawReceivedMap.isNotEmpty) {
+    String? hssfDirPath;
+    if (defaultTargetPlatform == TargetPlatform.android) {
       try {
-        final decoded = jsonDecode(rawReceivedMap);
-        if (decoded is Map) {
-          decoded.forEach((k, v) {
-            if (k is String && v is num) {
-              _logReceivedAtMs[k] = v.toInt();
-            }
-          });
-        }
+        hssfDirPath = await _notifChannel.invokeMethod<String>('getHssfLogDir');
       } catch (_) {}
     }
+    final storeDir = hssfDirPath != null && hssfDirPath.isNotEmpty
+        ? Directory(hssfDirPath)
+        : Directory('${Directory.systemTemp.path}/hasio_hssf_store');
+    final store = HssfStore(storeDir);
+    await store.initAndLoad();
+    _hssfStore = store;
 
     final cachedLines = prefs.getStringList(_prefKeyCachedLogs) ?? [];
-    for (final line in cachedLines) {
-      _ingestLogLine(line, persist: false);
+    if (cachedLines.isNotEmpty) {
+      final tzMin = DateTime.now().timeZoneOffset.inMinutes.clamp(-720, 840);
+      final mig = await store.migrateLegacyJsonlIfNeeded(
+        cachedJsonlLines: cachedLines,
+        fallbackDeviceId: _savedDeviceId ?? 'REV13WATCH',
+        fallbackTzOffsetMins: tzMin,
+      );
+      if (mig.verified) {
+        await prefs.remove(_prefKeyCachedLogs);
+        await prefs.remove(_prefKeyLogReceivedTimes);
+        _log(
+          'SYNC',
+          'Migrated ${cachedLines.length} legacy JSONL lines -> '
+          '${mig.migratedSegments} .hssf segments (${mig.migratedRecords} HSSF records, CRC verified)',
+          flushImmediate: true,
+        );
+      } else {
+        _log(
+          'ERR',
+          'Legacy JSONL -> HSSF migration verification incomplete; preserved SharedPreferences backup',
+          flushImmediate: true,
+        );
+      }
     }
-    _sortLogRecords();
 
     _clockErrorHistory.clear();
     final rawClockHist = prefs.getString(_prefKeyClockErrorHistory);
@@ -451,8 +463,8 @@ class HasioBleService extends ChangeNotifier {
     _log(
       'BLE',
       '--- App Session Started (savedDeviceId=${_savedDeviceId ?? "none"}, '
-      'autoReconnect=$_autoReconnect, cachedTelemetry=${_logRecords.length}, '
-      'loadedConsoleLogs=${_debugLogs.length}) ---',
+      'autoReconnect=$_autoReconnect, hssfSegments=${hssfSegments.length}, '
+      'hssfRecords=$hssfTotalRecords, loadedConsoleLogs=${_debugLogs.length}) ---',
       flushImmediate: true,
     );
 
@@ -1328,8 +1340,7 @@ class HasioBleService extends ChangeNotifier {
     if (epoch != _stateEpoch) return;
 
     if (_hasioLogChar != null) {
-      final sensorCount = _logRecords.where((r) => r.type == 'sensor').length;
-      await syncLogsIncremental(fullResync: sensorCount < 5);
+      await syncLogsIncremental();
       if (epoch != _stateEpoch) return;
     }
 
@@ -1427,21 +1438,9 @@ class HasioBleService extends ChangeNotifier {
     await prefs.setString(_prefKeyClockErrorHistory, jsonEncode(encoded));
   }
 
-  void _sortLogRecords() {
-    _logRecords.sort((a, b) {
-      if (a.unixSec > 1700000000 &&
-          b.unixSec > 1700000000 &&
-          a.unixSec != b.unixSec) {
-        return a.unixSec.compareTo(b.unixSec);
-      }
-      final seqCmp = a.seq.compareTo(b.seq);
-      if (seqCmp != 0) return seqCmp;
-      return a.bootId.compareTo(b.bootId);
-    });
-  }
-
-  void _completeSyncRun({int? wireSentCount}) {
+  void _completeSyncRun({int? wireBytesSent}) {
     _syncWatchdog?.cancel();
+    _hssfStore?.finishSyncSession();
     if (_syncStartedAt != null && _syncBytesThisRun > 0) {
       final elapsedMs =
           DateTime.now().difference(_syncStartedAt!).inMilliseconds.clamp(50, 3600000);
@@ -1450,10 +1449,9 @@ class HasioBleService extends ChangeNotifier {
       _lastSyncKbps = 0.0;
     }
     _syncInProgress = false;
-    _lastSyncCount = _syncReceivedThisRun;
-    _lastSyncStreamedCount = wireSentCount != null
-        ? math.max(wireSentCount, _syncStreamedThisRun)
-        : _syncStreamedThisRun;
+    _lastSyncBytes = wireBytesSent != null
+        ? math.max(wireBytesSent, _syncBytesThisRun)
+        : _syncBytesThisRun;
     _lastLogSyncTime = DateTime.now();
     _syncSuccessHold = true;
     _syncSuccessTimer?.cancel();
@@ -1461,8 +1459,6 @@ class HasioBleService extends ChangeNotifier {
       _syncSuccessHold = false;
       notifyListeners();
     });
-    _sortLogRecords();
-    unawaited(_persistLogsToPrefs());
     notifyListeners();
   }
 
@@ -1470,8 +1466,11 @@ class HasioBleService extends ChangeNotifier {
     _syncWatchdog?.cancel();
     _syncWatchdog = Timer(const Duration(seconds: 4), () {
       if (_syncInProgress) {
-        _log('SYNC',
-            'Log stream idle -> sync complete (+$_syncReceivedThisRun new, ${_logRecords.length} total cached)');
+        _log(
+          'SYNC',
+          'HSSF stream idle -> sync complete (+${_formatBytesShort(_syncBytesThisRun)}, '
+          '${hssfSegments.length} segments / $hssfTotalRecords records)',
+        );
         _completeSyncRun();
       }
     });
@@ -1479,6 +1478,104 @@ class HasioBleService extends ChangeNotifier {
 
   void _onLogStreamBytes(List<int> bytes) {
     if (bytes.isEmpty) return;
+    final opcode = bytes[0];
+
+    // Binary HSSF segment sync protocol (`0x10..0x13`)
+    if (opcode < 0x20) {
+      final u8 = bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
+      final bd = ByteData.sublistView(u8);
+
+      if (opcode == 0x10 && u8.length >= 13) {
+        // HSSF_WIRE_SYNC_START
+        _armSyncWatchdog();
+        final segCount = bd.getUint16(1, Endian.little);
+        final totalBytes = bd.getUint32(5, Endian.little);
+        final wBoot = bd.getUint16(9, Endian.little);
+        final wSeq = bd.getUint16(11, Endian.little);
+        _syncTargetBytes = totalBytes;
+        _syncBytesThisRun = 0;
+        _syncChunkCounter = 0;
+        _log(
+          'SYNC',
+          'Watch HSSF sync start: $segCount segments (${_formatBytesShort(totalBytes)}) '
+          '[active=b${wBoot.toString().padLeft(5, "0")}_${wSeq.toString().padLeft(3, "0")}]',
+        );
+        notifyListeners();
+        return;
+      }
+
+      if (opcode == 0x11 && u8.length >= 13) {
+        // HSSF_WIRE_SEG_HDR
+        _armSyncWatchdog();
+        final bootId = bd.getUint16(1, Endian.little);
+        final fileSeq = bd.getUint16(3, Endian.little);
+        final startOff = bd.getUint32(5, Endian.little);
+        final targetSz = bd.getUint32(9, Endian.little);
+        final ok = _hssfStore?.beginSegmentSync(
+              bootId: bootId,
+              fileSeq: fileSeq,
+              startOffset: startOff,
+              targetSize: targetSz,
+            ) ??
+            false;
+        if (!ok && isConnected) {
+          _log(
+            'SYNC',
+            'Local offset mismatch on ${HssfStore.formatSegmentFileName(bootId, fileSeq)} '
+            '(watch start=$startOff); requesting full segment from 0...',
+          );
+          unawaited(sendHasioCommand('HSSF_SYNC:$bootId:$fileSeq:0'));
+        }
+        return;
+      }
+
+      if (opcode == 0x12 && u8.length >= 10) {
+        // HSSF_WIRE_SEG_CHUNK
+        _armSyncWatchdog();
+        final bootId = bd.getUint16(1, Endian.little);
+        final fileSeq = bd.getUint16(3, Endian.little);
+        final offset = bd.getUint32(5, Endian.little);
+        final slice = Uint8List.sublistView(u8, 9);
+        final ok = _hssfStore?.appendSegmentChunk(
+              bootId: bootId,
+              fileSeq: fileSeq,
+              offset: offset,
+              data: slice,
+            ) ??
+            false;
+        if (!ok) {
+          _log(
+            'ERR',
+            'BLE chunk gap on ${HssfStore.formatSegmentFileName(bootId, fileSeq)}@$offset; '
+            'restarting incremental sync...',
+          );
+          _hssfStore?.finishSyncSession();
+          unawaited(syncLogsIncremental());
+          return;
+        }
+        _syncBytesThisRun += slice.length;
+        _syncChunkCounter++;
+        if (_syncTargetBytes <= 4096 || _syncChunkCounter % 6 == 0) {
+          notifyListeners();
+        }
+        return;
+      }
+
+      if (opcode == 0x13 && u8.length >= 9) {
+        // HSSF_WIRE_SYNC_DONE
+        final sentBytes = bd.getUint32(1, Endian.little);
+        _completeSyncRun(wireBytesSent: sentBytes);
+        _log(
+          'SYNC',
+          'HSSF sync finished (+${_formatBytesShort(_lastSyncBytes)} at '
+          '${_lastSyncKbps.toStringAsFixed(1)} KB/s -> '
+          '${hssfSegments.length} segments, $hssfTotalRecords records)',
+        );
+        return;
+      }
+      return;
+    }
+
     final line = utf8.decode(bytes, allowMalformed: true).trim();
     if (line.isEmpty) return;
 
@@ -1496,96 +1593,29 @@ class HasioBleService extends ChangeNotifier {
         final cmd = (j['cmd'] as String?) ?? 'SYNC';
         _log('MEDIA', 'Watch media button command: $cmd');
         if (defaultTargetPlatform == TargetPlatform.android) {
-          unawaited(_notifChannel.invokeMethod('handleWatchMediaCommand', {'cmd': cmd}));
+          unawaited(
+            _notifChannel.invokeMethod('handleWatchMediaCommand', {'cmd': cmd}),
+          );
         }
       } catch (e) {
         _log('ERR', 'Media command parse error: $e');
       }
       return;
     }
-
-    if (line.contains('"type":"sync_start"')) {
-      _armSyncWatchdog();
-      try {
-        final j = jsonDecode(line) as Map<String, dynamic>;
-        _syncMinSeq = (j['min_seq'] as num?)?.toInt() ?? _syncMinSeq;
-        _syncTargetNextSeq = (j['next_seq'] as num?)?.toInt() ?? _syncTargetNextSeq;
-        notifyListeners();
-      } catch (_) {}
-      return;
-    }
-
-    if (line.contains('"type":"sync_done"')) {
-      int? sentCount;
-      try {
-        final j = jsonDecode(line) as Map<String, dynamic>;
-        sentCount = (j['sent'] as num?)?.toInt();
-      } catch (_) {}
-      _log('SYNC', 'Log sync finished ($line, total cached=${_logRecords.length})');
-      _completeSyncRun(wireSentCount: sentCount);
-      return;
-    }
-
-    _armSyncWatchdog();
-    _syncBytesThisRun += bytes.length;
-    final rec = HasioLogRecord.tryParse(line);
-    if (rec != null) {
-      if (_syncStreamedThisRun == 0 && rec.seq > _syncMinSeq) {
-        _syncMinSeq = rec.seq;
-      }
-      _syncStreamedThisRun++;
-      if (rec.seq > _syncCurrentSeq) {
-        _syncCurrentSeq = rec.seq;
-      }
-    }
-    if (_ingestLogLine(
-      line,
-      persist: false,
-      receivedAt: DateTime.now(),
-      parsed: rec,
-    )) {
-      _syncReceivedThisRun++;
-    }
-    if (syncExpectedTotal <= 120 || _syncStreamedThisRun % 2 == 0) {
-      notifyListeners();
-    }
   }
 
-  bool _ingestLogLine(
-    String line, {
-    required bool persist,
-    DateTime? receivedAt,
-    HasioLogRecord? parsed,
-  }) {
-    final baseRec = parsed ?? HasioLogRecord.tryParse(line);
-    if (baseRec == null) return false;
-    final key = baseRec.dedupKey;
-    if (_logDedupKeys.contains(key)) return false;
-
-    DateTime? firstRx;
-    final existingMs = _logReceivedAtMs[key];
-    if (existingMs != null) {
-      firstRx = DateTime.fromMillisecondsSinceEpoch(existingMs);
-    } else if (receivedAt != null) {
-      _logReceivedAtMs[key] = receivedAt.millisecondsSinceEpoch;
-      firstRx = receivedAt;
-    }
-
-    _logDedupKeys.add(key);
-    _logRecords.add(
-      firstRx != null ? baseRec.withReceivedAt(firstRx) : baseRec,
+  Future<Map<String, dynamic>?> exportHssfArchiveToDownloads() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return null;
+    final res = await _notifChannel.invokeMapMethod<String, dynamic>(
+      'exportHssfToDownloads',
     );
-    if (persist) {
-      unawaited(_persistLogsToPrefs());
+    if (res != null) {
+      _log(
+        'SYNC',
+        'Exported ${res["fileCount"]} .hssf segments to Downloads/${res["fileName"]}',
+      );
     }
-    return true;
-  }
-
-  Future<void> _persistLogsToPrefs() async {
-    final prefs = await SharedPreferences.getInstance();
-    final lines = _logRecords.map((r) => r.rawJson).toList();
-    await prefs.setStringList(_prefKeyCachedLogs, lines);
-    await prefs.setString(_prefKeyLogReceivedTimes, jsonEncode(_logReceivedAtMs));
+    return res;
   }
 
   static String _formatScheduleMinutes(int min) {
@@ -2629,42 +2659,39 @@ class HasioBleService extends ChangeNotifier {
   }
 
   Future<void> syncLogsIncremental({bool fullResync = false}) async {
-    int minSeq = 0;
-    final hasSensorRecords = _logRecords.any((r) => r.type == 'sensor');
-    if (!fullResync && hasSensorRecords) {
-      for (final r in _logRecords) {
-        if (r.seq >= minSeq) {
-          minSeq = r.seq + 1;
-        }
-      }
-    }
+    final cursor = fullResync
+        ? (bootId: 0, fileSeq: 0, byteOffset: 0)
+        : (_hssfStore?.watchSyncCursor ??
+            (bootId: 0, fileSeq: 0, byteOffset: 0));
     _syncSuccessTimer?.cancel();
     _syncSuccessHold = false;
     _syncInProgress = true;
-    _syncReceivedThisRun = 0;
-    _syncStreamedThisRun = 0;
+    _syncTargetBytes = 0;
     _syncBytesThisRun = 0;
+    _syncChunkCounter = 0;
     _syncStartedAt = DateTime.now();
     _lastSyncKbps = 0.0;
-    _syncMinSeq = minSeq;
-    _syncCurrentSeq = minSeq;
-    _syncTargetNextSeq = 0;
     _armSyncWatchdog();
     notifyListeners();
-    _log('SYNC', 'Requesting flash log sync from seq >= $minSeq...');
-    await sendHasioCommand('SYNC:$minSeq');
+    _log(
+      'SYNC',
+      'Requesting HSSF sync from cursor b${cursor.bootId.toString().padLeft(5, "0")}_'
+      '${cursor.fileSeq.toString().padLeft(3, "0")}@${cursor.byteOffset}...',
+    );
+    await sendHasioCommand(
+      'HSSF_SYNC:${cursor.bootId}:${cursor.fileSeq}:${cursor.byteOffset}',
+    );
   }
 
-  /// Computes average discharge current (µA) & power (mW) over [window] from synced logs.
+  /// Computes average discharge current (µA) & power (mW) over [window] from HSSF power records.
   ({double avgCurrentUa, double avgPowerMw, double hoursCovered})
       computeDischargeStats(Duration window) {
     final cutoff = DateTime.now().subtract(window);
-    final pts = _logRecords
+    final pts = powerSamples
         .where((r) =>
-            r.type == 'sensor' &&
-            r.socPct != null &&
-            r.vbatMv != null &&
-            (r.usbPresent == false) &&
+            !r.usbPresent &&
+            r.utcMs != null &&
+            r.utcMs! >= 1700000000000 &&
             r.dateTime.isAfter(cutoff))
         .toList();
 
@@ -2680,7 +2707,7 @@ class HasioBleService extends ChangeNotifier {
       return (avgCurrentUa: 0.0, avgPowerMw: 0.0, hoursCovered: dtHours);
     }
 
-    final dSoc = (first.socPct! - last.socPct!).toDouble();
+    final dSoc = (first.socPct - last.socPct).toDouble();
     if (dSoc <= 0) {
       return (avgCurrentUa: 0.0, avgPowerMw: 0.0, hoursCovered: dtHours);
     }
@@ -2688,7 +2715,7 @@ class HasioBleService extends ChangeNotifier {
     final mahUsed = (dSoc / 100.0) * batteryNominalCapacityMah;
     final avgMa = mahUsed / dtHours;
     final avgUa = avgMa * 1000.0;
-    final avgV = ((first.vbatMv! + last.vbatMv!) / 2.0) / 1000.0;
+    final avgV = ((first.vbatMv + last.vbatMv) / 2.0) / 1000.0;
     final avgMw = avgMa * avgV;
     return (avgCurrentUa: avgUa, avgPowerMw: avgMw, hoursCovered: dtHours);
   }

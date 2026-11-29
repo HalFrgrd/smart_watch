@@ -29,6 +29,7 @@ add_dependencies(app sw_build_info_gen)
 target_include_directories(app PRIVATE
 	src
 	${SW_BUILD_INFO_DIR}
+	../../lib/hssf/c
 	../lib/spi_bridge_proto/include
 	${ZEPHYR_NRF_MODULE_DIR}/samples/pmic/native/npm13xx_fuel_gauge/src
 )

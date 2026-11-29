@@ -325,21 +325,25 @@ class _ConnectionSettingsScreenState extends State<ConnectionSettingsScreen> {
             ? 'Min ${rssiStats.min} · Avg ${rssiStats.avg} · Max ${rssiStats.max} dBm'
             : 'Sampling locally at 1 Hz (zero watch wakeups)';
 
-        final latestLog = ble.latestLogRecord;
-        final watchUptimeSec = latestLog != null
-            ? latestLog.uptimeSec +
-                ((ble.isConnected && latestLog.unixSec > 1700000000)
-                    ? now.difference(latestLog.dateTime).inSeconds.clamp(0, 86400)
+        final latestPower = ble.latestPowerSample;
+        final latestSeg = ble.latestHssfSegment;
+        final watchUptimeSec = latestPower != null
+            ? (latestPower.tsMs ~/ 1000) +
+                ((ble.isConnected &&
+                        latestPower.utcMs != null &&
+                        latestPower.utcMs! > 1700000000000)
+                    ? now.difference(latestPower.dateTime).inSeconds.clamp(0, 86400)
                     : 0)
             : null;
-        final watchUptimeStr = (latestLog != null && watchUptimeSec != null)
-            ? 'Boot #${latestLog.bootId} · Up ${_formatDuration(watchUptimeSec)}'
-            : '--';
+        final watchUptimeStr = (latestPower != null && watchUptimeSec != null)
+            ? 'Boot #${latestPower.bootId} · Up ${_formatDuration(watchUptimeSec)}'
+            : (latestSeg != null ? 'Boot #${latestSeg.bootId}' : '--');
+        final mirroredKb = (ble.hssfTotalBytes / 1024.0).toStringAsFixed(1);
         final flashStr = live != null
-            ? (latestLog != null
-                ? '${live.fsUsedKb} KB used · Last seq ${latestLog.seq}'
-                : '${live.fsUsedKb} KB used')
-            : (latestLog != null ? 'Last seq ${latestLog.seq}' : '--');
+            ? '${live.fsUsedKb} KB on watch · $mirroredKb KB (${ble.hssfSegments.length} .hssf)'
+            : (ble.hssfSegments.isNotEmpty
+                ? '$mirroredKb KB mirrored (${ble.hssfSegments.length} .hssf)'
+                : '--');
 
         return Scaffold(
           appBar: AppBar(title: const Text('Connection Settings')),

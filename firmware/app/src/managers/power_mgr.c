@@ -470,6 +470,7 @@ void power_mgr_enter_ship_mode(void)
 	feedback_mgr_stop_melody();
 	feedback_mgr_backlight_off();
 	persist_state_before_shutdown();
+	(void)flash_log_close_shutdown("SHIPOFF");
 
 	/* Clear reflective MIP panel so it goes blank instead of holding a frozen screen */
 	(void)lpm013m126a_clear();
@@ -498,6 +499,7 @@ void power_mgr_reboot(void)
 	feedback_mgr_stop_melody();
 	feedback_mgr_backlight_off();
 	persist_state_before_shutdown();
+	(void)flash_log_close_shutdown("REBOOT");
 	k_msleep(30);
 	sys_reboot(SYS_REBOOT_COLD);
 }

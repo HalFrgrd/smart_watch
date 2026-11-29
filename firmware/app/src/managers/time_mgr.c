@@ -362,10 +362,6 @@ int time_mgr_set_unix_us(int64_t unix_us, enum watch_time_source src)
 	uint32_t unix_ts = (uint32_t)(unix_us / 1000000LL);
 
 	(void)k_mutex_lock(&time_mutex, K_FOREVER);
-	uint32_t prev_ts = (cur_time_src == WATCH_TIME_SRC_UNSET)
-				   ? 0U
-				   : (uint32_t)(current_epoch_us_locked() / 1000000LL);
-
 	base_uptime_us = now_uptime_us();
 	base_epoch_us = unix_us;
 	cur_time_src = src;
@@ -373,14 +369,7 @@ int time_mgr_set_unix_us(int64_t unix_us, enum watch_time_source src)
 	(void)k_mutex_unlock(&time_mutex);
 
 	save_epoch_setting((int64_t)unix_ts);
-	int64_t diff_s = (int64_t)unix_ts - (int64_t)prev_ts;
-
-	if (diff_s < 0) {
-		diff_s = -diff_s;
-	}
-	if (prev_ts == 0U || diff_s >= 2LL) {
-		(void)flash_log_append_time_anchor(unix_ts, prev_ts, (uint8_t)src);
-	}
+	(void)flash_log_append_time_sync(unix_us / 1000LL, (uint8_t)src);
 	sensor_mgr_notify_date_changed();
 	publish_now(true);
 	return 0;
@@ -405,9 +394,6 @@ int time_mgr_apply_delta_us(int64_t delta_us, enum watch_time_source src)
 		return -EINVAL;
 	}
 
-	uint32_t prev_ts = (cur_time_src == WATCH_TIME_SRC_UNSET)
-				   ? 0U
-				   : (uint32_t)(prev_us / 1000000LL);
 	uint32_t unix_ts = (uint32_t)(new_us / 1000000LL);
 
 	base_epoch_us += delta_us;
@@ -416,14 +402,7 @@ int time_mgr_apply_delta_us(int64_t delta_us, enum watch_time_source src)
 	(void)k_mutex_unlock(&time_mutex);
 
 	save_epoch_setting((int64_t)unix_ts);
-	int64_t diff_s = (int64_t)unix_ts - (int64_t)prev_ts;
-
-	if (diff_s < 0) {
-		diff_s = -diff_s;
-	}
-	if (prev_ts == 0U || diff_s >= 2LL) {
-		(void)flash_log_append_time_anchor(unix_ts, prev_ts, (uint8_t)src);
-	}
+	(void)flash_log_append_time_sync(new_us / 1000LL, (uint8_t)src);
 	sensor_mgr_notify_date_changed();
 	publish_now(true);
 	return 0;
@@ -495,8 +474,10 @@ int time_mgr_set_local_time_info(int8_t tz_15m, uint8_t dst_15m)
 		if (IS_ENABLED(CONFIG_SETTINGS)) {
 			(void)settings_save_one(TZ_SETTINGS_KEY, &rec, sizeof(rec));
 		}
-		/* Record TZ change in .jsonl without altering monotonic UTC clock */
-		(void)flash_log_append_time_anchor(utc_ts, utc_ts, (uint8_t)src);
+		/* Record TZ sync point in .hssf without altering monotonic UTC clock */
+		if (utc_ts >= 1700000000U) {
+			(void)flash_log_append_time_sync((int64_t)utc_ts * 1000LL, (uint8_t)src);
+		}
 		sensor_mgr_notify_date_changed();
 		publish_now(true);
 	}

@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 class HasioUuids {
@@ -121,95 +120,6 @@ class HasioLiveTelemetry {
       watchTzOffsetMin: (j['tz'] as num?)?.toInt() ?? 0,
       timestamp: DateTime.now(),
     );
-  }
-}
-
-class HasioLogRecord {
-  final String rawJson;
-  final String type; // "sensor", "boot", "time_anchor"
-  final int seq;
-  final int bootId;
-  final int unixSec;
-  final int uptimeSec;
-  final double? tempC;
-  final double? rhPct;
-  final int? stepsDelta;
-  final String? activity;
-  final int? socPct;
-  final int? vbatMv;
-  final bool? usbPresent;
-  final DateTime? receivedAt;
-
-  const HasioLogRecord({
-    required this.rawJson,
-    required this.type,
-    required this.seq,
-    required this.bootId,
-    required this.unixSec,
-    required this.uptimeSec,
-    this.tempC,
-    this.rhPct,
-    this.stepsDelta,
-    this.activity,
-    this.socPct,
-    this.vbatMv,
-    this.usbPresent,
-    this.receivedAt,
-  });
-
-  String get dedupKey => '$bootId:$seq:$type:$uptimeSec';
-
-  HasioLogRecord withReceivedAt(DateTime? ts) => HasioLogRecord(
-        rawJson: rawJson,
-        type: type,
-        seq: seq,
-        bootId: bootId,
-        unixSec: unixSec,
-        uptimeSec: uptimeSec,
-        tempC: tempC,
-        rhPct: rhPct,
-        stepsDelta: stepsDelta,
-        activity: activity,
-        socPct: socPct,
-        vbatMv: vbatMv,
-        usbPresent: usbPresent,
-        receivedAt: ts,
-      );
-
-  DateTime get dateTime => unixSec > 1700000000
-      ? DateTime.fromMillisecondsSinceEpoch(unixSec * 1000, isUtc: true).toLocal()
-      : DateTime.fromMillisecondsSinceEpoch(uptimeSec * 1000);
-
-  static HasioLogRecord? tryParse(String line, {DateTime? receivedAt}) {
-    final trimmed = line.trim();
-    if (trimmed.isEmpty || !trimmed.startsWith('{')) return null;
-    try {
-      final j = jsonDecode(trimmed) as Map<String, dynamic>;
-      final type = (j['type'] as String?) ?? 'unknown';
-      if (type == 'sync_done') return null;
-      final rawUsb = j['usb'];
-      final bool? usbVal = rawUsb is bool
-          ? rawUsb
-          : (rawUsb is num ? rawUsb.toInt() != 0 : null);
-      return HasioLogRecord(
-        rawJson: trimmed,
-        type: type,
-        seq: (j['seq'] as num?)?.toInt() ?? 0,
-        bootId: (j['boot'] as num?)?.toInt() ?? 0,
-        unixSec: (j['unix_s'] as num?)?.toInt() ?? 0,
-        uptimeSec: ((j['uptime_s'] ?? j['up_s']) as num?)?.toInt() ?? 0,
-        tempC: (j['temp_c'] as num?)?.toDouble(),
-        rhPct: (j['rh_pct'] as num?)?.toDouble(),
-        stepsDelta: (j['steps'] as num?)?.toInt(),
-        activity: j['act'] as String?,
-        socPct: ((j['soc_pct'] ?? j['soc']) as num?)?.toInt(),
-        vbatMv: (j['vbat_mv'] as num?)?.toInt(),
-        usbPresent: usbVal,
-        receivedAt: receivedAt,
-      );
-    } catch (_) {
-      return null;
-    }
   }
 }
 

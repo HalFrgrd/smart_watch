@@ -777,18 +777,18 @@ static void render_system_info(void)
 
 	if (fl.ready) {
 		format_bytes_short(fl.total_log_bytes + fl.buffered_bytes, sz_buf, sizeof(sz_buf));
-		snprintf(files_buf, sizeof(files_buf), "%u/%u (%s)",
-			 (unsigned int)fl.file_count, (unsigned int)fl.max_files, sz_buf);
+		snprintf(files_buf, sizeof(files_buf), "%u HSSF (%s)",
+			 (unsigned int)fl.file_count, sz_buf);
 	} else {
 		snprintf(files_buf, sizeof(files_buf), "---");
 	}
 	draw_kv_row(131U, "FILES", files_buf, LPM_BLACK);
 
-	/* Bottom line: RAM write buffer + active sequence number */
+	/* Bottom line: HSSF RAM write buffer + active segment record count */
 	char foot_buf[32];
 
-	snprintf(foot_buf, sizeof(foot_buf), "BUF:%uB  SEQ:%u",
-		 (unsigned int)fl.buffered_bytes, (unsigned int)fl.next_seq);
+	snprintf(foot_buf, sizeof(foot_buf), "BUF:%uB  REC:%u",
+		 (unsigned int)fl.buffered_bytes, (unsigned int)fl.record_count);
 	ui_draw_text(12U, 150U, foot_buf, LPM_BLACK, LPM_WHITE, 1U);
 }
 

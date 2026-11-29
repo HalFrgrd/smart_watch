@@ -1,10 +1,10 @@
-import 'dart:convert';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:hssf/hssf.dart';
 import 'package:intl/intl.dart';
-import '../models/hasio_models.dart';
 import '../services/hasio_ble_service.dart';
+import '../services/hssf_store.dart';
 import '../theme/app_theme.dart';
 
 enum TelemetrySpan {
@@ -19,6 +19,19 @@ enum TelemetrySpan {
   const TelemetrySpan(this.label, this.duration);
 }
 
+enum HssfInspectorFilter {
+  segments('Segments'),
+  allRecords('All Records'),
+  sht41('sht41'),
+  steps('bmi270_steps'),
+  power('npm1300_power'),
+  timeSync('time_sync'),
+  integrity('crc / summary');
+
+  final String label;
+  const HssfInspectorFilter(this.label);
+}
+
 class TelemetryScreen extends StatefulWidget {
   final HasioBleService ble;
 
@@ -30,26 +43,74 @@ class TelemetryScreen extends StatefulWidget {
 
 class _TelemetryScreenState extends State<TelemetryScreen> {
   TelemetrySpan _span = TelemetrySpan.h6;
-  int _subTab = 0; // 0 = Charts, 1 = Raw JSONL Browser
-  final ScrollController _jsonlScrollCtrl = ScrollController();
+  int _subTab = 0; // 0 = Charts, 1 = HSSF Browser
+  HssfInspectorFilter _hssfFilter = HssfInspectorFilter.segments;
+  bool _exporting = false;
+  final ScrollController _hssfScrollCtrl = ScrollController();
 
   @override
   void dispose() {
-    _jsonlScrollCtrl.dispose();
+    _hssfScrollCtrl.dispose();
     super.dispose();
+  }
+
+  static String _formatBytes(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) {
+      return '${(bytes / 1024.0).toStringAsFixed(1)} KB';
+    }
+    return '${(bytes / (1024.0 * 1024.0)).toStringAsFixed(2)} MB';
+  }
+
+  Future<void> _handleExportHssf(BuildContext context) async {
+    if (_exporting) return;
+    setState(() => _exporting = true);
+    try {
+      final res = await widget.ble.exportHssfArchiveToDownloads();
+      if (!context.mounted) return;
+      if (res != null) {
+        final fname = res['fileName'] ?? 'Hasio_HSSF.zip';
+        final cnt = res['fileCount'] ?? 0;
+        final zipBytes = (res['zipBytes'] as num?)?.toInt() ?? 0;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Saved $cnt .hssf files (${_formatBytes(zipBytes)}) to Downloads/$fname',
+            ),
+            duration: const Duration(seconds: 4),
+          ),
+        );
+      }
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Export failed: $e'),
+          backgroundColor: WatchTheme.alertRed,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final allRecords = widget.ble.logRecords;
     final cutoff = DateTime.now().subtract(_span.duration);
-    final sensorPts = allRecords
-        .where((r) =>
-            r.type == 'sensor' &&
-            r.unixSec > 1700000000 &&
-            (_span == TelemetrySpan.all || r.dateTime.isAfter(cutoff)))
-        .toList()
-      ..sort((a, b) => a.unixSec.compareTo(b.unixSec));
+    bool inWindow(int? utcMs, DateTime dt) {
+      if (utcMs == null || utcMs < 1700000000000) return false;
+      return _span == TelemetrySpan.all || dt.isAfter(cutoff);
+    }
+
+    final pwrPts = widget.ble.powerSamples
+        .where((p) => inWindow(p.utcMs, p.dateTime))
+        .toList();
+    final envPts = widget.ble.envSamples
+        .where((e) => inWindow(e.utcMs, e.dateTime))
+        .toList();
+    final stepPts = widget.ble.stepsSamples
+        .where((s) => inWindow(s.utcMs, s.dateTime))
+        .toList();
 
     final drain = widget.ble.computeDischargeStats(_span.duration);
 
@@ -57,7 +118,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-          child: _buildSyncCard(context, allRecords.length),
+          child: _buildSyncCard(context),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -65,22 +126,29 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
         ),
         Expanded(
           child: _subTab == 0
-              ? _buildChartsList(context, sensorPts, drain)
-              : _buildRawJsonlList(context, allRecords),
+              ? _buildChartsList(context, pwrPts, envPts, stepPts, drain)
+              : _buildHssfBrowser(context),
         ),
       ],
     );
   }
 
-  Widget _buildSyncCard(BuildContext context, int totalCount) {
+  Widget _buildSyncCard(BuildContext context) {
     final syncing = widget.ble.syncInProgress;
     final lastTime = widget.ble.lastLogSyncTime;
-    final showFullSync = _subTab == 1;
+    final segCount = widget.ble.hssfSegments.length;
+    final totBytes = widget.ble.hssfTotalBytes;
+    final crcOk = widget.ble.hssfAllCrcsValid;
+    final showActions = _subTab == 1;
+
+    final crcLabel = segCount == 0
+        ? 'No HSSF segments yet'
+        : (crcOk ? 'CRC32 verified' : 'CRC warning');
     final subtitleText = syncing
-        ? 'Last synced ${DateFormat('HH:mm:ss').format(DateTime.now())} (+${widget.ble.syncReceivedThisRun} records)'
+        ? widget.ble.syncProgressLabel
         : lastTime != null
-            ? 'Last synced ${DateFormat('HH:mm:ss').format(lastTime)} (+${widget.ble.lastSyncCount} records)'
-            : 'Synced from watch flash storage';
+            ? '$crcLabel · Synced ${DateFormat('HH:mm:ss').format(lastTime)} (+${_formatBytes(widget.ble.lastSyncBytes)})'
+            : '$crcLabel · ${NumberFormat.decimalPattern().format(widget.ble.hssfTotalRecords)} records';
 
     return SettingsGroupCard(
       child: Column(
@@ -91,14 +159,21 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
               horizontal: 16,
               vertical: 2,
             ),
-            leading: const CircleAvatar(
-              backgroundColor: Color(0xFFD3E3FD),
-              foregroundColor: WatchTheme.plotBlue,
-              child: Icon(Icons.storage_outlined),
+            leading: CircleAvatar(
+              backgroundColor: crcOk
+                  ? const Color(0xFFD3E3FD)
+                  : const Color(0xFFFCE8E6),
+              foregroundColor:
+                  crcOk ? WatchTheme.plotBlue : WatchTheme.alertRed,
+              child: Icon(
+                crcOk ? Icons.verified_outlined : Icons.warning_amber_rounded,
+              ),
             ),
-            title: Text('$totalCount records cached'),
+            title: Text(
+              '$segCount HSSF ${segCount == 1 ? 'segment' : 'segments'} · ${_formatBytes(totBytes)}',
+            ),
             subtitle: Text(subtitleText),
-            trailing: showFullSync
+            trailing: showActions
                 ? null
                 : FilledButton.tonalIcon(
                     onPressed: syncing
@@ -117,40 +192,50 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
                     label: Text(syncing ? 'Syncing' : 'Sync'),
                   ),
           ),
-          if (showFullSync)
+          if (showActions)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
               child: Row(
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: syncing
+                      onPressed: (segCount == 0 || _exporting)
                           ? null
-                          : () => widget.ble.syncLogsIncremental(
-                                fullResync: true,
-                              ),
-                      icon: const Icon(Icons.download, size: 18),
-                      label: const Text('Full Sync'),
+                          : () => _handleExportHssf(context),
+                      icon: _exporting
+                          ? const SizedBox(
+                              width: 15,
+                              height: 15,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.archive_outlined, size: 18),
+                      label: const Text('Export .hssf'),
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: FilledButton.tonalIcon(
-                      onPressed: syncing
-                          ? null
-                          : () => widget.ble.syncLogsIncremental(),
-                      icon: syncing
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: WatchTheme.plotBlue,
-                              ),
-                            )
-                          : const Icon(Icons.refresh, size: 18),
-                      label: Text(syncing ? 'Syncing' : 'Sync'),
-                    ),
+                  const SizedBox(width: 8),
+                  OutlinedButton(
+                    onPressed: syncing
+                        ? null
+                        : () =>
+                            widget.ble.syncLogsIncremental(fullResync: true),
+                    child: const Text('Full Sync'),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton.tonalIcon(
+                    onPressed: syncing
+                        ? null
+                        : () => widget.ble.syncLogsIncremental(),
+                    icon: syncing
+                        ? const SizedBox(
+                            width: 15,
+                            height: 15,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: WatchTheme.plotBlue,
+                            ),
+                          )
+                        : const Icon(Icons.refresh, size: 18),
+                    label: Text(syncing ? 'Syncing' : 'Sync'),
                   ),
                 ],
               ),
@@ -175,24 +260,37 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
               ),
               ButtonSegment(
                 value: 1,
-                icon: Icon(Icons.data_object, size: 18),
-                label: Text('JSONL'),
+                icon: Icon(Icons.memory, size: 18),
+                label: Text('HSSF'),
               ),
             ],
             selected: {_subTab},
             onSelectionChanged: (s) => setState(() => _subTab = s.first),
           ),
           const SizedBox(width: 12),
-          for (int i = 0; i < TelemetrySpan.values.length; i++) ...[
-            if (i > 0) const SizedBox(width: 6),
-            ChoiceChip(
-              label: Text(TelemetrySpan.values[i].label),
-              selected: _span == TelemetrySpan.values[i],
-              showCheckmark: false,
-              onSelected: (_) =>
-                  setState(() => _span = TelemetrySpan.values[i]),
-            ),
-          ],
+          if (_subTab == 0)
+            for (int i = 0; i < TelemetrySpan.values.length; i++) ...[
+              if (i > 0) const SizedBox(width: 6),
+              ChoiceChip(
+                label: Text(TelemetrySpan.values[i].label),
+                selected: _span == TelemetrySpan.values[i],
+                showCheckmark: false,
+                onSelected: (_) =>
+                    setState(() => _span = TelemetrySpan.values[i]),
+              ),
+            ]
+          else
+            for (int i = 0; i < HssfInspectorFilter.values.length; i++) ...[
+              if (i > 0) const SizedBox(width: 6),
+              ChoiceChip(
+                label: Text(HssfInspectorFilter.values[i].label),
+                selected: _hssfFilter == HssfInspectorFilter.values[i],
+                showCheckmark: false,
+                onSelected: (_) => setState(
+                  () => _hssfFilter = HssfInspectorFilter.values[i],
+                ),
+              ),
+            ],
         ],
       ),
     );
@@ -200,10 +298,12 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
 
   Widget _buildChartsList(
     BuildContext context,
-    List<HasioLogRecord> pts,
+    List<HssfPowerSample> pwrPts,
+    List<HssfEnvSample> envPts,
+    List<HssfStepsSample> stepPts,
     ({double avgCurrentUa, double avgPowerMw, double hoursCovered}) drain,
   ) {
-    if (pts.isEmpty) {
+    if (pwrPts.isEmpty && envPts.isEmpty && stepPts.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -217,7 +317,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
               ),
               const SizedBox(height: 12),
               Text(
-                'No telemetry in ${_span.label} window',
+                'No HSSF telemetry in ${_span.label} window',
                 style: WatchTheme.label(fontSize: 15),
               ),
               const SizedBox(height: 16),
@@ -234,11 +334,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
       );
     }
 
-    final totalStepsInWindow = pts.fold<int>(
-      0,
-      (acc, r) => acc + (r.stepsDelta ?? 0),
-    );
-
+    final totalStepsInWindow = stepPts.fold<int>(0, (acc, r) => acc + r.steps);
     final drainLabel = drain.avgCurrentUa > 0
         ? 'Avg ${drain.avgCurrentUa.toStringAsFixed(0)} µA'
         : 'No slope';
@@ -246,42 +342,47 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       children: [
-        _buildChartCard(
+        _buildSeriesChartCard<HssfPowerSample>(
           title: 'Battery SoC (%) • $drainLabel',
-          pts: pts,
-          valueSelector: (r) => r.socPct?.toDouble(),
+          items: pwrPts,
+          timeSelector: (r) => r.dateTime,
+          valueSelector: (r) => r.socPct.toDouble(),
           unit: '%',
           decimals: 0,
         ),
         const SizedBox(height: 12),
-        _buildChartCard(
+        _buildSeriesChartCard<HssfPowerSample>(
           title: 'Battery Voltage (mV)',
-          pts: pts,
-          valueSelector: (r) => r.vbatMv?.toDouble(),
+          items: pwrPts,
+          timeSelector: (r) => r.dateTime,
+          valueSelector: (r) => r.vbatMv.toDouble(),
           unit: 'mV',
           decimals: 0,
         ),
         const SizedBox(height: 12),
-        _buildChartCard(
+        _buildSeriesChartCard<HssfEnvSample>(
           title: 'Temperature (°C)',
-          pts: pts,
+          items: envPts,
+          timeSelector: (r) => r.dateTime,
           valueSelector: (r) => r.tempC,
           unit: '°C',
           decimals: 2,
         ),
         const SizedBox(height: 12),
-        _buildChartCard(
+        _buildSeriesChartCard<HssfEnvSample>(
           title: 'Relative Humidity (%RH)',
-          pts: pts,
+          items: envPts,
+          timeSelector: (r) => r.dateTime,
           valueSelector: (r) => r.rhPct,
           unit: '%',
           decimals: 1,
         ),
         const SizedBox(height: 12),
-        _buildChartCard(
+        _buildSeriesChartCard<HssfStepsSample>(
           title: 'Steps / min (Total: $totalStepsInWindow)',
-          pts: pts,
-          valueSelector: (r) => r.stepsDelta?.toDouble(),
+          items: stepPts,
+          timeSelector: (r) => r.dateTime,
+          valueSelector: (r) => r.steps.toDouble(),
           unit: 'st',
           decimals: 0,
         ),
@@ -289,47 +390,35 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
     );
   }
 
-  Widget _buildChartCard({
+  Widget _buildSeriesChartCard<T>({
     required String title,
-    required List<HasioLogRecord> pts,
-    required double? Function(HasioLogRecord) valueSelector,
+    required List<T> items,
+    required DateTime Function(T) timeSelector,
+    required double Function(T) valueSelector,
     required String unit,
     required int decimals,
   }) {
-    final validRecords = <HasioLogRecord>[];
-    final validValues = <double>[];
-    double rawMin = double.infinity;
-    double rawMax = double.negativeInfinity;
-
-    for (int i = 0; i < pts.length; i++) {
-      final v = valueSelector(pts[i]);
-      if (v == null) continue;
-      validRecords.add(pts[i]);
-      validValues.add(v);
-      if (v < rawMin) rawMin = v;
-      if (v > rawMax) rawMax = v;
-    }
-
-    if (validRecords.isEmpty) {
+    if (items.isEmpty) {
       return const SizedBox.shrink();
     }
 
-    // Plot X in true epoch milliseconds so each sample has an immutable physical
-    // time coordinate. When new data arrives, the [minX, maxX] window pans
-    // right and existing points translate purely horizontally to the left.
-    final firstMs = validRecords.first.dateTime.millisecondsSinceEpoch.toDouble();
-    final lastMs = validRecords.last.dateTime.millisecondsSinceEpoch.toDouble();
+    double rawMin = double.infinity;
+    double rawMax = double.negativeInfinity;
+    final spots = <FlSpot>[];
+
+    for (int i = 0; i < items.length; i++) {
+      final dt = timeSelector(items[i]);
+      final v = valueSelector(items[i]);
+      if (v < rawMin) rawMin = v;
+      if (v > rawMax) rawMax = v;
+      spots.add(FlSpot(dt.millisecondsSinceEpoch.toDouble(), v));
+    }
+
+    final firstMs = spots.first.x;
+    final lastMs = spots.last.x;
     final minX = firstMs;
     final maxX = (lastMs > firstMs) ? lastMs : (firstMs + 60000.0);
     final xInterval = _pickCleanTimeIntervalMs(maxX - minX);
-
-    final spots = <FlSpot>[
-      for (int i = 0; i < validRecords.length; i++)
-        FlSpot(
-          validRecords[i].dateTime.millisecondsSinceEpoch.toDouble(),
-          validValues[i],
-        ),
-    ];
 
     double minY = rawMin;
     double maxY = rawMax;
@@ -339,7 +428,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
 
     final yRange = maxY - minY;
     final yInterval = _pickCleanYInterval(yRange);
-    final latestVal = validValues.last;
+    final latestVal = spots.last.y;
 
     return SettingsGroupCard(
       padding: const EdgeInsets.all(18),
@@ -551,8 +640,6 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
     );
   }
 
-  /// Selects a clock-aligned X-axis tick interval (1m, 2m, 5m, 10m, 15m, 30m, 60m, 2h, 4h, 6h, 12h, 24h)
-  /// so bottom labels always land on clean `:00`, `:10`, `:15`, `:30` boundaries.
   double _pickCleanTimeIntervalMs(double spanMs) {
     final spanMin = spanMs / 60000.0;
     const stepsMin = <int>[
@@ -603,43 +690,289 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
     return (yRange / 4.0).clamp(1.0, 10000.0);
   }
 
-  String _formatLogTypeLabel(String type) {
-    switch (type) {
-      case 'sensor':
-        return 'Sensor';
-      case 'boot':
-        return 'Boot';
-      case 'time_anchor':
-        return 'Time Anchor';
-      default:
-        return type;
+  // ===========================================================================
+  // HSSF Segment & Record Inspector
+  // ===========================================================================
+
+  Widget _buildHssfBrowser(BuildContext context) {
+    if (_hssfFilter == HssfInspectorFilter.segments) {
+      return _buildSegmentsList(context);
     }
+    return _buildRecordsList(context);
   }
 
-  Color _logTypeColor(String type) {
-    switch (type) {
-      case 'sensor':
-        return WatchTheme.plotBlue;
-      case 'boot':
-        return WatchTheme.statusGreen;
-      case 'time_anchor':
-        return WatchTheme.accentAmber;
-      default:
-        return WatchTheme.textMuted;
+  Widget _buildSegmentsList(BuildContext context) {
+    final segs = widget.ble.hssfSegments.reversed.toList();
+    if (segs.isEmpty) {
+      return Center(
+        child: Text(
+          'No mirrored .hssf files yet',
+          style: WatchTheme.label(fontSize: 15),
+        ),
+      );
     }
+
+    final now = DateTime.now();
+
+    return Scrollbar(
+      controller: _hssfScrollCtrl,
+      thumbVisibility: true,
+      interactive: true,
+      thickness: 6,
+      radius: const Radius.circular(3),
+      child: ListView.separated(
+        controller: _hssfScrollCtrl,
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+        itemCount: segs.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 6),
+        itemBuilder: (context, idx) {
+          final s = segs[idx];
+          final statusColor = !s.crcValid
+              ? WatchTheme.alertRed
+              : (s.cleanlyClosed ? WatchTheme.statusGreen : WatchTheme.plotBlue);
+          final stateBadge = !s.crcValid
+              ? 'CRC ERR'
+              : (s.cleanlyClosed
+                  ? 'SEALED (${s.closeReason ?? "FSSH"})'
+                  : 'ACTIVE');
+          final spanStr = (s.firstDateTime != null && s.lastDateTime != null)
+              ? '${_formatShortTimestamp(s.firstDateTime!, now)} → ${_formatShortTimestamp(s.lastDateTime!, now)}'
+              : 'Boot #${s.bootId}';
+
+          return SettingsGroupCard(
+            child: InkWell(
+              onTap: () => _showSegmentDetailDialog(context, s),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 17,
+                      backgroundColor: statusColor.withValues(alpha: 0.12),
+                      foregroundColor: statusColor,
+                      child: Icon(
+                        s.cleanlyClosed
+                            ? Icons.inventory_2_outlined
+                            : Icons.fiber_smart_record_outlined,
+                        size: 18,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Text(
+                                s.fileName,
+                                style: WatchTheme.monoValue(
+                                  fontSize: 14.5,
+                                  color: WatchTheme.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                stateBadge,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: statusColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            '${_formatBytes(s.byteSize)} · ${s.recordCount} recs · ${s.verifiedCheckpoints} CRC blks · fw ${s.fwVer}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: WatchTheme.monoMicro(
+                              fontSize: 12.5,
+                              color: WatchTheme.textMuted,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            spanStr,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: WatchTheme.monoMicro(
+                              fontSize: 12,
+                              color: WatchTheme.textDim,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(
+                      Icons.chevron_right,
+                      size: 18,
+                      color: WatchTheme.textDim,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
-  IconData _logTypeIcon(String type) {
-    switch (type) {
-      case 'sensor':
-        return Icons.sensors_outlined;
-      case 'boot':
-        return Icons.power_settings_new;
-      case 'time_anchor':
-        return Icons.schedule_outlined;
-      default:
-        return Icons.data_object;
+  Widget _buildRecordsList(BuildContext context) {
+    final all = widget.ble.hssfInspectorEntries;
+    final filtered = all.where((e) {
+      return switch (_hssfFilter) {
+        HssfInspectorFilter.segments => true,
+        HssfInspectorFilter.allRecords =>
+          e.recordId != HssfRecordIds.crcCheckpoint,
+        HssfInspectorFilter.sht41 => e.recordId == HasioHssfIds.sht41,
+        HssfInspectorFilter.steps => e.recordId == HasioHssfIds.bmi270Steps,
+        HssfInspectorFilter.power => e.recordId == HasioHssfIds.npm1300Power,
+        HssfInspectorFilter.timeSync => e.recordId == HssfRecordIds.timeSync,
+        HssfInspectorFilter.integrity =>
+          e.recordId == HssfRecordIds.crcCheckpoint ||
+              e.recordId == HssfRecordIds.summary,
+      };
+    }).toList();
+
+    final reversed = filtered.reversed.toList();
+    if (reversed.isEmpty) {
+      return Center(
+        child: Text(
+          'No matching HSSF records',
+          style: WatchTheme.label(fontSize: 15),
+        ),
+      );
     }
+
+    final now = DateTime.now();
+
+    return Scrollbar(
+      controller: _hssfScrollCtrl,
+      thumbVisibility: true,
+      interactive: true,
+      thickness: 6,
+      radius: const Radius.circular(3),
+      child: ListView.separated(
+        controller: _hssfScrollCtrl,
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+        itemCount: reversed.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 6),
+        itemBuilder: (context, idx) {
+          final e = reversed[idx];
+          final col = _recordColor(e.recordId);
+          final shortTs = e.utcMs != null && e.utcMs! >= 1700000000000
+              ? _formatShortTimestamp(e.dateTime, now)
+              : _formatUptime(e.tsMs ~/ 1000);
+
+          return SettingsGroupCard(
+            child: InkWell(
+              onTap: () => _showRecordDetailDialog(context, e),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 11,
+                ),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 16,
+                      backgroundColor: col.withValues(alpha: 0.12),
+                      foregroundColor: col,
+                      child: Icon(_recordIcon(e.recordId), size: 17),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Text(
+                                'rec_${e.recordId}',
+                                style: WatchTheme.monoValue(
+                                  fontSize: 13.5,
+                                  color: WatchTheme.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  e.recordName,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: col,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            e.summaryText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: WatchTheme.monoMicro(
+                              fontSize: 13,
+                              color: WatchTheme.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      shortTs,
+                      style: WatchTheme.monoMicro(
+                        fontSize: 13,
+                        color: WatchTheme.textMuted,
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    const Icon(
+                      Icons.chevron_right,
+                      size: 18,
+                      color: WatchTheme.textDim,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Color _recordColor(int id) {
+    return switch (id) {
+      HasioHssfIds.sht41 => WatchTheme.plotBlue,
+      HasioHssfIds.bmi270Steps => WatchTheme.statusGreen,
+      HasioHssfIds.npm1300Power => const Color(0xFF7B1FA2),
+      HssfRecordIds.timeSync => WatchTheme.accentAmber,
+      HssfRecordIds.summary => WatchTheme.statusGreen,
+      HssfRecordIds.crcCheckpoint => WatchTheme.textMuted,
+      _ => WatchTheme.plotBlue,
+    };
+  }
+
+  IconData _recordIcon(int id) {
+    return switch (id) {
+      HasioHssfIds.sht41 => Icons.thermostat_outlined,
+      HasioHssfIds.bmi270Steps => Icons.directions_walk,
+      HasioHssfIds.npm1300Power => Icons.battery_charging_full,
+      HssfRecordIds.timeSync => Icons.schedule_outlined,
+      HssfRecordIds.summary => Icons.verified_outlined,
+      HssfRecordIds.crcCheckpoint => Icons.shield_outlined,
+      _ => Icons.memory,
+    };
   }
 
   String _formatUptime(int totalSeconds) {
@@ -662,43 +995,14 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
         : DateFormat('dd MMM HH:mm').format(dt);
   }
 
-  String _formatLogTileSummary(HasioLogRecord r) {
-    if (r.type == 'sensor') {
-      final parts = <String>[];
-      if (r.socPct != null) parts.add('${r.socPct}%');
-      if (r.tempC != null) parts.add('${r.tempC!.toStringAsFixed(1)}°C');
-      if (r.rhPct != null) parts.add('${r.rhPct!.toStringAsFixed(0)}% RH');
-      if (r.stepsDelta != null && r.stepsDelta! > 0) {
-        parts.add('+${r.stepsDelta} st');
-      }
-      return parts.join(' · ');
-    }
-    if (r.type == 'boot') {
-      return 'Boot #${r.bootId}';
-    }
-    if (r.type == 'time_anchor') {
-      return 'Clock synced · Boot #${r.bootId}';
-    }
-    return 'Boot #${r.bootId}';
-  }
-
-  String _prettyJson(String raw) {
-    try {
-      final decoded = jsonDecode(raw);
-      return const JsonEncoder.withIndent('  ').convert(decoded);
-    } catch (_) {
-      return raw;
-    }
-  }
-
   Widget _buildDetailRow(String label, String value, {String? subValue}) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 118,
+            width: 122,
             child: Text(
               label,
               style: const TextStyle(
@@ -716,7 +1020,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
                   value,
                   textAlign: TextAlign.right,
                   style: WatchTheme.monoValue(
-                    fontSize: 14,
+                    fontSize: 13.5,
                     fontWeight: FontWeight.w600,
                     color: WatchTheme.textPrimary,
                   ),
@@ -740,52 +1044,22 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
     );
   }
 
-  Future<void> _showLogDetailDialog(
+  Future<void> _showSegmentDetailDialog(
     BuildContext context,
-    HasioLogRecord r,
+    HssfSegmentSummary s,
   ) async {
-    final hasValidEpoch = r.unixSec > 1700000000;
-
-    final String receivedStr;
-    String? rxDelayNote;
-    if (r.receivedAt != null) {
-      receivedStr = DateFormat('yyyy-MM-dd HH:mm:ss').format(r.receivedAt!);
-      if (hasValidEpoch) {
-        final deltaSec = r.receivedAt!.difference(r.dateTime).inSeconds;
-        if (deltaSec >= 0) {
-          rxDelayNote = '+${_formatUptime(deltaSec)} after watch';
-        }
-      }
-    } else {
-      receivedStr = 'Not recorded';
-      rxDelayNote = 'Cached before tracking';
-    }
-
-    final typeColor = _logTypeColor(r.type);
-    final pretty = _prettyJson(r.rawJson);
+    final crcHex =
+        '0x${s.headerCrc32.toRadixString(16).padLeft(8, "0").toUpperCase()}';
 
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Row(
-          children: [
-            CircleAvatar(
-              radius: 16,
-              backgroundColor: typeColor.withValues(alpha: 0.12),
-              foregroundColor: typeColor,
-              child: Icon(_logTypeIcon(r.type), size: 18),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                '${_formatLogTypeLabel(r.type)} #${r.seq}',
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
+        title: Text(
+          s.fileName,
+          style: WatchTheme.monoValue(
+            fontSize: 17.5,
+            fontWeight: FontWeight.w700,
+          ),
         ),
         content: SizedBox(
           width: double.maxFinite,
@@ -794,10 +1068,35 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                _buildDetailRow('First Received', receivedStr, subValue: rxDelayNote),
+                _buildDetailRow('Boot / Seq', '#${s.bootId} / seq ${s.fileSeq}'),
+                _buildDetailRow(
+                  'Segment Size',
+                  '${_formatBytes(s.byteSize)} (${s.byteSize} B)',
+                  subValue: 'data_offset = ${s.dataOffset} B (8B aligned)',
+                ),
+                _buildDetailRow(
+                  'Header CRC32',
+                  crcHex,
+                  subValue: s.crcValid
+                      ? '${s.verifiedCheckpoints} block CRCs verified'
+                      : 'CRC check failed',
+                ),
+                _buildDetailRow(
+                  'Records',
+                  '${s.recordCount}',
+                  subValue: s.cleanlyClosed
+                      ? 'Sealed (${s.closeReason ?? "FSSH"})'
+                      : (s.truncated ? 'Truncated tail' : 'Open / Active'),
+                ),
+                _buildDetailRow(
+                  'Origin',
+                  s.origin == 'watch'
+                      ? 'Watch /lfs mirror'
+                      : 'Converted historical JSONL',
+                ),
                 const SizedBox(height: 12),
                 const Text(
-                  'Raw JSON',
+                  'Self-Describing HSSF Flexible Header',
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
@@ -813,9 +1112,9 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: SelectableText(
-                    pretty,
+                    s.rawHeaderText.trimRight(),
                     style: WatchTheme.monoMicro(
-                      fontSize: 12.5,
+                      fontSize: 12,
                       color: WatchTheme.textPrimary,
                       monospace: true,
                     ),
@@ -828,17 +1127,17 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
         actions: [
           TextButton.icon(
             onPressed: () {
-              Clipboard.setData(ClipboardData(text: r.rawJson));
+              Clipboard.setData(ClipboardData(text: s.rawHeaderText));
               Navigator.of(ctx).pop();
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                  content: Text('Copied log #${r.seq} JSON'),
+                  content: Text('Copied ${s.fileName} ASCII header'),
                   duration: const Duration(seconds: 2),
                 ),
               );
             },
             icon: const Icon(Icons.copy_outlined, size: 18),
-            label: const Text('Copy JSON'),
+            label: const Text('Copy Header'),
           ),
           FilledButton.tonal(
             onPressed: () => Navigator.of(ctx).pop(),
@@ -849,114 +1148,115 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
     );
   }
 
-  Widget _buildRawJsonlList(
+  Future<void> _showRecordDetailDialog(
     BuildContext context,
-    List<HasioLogRecord> records,
-  ) {
-    final reversed = records.reversed.toList();
-    if (reversed.isEmpty) {
-      return Center(
-        child: Text(
-          'No cached JSONL records',
-          style: WatchTheme.label(fontSize: 15),
-        ),
-      );
-    }
+    HssfInspectorEntry e,
+  ) async {
+    final col = _recordColor(e.recordId);
+    final fields = e.decodeFields();
+    final wireHex = e.toWireHex();
+    final utcStr = e.utcMs != null && e.utcMs! >= 1700000000000
+        ? DateFormat('yyyy-MM-dd HH:mm:ss.SSS').format(e.dateTime)
+        : 'Unset (relative only)';
 
-    final now = DateTime.now();
-
-    return Scrollbar(
-      controller: _jsonlScrollCtrl,
-      thumbVisibility: true,
-      interactive: true,
-      thickness: 6,
-      radius: const Radius.circular(3),
-      child: ListView.separated(
-        controller: _jsonlScrollCtrl,
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-        itemCount: reversed.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 6),
-        itemBuilder: (context, idx) {
-          final r = reversed[idx];
-          final typeColor = _logTypeColor(r.type);
-          final shortTs = r.unixSec > 1700000000
-              ? _formatShortTimestamp(r.dateTime, now)
-              : _formatUptime(r.uptimeSec);
-          final summary = _formatLogTileSummary(r);
-
-          return SettingsGroupCard(
-            child: InkWell(
-              onTap: () => _showLogDetailDialog(context, r),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 16,
-                      backgroundColor: typeColor.withValues(alpha: 0.12),
-                      foregroundColor: typeColor,
-                      child: Icon(_logTypeIcon(r.type), size: 17),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Text(
-                                '#${r.seq}',
-                                style: WatchTheme.monoValue(
-                                  fontSize: 14.5,
-                                  color: WatchTheme.textPrimary,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                _formatLogTypeLabel(r.type),
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w500,
-                                  color: typeColor,
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (summary.isNotEmpty) ...[
-                            const SizedBox(height: 2),
-                            Text(
-                              summary,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: WatchTheme.monoMicro(
-                                fontSize: 13,
-                                color: WatchTheme.textMuted,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      shortTs,
-                      style: WatchTheme.monoMicro(
-                        fontSize: 13.5,
-                        color: WatchTheme.textMuted,
-                      ),
-                    ),
-                    const SizedBox(width: 2),
-                    const Icon(
-                      Icons.chevron_right,
-                      size: 18,
-                      color: WatchTheme.textDim,
-                    ),
-                  ],
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            CircleAvatar(
+              radius: 16,
+              backgroundColor: col.withValues(alpha: 0.12),
+              foregroundColor: col,
+              child: Icon(_recordIcon(e.recordId), size: 18),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'rec_${e.recordId} (${e.recordName})',
+                style: const TextStyle(
+                  fontSize: 17.5,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
-          );
-        },
+          ],
+        ),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _buildDetailRow(
+                  'Segment',
+                  e.segmentFileName,
+                  subValue: 'offset ${e.byteOffset} B (${e.wireLength} B wire)',
+                ),
+                _buildDetailRow('Local Time', utcStr),
+                const Divider(height: 18),
+                for (final entry in fields.entries)
+                  _buildDetailRow(entry.key, '${entry.value}'),
+                const SizedBox(height: 12),
+                Text(
+                  'Schema: rec_${e.recordId}=${e.schema.rawSpec}',
+                  style: WatchTheme.monoMicro(
+                    fontSize: 11.5,
+                    color: WatchTheme.textMuted,
+                    monospace: true,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Raw Binary Wire Bytes (Hex)',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: WatchTheme.textMuted,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: WatchTheme.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: SelectableText(
+                    wireHex,
+                    style: WatchTheme.monoMicro(
+                      fontSize: 12,
+                      color: WatchTheme.textPrimary,
+                      monospace: true,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton.icon(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: wireHex));
+              Navigator.of(ctx).pop();
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Copied HSSF record hex bytes'),
+                  duration: Duration(seconds: 2),
+                ),
+              );
+            },
+            icon: const Icon(Icons.copy_outlined, size: 18),
+            label: const Text('Copy Hex'),
+          ),
+          FilledButton.tonal(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+        ],
       ),
     );
   }

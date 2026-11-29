@@ -142,16 +142,25 @@ static struct bt_uuid_128 hasio_cmd_uuid   = BT_UUID_INIT_128(HASIO_CMD_CHRC_UUI
 static struct bt_uuid_128 hasio_log_uuid   = BT_UUID_INIT_128(HASIO_LOG_CHRC_UUID_VAL);
 static struct bt_uuid_128 hasio_tsync_uuid = BT_UUID_INIT_128(HASIO_TSYNC_CHRC_UUID_VAL);
 
+#define HSSF_WIRE_SYNC_START 0x10U
+#define HSSF_WIRE_SEG_HDR    0x11U
+#define HSSF_WIRE_SEG_CHUNK  0x12U
+#define HSSF_WIRE_SYNC_DONE  0x13U
+
 static bool hasio_telem_notify_en;
 static bool hasio_log_notify_en;
 static bool hasio_tsync_notify_en;
 static bool log_sync_active;
 static bool log_sync_needs_init;
 static bool pairing_pin_popup_active;
-static uint32_t log_sync_min_seq;
-static uint32_t log_sync_file_idx;
-static uint32_t log_sync_file_offset;
-static uint32_t log_sync_sent_count;
+static uint16_t log_sync_req_boot;
+static uint16_t log_sync_req_fseq;
+static uint32_t log_sync_req_offset;
+static size_t   log_sync_seg_idx;
+static uint32_t log_sync_seg_offset;
+static uint32_t log_sync_seg_target_sz;
+static bool     log_sync_seg_hdr_sent;
+static uint32_t log_sync_bytes_sent;
 
 /* =========================================================================
  * Hasio Precision Time Sync (4F05) State Machine & BLE Quiet Window
@@ -745,14 +754,16 @@ static void hasio_log_sync_work_fn(struct k_work *work)
 	struct bt_conn *conn = (active_conn != NULL) ? bt_conn_ref(active_conn) : NULL;
 	bool can_sync = (conn != NULL && hasio_log_notify_en && log_sync_active);
 	bool needs_init = log_sync_needs_init;
-	uint32_t min_seq = log_sync_min_seq;
+	uint16_t req_boot = log_sync_req_boot;
+	uint16_t req_fseq = log_sync_req_fseq;
+	uint32_t req_off  = log_sync_req_offset;
+	bool fast_gear = want_fast_gear;
 
 	if (!can_sync) {
 		log_sync_active = false;
 		log_sync_needs_init = false;
 	} else if (needs_init) {
 		log_sync_needs_init = false;
-		log_sync_sent_count = 0U;
 	}
 	(void)k_mutex_unlock(&ble_mutex);
 
@@ -764,69 +775,76 @@ static void hasio_log_sync_work_fn(struct k_work *work)
 	}
 
 	if (needs_init) {
-		(void)flash_log_flush();
-		flash_log_find_sync_start(min_seq,
-					  &log_sync_file_idx,
-					  &log_sync_file_offset);
+		uint32_t start_off = 0U;
+		uint16_t segs_to_send = 0U;
+		uint32_t total_bytes = 0U;
+
+		log_sync_seg_idx = flash_log_plan_sync(req_boot, req_fseq, req_off,
+						       &start_off, &segs_to_send, &total_bytes);
+		log_sync_seg_offset = start_off;
+		log_sync_seg_target_sz = 0U;
+		log_sync_seg_hdr_sent = false;
+		log_sync_bytes_sent = 0U;
+
 		struct flash_log_info fl_start;
 
 		flash_log_get_info(&fl_start);
-		char start_msg[96];
-		uint16_t sn = clamp_snprintf_len(
-			snprintf(start_msg, sizeof(start_msg),
-				 "{\"type\":\"sync_start\",\"min_seq\":%u,\"next_seq\":%u,\"boot\":%u}",
-				 (unsigned int)min_seq,
-				 (unsigned int)fl_start.next_seq,
-				 (unsigned int)fl_start.boot_id),
-			sizeof(start_msg));
-		if (sn > 0U) {
-			(void)bt_gatt_notify(conn, HASIO_ATTR_LOG, start_msg, sn);
+
+		uint8_t start_pkt[14];
+
+		start_pkt[0] = HSSF_WIRE_SYNC_START;
+		sys_put_le16(segs_to_send, &start_pkt[1]);
+		sys_put_le16(0U, &start_pkt[3]);
+		sys_put_le32(total_bytes, &start_pkt[5]);
+		sys_put_le16(fl_start.boot_id, &start_pkt[9]);
+		sys_put_le16(fl_start.active_file_seq, &start_pkt[11]);
+		start_pkt[13] = 0U;
+
+		int s_err = bt_gatt_notify(conn, HASIO_ATTR_LOG, start_pkt, sizeof(start_pkt));
+
+		if (s_err == -ENOMEM || s_err == -EAGAIN) {
+			(void)k_mutex_lock(&ble_mutex, K_FOREVER);
+			log_sync_needs_init = true;
+			(void)k_mutex_unlock(&ble_mutex);
+			bt_conn_unref(conn);
+			(void)k_work_reschedule(&hasio_log_sync_work, K_MSEC(20));
+			return;
 		}
-		printk("[BLE][HASIO] Starting log sync from seq >= %u (file=%u, off=%u)\n",
-		       (unsigned int)min_seq,
-		       (unsigned int)log_sync_file_idx,
-		       (unsigned int)log_sync_file_offset);
+		printk("[BLE][HASIO] Starting HSSF sync from b%05u_%03u@%u -> %u segs, %u B\n",
+		       (unsigned int)req_boot, (unsigned int)req_fseq, (unsigned int)req_off,
+		       (unsigned int)segs_to_send, (unsigned int)total_bytes);
 	}
 
-	char line[240];
-	uint32_t seq = 0U;
+	uint16_t mtu = bt_gatt_get_mtu(conn);
+	size_t max_att = (mtu > 3U) ? (size_t)(mtu - 3U) : 20U;
+
+	if (max_att > 243U) {
+		max_att = 243U;
+	}
+	size_t max_chunk_data = (max_att > 9U) ? (max_att - 9U) : 11U;
+
+	uint8_t pkt[243];
 	int pushed = 0;
-	int scanned = 0;
 
-	/* Stream up to 2 lines per work tick so BLE TX buffers never overflow */
-	while (pushed < 2 && scanned < 24) {
-		uint32_t prev_off = log_sync_file_offset;
-		int len = flash_log_read_next_line(log_sync_file_idx, &log_sync_file_offset,
-						   line, sizeof(line), &seq);
-		scanned++;
+	while (pushed < 3) {
+		struct flash_log_seg_info seg;
 
-		if (len <= 0) {
-			struct flash_log_info fl;
+		if (!flash_log_get_segment_at(log_sync_seg_idx, &seg)) {
+			struct flash_log_info fl_end;
 
-			flash_log_get_info(&fl);
-			if (log_sync_file_idx < fl.active_file_idx) {
-				log_sync_file_idx++;
-				log_sync_file_offset = 0U;
-				continue;
-			}
+			flash_log_get_info(&fl_end);
 
-			/* Reached EOF on active log file -> send sync_done summary */
-			char eof_msg[96];
-			uint16_t en = clamp_snprintf_len(
-				snprintf(eof_msg, sizeof(eof_msg),
-					 "{\"type\":\"sync_done\",\"sent\":%u,\"next_seq\":%u,\"boot\":%u}",
-					 (unsigned int)log_sync_sent_count,
-					 (unsigned int)fl.next_seq,
-					 (unsigned int)fl.boot_id),
-				sizeof(eof_msg));
+			uint8_t eof_pkt[9];
 
-			if (en > 0U) {
-				int eof_err = bt_gatt_notify(conn, HASIO_ATTR_LOG, eof_msg, en);
+			eof_pkt[0] = HSSF_WIRE_SYNC_DONE;
+			sys_put_le32(log_sync_bytes_sent, &eof_pkt[1]);
+			sys_put_le16(fl_end.boot_id, &eof_pkt[5]);
+			sys_put_le16(fl_end.active_file_seq, &eof_pkt[7]);
 
-				if (eof_err == -ENOMEM || eof_err == -EAGAIN) {
-					/* TX queue full; retry sending sync_done on next tick */
-					break;
-				}
+			int eof_err = bt_gatt_notify(conn, HASIO_ATTR_LOG, eof_pkt, sizeof(eof_pkt));
+
+			if (eof_err == -ENOMEM || eof_err == -EAGAIN) {
+				break;
 			}
 			(void)k_mutex_lock(&ble_mutex, K_FOREVER);
 			log_sync_active = false;
@@ -835,18 +853,63 @@ static void hasio_log_sync_work_fn(struct k_work *work)
 			return;
 		}
 
-		if (seq < min_seq) {
+		if (!log_sync_seg_hdr_sent) {
+			log_sync_seg_target_sz = seg.size;
+			if (log_sync_seg_offset >= log_sync_seg_target_sz) {
+				log_sync_seg_idx++;
+				log_sync_seg_offset = 0U;
+				continue;
+			}
+
+			uint8_t hdr_pkt[13];
+
+			hdr_pkt[0] = HSSF_WIRE_SEG_HDR;
+			sys_put_le16(seg.boot_id, &hdr_pkt[1]);
+			sys_put_le16(seg.file_seq, &hdr_pkt[3]);
+			sys_put_le32(log_sync_seg_offset, &hdr_pkt[5]);
+			sys_put_le32(log_sync_seg_target_sz, &hdr_pkt[9]);
+
+			int h_err = bt_gatt_notify(conn, HASIO_ATTR_LOG, hdr_pkt, sizeof(hdr_pkt));
+
+			if (h_err == -ENOMEM || h_err == -EAGAIN) {
+				break;
+			}
+			log_sync_seg_hdr_sent = true;
+			pushed++;
 			continue;
 		}
 
-		int err = bt_gatt_notify(conn, HASIO_ATTR_LOG, line, (uint16_t)len);
+		if (log_sync_seg_offset >= log_sync_seg_target_sz) {
+			log_sync_seg_idx++;
+			log_sync_seg_offset = 0U;
+			log_sync_seg_hdr_sent = false;
+			continue;
+		}
+
+		uint32_t rem = log_sync_seg_target_sz - log_sync_seg_offset;
+		size_t want = (max_chunk_data < (size_t)rem) ? max_chunk_data : (size_t)rem;
+		int rd = flash_log_read_chunk(seg.boot_id, seg.file_seq,
+					      log_sync_seg_offset, &pkt[9], want);
+
+		if (rd <= 0) {
+			log_sync_seg_idx++;
+			log_sync_seg_offset = 0U;
+			log_sync_seg_hdr_sent = false;
+			continue;
+		}
+
+		pkt[0] = HSSF_WIRE_SEG_CHUNK;
+		sys_put_le16(seg.boot_id, &pkt[1]);
+		sys_put_le16(seg.file_seq, &pkt[3]);
+		sys_put_le32(log_sync_seg_offset, &pkt[5]);
+
+		int err = bt_gatt_notify(conn, HASIO_ATTR_LOG, pkt, (uint16_t)(9 + rd));
 
 		if (err == -ENOMEM || err == -EAGAIN) {
-			/* Rewind file offset and retry on next work tick */
-			log_sync_file_offset = prev_off;
 			break;
 		}
-		log_sync_sent_count++;
+		log_sync_seg_offset += (uint32_t)rd;
+		log_sync_bytes_sent += (uint32_t)rd;
 		pushed++;
 	}
 
@@ -856,7 +919,8 @@ static void hasio_log_sync_work_fn(struct k_work *work)
 
 	(void)k_mutex_unlock(&ble_mutex);
 	if (still_active) {
-		(void)k_work_reschedule(&hasio_log_sync_work, K_MSEC(15));
+		(void)k_work_reschedule(&hasio_log_sync_work,
+					K_MSEC(fast_gear ? 12 : 16));
 	}
 }
 
@@ -979,15 +1043,42 @@ static ssize_t hasio_cmd_write_cb(struct bt_conn *conn, const struct bt_gatt_att
 	} else if (strcmp(cmd, "UNPAIR") == 0) {
 		printk("[BLE][SMP] Unpair requested by companion app; clearing bonds\n");
 		(void)bt_unpair(BT_ID_DEFAULT, NULL);
-	} else if (strncmp(cmd, "SYNC", 4) == 0 && (cmd[4] == '\0' || cmd[4] == ':')) {
-		uint32_t min_seq = 0U;
+	} else if (strncmp(cmd, "HSSF_SYNC", 9) == 0 &&
+		   (cmd[9] == '\0' || cmd[9] == ':')) {
+		uint16_t r_boot = 0U;
+		uint16_t r_fseq = 0U;
+		uint32_t r_off = 0U;
 
-		if (cmd[4] == ':') {
-			min_seq = (uint32_t)strtoul(cmd + 5, NULL, 10);
+		if (cmd[9] == ':') {
+			char *ep1 = NULL;
+			unsigned long b = strtoul(cmd + 10, &ep1, 10);
+
+			if (ep1 != (cmd + 10) && *ep1 == ':') {
+				char *ep2 = NULL;
+				unsigned long s = strtoul(ep1 + 1, &ep2, 10);
+
+				if (ep2 != (ep1 + 1) && *ep2 == ':') {
+					unsigned long o = strtoul(ep2 + 1, NULL, 10);
+
+					r_boot = (uint16_t)MIN(b, 65535UL);
+					r_fseq = (uint16_t)MIN(s, 65535UL);
+					r_off = (uint32_t)o;
+				}
+			}
 		}
 		(void)k_mutex_lock(&ble_mutex, K_FOREVER);
-		log_sync_min_seq = min_seq;
-		log_sync_sent_count = 0U;
+		log_sync_req_boot = r_boot;
+		log_sync_req_fseq = r_fseq;
+		log_sync_req_offset = r_off;
+		log_sync_needs_init = true;
+		log_sync_active = true;
+		(void)k_mutex_unlock(&ble_mutex);
+		(void)k_work_reschedule(&hasio_log_sync_work, K_MSEC(5));
+	} else if (strncmp(cmd, "SYNC", 4) == 0 && (cmd[4] == '\0' || cmd[4] == ':')) {
+		(void)k_mutex_lock(&ble_mutex, K_FOREVER);
+		log_sync_req_boot = 0U;
+		log_sync_req_fseq = 0U;
+		log_sync_req_offset = 0U;
 		log_sync_needs_init = true;
 		log_sync_active = true;
 		(void)k_mutex_unlock(&ble_mutex);

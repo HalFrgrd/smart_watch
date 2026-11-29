@@ -1396,14 +1396,14 @@ void flash_log_get_info(struct flash_log_info *out)
 	out->ready = true;
 	out->boot_id = 4U;
 	out->file_count = 14U;
-	out->max_files = 60U;
-	out->active_file_idx = 13U;
-	out->active_file_bytes = 94208U;
-	out->total_log_bytes = 3512320U; /* ~3.3 MB across 14 files */
-	out->fs_used_kb = 3584U;         /* 3.5 MB / 16 MB = 21% */
+	out->max_files = 384U;
+	out->active_file_seq = 0U;
+	out->active_file_bytes = 24576U;
+	out->total_log_bytes = 819200U;  /* ~800 KB across 14 HSSF segments */
+	out->fs_used_kb = 832U;
 	out->fs_total_kb = 16384U;
-	out->next_seq = 1842U;
-	out->buffered_bytes = 640U;
+	out->record_count = 1842U;
+	out->buffered_bytes = 390U;
 }
 
 void flash_log_refresh_stats(void)

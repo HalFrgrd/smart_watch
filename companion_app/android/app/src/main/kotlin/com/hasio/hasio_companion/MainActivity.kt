@@ -6,6 +6,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.ComponentName
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -25,9 +26,11 @@ import android.media.session.PlaybackState
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.MediaStore
 import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -40,8 +43,12 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 import java.security.KeyStore
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -131,6 +138,25 @@ class MainActivity : FlutterActivity() {
                             mainHandler.post { result.success(apps) }
                         } catch (e: Exception) {
                             mainHandler.post { result.error("APP_LIST_ERR", e.message, null) }
+                        }
+                    }
+                }
+                "getHssfLogDir" -> {
+                    try {
+                        val dir = java.io.File(filesDir, "hssf")
+                        if (!dir.exists()) dir.mkdirs()
+                        result.success(dir.absolutePath)
+                    } catch (e: Exception) {
+                        result.error("HSSF_DIR_ERR", e.message, null)
+                    }
+                }
+                "exportHssfToDownloads" -> {
+                    bgExecutor.execute {
+                        try {
+                            val outInfo = exportHssfZipToDownloads()
+                            mainHandler.post { result.success(outInfo) }
+                        } catch (e: Exception) {
+                            mainHandler.post { result.error("HSSF_EXPORT_ERR", e.message, null) }
                         }
                     }
                 }
@@ -1159,5 +1185,65 @@ class MainActivity : FlutterActivity() {
         } catch (_: Exception) {
             null
         }
+    }
+
+    private fun exportHssfZipToDownloads(): Map<String, Any> {
+        val hssfDir = java.io.File(filesDir, "hssf")
+        val hssfFiles = hssfDir
+            .listFiles { f -> f.isFile && f.name.endsWith(".hssf") }
+            ?.sortedBy { it.name }
+            ?: emptyList()
+
+        if (hssfFiles.isEmpty()) {
+            throw IllegalStateException("No .hssf files available to export yet")
+        }
+
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val zipName = "Hasio_HSSF_$stamp.zip"
+        var totalRawBytes = 0L
+
+        val zipBytes = ByteArrayOutputStream().use { baos ->
+            ZipOutputStream(baos).use { zos ->
+                for (f in hssfFiles) {
+                    val bytes = f.readBytes()
+                    totalRawBytes += bytes.size.toLong()
+                    val entry = ZipEntry(f.name)
+                    entry.time = f.lastModified()
+                    zos.putNextEntry(entry)
+                    zos.write(bytes)
+                    zos.closeEntry()
+                }
+            }
+            baos.toByteArray()
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, zipName)
+                put(MediaStore.Downloads.MIME_TYPE, "application/zip")
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val resolver = applicationContext.contentResolver
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("MediaStore failed to create Downloads entry")
+            resolver.openOutputStream(uri)?.use { os ->
+                os.write(zipBytes)
+            } ?: throw IllegalStateException("Failed to open output stream for $zipName")
+            values.clear()
+            values.put(MediaStore.Downloads.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+        } else {
+            @Suppress("DEPRECATION")
+            val dlDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            if (!dlDir.exists()) dlDir.mkdirs()
+            java.io.File(dlDir, zipName).writeBytes(zipBytes)
+        }
+
+        return hashMapOf(
+            "fileName" to zipName,
+            "fileCount" to hssfFiles.size,
+            "totalBytes" to totalRawBytes,
+            "zipBytes" to zipBytes.size
+        )
     }
 }

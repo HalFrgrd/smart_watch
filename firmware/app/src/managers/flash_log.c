@@ -2,7 +2,7 @@
  * Copyright (c) 2026 SmartWatch Project
  * SPDX-License-Identifier: Apache-2.0
  *
- * LittleFS Rotating Plain-Text NDJSON Logger (`/lfs/log_NNNNN.jsonl`)
+ * LittleFS Self-Describing Binary HSSF v1 Logger (`/lfs/bNNNNN_SSS.hssf`)
  * on 16 MB External NOR Flash (`sensor_lfs_partition` on U6 W25Q512JVEIQ)
  */
 
@@ -11,13 +11,19 @@
 #include "hal/imu_mag_ll.h"
 #include "managers/time_mgr.h"
 
+#define HSSF_STATIC
+#define HSSF_IMPLEMENTATION
+#include "hssf.h"
+
+#include <ctype.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <zephyr/kernel.h>
+#include <zephyr/drivers/hwinfo.h>
 #include <zephyr/fs/fs.h>
 #include <zephyr/fs/littlefs.h>
+#include <zephyr/kernel.h>
 #include <zephyr/settings/settings.h>
 #include <zephyr/storage/flash_map.h>
 #include <zephyr/sys/printk.h>
@@ -25,9 +31,53 @@
 
 #define BOOT_ID_SETTINGS_KEY "sw/boot_id"
 #define LFS_MOUNT_POINT      "/lfs"
-#define LOG_FILE_MAX_BYTES   (256U * 1024U) /* ~28 hours of 1-min NDJSON per file */
-#define LOG_MAX_FILES        60U            /* 60 x 256 KB = 15 MB (1 MB LittleFS headroom) */
-#define RAM_BUF_BYTES        2048U          /* ~13 min coalescing buffer */
+#define HSSF_SEG_MAX_BYTES   (256U * 1024U)          /* ~4.5 days of 1-min HSSF per file */
+#define HSSF_MAX_TOTAL_BYTES (14U * 1024U * 1024U)   /* 14 MB cap (~250 days, 2 MB LFS headroom) */
+#define MAX_HSSF_SEGS        384U                    /* Sorted in-RAM segment directory */
+#define WRITER_BUF_BYTES     2048U                   /* ~50 min coalescing buffer per CRC block */
+#define READ_CACHE_BYTES     2048U                   /* Sequential block read cache */
+#define MAX_LEGACY_JSONL     128U
+
+#define HW_DEVICE_DESC \
+	"HalFgrd,rev13smartwatch,nrf54l15,bmi270imu,sht41env,bmm150mag,npm1300pmic,w25q512jv"
+
+struct HSSF_PACKED hssf_rec_sht41 {
+	int64_t  ts;
+	int16_t  temp_c_x100;
+	uint16_t rh_pct_x100;
+};
+
+struct HSSF_PACKED hssf_rec_bmi270_steps {
+	int64_t  ts;
+	uint16_t steps;
+	uint8_t  activity;
+	uint8_t  dur_s;
+};
+
+struct HSSF_PACKED hssf_rec_npm1300_power {
+	int64_t  ts;
+	uint16_t vbat_mv;
+	uint8_t  soc_pct;
+	uint8_t  usb_present;
+};
+
+static const struct hssf_rec_def watch_hssf_defs[] = {
+	{
+		.id = HSSF_REC_SHT41,
+		.payload_len = sizeof(struct hssf_rec_sht41),
+		.schema = "sht41;ts:i64;temp_c_x100:i16;rh_pct_x100:u16",
+	},
+	{
+		.id = HSSF_REC_BMI270_STEPS,
+		.payload_len = sizeof(struct hssf_rec_bmi270_steps),
+		.schema = "bmi270_steps;ts:i64;steps:u16;activity:u8;dur_s:u8",
+	},
+	{
+		.id = HSSF_REC_NPM1300_POWER,
+		.payload_len = sizeof(struct hssf_rec_npm1300_power),
+		.schema = "npm1300_power;ts:i64;vbat_mv:u16;soc_pct:u8;usb_present:bool",
+	},
+};
 
 FS_LITTLEFS_DECLARE_DEFAULT_CONFIG(sensor_lfs_cfg);
 static struct fs_mount_t sensor_lfs_mnt = {
@@ -37,40 +87,69 @@ static struct fs_mount_t sensor_lfs_mnt = {
 	.mnt_point = LFS_MOUNT_POINT,
 };
 
+struct lfs_write_ctx {
+	char     path[36];
+	uint16_t boot_id;
+	uint16_t file_seq;
+	uint32_t bytes_written;
+};
+
+struct lfs_buffered_reader {
+	struct fs_file_t file;
+	uint32_t         base_off;
+	uint16_t         valid_len;
+};
+
 static K_MUTEX_DEFINE(flog_mutex);
 static bool flog_ready;
+static bool active_writer_open;
+static char hw_device_id[17] = "REV13NRF54L15";
 static uint16_t cur_boot_id = 1U;
-static uint16_t cached_file_count;
-static uint32_t active_file_idx;
-static uint32_t active_file_bytes;
+static uint16_t active_file_seq;
 static uint32_t cached_total_log_bytes;
 static uint32_t cached_fs_used_kb;
 static uint32_t cached_fs_total_kb;
-static uint32_t next_seq;
 
-/* 2 KB SRAM line buffer */
-static char ram_buf[RAM_BUF_BYTES];
-static uint16_t ram_used;
+/* Sorted segment table (`boot_id`, `file_seq`) */
+static struct flash_log_seg_info segs[MAX_HSSF_SEGS];
+static uint16_t seg_count;
 
-/* Shared static directory entry & I/O scratch buffers (protected by `flog_mutex`) */
+/* Active HSSF writer + 2 KB SRAM coalescing buffer */
+static struct hssf_writer active_writer;
+static struct lfs_write_ctx active_wctx;
+static uint8_t writer_buf[WRITER_BUF_BYTES];
+
+/* Shared static directory / reader / BLE sync caches (protected by `flog_mutex`) */
 static struct fs_dirent dir_entry_buf;
-static char io_scratch[1537];
-static char line_scratch[256];
-
-/* 2 KB block read cache for fast sequential BLE log sync without per-line open/seek/close */
-#define READ_CACHE_BYTES 2048U
-static char read_cache_buf[READ_CACHE_BYTES];
-static uint32_t read_cache_file_idx = UINT32_MAX;
+static uint8_t io_scratch[1024];
+static uint8_t read_cache_buf[READ_CACHE_BYTES];
+static uint16_t read_cache_boot = UINT16_MAX;
+static uint16_t read_cache_seq = UINT16_MAX;
 static uint32_t read_cache_base_off;
 static uint16_t read_cache_len;
-static bool read_cache_eof;
 
 static void invalidate_read_cache_locked(void)
 {
-	read_cache_file_idx = UINT32_MAX;
+	read_cache_boot = UINT16_MAX;
+	read_cache_seq = UINT16_MAX;
 	read_cache_base_off = 0U;
 	read_cache_len = 0U;
-	read_cache_eof = false;
+}
+
+static void init_hw_device_id(void)
+{
+	uint8_t uid[8] = { 0 };
+	ssize_t n = hwinfo_get_device_id(uid, sizeof(uid));
+
+	if (n > 0) {
+		size_t pos = 0U;
+
+		for (ssize_t i = 0; i < n && (pos + 2U) < sizeof(hw_device_id); i++) {
+			pos += (size_t)snprintf(&hw_device_id[pos],
+						sizeof(hw_device_id) - pos,
+						"%02X", uid[i]);
+		}
+	}
 }
 
 static const char *time_src_str(uint8_t src)
@@ -95,12 +174,49 @@ static const char *activity_name(uint8_t act)
 	}
 }
 
-static void format_log_path(uint32_t idx, char *out, size_t cap)
+static uint8_t parse_activity_code(const char *s)
 {
-	snprintf(out, cap, "%s/log_%05u.jsonl", LFS_MOUNT_POINT, (unsigned int)(idx % 100000U));
+	if (strcmp(s, "STILL") == 0) {
+		return (uint8_t)IMU_ACT_STILL;
+	}
+	if (strcmp(s, "WALK") == 0) {
+		return (uint8_t)IMU_ACT_WALK;
+	}
+	if (strcmp(s, "RUN") == 0) {
+		return (uint8_t)IMU_ACT_RUN;
+	}
+	return (uint8_t)IMU_ACT_UNKNOWN;
 }
 
-static bool parse_log_filename(const char *name, uint32_t *idx_out)
+static void format_hssf_path(uint16_t boot_id, uint16_t file_seq, char *out, size_t cap)
+{
+	snprintf(out, cap, "%s/b%05u_%03u.hssf",
+		 LFS_MOUNT_POINT, (unsigned int)boot_id, (unsigned int)(file_seq % 1000U));
+}
+
+static bool parse_hssf_filename(const char *name, uint16_t *boot_out, uint16_t *seq_out)
+{
+	if (name[0] != 'b') {
+		return false;
+	}
+	char *endp = NULL;
+	unsigned long b = strtoul(name + 1, &endp, 10);
+
+	if (endp == (name + 1) || *endp != '_' || b > 65535UL) {
+		return false;
+	}
+	const char *s_start = endp + 1;
+	unsigned long s = strtoul(s_start, &endp, 10);
+
+	if (endp == s_start || strcmp(endp, ".hssf") != 0 || s > 65535UL) {
+		return false;
+	}
+	*boot_out = (uint16_t)b;
+	*seq_out = (uint16_t)s;
+	return true;
+}
+
+static bool parse_legacy_jsonl_filename(const char *name, uint32_t *idx_out)
 {
 	if (strncmp(name, "log_", 4) != 0) {
 		return false;
@@ -115,41 +231,15 @@ static bool parse_log_filename(const char *name, uint32_t *idx_out)
 	return true;
 }
 
-static uint32_t recover_next_seq_from_file_locked(const char *path, uint32_t file_size)
+static int seg_key_cmp(uint16_t b1, uint16_t s1, uint16_t b2, uint16_t s2)
 {
-	struct fs_file_t f;
-
-	fs_file_t_init(&f);
-	if (fs_open(&f, path, FS_O_READ) < 0) {
-		return 0U;
+	if (b1 != b2) {
+		return (b1 < b2) ? -1 : 1;
 	}
-
-	off_t start = (file_size > 1024U) ? (off_t)(file_size - 1024U) : 0;
-
-	(void)fs_seek(&f, start, FS_SEEK_SET);
-	ssize_t n = fs_read(&f, io_scratch, 1024U);
-
-	(void)fs_close(&f);
-	if (n <= 0) {
-		return 0U;
+	if (s1 != s2) {
+		return (s1 < s2) ? -1 : 1;
 	}
-	io_scratch[n] = '\0';
-
-	/* Scan for highest `"seq":<N>` in tail chunk */
-	uint32_t max_seq = 0U;
-	bool found = false;
-	const char *p = io_scratch;
-
-	while ((p = strstr(p, "\"seq\":")) != NULL) {
-		p += 6;
-		unsigned long v = strtoul(p, NULL, 10);
-
-		if (!found || (uint32_t)v >= max_seq) {
-			max_seq = (uint32_t)v;
-			found = true;
-		}
-	}
-	return found ? (max_seq + 1U) : 0U;
+	return 0;
 }
 
 static void refresh_fs_statvfs_locked(void)
@@ -168,143 +258,823 @@ static void refresh_fs_statvfs_locked(void)
 	}
 }
 
-static void scan_dir_stats_locked(bool recover_seq)
+static void upsert_segment_locked(uint16_t boot_id, uint16_t file_seq, uint32_t size)
+{
+	size_t pos = 0U;
+
+	while (pos < seg_count) {
+		int cmp = seg_key_cmp(segs[pos].boot_id, segs[pos].file_seq, boot_id, file_seq);
+
+		if (cmp == 0) {
+			if (size >= segs[pos].size) {
+				cached_total_log_bytes += (size - segs[pos].size);
+			} else {
+				cached_total_log_bytes -= (segs[pos].size - size);
+			}
+			segs[pos].size = size;
+			return;
+		}
+		if (cmp > 0) {
+			break;
+		}
+		pos++;
+	}
+
+	if (seg_count >= MAX_HSSF_SEGS) {
+		/* Drop oldest entry in table after unlinking from /lfs */
+		char old_path[36];
+
+		format_hssf_path(segs[0].boot_id, segs[0].file_seq, old_path, sizeof(old_path));
+		(void)fs_unlink(old_path);
+		if (cached_total_log_bytes >= segs[0].size) {
+			cached_total_log_bytes -= segs[0].size;
+		} else {
+			cached_total_log_bytes = 0U;
+		}
+		memmove(&segs[0], &segs[1], (seg_count - 1U) * sizeof(segs[0]));
+		seg_count--;
+		if (pos > 0U) {
+			pos--;
+		}
+	}
+
+	if (pos < seg_count) {
+		memmove(&segs[pos + 1U], &segs[pos], (seg_count - pos) * sizeof(segs[0]));
+	}
+	segs[pos].boot_id = boot_id;
+	segs[pos].file_seq = file_seq;
+	segs[pos].size = size;
+	seg_count++;
+	cached_total_log_bytes += size;
+}
+
+static void prune_oldest_if_needed_locked(void)
+{
+	while (seg_count > 1U &&
+	       (cached_total_log_bytes > HSSF_MAX_TOTAL_BYTES ||
+		seg_count >= (MAX_HSSF_SEGS - 1U))) {
+		char old_path[36];
+
+		format_hssf_path(segs[0].boot_id, segs[0].file_seq, old_path, sizeof(old_path));
+		(void)fs_unlink(old_path);
+		if (cached_total_log_bytes >= segs[0].size) {
+			cached_total_log_bytes -= segs[0].size;
+		} else {
+			cached_total_log_bytes = 0U;
+		}
+		memmove(&segs[0], &segs[1], (seg_count - 1U) * sizeof(segs[0]));
+		seg_count--;
+	}
+}
+
+static int lfs_hssf_write_cb(void *ctx, const void *data, size_t len)
+{
+	struct lfs_write_ctx *wctx = (struct lfs_write_ctx *)ctx;
+
+	if (len == 0U) {
+		return 0;
+	}
+
+	struct fs_file_t f;
+
+	fs_file_t_init(&f);
+	int rc = fs_open(&f, wctx->path, FS_O_CREATE | FS_O_WRITE | FS_O_APPEND);
+
+	if (rc < 0) {
+		printk("[FLOG][ERR] open %s failed (%d)\n", wctx->path, rc);
+		return rc;
+	}
+
+	ssize_t wr = fs_write(&f, data, len);
+	int cl = fs_close(&f);
+
+	if (wr < 0 || (size_t)wr != len || cl < 0) {
+		printk("[FLOG][ERR] write %s failed (wr=%d cl=%d)\n",
+		       wctx->path, (int)wr, cl);
+		return -1;
+	}
+
+	wctx->bytes_written += (uint32_t)len;
+	upsert_segment_locked(wctx->boot_id, wctx->file_seq, wctx->bytes_written);
+	invalidate_read_cache_locked();
+	return 0;
+}
+
+static int lfs_buffered_read_cb(void *ctx, uint32_t offset, void *out, size_t len, size_t *actual)
+{
+	struct lfs_buffered_reader *br = (struct lfs_buffered_reader *)ctx;
+	uint8_t *dst = (uint8_t *)out;
+	size_t copied = 0U;
+
+	while (copied < len) {
+		uint32_t cur = offset + (uint32_t)copied;
+
+		if (br->valid_len > 0U &&
+		    cur >= br->base_off &&
+		    cur < (br->base_off + br->valid_len)) {
+			uint32_t rel = cur - br->base_off;
+			size_t avail = (size_t)(br->valid_len - rel);
+			size_t take = (len - copied < avail) ? (len - copied) : avail;
+
+			memcpy(dst + copied, &read_cache_buf[rel], take);
+			copied += take;
+			continue;
+		}
+
+		if (fs_seek(&br->file, (off_t)cur, FS_SEEK_SET) != 0) {
+			break;
+		}
+		ssize_t n = fs_read(&br->file, read_cache_buf, READ_CACHE_BYTES);
+
+		if (n <= 0) {
+			br->valid_len = 0U;
+			break;
+		}
+		br->base_off = cur;
+		br->valid_len = (uint16_t)n;
+	}
+
+	*actual = copied;
+	return 0;
+}
+
+/* =========================================================================
+ * Lightweight Zero-Malloc Legacy JSONL Parser & On-Watch HSSF Converter
+ * ========================================================================= */
+static const char *find_json_val(const char *json, const char *key)
+{
+	char pat[32];
+	int n = snprintf(pat, sizeof(pat), "\"%s\":", key);
+
+	if (n <= 0 || (size_t)n >= sizeof(pat)) {
+		return NULL;
+	}
+	const char *p = strstr(json, pat);
+
+	if (p == NULL) {
+		return NULL;
+	}
+	p += n;
+	while (*p == ' ' || *p == '\t') {
+		p++;
+	}
+	return p;
+}
+
+static bool json_get_u32(const char *json, const char *key, uint32_t *out)
+{
+	const char *p = find_json_val(json, key);
+
+	if (p == NULL || (!isdigit((unsigned char)*p) && *p != '+')) {
+		return false;
+	}
+	char *endp = NULL;
+	unsigned long v = strtoul(p, &endp, 10);
+
+	if (endp == p) {
+		return false;
+	}
+	*out = (uint32_t)v;
+	return true;
+}
+
+static bool json_get_i32(const char *json, const char *key, int32_t *out)
+{
+	const char *p = find_json_val(json, key);
+
+	if (p == NULL || (!isdigit((unsigned char)*p) && *p != '-' && *p != '+')) {
+		return false;
+	}
+	char *endp = NULL;
+	long v = strtol(p, &endp, 10);
+
+	if (endp == p) {
+		return false;
+	}
+	*out = (int32_t)v;
+	return true;
+}
+
+static bool json_get_str(const char *json, const char *key, char *out, size_t cap)
+{
+	const char *p = find_json_val(json, key);
+
+	if (p == NULL || *p != '"' || cap == 0U) {
+		return false;
+	}
+	p++;
+	size_t i = 0U;
+
+	while (*p != '\0' && *p != '"' && i + 1U < cap) {
+		out[i++] = *p++;
+	}
+	out[i] = '\0';
+	return true;
+}
+
+static bool json_get_bool(const char *json, const char *key, bool *out)
+{
+	const char *p = find_json_val(json, key);
+
+	if (p == NULL) {
+		return false;
+	}
+	if (strncmp(p, "true", 4) == 0 || *p == '1') {
+		*out = true;
+		return true;
+	}
+	if (strncmp(p, "false", 5) == 0 || *p == '0') {
+		*out = false;
+		return true;
+	}
+	return false;
+}
+
+/* Parses a decimal like `-3.25`, `21.4`, or `48` into `value * 100` without float drift */
+static bool json_get_fixed_x100(const char *json, const char *key, int32_t *out_x100)
+{
+	const char *p = find_json_val(json, key);
+
+	if (p == NULL) {
+		return false;
+	}
+	bool neg = false;
+
+	if (*p == '-') {
+		neg = true;
+		p++;
+	} else if (*p == '+') {
+		p++;
+	}
+	if (!isdigit((unsigned char)*p)) {
+		return false;
+	}
+
+	int32_t whole = 0;
+
+	while (isdigit((unsigned char)*p)) {
+		whole = whole * 10 + (*p - '0');
+		p++;
+	}
+
+	int32_t frac = 0;
+
+	if (*p == '.') {
+		p++;
+		if (isdigit((unsigned char)*p)) {
+			frac = (*p - '0') * 10;
+			p++;
+			if (isdigit((unsigned char)*p)) {
+				frac += (*p - '0');
+				p++;
+				if (isdigit((unsigned char)*p) && (*p - '0') >= 5) {
+					frac++;
+				}
+			}
+		}
+	}
+
+	int32_t total = whole * 100 + frac;
+	*out_x100 = neg ? -total : total;
+	return true;
+}
+
+struct mig_state {
+	bool                 open;
+	uint16_t             boot_id;
+	uint16_t             file_seq;
+	char                 fw_ver[28];
+	int16_t              tz_min;
+	int64_t              last_ts_ms;
+	int64_t              last_utc_ms;
+	bool                 has_time_sync;
+	int64_t              utc_offset_ms;
+	struct hssf_writer   writer;
+	struct lfs_write_ctx wctx;
+};
+
+static struct mig_state mig;
+static char mig_line_buf[320];
+static uint32_t legacy_idxs[MAX_LEGACY_JSONL];
+
+static int mig_open_seg_locked(uint16_t boot_id, uint16_t file_seq)
+{
+	mig.wctx.boot_id = boot_id;
+	mig.wctx.file_seq = file_seq;
+	mig.wctx.bytes_written = 0U;
+	format_hssf_path(boot_id, file_seq, mig.wctx.path, sizeof(mig.wctx.path));
+	(void)fs_unlink(mig.wctx.path);
+
+	struct hssf_writer_cfg cfg = {
+		.device_id = hw_device_id,
+		.boot_id = boot_id,
+		.file_seq = file_seq,
+		.fw_ver = mig.fw_ver[0] != '\0' ? mig.fw_ver : "legacy",
+		.device_description = HW_DEVICE_DESC,
+		.rel_time_units = "ms",
+		.tz_offset_mins = mig.tz_min,
+		.records = watch_hssf_defs,
+		.record_count = ARRAY_SIZE(watch_hssf_defs),
+		.buf = writer_buf,
+		.buf_cap = sizeof(writer_buf),
+		.write_fn = lfs_hssf_write_cb,
+		.ctx = &mig.wctx,
+	};
+
+	int rc = hssf_writer_open(&mig.writer, &cfg);
+
+	if (rc == HSSF_OK) {
+		mig.open = true;
+		mig.boot_id = boot_id;
+		mig.file_seq = file_seq;
+		mig.last_ts_ms = 0;
+		mig.has_time_sync = false;
+		mig.utc_offset_ms = 0;
+	}
+	return rc;
+}
+
+static int mig_close_seg_locked(const char *reason)
+{
+	if (!mig.open) {
+		return 0;
+	}
+	int rc = hssf_writer_close(&mig.writer, mig.last_ts_ms, mig.last_utc_ms, reason);
+
+	mig.open = false;
+	return rc;
+}
+
+static int mig_ensure_boot_locked(uint16_t boot_id)
+{
+	if (mig.open && mig.boot_id == boot_id) {
+		if ((mig.wctx.bytes_written + mig.writer.buf_used + 96U) > HSSF_SEG_MAX_BYTES) {
+			int rc = mig_close_seg_locked("ROTATE");
+
+			if (rc != 0) {
+				return rc;
+			}
+			prune_oldest_if_needed_locked();
+			return mig_open_seg_locked(boot_id, (uint16_t)(mig.file_seq + 1U));
+		}
+		return 0;
+	}
+
+	if (mig.open) {
+		int rc = mig_close_seg_locked("MIGRATE");
+
+		if (rc != 0) {
+			return rc;
+		}
+	}
+	prune_oldest_if_needed_locked();
+	return mig_open_seg_locked(boot_id, 0U);
+}
+
+static int mig_process_jsonl_line_locked(const char *line)
+{
+	char type[20];
+
+	if (!json_get_str(line, "type", type, sizeof(type))) {
+		return 0;
+	}
+
+	uint32_t boot_u32 = 0U;
+
+	(void)json_get_u32(line, "boot", &boot_u32);
+	uint16_t b = (uint16_t)MIN(boot_u32, 65535U);
+
+	int32_t tz_val = 0;
+
+	if (json_get_i32(line, "tz_min", &tz_val)) {
+		mig.tz_min = (int16_t)CLAMP(tz_val, -720, 840);
+	}
+
+	if (strcmp(type, "meta") == 0 || strcmp(type, "boot") == 0) {
+		(void)json_get_str(line, "fw", mig.fw_ver, sizeof(mig.fw_ver));
+		if (mig.open) {
+			int rc = mig_close_seg_locked("MIGRATE");
+
+			if (rc != 0) {
+				return rc;
+			}
+		}
+		mig.last_utc_ms = 0;
+		prune_oldest_if_needed_locked();
+		return mig_open_seg_locked(b, 0U);
+	}
+
+	uint32_t up_s = 0U;
+
+	if (!json_get_u32(line, "uptime_s", &up_s)) {
+		(void)json_get_u32(line, "up_s", &up_s);
+	}
+	uint32_t unix_s = 0U;
+
+	(void)json_get_u32(line, "unix_s", &unix_s);
+	char tsrc[16] = "BLE";
+
+	(void)json_get_str(line, "time_src", tsrc, sizeof(tsrc));
+
+	if (strcmp(type, "time_anchor") == 0) {
+		int rc = mig_ensure_boot_locked(b);
+
+		if (rc != 0) {
+			return rc;
+		}
+		int64_t ts_ms = (int64_t)up_s * 1000LL;
+
+		if (ts_ms < mig.last_ts_ms) {
+			ts_ms = mig.last_ts_ms;
+		}
+		mig.last_ts_ms = ts_ms;
+
+		if (unix_s >= 1700000000U) {
+			int64_t utc_ms = (int64_t)unix_s * 1000LL;
+
+			rc = hssf_writer_time_sync(&mig.writer, ts_ms, utc_ms, tsrc);
+			if (rc != HSSF_OK) {
+				return rc;
+			}
+			mig.has_time_sync = true;
+			mig.utc_offset_ms = utc_ms - ts_ms;
+			mig.last_utc_ms = utc_ms;
+		}
+		return 0;
+	}
+
+	if (strcmp(type, "sensor") == 0) {
+		int rc = mig_ensure_boot_locked(b);
+
+		if (rc != 0) {
+			return rc;
+		}
+		int64_t ts_ms = (int64_t)up_s * 1000LL;
+
+		if (ts_ms < mig.last_ts_ms) {
+			ts_ms = mig.last_ts_ms;
+		}
+		mig.last_ts_ms = ts_ms;
+
+		if (unix_s >= 1700000000U) {
+			int64_t utc_ms = (int64_t)unix_s * 1000LL;
+			int64_t implied_off = utc_ms - ts_ms;
+			int64_t drift = implied_off - mig.utc_offset_ms;
+
+			if (!mig.has_time_sync || drift <= -2000LL || drift >= 2000LL) {
+				rc = hssf_writer_time_sync(&mig.writer, ts_ms, utc_ms, tsrc);
+				if (rc != HSSF_OK) {
+					return rc;
+				}
+				mig.has_time_sync = true;
+				mig.utc_offset_ms = implied_off;
+			}
+			mig.last_utc_ms = utc_ms;
+		}
+
+		/* 1. Power record (`rec_18=npm1300_power`) */
+		uint32_t soc_u32 = 0U;
+		uint32_t vbat_u32 = 0U;
+		bool has_soc = json_get_u32(line, "soc_pct", &soc_u32) ||
+			       json_get_u32(line, "soc", &soc_u32);
+		bool has_vbat = json_get_u32(line, "vbat_mv", &vbat_u32);
+
+		if (has_soc || has_vbat) {
+			bool usb = false;
+
+			(void)json_get_bool(line, "usb", &usb);
+			struct hssf_rec_npm1300_power pwr = {
+				.ts = ts_ms,
+				.vbat_mv = (uint16_t)MIN(vbat_u32, 65535U),
+				.soc_pct = (uint8_t)MIN(soc_u32, 100U),
+				.usb_present = usb ? 1U : 0U,
+			};
+			rc = hssf_writer_append(&mig.writer, HSSF_REC_NPM1300_POWER,
+						&pwr, sizeof(pwr));
+			if (rc != HSSF_OK) {
+				return rc;
+			}
+		}
+
+		/* 2. IMU steps record (`rec_17=bmi270_steps`) */
+		uint32_t steps_u32 = 0U;
+		uint32_t dur_u32 = 60U;
+		char act_str[12] = "UNK";
+
+		if (json_get_u32(line, "steps", &steps_u32)) {
+			(void)json_get_u32(line, "dur_s", &dur_u32);
+			(void)json_get_str(line, "act", act_str, sizeof(act_str));
+			struct hssf_rec_bmi270_steps st = {
+				.ts = ts_ms,
+				.steps = (uint16_t)MIN(steps_u32, 65535U),
+				.activity = parse_activity_code(act_str),
+				.dur_s = (uint8_t)CLAMP(dur_u32, 1U, 255U),
+			};
+			rc = hssf_writer_append(&mig.writer, HSSF_REC_BMI270_STEPS,
+						&st, sizeof(st));
+			if (rc != HSSF_OK) {
+				return rc;
+			}
+		}
+
+		/* 3. SHT41 environment record (`rec_16=sht41`, only when valid) */
+		int32_t tc_x100 = 0;
+		int32_t rh_x100 = 0;
+
+		if (json_get_fixed_x100(line, "temp_c", &tc_x100) &&
+		    json_get_fixed_x100(line, "rh_pct", &rh_x100)) {
+			struct hssf_rec_sht41 env = {
+				.ts = ts_ms,
+				.temp_c_x100 = (int16_t)CLAMP(tc_x100, -4000, 12500),
+				.rh_pct_x100 = (uint16_t)CLAMP(rh_x100, 0, 10000),
+			};
+			rc = hssf_writer_append(&mig.writer, HSSF_REC_SHT41,
+						&env, sizeof(env));
+			if (rc != HSSF_OK) {
+				return rc;
+			}
+		}
+	}
+
+	return 0;
+}
+
+static void migrate_legacy_jsonl_files_locked(void)
 {
 	struct fs_dir_t dir;
 
 	fs_dir_t_init(&dir);
-	cached_file_count = 0U;
-	cached_total_log_bytes = 0U;
-	if (recover_seq) {
-		active_file_idx = 0U;
-		active_file_bytes = 0U;
-		next_seq = 0U;
-	}
-
 	if (fs_opendir(&dir, LFS_MOUNT_POINT) != 0) {
 		return;
 	}
 
-	bool found_any = false;
-	uint32_t max_idx = 0U;
-	uint32_t max_sz = 0U;
+	size_t n_jsonl = 0U;
 
 	while (fs_readdir(&dir, &dir_entry_buf) == 0 && dir_entry_buf.name[0] != '\0') {
 		uint32_t idx = 0U;
 
 		if (dir_entry_buf.type == FS_DIR_ENTRY_FILE &&
-		    parse_log_filename(dir_entry_buf.name, &idx)) {
-			cached_file_count++;
-			cached_total_log_bytes += (uint32_t)dir_entry_buf.size;
-			if (!found_any || idx >= max_idx) {
-				found_any = true;
-				max_idx = idx;
-				max_sz = (uint32_t)dir_entry_buf.size;
+		    parse_legacy_jsonl_filename(dir_entry_buf.name, &idx) &&
+		    n_jsonl < MAX_LEGACY_JSONL) {
+			/* Insertion sort ascending */
+			size_t p = n_jsonl;
+
+			while (p > 0U && legacy_idxs[p - 1U] > idx) {
+				legacy_idxs[p] = legacy_idxs[p - 1U];
+				p--;
 			}
+			legacy_idxs[p] = idx;
+			n_jsonl++;
 		}
 	}
 	(void)fs_closedir(&dir);
 
-	if (recover_seq && found_any) {
-		active_file_idx = max_idx;
-		active_file_bytes = max_sz;
-		char path[40];
+	if (n_jsonl == 0U) {
+		return;
+	}
 
-		format_log_path(active_file_idx, path, sizeof(path));
-		next_seq = recover_next_seq_from_file_locked(path, active_file_bytes);
+	printk("[FLOG] Migrating %u legacy .jsonl files to HSSF v1...\n",
+	       (unsigned int)n_jsonl);
+
+	memset(&mig, 0, sizeof(mig));
+	snprintf(mig.fw_ver, sizeof(mig.fw_ver), "legacy");
+	mig.tz_min = time_mgr_get_tz_offset_min();
+
+	for (size_t f_i = 0U; f_i < n_jsonl; f_i++) {
+		char jpath[40];
+
+		snprintf(jpath, sizeof(jpath), "%s/log_%05u.jsonl",
+			 LFS_MOUNT_POINT, (unsigned int)(legacy_idxs[f_i] % 100000U));
+
+		struct fs_file_t jf;
+
+		fs_file_t_init(&jf);
+		if (fs_open(&jf, jpath, FS_O_READ) != 0) {
+			continue;
+		}
+
+		size_t llen = 0U;
+		bool file_ok = true;
+
+		for (;;) {
+			ssize_t nr = fs_read(&jf, read_cache_buf, READ_CACHE_BYTES);
+
+			if (nr < 0) {
+				file_ok = false;
+				break;
+			}
+			if (nr == 0) {
+				break;
+			}
+			for (ssize_t k = 0; k < nr; k++) {
+				char c = (char)read_cache_buf[k];
+
+				if (c == '\n') {
+					mig_line_buf[llen] = '\0';
+					if (llen > 2U && mig_process_jsonl_line_locked(mig_line_buf) != 0) {
+						file_ok = false;
+						break;
+					}
+					llen = 0U;
+				} else if (c != '\r' && llen + 1U < sizeof(mig_line_buf)) {
+					mig_line_buf[llen++] = c;
+				}
+			}
+			if (!file_ok) {
+				break;
+			}
+		}
+		(void)fs_close(&jf);
+
+		if (file_ok && llen > 2U) {
+			mig_line_buf[llen] = '\0';
+			if (mig_process_jsonl_line_locked(mig_line_buf) != 0) {
+				file_ok = false;
+			}
+		}
+
+		if (file_ok && mig.open) {
+			if (hssf_writer_flush(&mig.writer, mig.last_ts_ms) != HSSF_OK) {
+				file_ok = false;
+			}
+		}
+
+		if (file_ok) {
+			(void)fs_unlink(jpath);
+			printk("[FLOG] Migrated & removed %s\n", jpath);
+		} else {
+			printk("[FLOG][ERR] Migration halted on %s (kept original file)\n", jpath);
+			break;
+		}
+	}
+
+	if (mig.open) {
+		(void)mig_close_seg_locked("MIGRATE");
+	}
+	invalidate_read_cache_locked();
+}
+
+/* =========================================================================
+ * Segment Directory Scan, Stub Cleanup, & Active Segment Lifecycle
+ * ========================================================================= */
+static void scan_hssf_segments_locked(void)
+{
+	struct fs_dir_t dir;
+
+	fs_dir_t_init(&dir);
+	seg_count = 0U;
+	cached_total_log_bytes = 0U;
+
+	if (fs_opendir(&dir, LFS_MOUNT_POINT) != 0) {
+		return;
+	}
+
+	while (fs_readdir(&dir, &dir_entry_buf) == 0 && dir_entry_buf.name[0] != '\0') {
+		uint16_t b = 0U;
+		uint16_t s = 0U;
+
+		if (dir_entry_buf.type == FS_DIR_ENTRY_FILE &&
+		    parse_hssf_filename(dir_entry_buf.name, &b, &s)) {
+			upsert_segment_locked(b, s, (uint32_t)dir_entry_buf.size);
+		}
+	}
+	(void)fs_closedir(&dir);
+}
+
+/* Unlinks empty 0-record stub segments left by double resets (`probe-rs download && reset`) */
+static void cleanup_empty_stubs_locked(void)
+{
+	while (seg_count > 0U) {
+		struct flash_log_seg_info *tail = &segs[seg_count - 1U];
+
+		if (tail->boot_id >= cur_boot_id || tail->size > 640U) {
+			break;
+		}
+		char path[36];
+
+		format_hssf_path(tail->boot_id, tail->file_seq, path, sizeof(path));
+		struct lfs_buffered_reader br = { 0 };
+
+		fs_file_t_init(&br.file);
+		if (fs_open(&br.file, path, FS_O_READ) != 0) {
+			break;
+		}
+		struct hssf_reader r;
+		int rc = hssf_reader_open(&r, lfs_buffered_read_cb, &br,
+					  tail->size, io_scratch, sizeof(io_scratch));
+		(void)fs_close(&br.file);
+
+		if (rc == HSSF_OK && r.data_offset == tail->size) {
+			(void)fs_unlink(path);
+			if (cached_total_log_bytes >= tail->size) {
+				cached_total_log_bytes -= tail->size;
+			} else {
+				cached_total_log_bytes = 0U;
+			}
+			seg_count--;
+		} else {
+			break;
+		}
 	}
 }
 
-static void discover_active_file_locked(void)
+static int open_active_segment_locked(uint16_t file_seq)
 {
-	scan_dir_stats_locked(true);
-	refresh_fs_statvfs_locked();
+	prune_oldest_if_needed_locked();
+
+	active_file_seq = file_seq;
+	active_wctx.boot_id = cur_boot_id;
+	active_wctx.file_seq = file_seq;
+	active_wctx.bytes_written = 0U;
+	format_hssf_path(cur_boot_id, file_seq, active_wctx.path, sizeof(active_wctx.path));
+
+	struct hssf_writer_cfg cfg = {
+		.device_id = hw_device_id,
+		.boot_id = cur_boot_id,
+		.file_seq = file_seq,
+		.fw_ver = build_info_git_hash(),
+		.device_description = HW_DEVICE_DESC,
+		.rel_time_units = "ms",
+		.tz_offset_mins = time_mgr_get_tz_offset_min(),
+		.records = watch_hssf_defs,
+		.record_count = ARRAY_SIZE(watch_hssf_defs),
+		.buf = writer_buf,
+		.buf_cap = sizeof(writer_buf),
+		.write_fn = lfs_hssf_write_cb,
+		.ctx = &active_wctx,
+	};
+
+	int rc = hssf_writer_open(&active_writer, &cfg);
+
+	if (rc != HSSF_OK) {
+		active_writer_open = false;
+		return -EIO;
+	}
+	active_writer_open = true;
+
+	/* Anchor initial UTC epoch immediately if wall clock is already valid (RTC / BLE) */
+	enum watch_time_source tsrc = time_mgr_get_source();
+
+	if (tsrc != WATCH_TIME_SRC_UNSET) {
+		int64_t utc_ms = time_mgr_get_utc_epoch_ms();
+
+		if (utc_ms >= 1700000000000LL) {
+			int64_t up_ms = k_uptime_get();
+
+			(void)hssf_writer_time_sync(&active_writer, up_ms, utc_ms,
+						    time_src_str((uint8_t)tsrc));
+		}
+	}
+	return 0;
 }
 
-static int flush_ram_buffer_locked(bool refresh_statvfs)
+static int rotate_if_needed_locked(size_t upcoming_bytes)
 {
-	if (!flog_ready || ram_used == 0U) {
+	if (!active_writer_open) {
+		return open_active_segment_locked(active_file_seq);
+	}
+
+	uint32_t projected = active_wctx.bytes_written +
+			     (uint32_t)active_writer.buf_used +
+			     (uint32_t)upcoming_bytes + 80U;
+
+	if (projected <= HSSF_SEG_MAX_BYTES) {
 		return 0;
 	}
 
-	bool rotated_or_new = (active_file_bytes == 0U);
+	int64_t now_ms = k_uptime_get();
+	int64_t utc_ms = (time_mgr_get_source() != WATCH_TIME_SRC_UNSET)
+				 ? time_mgr_get_utc_epoch_ms()
+				 : 0LL;
 
-	/* Rotate to next file if active file would exceed 256 KB */
-	if (active_file_bytes > 0U && (active_file_bytes + ram_used) > LOG_FILE_MAX_BYTES) {
-		active_file_idx++;
-		active_file_bytes = 0U;
-		rotated_or_new = true;
+	(void)hssf_writer_close(&active_writer, now_ms, utc_ms, "ROTATE");
+	active_writer_open = false;
+	int rc = open_active_segment_locked((uint16_t)(active_file_seq + 1U));
 
-		/* Enforce circular 15 MB cap by pruning files older than LOG_MAX_FILES */
-		if (active_file_idx >= LOG_MAX_FILES) {
-			char old_path[40];
+	refresh_fs_statvfs_locked();
+	return rc;
+}
 
-			format_log_path(active_file_idx - LOG_MAX_FILES, old_path, sizeof(old_path));
-			(void)fs_unlink(old_path);
-		}
+static int flush_active_locked(bool refresh_statvfs)
+{
+	if (!flog_ready || !active_writer_open) {
+		return 0;
 	}
+	int rc = hssf_writer_flush(&active_writer, k_uptime_get());
 
-	char path[40];
-
-	format_log_path(active_file_idx, path, sizeof(path));
-
-	struct fs_file_t f;
-
-	fs_file_t_init(&f);
-	int rc = fs_open(&f, path, FS_O_CREATE | FS_O_WRITE | FS_O_APPEND);
-
-	if (rc < 0) {
-		printk("[FLOG][ERR] open %s failed (%d)\n", path, rc);
-		return rc;
-	}
-
-	ssize_t wr = fs_write(&f, ram_buf, ram_used);
-	int cl = fs_close(&f);
-
-	if (wr < 0 || (uint16_t)wr != ram_used || cl < 0) {
-		printk("[FLOG][ERR] write %s failed (wr=%d cl=%d)\n", path, (int)wr, cl);
-		return (wr < 0) ? (int)wr : cl;
-	}
-
-	active_file_bytes += ram_used;
-	cached_total_log_bytes += ram_used;
-	ram_used = 0U;
-	invalidate_read_cache_locked();
-
-	if (rotated_or_new) {
-		scan_dir_stats_locked(false);
-	}
 	if (refresh_statvfs) {
 		refresh_fs_statvfs_locked();
 	}
-	return 0;
+	return (rc == HSSF_OK) ? 0 : -EIO;
 }
 
-static int append_line_locked(const char *line, size_t len, bool *did_flush_out)
-{
-	if (did_flush_out != NULL) {
-		*did_flush_out = false;
-	}
-	if (len == 0U || len >= RAM_BUF_BYTES) {
-		return -EINVAL;
-	}
-	if ((size_t)ram_used + len > RAM_BUF_BYTES) {
-		int rc = flush_ram_buffer_locked(true);
-
-		if (rc != 0) {
-			return rc;
-		}
-		if (did_flush_out != NULL) {
-			*did_flush_out = true;
-		}
-	}
-	memcpy(&ram_buf[ram_used], line, len);
-	ram_used = (uint16_t)(ram_used + len);
-	return 0;
-}
-
+/* =========================================================================
+ * Public API
+ * ========================================================================= */
 int flash_log_init(void)
 {
+	init_hw_device_id();
+
 	if (IS_ENABLED(CONFIG_SETTINGS)) {
 		uint16_t prev_id = 0U;
 
@@ -328,36 +1098,26 @@ int flash_log_init(void)
 	}
 
 	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
-	discover_active_file_locked();
+	scan_hssf_segments_locked();
+	migrate_legacy_jsonl_files_locked();
+	cleanup_empty_stubs_locked();
 	flog_ready = true;
 
-	/* Log self-describing boot metadata JSON line (unix_s is strictly UTC; tz_min = local offset) */
-	char line[256];
-	int n = snprintf(line, sizeof(line),
-			 "{\"type\":\"meta\",\"hw\":\"HalFgrd,rev13smartwatch,nrf54l15,"
-			 "bmi270imu,sht41env,bmm150mag,npm1300pmic,w25q512jv\","
-			 "\"fw\":\"%s\",\"built\":\"%s\",\"boot\":%u,\"tz_min\":%d,\"seq\":%u}\n",
-			 build_info_git_hash(), build_info_build_time(),
-			 (unsigned int)cur_boot_id, (int)time_mgr_get_tz_offset_min(), next_seq);
+	(void)open_active_segment_locked(0U);
+	refresh_fs_statvfs_locked();
 
-	if (n > 0 && (size_t)n < sizeof(line)) {
-		next_seq++;
-		(void)append_line_locked(line, (size_t)n, NULL);
-	}
-
-	uint32_t f_idx = active_file_idx;
-	uint32_t f_sz = active_file_bytes;
-	uint32_t n_seq = next_seq;
-	uint16_t f_cnt = cached_file_count;
+	uint16_t f_cnt = seg_count;
+	uint32_t f_sz = active_wctx.bytes_written;
+	uint32_t r_cnt = active_writer.record_count;
 	uint32_t u_kb = cached_fs_used_kb;
 	uint32_t t_kb = cached_fs_total_kb;
 
 	(void)k_mutex_unlock(&flog_mutex);
 
-	printk("[FLOG] LittleFS %s ready | fw[%s %s] boot=%u | files=%u (%u/%u KB) | log_%05u.jsonl (%u B) | seq=%u\n",
-	       LFS_MOUNT_POINT, build_info_git_hash(), build_info_build_time(),
+	printk("[FLOG] HSSF v1 %s ready | id=%s fw[%s] boot=#%u | segs=%u (%u/%u KB) | b%05u_000.hssf (%u B, recs=%u)\n",
+	       LFS_MOUNT_POINT, hw_device_id, build_info_git_hash(),
 	       (unsigned int)cur_boot_id, (unsigned int)f_cnt, u_kb, t_kb,
-	       (unsigned int)f_idx, f_sz, n_seq);
+	       (unsigned int)cur_boot_id, f_sz, r_cnt);
 	return 0;
 }
 
@@ -370,99 +1130,106 @@ int flash_log_append_sensor_1min(float temp_c, float rh_pct, bool env_valid,
 		return -ENODEV;
 	}
 
-	enum watch_time_source tsrc = time_mgr_get_source();
-	uint32_t unix_ts = time_mgr_get_unix_sec();
-	uint32_t uptime_s = (uint32_t)(k_uptime_get() / 1000LL);
-
+	int64_t ts_ms = k_uptime_get();
 	int32_t t100 = CLAMP((int32_t)lroundf(temp_c * 100.0f), -4000, 12500);
 	int32_t h100 = CLAMP((int32_t)lroundf(rh_pct * 100.0f), 0, 10000);
-	int32_t t_abs = (t100 < 0) ? -t100 : t100;
 
 	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
 
-	char line[256];
-	int n;
+	int rc = rotate_if_needed_locked(48U);
+	uint32_t before_written = active_wctx.bytes_written;
 
-	if (env_valid) {
-		n = snprintf(line, sizeof(line),
-			     "{\"type\":\"sensor\",\"boot\":%u,\"seq\":%u,\"uptime_s\":%u,"
-			     "\"unix_s\":%u,\"time_src\":\"%s\","
-			     "\"temp_c\":%s%d.%02d,\"rh_pct\":%d.%02d,"
-			     "\"steps\":%u,\"act\":\"%s\",\"soc_pct\":%u,"
-			     "\"vbat_mv\":%u,\"dur_s\":%u%s}\n",
-			     (unsigned int)cur_boot_id, next_seq, uptime_s,
-			     unix_ts, time_src_str((uint8_t)tsrc),
-			     (t100 < 0) ? "-" : "", (int)(t_abs / 100), (int)(t_abs % 100),
-			     (int)(h100 / 100), (int)(h100 % 100),
-			     (unsigned int)steps_delta, activity_name(activity),
-			     (unsigned int)((soc_pct > 100U) ? 100U : soc_pct),
-			     (unsigned int)vbat_mv, (unsigned int)duration_s,
-			     vbus_present ? ",\"usb\":true" : "");
-	} else {
-		n = snprintf(line, sizeof(line),
-			     "{\"type\":\"sensor\",\"boot\":%u,\"seq\":%u,\"uptime_s\":%u,"
-			     "\"unix_s\":%u,\"time_src\":\"%s\","
-			     "\"steps\":%u,\"act\":\"%s\",\"soc_pct\":%u,"
-			     "\"vbat_mv\":%u,\"dur_s\":%u%s}\n",
-			     (unsigned int)cur_boot_id, next_seq, uptime_s,
-			     unix_ts, time_src_str((uint8_t)tsrc),
-			     (unsigned int)steps_delta, activity_name(activity),
-			     (unsigned int)((soc_pct > 100U) ? 100U : soc_pct),
-			     (unsigned int)vbat_mv, (unsigned int)duration_s,
-			     vbus_present ? ",\"usb\":true" : "");
+	if (rc == 0) {
+		struct hssf_rec_npm1300_power pwr = {
+			.ts = ts_ms,
+			.vbat_mv = vbat_mv,
+			.soc_pct = (soc_pct > 100U) ? 100U : soc_pct,
+			.usb_present = vbus_present ? 1U : 0U,
+		};
+		rc = hssf_writer_append(&active_writer, HSSF_REC_NPM1300_POWER,
+					&pwr, sizeof(pwr));
+	}
+	if (rc == HSSF_OK) {
+		struct hssf_rec_bmi270_steps st = {
+			.ts = ts_ms,
+			.steps = steps_delta,
+			.activity = activity,
+			.dur_s = duration_s,
+		};
+		rc = hssf_writer_append(&active_writer, HSSF_REC_BMI270_STEPS,
+					&st, sizeof(st));
+	}
+	if (rc == HSSF_OK && env_valid) {
+		struct hssf_rec_sht41 env = {
+			.ts = ts_ms,
+			.temp_c_x100 = (int16_t)t100,
+			.rh_pct_x100 = (uint16_t)h100,
+		};
+		rc = hssf_writer_append(&active_writer, HSSF_REC_SHT41,
+					&env, sizeof(env));
 	}
 
-	int rc = -ENOMEM;
-	bool did_flush = false;
+	bool did_flush = (active_wctx.bytes_written != before_written);
 
-	if (n > 0 && (size_t)n < sizeof(line)) {
-		next_seq++;
-		rc = append_line_locked(line, (size_t)n, &did_flush);
+	if (did_flush) {
+		refresh_fs_statvfs_locked();
 	}
-
 	(void)k_mutex_unlock(&flog_mutex);
 
-	/* Piggyback ZMS wall-clock checkpoint on every ~13 min LittleFS flush (outside mutex) */
 	if (did_flush) {
 		time_mgr_save_now();
 	}
-	return rc;
+	return (rc == HSSF_OK) ? 0 : -EIO;
 }
 
-int flash_log_append_time_anchor(uint32_t new_unix_ts, uint32_t prev_unix_ts, uint8_t time_src)
+int flash_log_append_time_sync(int64_t unix_utc_ms, uint8_t time_src)
 {
 	if (!flog_ready) {
 		return -ENODEV;
 	}
-
-	uint32_t uptime_s = (uint32_t)(k_uptime_get() / 1000LL);
-
-	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
-
-	char line[224];
-	int n = snprintf(line, sizeof(line),
-			 "{\"type\":\"time_anchor\",\"boot\":%u,\"seq\":%u,\"uptime_s\":%u,"
-			 "\"unix_s\":%u,\"prev_unix_s\":%u,\"tz_min\":%d,\"time_src\":\"%s\"}\n",
-			 (unsigned int)cur_boot_id, next_seq, uptime_s,
-			 new_unix_ts, prev_unix_ts, (int)time_mgr_get_tz_offset_min(),
-			 time_src_str(time_src));
-	int rc = -ENOMEM;
-
-	if (n > 0 && (size_t)n < sizeof(line)) {
-		next_seq++;
-		rc = append_line_locked(line, (size_t)n, NULL);
+	if (unix_utc_ms < 1700000000000LL) {
+		return 0;
 	}
 
+	int64_t ts_ms = k_uptime_get();
+
+	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
+	int rc = rotate_if_needed_locked(40U);
+
+	if (rc == 0) {
+		rc = hssf_writer_time_sync(&active_writer, ts_ms, unix_utc_ms,
+					   time_src_str(time_src));
+	}
 	(void)k_mutex_unlock(&flog_mutex);
-	return rc;
+	return (rc == HSSF_OK) ? 0 : -EIO;
 }
 
 int flash_log_flush(void)
 {
 	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
-	/* Fast pre-flash/shutdown flush: skip full 16 MB fs_statvfs() block scan */
-	int rc = flush_ram_buffer_locked(false);
+	int rc = flush_active_locked(false);
 
+	(void)k_mutex_unlock(&flog_mutex);
+	return rc;
+}
+
+int flash_log_close_shutdown(const char *reason)
+{
+	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
+	int rc = 0;
+
+	if (flog_ready && active_writer_open) {
+		int64_t now_ms = k_uptime_get();
+		int64_t utc_ms = (time_mgr_get_source() != WATCH_TIME_SRC_UNSET)
+					 ? time_mgr_get_utc_epoch_ms()
+					 : 0LL;
+
+		if (hssf_writer_close(&active_writer, now_ms, utc_ms,
+				      (reason != NULL) ? reason : "SHUTDWN") != HSSF_OK) {
+			rc = -EIO;
+		}
+		active_writer_open = false;
+	}
 	(void)k_mutex_unlock(&flog_mutex);
 	return rc;
 }
@@ -475,15 +1242,15 @@ void flash_log_get_info(struct flash_log_info *out)
 	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
 	out->ready = flog_ready;
 	out->boot_id = cur_boot_id;
-	out->file_count = cached_file_count;
-	out->max_files = LOG_MAX_FILES;
-	out->active_file_idx = active_file_idx;
-	out->active_file_bytes = active_file_bytes;
+	out->file_count = seg_count;
+	out->max_files = MAX_HSSF_SEGS;
+	out->active_file_seq = active_file_seq;
+	out->active_file_bytes = active_wctx.bytes_written;
 	out->total_log_bytes = cached_total_log_bytes;
 	out->fs_used_kb = cached_fs_used_kb;
 	out->fs_total_kb = cached_fs_total_kb;
-	out->next_seq = next_seq;
-	out->buffered_bytes = ram_used;
+	out->record_count = active_writer.record_count;
+	out->buffered_bytes = active_writer_open ? (uint16_t)active_writer.buf_used : 0U;
 	(void)k_mutex_unlock(&flog_mutex);
 }
 
@@ -493,90 +1260,13 @@ void flash_log_refresh_stats(void)
 		return;
 	}
 	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
-	scan_dir_stats_locked(false);
 	refresh_fs_statvfs_locked();
 	(void)k_mutex_unlock(&flog_mutex);
 }
 
-static void parse_jsonl_file_env(const char *path, uint32_t tail_max_bytes,
-				 int16_t *temp_x10_ring, uint8_t *rh_ring,
-				 uint8_t *soc_ring,
-				 size_t cap, size_t *head, size_t *count)
-{
-	struct fs_file_t f;
-
-	fs_file_t_init(&f);
-	if (fs_open(&f, path, FS_O_READ) < 0) {
-		return;
-	}
-
-	bool skip_first_partial = false;
-
-	if (tail_max_bytes > 0U && fs_seek(&f, 0, FS_SEEK_END) == 0) {
-		off_t fsz = fs_tell(&f);
-
-		if (fsz > (off_t)tail_max_bytes) {
-			(void)fs_seek(&f, fsz - (off_t)tail_max_bytes, FS_SEEK_SET);
-			skip_first_partial = true;
-		} else {
-			(void)fs_seek(&f, 0, FS_SEEK_SET);
-		}
-	}
-
-	size_t line_len = 0U;
-
-	for (;;) {
-		ssize_t n = fs_read(&f, io_scratch, sizeof(io_scratch) - 1U);
-
-		if (n <= 0) {
-			break;
-		}
-		for (ssize_t i = 0; i < n; i++) {
-			char c = io_scratch[i];
-
-			if (c == '\n') {
-				if (skip_first_partial) {
-					skip_first_partial = false;
-					line_len = 0U;
-					continue;
-				}
-				line_scratch[line_len] = '\0';
-				const char *pt = strstr(line_scratch, "\"temp_c\":");
-				const char *ph = strstr(line_scratch, "\"rh_pct\":");
-				const char *ps = strstr(line_scratch, "\"soc_pct\":");
-
-				if (pt != NULL && ph != NULL) {
-					float tc = strtof(pt + 9, NULL);
-					float rh = strtof(ph + 9, NULL);
-
-					temp_x10_ring[*head] = (int16_t)CLAMP(
-						(int32_t)lroundf(tc * 10.0f), -400, 1250);
-					rh_ring[*head] = (uint8_t)CLAMP(
-						(int32_t)lroundf(rh), 0, 100);
-					if (soc_ring != NULL) {
-						if (ps != NULL) {
-							long sc = strtol(ps + 10, NULL, 10);
-
-							soc_ring[*head] = (uint8_t)CLAMP(sc, 0L, 100L);
-						} else {
-							soc_ring[*head] = 0xFFU;
-						}
-					}
-					*head = (*head + 1U) % cap;
-					if (*count < cap) {
-						(*count)++;
-					}
-				}
-				line_len = 0U;
-			} else if (line_len < (sizeof(line_scratch) - 1U)) {
-				line_scratch[line_len++] = c;
-			}
-		}
-	}
-
-	(void)fs_close(&f);
-}
-
+/* =========================================================================
+ * Fast Binary 24h Watch-Face / Sensor-App History Reload
+ * ========================================================================= */
 static void reverse_env_slice(int16_t *temp_x10_out, uint8_t *rh_out,
 			      uint8_t *soc_out, size_t a, size_t b)
 {
@@ -607,238 +1297,245 @@ size_t flash_log_load_recent_env(int16_t *temp_x10_out, uint8_t *rh_out,
 	}
 
 	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
+	invalidate_read_cache_locked();
+
+	uint32_t target_bytes = (uint32_t)max_samples * 52U + 4096U;
+	uint32_t accum_bytes = 0U;
+	size_t start_seg = seg_count;
+
+	while (start_seg > 0U && accum_bytes < target_bytes) {
+		start_seg--;
+		accum_bytes += segs[start_seg].size;
+	}
 
 	size_t ring_head = 0U;
 	size_t ring_cnt = 0U;
-	char path[40];
-	uint32_t max_window_bytes = (uint32_t)max_samples * 220U;
+	uint8_t latest_soc = 0xFFU;
+	uint8_t rec_buf[64];
 
-	/* Read previous file tail (if needed) then active file so chronological order is preserved */
-	if (active_file_idx > 0U && active_file_bytes < max_window_bytes) {
-		uint32_t prev_tail = max_window_bytes - active_file_bytes;
+	for (size_t i = start_seg; i < seg_count; i++) {
+		char path[36];
 
-		format_log_path(active_file_idx - 1U, path, sizeof(path));
-		parse_jsonl_file_env(path, prev_tail, temp_x10_out, rh_out, soc_out, max_samples,
-				     &ring_head, &ring_cnt);
+		format_hssf_path(segs[i].boot_id, segs[i].file_seq, path, sizeof(path));
+		struct lfs_buffered_reader br = { 0 };
+
+		fs_file_t_init(&br.file);
+		if (fs_open(&br.file, path, FS_O_READ) != 0) {
+			continue;
+		}
+
+		struct hssf_reader r;
+
+		if (hssf_reader_open(&r, lfs_buffered_read_cb, &br,
+				     segs[i].size, io_scratch, sizeof(io_scratch)) == HSSF_OK) {
+			if (i == start_seg && accum_bytes > target_bytes) {
+				uint32_t excess = accum_bytes - target_bytes;
+
+				if (segs[i].size > excess + r.data_offset) {
+					uint32_t tail_want = segs[i].size - excess;
+
+					(void)hssf_reader_seek_tail(&r, tail_want,
+								    io_scratch, sizeof(io_scratch));
+				}
+			}
+
+			struct hssf_record rec;
+
+			while (hssf_reader_next(&r, &rec, rec_buf, sizeof(rec_buf)) == HSSF_OK) {
+				if (rec.id == HSSF_REC_NPM1300_POWER &&
+				    rec.len >= sizeof(struct hssf_rec_npm1300_power)) {
+					struct hssf_rec_npm1300_power pwr;
+
+					memcpy(&pwr, rec.payload, sizeof(pwr));
+					latest_soc = (pwr.soc_pct <= 100U) ? pwr.soc_pct : 0xFFU;
+				} else if (rec.id == HSSF_REC_SHT41 &&
+					   rec.len >= sizeof(struct hssf_rec_sht41)) {
+					struct hssf_rec_sht41 env;
+
+					memcpy(&env, rec.payload, sizeof(env));
+					int32_t tx10 = (env.temp_c_x100 >= 0)
+							       ? ((env.temp_c_x100 + 5) / 10)
+							       : ((env.temp_c_x100 - 5) / 10);
+					int32_t rhi = (env.rh_pct_x100 + 50U) / 100U;
+
+					temp_x10_out[ring_head] = (int16_t)CLAMP(tx10, -400, 1250);
+					rh_out[ring_head] = (uint8_t)CLAMP(rhi, 0, 100);
+					if (soc_out != NULL) {
+						soc_out[ring_head] = latest_soc;
+					}
+					ring_head = (ring_head + 1U) % max_samples;
+					if (ring_cnt < max_samples) {
+						ring_cnt++;
+					}
+				}
+			}
+		}
+		(void)fs_close(&br.file);
 	}
-	format_log_path(active_file_idx, path, sizeof(path));
-	parse_jsonl_file_env(path, max_window_bytes, temp_x10_out, rh_out, soc_out, max_samples,
-			     &ring_head, &ring_cnt);
 
+	invalidate_read_cache_locked();
 	(void)k_mutex_unlock(&flog_mutex);
 
-	/* If ring wrapped, rotate left in-place so oldest is at index 0 */
 	if (ring_cnt == max_samples && ring_head != 0U) {
 		reverse_env_slice(temp_x10_out, rh_out, soc_out, 0U, ring_head - 1U);
 		reverse_env_slice(temp_x10_out, rh_out, soc_out, ring_head, max_samples - 1U);
 		reverse_env_slice(temp_x10_out, rh_out, soc_out, 0U, max_samples - 1U);
 	}
-
 	return ring_cnt;
 }
 
-static int refill_read_cache_locked(uint32_t file_idx, uint32_t offset)
+/* =========================================================================
+ * BLE Binary Segment Sync Cursor & Sequential Block-Cached Reader
+ * ========================================================================= */
+size_t flash_log_plan_sync(uint16_t from_boot_id, uint16_t from_file_seq,
+			   uint32_t from_offset, uint32_t *start_offset_out,
+			   uint16_t *segs_to_send_out, uint32_t *total_bytes_out)
 {
-	char path[40];
-
-	format_log_path(file_idx, path, sizeof(path));
-	struct fs_file_t f;
-
-	fs_file_t_init(&f);
-	if (fs_open(&f, path, FS_O_READ) != 0) {
-		invalidate_read_cache_locked();
-		return -ENOENT;
-	}
-
-	if (fs_seek(&f, (off_t)offset, FS_SEEK_SET) != 0) {
-		(void)fs_close(&f);
-		invalidate_read_cache_locked();
-		return 0;
-	}
-
-	ssize_t n = fs_read(&f, read_cache_buf, READ_CACHE_BYTES);
-
-	(void)fs_close(&f);
-
-	if (n <= 0) {
-		read_cache_file_idx = file_idx;
-		read_cache_base_off = offset;
-		read_cache_len = 0U;
-		read_cache_eof = true;
-		return 0;
-	}
-
-	read_cache_file_idx = file_idx;
-	read_cache_base_off = offset;
-	read_cache_len = (uint16_t)n;
-	read_cache_eof = ((size_t)n < READ_CACHE_BYTES);
-	return (int)n;
-}
-
-void flash_log_find_sync_start(uint32_t min_seq, uint32_t *file_idx_out,
-			       uint32_t *file_offset_out)
-{
-	if (file_idx_out == NULL || file_offset_out == NULL) {
-		return;
-	}
-
 	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
-	if (!flog_ready) {
-		*file_idx_out = 0U;
-		*file_offset_out = 0U;
+	(void)flush_active_locked(false);
+
+	size_t start_idx = seg_count;
+	uint32_t start_off = 0U;
+
+	if (!flog_ready || seg_count == 0U) {
+		if (start_offset_out != NULL) {
+			*start_offset_out = 0U;
+		}
+		if (segs_to_send_out != NULL) {
+			*segs_to_send_out = 0U;
+		}
+		if (total_bytes_out != NULL) {
+			*total_bytes_out = 0U;
+		}
 		(void)k_mutex_unlock(&flog_mutex);
-		return;
+		return 0U;
 	}
 
-	/* 1. Full resync (min_seq == 0): start at beginning of previous or active file */
-	if (min_seq == 0U) {
-		*file_idx_out = (active_file_idx > 0U) ? (active_file_idx - 1U) : active_file_idx;
-		*file_offset_out = 0U;
-		(void)k_mutex_unlock(&flog_mutex);
-		return;
-	}
+	if (from_boot_id == 0U && from_file_seq == 0U && from_offset == 0U) {
+		start_idx = 0U;
+		start_off = 0U;
+	} else {
+		for (size_t i = 0U; i < seg_count; i++) {
+			int cmp = seg_key_cmp(segs[i].boot_id, segs[i].file_seq,
+					      from_boot_id, from_file_seq);
 
-	/* 2. Already up-to-date (min_seq >= next_seq): jump straight to EOF (0 flash reads) */
-	if (min_seq >= next_seq) {
-		*file_idx_out = active_file_idx;
-		*file_offset_out = active_file_bytes;
-		(void)k_mutex_unlock(&flog_mutex);
-		return;
-	}
-
-	/*
-	 * 3. Incremental sync for active records: jump near the tail of the active file.
-	 *    Each JSONL record is ~130..185 bytes; allow 220 bytes/record + 16 records margin.
-	 */
-	uint32_t needed = next_seq - min_seq;
-	uint64_t lookback64 = (uint64_t)(needed + 16U) * 220ULL;
-	uint32_t lookback = (lookback64 > (uint64_t)UINT32_MAX)
-				    ? UINT32_MAX
-				    : (uint32_t)lookback64;
-
-	if ((uint64_t)active_file_bytes > lookback64) {
-		uint32_t guess_off = active_file_bytes - lookback;
-
-		if (refill_read_cache_locked(active_file_idx, guess_off) > 0) {
-			/* Advance past the partial line at guess_off to the first '\n' */
-			uint16_t nl_pos = 0U;
-			bool found_nl = false;
-
-			while (nl_pos < read_cache_len) {
-				if (read_cache_buf[nl_pos++] == '\n') {
-					found_nl = true;
-					break;
+			if (cmp == 0) {
+				if (from_offset < segs[i].size) {
+					start_idx = i;
+					start_off = from_offset;
+				} else if (from_offset == segs[i].size) {
+					start_idx = i + 1U;
+					start_off = 0U;
+				} else {
+					/* Phone offset > watch segment size -> resync segment */
+					start_idx = i;
+					start_off = 0U;
 				}
+				break;
 			}
-			if (found_nl && nl_pos < read_cache_len) {
-				const char *line_start = &read_cache_buf[nl_pos];
-				size_t rem = (size_t)(read_cache_len - nl_pos);
-				const char *nl2 = memchr(line_start, '\n', rem);
-
-				if (nl2 != NULL) {
-					/* Parse "seq": from this complete line */
-					size_t l_len = (size_t)(nl2 - line_start);
-					char tmp[256];
-
-					if (l_len >= sizeof(tmp)) {
-						l_len = sizeof(tmp) - 1U;
-					}
-					memcpy(tmp, line_start, l_len);
-					tmp[l_len] = '\0';
-					const char *ps = strstr(tmp, "\"seq\":");
-
-					if (ps != NULL) {
-						char *endp = NULL;
-						uint32_t found_seq =
-							(uint32_t)strtoul(ps + 6, &endp, 10);
-						if (endp != (ps + 6) && found_seq <= min_seq) {
-							*file_idx_out = active_file_idx;
-							*file_offset_out = guess_off + nl_pos;
-							(void)k_mutex_unlock(&flog_mutex);
-							return;
-						}
-					}
-				}
+			if (cmp > 0) {
+				start_idx = i;
+				start_off = 0U;
+				break;
 			}
 		}
 	}
 
-	/* Fallback: start from beginning of active file (or previous file if spans rotation) */
-	*file_idx_out = (active_file_idx > 0U && active_file_bytes < lookback)
-				? (active_file_idx - 1U)
-				: active_file_idx;
-	*file_offset_out = 0U;
+	uint16_t n_segs = 0U;
+	uint64_t tot_bytes = 0ULL;
+
+	for (size_t i = start_idx; i < seg_count; i++) {
+		uint32_t off = (i == start_idx) ? start_off : 0U;
+
+		if (segs[i].size > off) {
+			n_segs++;
+			tot_bytes += (uint64_t)(segs[i].size - off);
+		}
+	}
+
+	if (start_offset_out != NULL) {
+		*start_offset_out = start_off;
+	}
+	if (segs_to_send_out != NULL) {
+		*segs_to_send_out = n_segs;
+	}
+	if (total_bytes_out != NULL) {
+		*total_bytes_out = (tot_bytes > UINT32_MAX) ? UINT32_MAX : (uint32_t)tot_bytes;
+	}
 	(void)k_mutex_unlock(&flog_mutex);
+	return start_idx;
 }
 
-int flash_log_read_next_line(uint32_t file_idx, uint32_t *file_offset_inout,
-			     char *line_out, size_t line_cap, uint32_t *seq_out)
+bool flash_log_get_segment_at(size_t seg_idx, struct flash_log_seg_info *out)
 {
-	if (!flog_ready || file_offset_inout == NULL || line_out == NULL || line_cap < 2U) {
+	bool ok = false;
+
+	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
+	if (flog_ready && seg_idx < seg_count && out != NULL) {
+		*out = segs[seg_idx];
+		ok = true;
+	}
+	(void)k_mutex_unlock(&flog_mutex);
+	return ok;
+}
+
+int flash_log_read_chunk(uint16_t boot_id, uint16_t file_seq,
+			 uint32_t offset, uint8_t *out, size_t max_len)
+{
+	if (!flog_ready || out == NULL || max_len == 0U) {
 		return -EINVAL;
 	}
 
 	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
 
-	uint32_t cur_off = *file_offset_inout;
-	bool need_refill = true;
+	if (read_cache_boot != boot_id ||
+	    read_cache_seq != file_seq ||
+	    read_cache_len == 0U ||
+	    offset < read_cache_base_off ||
+	    offset >= (read_cache_base_off + read_cache_len)) {
+		char path[36];
 
-	if (file_idx == read_cache_file_idx &&
-	    cur_off >= read_cache_base_off &&
-	    cur_off < (read_cache_base_off + read_cache_len)) {
-		uint32_t rel = cur_off - read_cache_base_off;
-		uint32_t avail = read_cache_len - rel;
+		format_hssf_path(boot_id, file_seq, path, sizeof(path));
+		struct fs_file_t f;
 
-		if (memchr(&read_cache_buf[rel], '\n', avail) != NULL || read_cache_eof) {
-			need_refill = false;
-		}
-	}
-
-	if (need_refill) {
-		int rc = refill_read_cache_locked(file_idx, cur_off);
-
-		if (rc <= 0) {
+		fs_file_t_init(&f);
+		if (fs_open(&f, path, FS_O_READ) != 0) {
+			invalidate_read_cache_locked();
 			(void)k_mutex_unlock(&flog_mutex);
-			return rc;
+			return -ENOENT;
 		}
+		if (fs_seek(&f, (off_t)offset, FS_SEEK_SET) != 0) {
+			(void)fs_close(&f);
+			invalidate_read_cache_locked();
+			(void)k_mutex_unlock(&flog_mutex);
+			return 0;
+		}
+		ssize_t n = fs_read(&f, read_cache_buf, READ_CACHE_BYTES);
+
+		(void)fs_close(&f);
+		if (n <= 0) {
+			invalidate_read_cache_locked();
+			(void)k_mutex_unlock(&flog_mutex);
+			return 0;
+		}
+		read_cache_boot = boot_id;
+		read_cache_seq = file_seq;
+		read_cache_base_off = offset;
+		read_cache_len = (uint16_t)n;
 	}
 
-	uint32_t rel = cur_off - read_cache_base_off;
-	uint32_t avail = read_cache_len - rel;
-	const char *src = &read_cache_buf[rel];
+	uint32_t rel = offset - read_cache_base_off;
+	size_t avail = (size_t)(read_cache_len - rel);
+	size_t take = (max_len < avail) ? max_len : avail;
 
-	size_t len = 0U;
-	bool found_nl = false;
-
-	for (uint32_t i = 0U; i < avail; i++) {
-		char c = src[i];
-
-		cur_off++;
-		if (c == '\n') {
-			found_nl = true;
-			break;
-		}
-		if (c != '\r' && len < (line_cap - 1U)) {
-			line_out[len++] = c;
-		}
-	}
-	line_out[len] = '\0';
-	*file_offset_inout = cur_off;
-
+	memcpy(out, &read_cache_buf[rel], take);
 	(void)k_mutex_unlock(&flog_mutex);
-
-	if (len == 0U && !found_nl) {
-		return 0;
-	}
-
-	if (seq_out != NULL) {
-		const char *ps = strstr(line_out, "\"seq\":");
-
-		*seq_out = (ps != NULL) ? (uint32_t)strtoul(ps + 6, NULL, 10) : 0U;
-	}
-	return (int)len;
+	return (int)take;
 }
 
+/* =========================================================================
+ * RTT Developer Console Commands (`ls`, `tail`, `logsteps`)
+ * ========================================================================= */
 void flash_log_rtt_list_files(void)
 {
 	if (!flog_ready) {
@@ -847,30 +1544,77 @@ void flash_log_rtt_list_files(void)
 	}
 
 	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
-	struct fs_dir_t dir;
-
-	fs_dir_t_init(&dir);
-	if (fs_opendir(&dir, LFS_MOUNT_POINT) == 0) {
-		uint32_t shown = 0U;
-
-		printk("\n--- %s files (ram_buf=%u B) ---\n", LFS_MOUNT_POINT,
-		       (unsigned int)ram_used);
-		while (fs_readdir(&dir, &dir_entry_buf) == 0 && dir_entry_buf.name[0] != '\0') {
-			printk("  %-20s %u B\n", dir_entry_buf.name,
-			       (unsigned int)dir_entry_buf.size);
-			shown++;
-		}
-		if (shown == 0U) {
-			printk("  (no files yet)\n");
-		}
-		(void)fs_closedir(&dir);
-	} else {
-		printk("[FLOG] Failed to open %s\n", LFS_MOUNT_POINT);
+	printk("\n--- %s HSSF segments (%u files, %u B total, ram_buf=%u B) ---\n",
+	       LFS_MOUNT_POINT, (unsigned int)seg_count,
+	       (unsigned int)cached_total_log_bytes,
+	       active_writer_open ? (unsigned int)active_writer.buf_used : 0U);
+	for (size_t i = 0U; i < seg_count; i++) {
+		printk("  b%05u_%03u.hssf   %u B\n",
+		       (unsigned int)segs[i].boot_id,
+		       (unsigned int)segs[i].file_seq,
+		       (unsigned int)segs[i].size);
+	}
+	if (seg_count == 0U) {
+		printk("  (no segments yet)\n");
 	}
 	(void)k_mutex_unlock(&flog_mutex);
 }
 
-void flash_log_rtt_tail(uint8_t max_lines)
+static void print_decoded_hssf_record(uint16_t boot_id, const struct hssf_record *rec)
+{
+	long long utc_s = rec->has_utc ? (long long)(rec->utc_ts / 1000LL) : 0LL;
+
+	if (rec->id == HSSF_REC_TIME_SYNC && rec->len >= sizeof(struct hssf_time_sync)) {
+		struct hssf_time_sync ts;
+		char src[17] = { 0 };
+
+		memcpy(&ts, rec->payload, sizeof(ts));
+		memcpy(src, ts.src, 16);
+		printk("  [b#%u ts=%lldms utc=%llds] TIME_SYNC src=%s\n",
+		       (unsigned int)boot_id, (long long)rec->ts,
+		       (long long)(ts.unix_utc / 1000LL), src);
+	} else if (rec->id == HSSF_REC_SHT41 && rec->len >= sizeof(struct hssf_rec_sht41)) {
+		struct hssf_rec_sht41 e;
+
+		memcpy(&e, rec->payload, sizeof(e));
+		int ta = (e.temp_c_x100 < 0) ? -e.temp_c_x100 : e.temp_c_x100;
+
+		printk("  [b#%u ts=%lldms utc=%llds] SHT41 %s%d.%02d C, %u.%02u %%RH\n",
+		       (unsigned int)boot_id, (long long)rec->ts, utc_s,
+		       (e.temp_c_x100 < 0) ? "-" : "", ta / 100, ta % 100,
+		       (unsigned int)(e.rh_pct_x100 / 100U),
+		       (unsigned int)(e.rh_pct_x100 % 100U));
+	} else if (rec->id == HSSF_REC_BMI270_STEPS &&
+		   rec->len >= sizeof(struct hssf_rec_bmi270_steps)) {
+		struct hssf_rec_bmi270_steps s;
+
+		memcpy(&s, rec->payload, sizeof(s));
+		printk("  [b#%u ts=%lldms utc=%llds] STEPS +%u (%s, %us)\n",
+		       (unsigned int)boot_id, (long long)rec->ts, utc_s,
+		       (unsigned int)s.steps, activity_name(s.activity),
+		       (unsigned int)s.dur_s);
+	} else if (rec->id == HSSF_REC_NPM1300_POWER &&
+		   rec->len >= sizeof(struct hssf_rec_npm1300_power)) {
+		struct hssf_rec_npm1300_power p;
+
+		memcpy(&p, rec->payload, sizeof(p));
+		printk("  [b#%u ts=%lldms utc=%llds] POWER %u%% (%u mV, usb=%u)\n",
+		       (unsigned int)boot_id, (long long)rec->ts, utc_s,
+		       (unsigned int)p.soc_pct, (unsigned int)p.vbat_mv,
+		       (unsigned int)p.usb_present);
+	} else if (rec->id == HSSF_REC_SUMMARY && rec->len >= sizeof(struct hssf_summary)) {
+		struct hssf_summary sum;
+		char rsn[9] = { 0 };
+
+		memcpy(&sum, rec->payload, sizeof(sum));
+		memcpy(rsn, sum.close_reason, 8);
+		printk("  [b#%u ts=%lldms] SUMMARY recs=%u reason=%s\n",
+		       (unsigned int)boot_id, (long long)rec->ts,
+		       (unsigned int)sum.record_count, rsn);
+	}
+}
+
+void flash_log_rtt_tail(uint8_t max_records)
 {
 	if (!flog_ready) {
 		printk("[FLOG] LittleFS not mounted.\n");
@@ -878,42 +1622,50 @@ void flash_log_rtt_tail(uint8_t max_lines)
 	}
 
 	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
-	(void)flush_ram_buffer_locked(false);
+	(void)flush_active_locked(false);
+	invalidate_read_cache_locked();
 
-	char path[40];
+	if (seg_count == 0U) {
+		printk("[FLOG] No HSSF segments yet.\n");
+		(void)k_mutex_unlock(&flog_mutex);
+		return;
+	}
 
-	format_log_path(active_file_idx, path, sizeof(path));
-	struct fs_file_t f;
+	struct flash_log_seg_info target = segs[seg_count - 1U];
+	char path[36];
 
-	fs_file_t_init(&f);
-	if (fs_open(&f, path, FS_O_READ) == 0) {
-		off_t start = (active_file_bytes > 1536U) ? (off_t)(active_file_bytes - 1536U) : 0;
+	format_hssf_path(target.boot_id, target.file_seq, path, sizeof(path));
+	struct lfs_buffered_reader br = { 0 };
 
-		(void)fs_seek(&f, start, FS_SEEK_SET);
-		ssize_t n = fs_read(&f, io_scratch, 1536U);
+	fs_file_t_init(&br.file);
+	if (fs_open(&br.file, path, FS_O_READ) == 0) {
+		struct hssf_reader r;
+		uint8_t rec_buf[64];
 
-		(void)fs_close(&f);
-		if (n > 0) {
-			io_scratch[n] = '\0';
-			const char *p = io_scratch;
-			int nl_cnt = 0;
+		if (hssf_reader_open(&r, lfs_buffered_read_cb, &br,
+				     target.size, io_scratch, sizeof(io_scratch)) == HSSF_OK) {
+			/* Prime UTC offset from initial time_sync at data_offset if present */
+			struct hssf_record first_rec;
 
-			for (ssize_t i = n - 1; i >= 0; i--) {
-				if (io_scratch[i] == '\n') {
-					nl_cnt++;
-					if (nl_cnt > (int)max_lines) {
-						p = &io_scratch[i + 1];
+			(void)hssf_reader_next(&r, &first_rec, rec_buf, sizeof(rec_buf));
+			(void)hssf_reader_seek_tail(&r, 1536U, io_scratch, sizeof(io_scratch));
+
+			printk("\n--- tail %s (%u B) ---\n", path, (unsigned int)target.size);
+			struct hssf_record rec;
+			uint32_t shown = 0U;
+
+			while (hssf_reader_next(&r, &rec, rec_buf, sizeof(rec_buf)) == HSSF_OK) {
+				if (rec.id != HSSF_REC_CRC_CHECKPOINT) {
+					print_decoded_hssf_record(target.boot_id, &rec);
+					if (++shown >= (uint32_t)max_records * 3U) {
 						break;
 					}
 				}
 			}
-			printk("\n--- tail %s ---\n%s\n", path, p);
-		} else {
-			printk("[FLOG] %s is empty.\n", path);
 		}
-	} else {
-		printk("[FLOG] No log file (%s) yet.\n", path);
+		(void)fs_close(&br.file);
 	}
+	invalidate_read_cache_locked();
 	(void)k_mutex_unlock(&flog_mutex);
 }
 
@@ -925,72 +1677,53 @@ void flash_log_rtt_dump_steps(void)
 	}
 
 	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
-	(void)flush_ram_buffer_locked(false);
+	(void)flush_active_locked(false);
+	invalidate_read_cache_locked();
 
-	char path[40];
-
-	format_log_path(active_file_idx, path, sizeof(path));
-	struct fs_file_t f;
-
-	fs_file_t_init(&f);
-	if (fs_open(&f, path, FS_O_READ) != 0) {
-		printk("[FLOG] Could not open %s\n", path);
-		(void)k_mutex_unlock(&flog_mutex);
-		return;
-	}
-
-	printk("\n--- %s: boot / time_anchor / steps!=0 / boot-tail summary ---\n", path);
-
-	static char prev_sensor_line[256];
-	prev_sensor_line[0] = '\0';
-	size_t line_len = 0U;
+	size_t start_seg = (seg_count > 8U) ? (seg_count - 8U) : 0U;
 	uint32_t printed = 0U;
+	uint8_t rec_buf[64];
 
-	for (;;) {
-		ssize_t n = fs_read(&f, io_scratch, sizeof(io_scratch) - 1U);
+	printk("\n--- HSSF recent steps & time_sync summary ---\n");
+	for (size_t i = start_seg; i < seg_count; i++) {
+		char path[36];
 
-		if (n <= 0) {
-			break;
+		format_hssf_path(segs[i].boot_id, segs[i].file_seq, path, sizeof(path));
+		struct lfs_buffered_reader br = { 0 };
+
+		fs_file_t_init(&br.file);
+		if (fs_open(&br.file, path, FS_O_READ) != 0) {
+			continue;
 		}
-		for (ssize_t i = 0; i < n; i++) {
-			char c = io_scratch[i];
+		struct hssf_reader r;
 
-			if (c == '\n') {
-				line_scratch[line_len] = '\0';
-				bool is_boot = (strstr(line_scratch, "\"type\":\"meta\"") != NULL) ||
-					       (strstr(line_scratch, "\"type\":\"boot\"") != NULL);
-				bool is_anchor = (strstr(line_scratch, "\"type\":\"time_anchor\"") != NULL);
-				bool has_nonzero_steps = (strstr(line_scratch, "\"type\":\"sensor\"") != NULL) &&
-							 (strstr(line_scratch, "\"steps\":0,") == NULL);
+		if (hssf_reader_open(&r, lfs_buffered_read_cb, &br,
+				     segs[i].size, io_scratch, sizeof(io_scratch)) == HSSF_OK) {
+			struct hssf_record rec;
 
-				if (is_boot && prev_sensor_line[0] != '\0') {
-					printk("  [LAST-BEFORE-BOOT] %s\n", prev_sensor_line);
-					prev_sensor_line[0] = '\0';
-					if ((++printed % 6U) == 0U) {
+			while (hssf_reader_next(&r, &rec, rec_buf, sizeof(rec_buf)) == HSSF_OK) {
+				bool show = (rec.id == HSSF_REC_TIME_SYNC ||
+					     rec.id == HSSF_REC_SUMMARY);
+
+				if (rec.id == HSSF_REC_BMI270_STEPS &&
+				    rec.len >= sizeof(struct hssf_rec_bmi270_steps)) {
+					struct hssf_rec_bmi270_steps st;
+
+					memcpy(&st, rec.payload, sizeof(st));
+					show = (st.steps > 0U);
+				}
+				if (show) {
+					print_decoded_hssf_record(segs[i].boot_id, &rec);
+					if ((++printed % 8U) == 0U) {
 						k_msleep(8);
 					}
 				}
-				if (is_boot || is_anchor || has_nonzero_steps) {
-					printk("  %s\n", line_scratch);
-					if (has_nonzero_steps) {
-						prev_sensor_line[0] = '\0';
-					}
-					if ((++printed % 6U) == 0U) {
-						k_msleep(8);
-					}
-				} else if (strstr(line_scratch, "\"type\":\"sensor\"") != NULL) {
-					strncpy(prev_sensor_line, line_scratch,
-						sizeof(prev_sensor_line) - 1U);
-					prev_sensor_line[sizeof(prev_sensor_line) - 1U] = '\0';
-				}
-				line_len = 0U;
-			} else if (line_len < (sizeof(line_scratch) - 1U)) {
-				line_scratch[line_len++] = c;
 			}
 		}
+		(void)fs_close(&br.file);
 	}
 
-	(void)fs_close(&f);
+	invalidate_read_cache_locked();
 	(void)k_mutex_unlock(&flog_mutex);
-	printk("--- End of %s summary (%u lines) ---\n\n", path, (unsigned int)printed);
+	printk("--- End of HSSF summary (%u records) ---\n\n", (unsigned int)printed);
 }

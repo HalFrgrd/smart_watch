@@ -106,12 +106,13 @@ static void print_rtt_status(void)
 	       (unsigned int)sen.steps,
 	       imu_mag_ll_has_bmm150() ? "OK" : "N/A",
 	       input_mgr_get_stuck_mask());
-	printk("  FlashLog  : %s | boot=#%u | files=%u/%u | %u/%u KB | log_%05u.jsonl (%u B) | seq=%u | ram=%uB\n\n",
-	       fl.ready ? "LFS OK" : "ERR", (unsigned int)fl.boot_id,
-	       (unsigned int)fl.file_count, (unsigned int)fl.max_files,
+	printk("  FlashLog  : %s | boot=#%u | segs=%u | %u/%u KB | b%05u_%03u.hssf (%u B) | recs=%u | ram=%uB\n\n",
+	       fl.ready ? "HSSF OK" : "ERR", (unsigned int)fl.boot_id,
+	       (unsigned int)fl.file_count,
 	       fl.fs_used_kb, fl.fs_total_kb,
-	       (unsigned int)fl.active_file_idx, fl.active_file_bytes,
-	       fl.next_seq, (unsigned int)fl.buffered_bytes);
+	       (unsigned int)fl.boot_id, (unsigned int)fl.active_file_seq,
+	       fl.active_file_bytes,
+	       fl.record_count, (unsigned int)fl.buffered_bytes);
 }
 
 static void handle_rtt_cmd(char *line)

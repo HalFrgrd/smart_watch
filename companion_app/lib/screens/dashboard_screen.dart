@@ -997,21 +997,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
     HasioLiveTelemetry? live,
     ({double avgCurrentUa, double avgPowerMw, double hoursCovered}) discharge24h,
   ) {
-    final latestSensor = ble.latestSensorRecord;
-    final hasSoc = latestSensor?.socPct != null;
-    final soc = latestSensor?.socPct?.toDouble() ?? 0.0;
+    final latestPower = ble.latestPowerSample;
+    final hasSoc = latestPower != null;
+    final soc = latestPower?.socPct.toDouble() ?? 0.0;
     final lowBatt = hasSoc && soc < 15.0;
     final barColor = lowBatt ? WatchTheme.alertRed : WatchTheme.plotBlue;
 
-    final vbat = latestSensor?.vbatMv != null
-        ? '${(latestSensor!.vbatMv! / 1000.0).toStringAsFixed(3)} V'
+    final vbat = latestPower != null
+        ? '${(latestPower.vbatMv / 1000.0).toStringAsFixed(3)} V'
         : '-- V';
     final avgDrain = discharge24h.avgCurrentUa > 0
         ? '${discharge24h.avgCurrentUa.toStringAsFixed(0)} µA'
         : '-- µA';
 
     final runtimeStr = live == null
-        ? (latestSensor != null ? 'From latest synced log' : 'No telemetry yet')
+        ? (latestPower != null ? 'From latest HSSF record' : 'No telemetry yet')
         : 'SoH ${live.sohPct.toStringAsFixed(1)}%  •  '
             '${live.tteMin > 0 ? "TTE ${(live.tteMin / 60.0).toStringAsFixed(1)} h" : (live.usbPresent ? "USB Docked" : "Standby")}';
 
@@ -1076,18 +1076,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
     BuildContext context,
     HasioLiveTelemetry? live,
   ) {
-    final latestSensor = ble.latestSensorRecord;
-    final latestLog = ble.latestLogRecord;
-    final temp = latestSensor?.tempC != null
-        ? '${latestSensor!.tempC!.toStringAsFixed(2)} °C'
+    final latestEnv = ble.latestEnvSample;
+    final latestSeg = ble.latestHssfSegment;
+    final temp = latestEnv != null
+        ? '${latestEnv.tempC.toStringAsFixed(2)} °C'
         : '-- °C';
-    final rh = latestSensor?.rhPct != null
-        ? '${latestSensor!.rhPct!.toStringAsFixed(1)} %RH'
+    final rh = latestEnv != null
+        ? '${latestEnv.rhPct.toStringAsFixed(1)} %RH'
         : '-- %RH';
     final steps =
         live != null ? NumberFormat.decimalPattern().format(live.steps) : '--';
-    final bootSeq =
-        latestLog != null ? '#${latestLog.bootId} / ${latestLog.seq}' : '--';
+    final bootSeg = latestSeg != null
+        ? '#${latestSeg.bootId} · ${ble.hssfSegments.length} segs'
+        : '--';
 
     return SettingsGroupCard(
       padding: const EdgeInsets.all(18),
@@ -1104,7 +1105,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           Row(
             children: [
               Expanded(child: _buildSubMetric('Steps Today', steps)),
-              Expanded(child: _buildSubMetric('Boot / Seq', bootSeq)),
+              Expanded(child: _buildSubMetric('Boot / HSSF', bootSeg)),
             ],
           ),
         ],

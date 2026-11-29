@@ -137,7 +137,7 @@ static void wf_on_render(enum watch_power_state pwr_state)
 	/* 1. Top Status Bar (`y = 0..23`): BLE Pill + USB/CHG Pill + Battery % & Icon */
 	ui_draw_status_bar(&wf_ble, &wf_pwr);
 
-	/* 2. Day of Week & Date (`y = 32..47`, bold 2x) */
+	/* 2. Day of Week & Date (`y = 30..45`, bold 2x) */
 	char date_buf[20];
 	unsigned int mday = (unsigned int)(wf_time.mday % 100U);
 
@@ -145,21 +145,21 @@ static void wf_on_render(enum watch_power_state pwr_state)
 		 time_mgr_wday_short(wf_time.wday),
 		 mday,
 		 time_mgr_month_short(wf_time.month));
-	ui_draw_text_centered(32U, date_buf, LPM_BLACK, LPM_WHITE, 2U);
+	ui_draw_text_centered(30U, date_buf, LPM_BLACK, LPM_WHITE, 2U);
 
-	/* 3. Center Chunky Pebble-Style 44px Digital `HH:MM` (`y = 61..104`) */
+	/* 3. Center Blocky Full-Face-2 Style 56px Digital `HH:MM` (`y = 56..111`) */
 	if (time_mgr_is_subsec_active()) {
 		uint8_t tenth = 0U;
 		char subsec_buf[12];
 
 		time_mgr_get_now_precise(&wf_time, &tenth);
-		ui_draw_clock_hhmm(61U, wf_time.hour, wf_time.min, LPM_BLACK);
+		ui_draw_clock_hhmm(56U, wf_time.hour, wf_time.min, LPM_BLACK);
 		snprintf(subsec_buf, sizeof(subsec_buf), "%02u.%u",
 			 (unsigned int)(wf_time.sec % 60U),
 			 (unsigned int)(tenth % 10U));
-		ui_draw_text_centered(113U, subsec_buf, LPM_BLACK, LPM_WHITE, 1U);
+		ui_draw_text_centered(116U, subsec_buf, LPM_BLACK, LPM_WHITE, 1U);
 	} else {
-		ui_draw_clock_hhmm(61U, wf_time.hour, wf_time.min, LPM_BLACK);
+		ui_draw_clock_hhmm(56U, wf_time.hour, wf_time.min, LPM_BLACK);
 	}
 
 	/* 4. Bottom 3-Column Strip (`y = 128..175`, lowered by 8px): TEMP | RAIN | STEPS */

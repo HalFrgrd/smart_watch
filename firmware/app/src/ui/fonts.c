@@ -61,185 +61,111 @@ void ui_draw_text_compact2x(uint16_t x, uint16_t y, const char *str,
 }
 
 /*
- * Chunky Retro-Blocky Pebble-Style Clock Numerals (8x11 pixel grid @ 4x scale = 32x44 px)
+ * Ultra-Blocky Full-Face-2 Inspired Clock Numerals (35x56 px per digit, 3 px slits)
  *
- * Thick 3-block vertical pillars (12 px), 2-block horizontal bars (8 px), crisp 1-block
- * outer corner chamfers, and zero diagonal 7-segment cuts — engineered for maximum
- * reflective contrast on the 176x176 JDI LPM013M126A MIP display.
+ * Built from solid horizontal/vertical rectangular slabs separated by crisp 3 px
+ * negative-space slits (17 + 3 + 16 + 3 + 17 = 56 px tall; 10 + 15 + 10 = 35 px wide,
+ * centered 16 + 3 + 16 = 35 px for 0/4/7). Drawn purely with additive `fg` rectangles
+ * so digits never touch and work cleanly on any background color.
  */
-static const uint8_t pebble_digits_8x11[10][11] = {
-	/* 0 */ {
-		0x7EU, /* .######. */
-		0xFFU, /* ######## */
-		0xE7U, /* ###..### */
-		0xE7U, /* ###..### */
-		0xE7U, /* ###..### */
-		0xE7U, /* ###..### */
-		0xE7U, /* ###..### */
-		0xE7U, /* ###..### */
-		0xE7U, /* ###..### */
-		0xFFU, /* ######## */
-		0x7EU, /* .######. */
-	},
-	/* 1 */ {
-		0x3CU, /* ..####.. */
-		0x7CU, /* .#####.. */
-		0xFCU, /* ######.. */
-		0x1CU, /* ...###.. */
-		0x1CU, /* ...###.. */
-		0x1CU, /* ...###.. */
-		0x1CU, /* ...###.. */
-		0x1CU, /* ...###.. */
-		0x1CU, /* ...###.. */
-		0xFFU, /* ######## */
-		0xFFU, /* ######## */
-	},
-	/* 2 */ {
-		0x7EU, /* .######. */
-		0xFFU, /* ######## */
-		0x07U, /* .....### */
-		0x07U, /* .....### */
-		0x7FU, /* .####### */
-		0xFFU, /* ######## */
-		0xE0U, /* ###..... */
-		0xE0U, /* ###..... */
-		0xE0U, /* ###..... */
-		0xFFU, /* ######## */
-		0xFFU, /* ######## */
-	},
-	/* 3 */ {
-		0x7EU, /* .######. */
-		0xFFU, /* ######## */
-		0x07U, /* .....### */
-		0x07U, /* .....### */
-		0x3FU, /* ..###### */
-		0x3FU, /* ..###### */
-		0x07U, /* .....### */
-		0x07U, /* .....### */
-		0x07U, /* .....### */
-		0xFFU, /* ######## */
-		0x7EU, /* .######. */
-	},
-	/* 4 */ {
-		0xE7U, /* ###..### */
-		0xE7U, /* ###..### */
-		0xE7U, /* ###..### */
-		0xE7U, /* ###..### */
-		0xFFU, /* ######## */
-		0xFFU, /* ######## */
-		0x07U, /* .....### */
-		0x07U, /* .....### */
-		0x07U, /* .....### */
-		0x07U, /* .....### */
-		0x07U, /* .....### */
-	},
-	/* 5 */ {
-		0xFFU, /* ######## */
-		0xFFU, /* ######## */
-		0xE0U, /* ###..... */
-		0xE0U, /* ###..... */
-		0xFEU, /* #######. */
-		0xFFU, /* ######## */
-		0x07U, /* .....### */
-		0x07U, /* .....### */
-		0x07U, /* .....### */
-		0xFFU, /* ######## */
-		0x7EU, /* .######. */
-	},
-	/* 6 */ {
-		0xE0U, /* ###..... */
-		0xE0U, /* ###..... */
-		0xE0U, /* ###..... */
-		0xE0U, /* ###..... */
-		0xFEU, /* #######. */
-		0xFFU, /* ######## */
-		0xE7U, /* ###..### */
-		0xE7U, /* ###..### */
-		0xE7U, /* ###..### */
-		0xFFU, /* ######## */
-		0x7EU, /* .######. */
-	},
-	/* 7 */ {
-		0xFFU, /* ######## */
-		0xFFU, /* ######## */
-		0x07U, /* .....### */
-		0x07U, /* .....### */
-		0x07U, /* .....### */
-		0x0EU, /* ....###. */
-		0x0EU, /* ....###. */
-		0x1CU, /* ...###.. */
-		0x1CU, /* ...###.. */
-		0x1CU, /* ...###.. */
-		0x1CU, /* ...###.. */
-	},
-	/* 8 */ {
-		0x7EU, /* .######. */
-		0xFFU, /* ######## */
-		0xE7U, /* ###..### */
-		0xE7U, /* ###..### */
-		0x7EU, /* .######. */
-		0xFFU, /* ######## */
-		0xE7U, /* ###..### */
-		0xE7U, /* ###..### */
-		0xE7U, /* ###..### */
-		0xFFU, /* ######## */
-		0x7EU, /* .######. */
-	},
-	/* 9 */ {
-		0x7EU, /* .######. */
-		0xFFU, /* ######## */
-		0xE7U, /* ###..### */
-		0xE7U, /* ###..### */
-		0xFFU, /* ######## */
-		0x7FU, /* .####### */
-		0x07U, /* .....### */
-		0x07U, /* .....### */
-		0x07U, /* .....### */
-		0x07U, /* .....### */
-		0x07U, /* .....### */
-	},
-};
-
-static void draw_pebble_digit_32x44(uint16_t x, uint16_t y, uint8_t digit, uint8_t fg)
+static void draw_block_digit_35x56(uint16_t x, uint16_t y, uint8_t digit, uint8_t fg)
 {
-	const uint8_t *rows = pebble_digits_8x11[digit % 10U];
-
-	for (uint16_t r = 0U; r < 11U; r++) {
-		uint8_t bits = rows[r];
-		uint16_t c = 0U;
-
-		while (c < 8U) {
-			if ((bits & (0x80U >> c)) == 0U) {
-				c++;
-				continue;
-			}
-			uint16_t c_start = c;
-
-			while (c < 8U && (bits & (0x80U >> c)) != 0U) {
-				c++;
-			}
-			lpm_fb_fill_rect((uint16_t)(x + c_start * 4U),
-					 (uint16_t)(y + r * 4U),
-					 (uint16_t)((c - c_start) * 4U), 4U, fg);
-		}
+	switch (digit % 10U) {
+	case 0U:
+		/* Full block with centered 3x22 vertical slit */
+		lpm_fb_fill_rect(x, y, 35U, 17U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 17U), 16U, 22U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 19U), (uint16_t)(y + 17U), 16U, 22U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 39U), 35U, 17U, fg);
+		break;
+	case 1U:
+		/* Heavy serif '1': top-left flag, thick center shaft, full-width base */
+		lpm_fb_fill_rect(x, y, 25U, 17U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 10U), (uint16_t)(y + 17U), 15U, 22U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 39U), 35U, 17U, fg);
+		break;
+	case 2U:
+		/* Upper slit from left, lower slit from right */
+		lpm_fb_fill_rect(x, y, 35U, 17U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 25U), (uint16_t)(y + 17U), 10U, 3U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 20U), 35U, 16U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 36U), 10U, 3U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 39U), 35U, 17U, fg);
+		break;
+	case 3U:
+		/* Both upper and lower slits from left */
+		lpm_fb_fill_rect(x, y, 35U, 17U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 25U), (uint16_t)(y + 17U), 10U, 3U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 20U), 35U, 16U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 25U), (uint16_t)(y + 36U), 10U, 3U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 39U), 35U, 17U, fg);
+		break;
+	case 4U:
+		/* Split upper arms, full middle crossbar, heavy lower-right leg */
+		lpm_fb_fill_rect(x, y, 16U, 20U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 19U), y, 16U, 20U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 20U), 35U, 16U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 19U), (uint16_t)(y + 36U), 16U, 20U, fg);
+		break;
+	case 5U:
+		/* Upper slit from right, lower slit from left */
+		lpm_fb_fill_rect(x, y, 35U, 17U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 17U), 10U, 3U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 20U), 35U, 16U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 25U), (uint16_t)(y + 36U), 10U, 3U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 39U), 35U, 17U, fg);
+		break;
+	case 6U:
+		/* Upper slit from right, lower centered slit (closed bottom loop) */
+		lpm_fb_fill_rect(x, y, 35U, 17U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 17U), 10U, 3U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 20U), 35U, 16U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 36U), 10U, 3U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 25U), (uint16_t)(y + 36U), 10U, 3U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 39U), 35U, 17U, fg);
+		break;
+	case 7U:
+		/* Full heavy top bar + heavy right vertical stem */
+		lpm_fb_fill_rect(x, y, 35U, 17U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 19U), (uint16_t)(y + 17U), 16U, 39U, fg);
+		break;
+	case 8U:
+		/* Full block with two centered horizontal slits */
+		lpm_fb_fill_rect(x, y, 35U, 17U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 17U), 10U, 3U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 25U), (uint16_t)(y + 17U), 10U, 3U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 20U), 35U, 16U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 36U), 10U, 3U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 25U), (uint16_t)(y + 36U), 10U, 3U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 39U), 35U, 17U, fg);
+		break;
+	case 9U:
+		/* Upper centered slit (closed top loop), lower slit from left */
+		lpm_fb_fill_rect(x, y, 35U, 17U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 17U), 10U, 3U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 25U), (uint16_t)(y + 17U), 10U, 3U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 20U), 35U, 16U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 25U), (uint16_t)(y + 36U), 10U, 3U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 39U), 35U, 17U, fg);
+		break;
 	}
 }
 
 void ui_draw_clock_hhmm(uint16_t y, uint8_t hour, uint8_t min, uint8_t fg)
 {
 	/*
-	 * Total width: 32 + 5 + 32 + 5 + 8 (:) + 5 + 32 + 5 + 32 = 156 px
-	 * Centered on 176 px -> x0 = 10 px
+	 * Total width: 35 + 4 + 35 + 5 + 6 (:) + 5 + 35 + 4 + 35 = 164 px
+	 * Centered on 176 px -> x0 = 6 px (flush with the 164 px bottom divider)
 	 */
-	const uint16_t x0 = 10U;
+	const uint16_t x0 = 6U;
 
-	draw_pebble_digit_32x44(x0, y, (uint8_t)((hour / 10U) % 10U), fg);
-	draw_pebble_digit_32x44((uint16_t)(x0 + 37U), y, (uint8_t)(hour % 10U), fg);
+	draw_block_digit_35x56(x0, y, (uint8_t)((hour / 10U) % 10U), fg);
+	draw_block_digit_35x56((uint16_t)(x0 + 39U), y, (uint8_t)(hour % 10U), fg);
 
-	/* Crisp 8x8 px square colon dots */
-	lpm_fb_fill_rect((uint16_t)(x0 + 74U), (uint16_t)(y + 10U), 8U, 8U, fg);
-	lpm_fb_fill_rect((uint16_t)(x0 + 74U), (uint16_t)(y + 26U), 8U, 8U, fg);
+	/* Crisp 6x8 px rectangular colon blocks, vertically symmetric at y+14 & y+34 */
+	lpm_fb_fill_rect((uint16_t)(x0 + 79U), (uint16_t)(y + 14U), 6U, 8U, fg);
+	lpm_fb_fill_rect((uint16_t)(x0 + 79U), (uint16_t)(y + 34U), 6U, 8U, fg);
 
-	draw_pebble_digit_32x44((uint16_t)(x0 + 87U), y, (uint8_t)((min / 10U) % 10U), fg);
-	draw_pebble_digit_32x44((uint16_t)(x0 + 124U), y, (uint8_t)(min % 10U), fg);
+	draw_block_digit_35x56((uint16_t)(x0 + 90U), y, (uint8_t)((min / 10U) % 10U), fg);
+	draw_block_digit_35x56((uint16_t)(x0 + 129U), y, (uint8_t)(min % 10U), fg);
 }

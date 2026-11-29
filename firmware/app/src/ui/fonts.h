@@ -2,7 +2,7 @@
  * Copyright (c) 2026 SmartWatch Project
  * SPDX-License-Identifier: Apache-2.0
  *
- * MIP Typography & Chunky 44px Pebble-Style Digital Watchface Numerals (`HH:MM`)
+ * MIP Typography & Full-Face-2 Style Blocky 56px Digital Watchface Numerals (`HH:MM`)
  */
 
 #ifndef SMARTWATCH_UI_FONTS_H_
@@ -24,7 +24,7 @@ void ui_draw_text_centered(uint16_t y, const char *str,
 void ui_draw_text_compact2x(uint16_t x, uint16_t y, const char *str,
 			    uint8_t fg, uint8_t bg);
 
-/* Draws ultra-crisp 156x44 px chunky Pebble-style `HH:MM` centered horizontally at `y` */
+/* Draws ultra-crisp 164x56 px blocky Full-Face-2 style `HH:MM` centered horizontally at `y` */
 void ui_draw_clock_hhmm(uint16_t y, uint8_t hour, uint8_t min, uint8_t fg);
 
 #endif /* SMARTWATCH_UI_FONTS_H_ */

@@ -417,7 +417,7 @@ static void cleanup_empty_stubs_locked(void)
 
 		format_hssf_path(seg->boot_id, seg->file_seq, path, sizeof(path));
 
-		bool has_user_record = false;
+		bool provably_empty = false;
 		struct lfs_buffered_reader br = { 0 };
 
 		fs_file_t_init(&br.file);
@@ -430,19 +430,25 @@ static void cleanup_empty_stubs_locked(void)
 		int rc = hssf_reader_open(&r, lfs_buffered_read_cb, &br,
 					  seg->size, io_scratch, sizeof(io_scratch));
 		if (rc == HSSF_OK) {
+			bool has_user_record = false;
 			struct hssf_record rec;
+			int next_rc;
 
-			while (hssf_reader_next(&r, &rec, io_scratch,
-						sizeof(io_scratch)) == HSSF_OK) {
+			while ((next_rc = hssf_reader_next(&r, &rec, io_scratch,
+							   sizeof(io_scratch))) == HSSF_OK) {
 				if (rec.id >= HSSF_USER_ID_MIN) {
 					has_user_record = true;
 					break;
 				}
 			}
+			/* Only unlink if header is valid, scan reached clean EOF, and 0 user records exist */
+			if (!has_user_record && next_rc == HSSF_EOF && !r.truncated) {
+				provably_empty = true;
+			}
 		}
 		(void)fs_close(&br.file);
 
-		if (!has_user_record) {
+		if (provably_empty) {
 			if (fs_unlink(path) == 0) {
 				if (cached_total_log_bytes >= seg->size) {
 					cached_total_log_bytes -= seg->size;

@@ -461,6 +461,12 @@ static void persist_state_before_shutdown(void)
 void power_mgr_checkpoint_state(void)
 {
 	persist_state_before_shutdown();
+	/*
+	 * Append an FSSH summary checkpoint while keeping the segment open:
+	 * if probe-rs flashes/resets right after, the segment is cleanly sealed;
+	 * if it only attached for RTT, logging seamlessly continues in the same file.
+	 */
+	(void)flash_log_checkpoint_summary("CHKPT");
 }
 
 void power_mgr_enter_ship_mode(void)

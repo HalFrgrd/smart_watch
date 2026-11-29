@@ -59,6 +59,9 @@ int flash_log_append_time_sync(int64_t unix_utc_ms, uint8_t time_src);
 
 int flash_log_flush(void);
 
+/* Flushes buffered records and appends an FSSH summary checkpoint while keeping the segment open */
+int flash_log_checkpoint_summary(const char *reason);
+
 int flash_log_close_shutdown(const char *reason);
 
 void flash_log_get_info(struct flash_log_info *out);

@@ -101,6 +101,8 @@ struct lfs_buffered_reader {
 static K_MUTEX_DEFINE(flog_mutex);
 static bool flog_ready;
 static bool active_writer_open;
+static bool active_has_summary;
+static uint32_t active_last_summary_recs;
 static char hw_device_id[17] = "REV13NRF54L15";
 static uint16_t cur_boot_id = 1U;
 static uint16_t active_file_seq;
@@ -394,40 +396,74 @@ static void scan_hssf_segments_locked(void)
 	(void)fs_closedir(&dir);
 }
 
-/* Unlinks empty 0-record stub segments left by double resets (`probe-rs download && reset`) */
+/*
+ * Unlinks previous-boot stub segments that contain zero user sensor records
+ * (e.g. header-only or time_sync/checkpoint-only files left by rapid flashes/resets).
+ */
 static void cleanup_empty_stubs_locked(void)
 {
-	while (seg_count > 0U) {
-		struct flash_log_seg_info *tail = &segs[seg_count - 1U];
+	uint16_t removed = 0U;
+	size_t i = 0U;
 
-		if (tail->boot_id >= cur_boot_id || tail->size > 640U) {
-			break;
+	while (i < seg_count) {
+		struct flash_log_seg_info *seg = &segs[i];
+
+		if (seg->boot_id >= cur_boot_id || seg->size > 4096U) {
+			i++;
+			continue;
 		}
+
 		char path[36];
 
-		format_hssf_path(tail->boot_id, tail->file_seq, path, sizeof(path));
+		format_hssf_path(seg->boot_id, seg->file_seq, path, sizeof(path));
+
+		bool has_user_record = false;
 		struct lfs_buffered_reader br = { 0 };
 
 		fs_file_t_init(&br.file);
 		if (fs_open(&br.file, path, FS_O_READ) != 0) {
-			break;
+			i++;
+			continue;
 		}
+
 		struct hssf_reader r;
 		int rc = hssf_reader_open(&r, lfs_buffered_read_cb, &br,
-					  tail->size, io_scratch, sizeof(io_scratch));
+					  seg->size, io_scratch, sizeof(io_scratch));
+		if (rc == HSSF_OK) {
+			struct hssf_record rec;
+
+			while (hssf_reader_next(&r, &rec, io_scratch,
+						sizeof(io_scratch)) == HSSF_OK) {
+				if (rec.id >= HSSF_USER_ID_MIN) {
+					has_user_record = true;
+					break;
+				}
+			}
+		}
 		(void)fs_close(&br.file);
 
-		if (rc == HSSF_OK && r.data_offset == tail->size) {
-			(void)fs_unlink(path);
-			if (cached_total_log_bytes >= tail->size) {
-				cached_total_log_bytes -= tail->size;
-			} else {
-				cached_total_log_bytes = 0U;
+		if (!has_user_record) {
+			if (fs_unlink(path) == 0) {
+				if (cached_total_log_bytes >= seg->size) {
+					cached_total_log_bytes -= seg->size;
+				} else {
+					cached_total_log_bytes = 0U;
+				}
+				if ((i + 1U) < seg_count) {
+					memmove(&segs[i], &segs[i + 1U],
+						(seg_count - i - 1U) * sizeof(segs[0]));
+				}
+				seg_count--;
+				removed++;
+				continue;
 			}
-			seg_count--;
-		} else {
-			break;
 		}
+		i++;
+	}
+
+	invalidate_read_cache_locked();
+	if (removed > 0U) {
+		printk("[FLOG] Cleaned up %u empty stub segment(s)\n", (unsigned int)removed);
 	}
 }
 
@@ -461,9 +497,13 @@ static int open_active_segment_locked(uint16_t file_seq)
 
 	if (rc != HSSF_OK) {
 		active_writer_open = false;
+		active_has_summary = false;
+		active_last_summary_recs = 0U;
 		return -EIO;
 	}
 	active_writer_open = true;
+	active_has_summary = false;
+	active_last_summary_recs = 0U;
 
 	/* Anchor initial UTC epoch immediately if wall clock is already valid (RTC / BLE) */
 	enum watch_time_source tsrc = time_mgr_get_source();
@@ -665,6 +705,31 @@ int flash_log_flush(void)
 	return rc;
 }
 
+int flash_log_checkpoint_summary(const char *reason)
+{
+	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
+	int rc = 0;
+
+	if (flog_ready && active_writer_open) {
+		if (!active_has_summary || active_writer.record_count != active_last_summary_recs) {
+			int64_t now_ms = k_uptime_get();
+			int64_t utc_ms = (time_mgr_get_source() != WATCH_TIME_SRC_UNSET)
+						 ? time_mgr_get_utc_epoch_ms()
+						 : 0LL;
+
+			if (hssf_writer_close(&active_writer, now_ms, utc_ms,
+					      (reason != NULL) ? reason : "CHKPT") != HSSF_OK) {
+				rc = -EIO;
+			} else {
+				active_has_summary = true;
+				active_last_summary_recs = active_writer.record_count;
+			}
+		}
+	}
+	(void)k_mutex_unlock(&flog_mutex);
+	return rc;
+}
+
 int flash_log_close_shutdown(const char *reason)
 {
 	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
@@ -679,6 +744,9 @@ int flash_log_close_shutdown(const char *reason)
 		if (hssf_writer_close(&active_writer, now_ms, utc_ms,
 				      (reason != NULL) ? reason : "SHUTDWN") != HSSF_OK) {
 			rc = -EIO;
+		} else {
+			active_has_summary = true;
+			active_last_summary_recs = active_writer.record_count;
 		}
 		active_writer_open = false;
 	}

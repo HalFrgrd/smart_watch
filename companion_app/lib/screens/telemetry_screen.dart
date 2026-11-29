@@ -133,6 +133,46 @@ String formatRelativeTimeAgo(DateTime now, DateTime past) {
   return '${totalHr ~/ 24}d ${totalHr % 24}h ago';
 }
 
+enum HssfSegmentDisplayState { active, sealed, unsealed, crcError }
+
+({HssfSegmentDisplayState state, String badge, String detailLabel})
+    classifyHssfSegmentState(HssfSegmentSummary s, {required bool isNewest}) {
+  if (!s.crcValid) {
+    return (
+      state: HssfSegmentDisplayState.crcError,
+      badge: 'CRC ERR',
+      detailLabel: 'CRC check failed',
+    );
+  }
+  final reason = s.closeReason;
+  final isCheckpoint = reason == 'CHKPT';
+  final isHiddenReason =
+      reason == null || reason.isEmpty || reason == 'MIGRATE' || isCheckpoint;
+  final isTerminalClose = s.cleanlyClosed && !isCheckpoint;
+
+  if (isNewest && !isTerminalClose) {
+    return (
+      state: HssfSegmentDisplayState.active,
+      badge: 'ACTIVE',
+      detailLabel: s.cleanlyClosed && isCheckpoint
+          ? 'Active (checkpointed)'
+          : 'Open / Active',
+    );
+  }
+  if (s.cleanlyClosed) {
+    return (
+      state: HssfSegmentDisplayState.sealed,
+      badge: isHiddenReason ? 'SEALED' : 'SEALED ($reason)',
+      detailLabel: isHiddenReason ? 'Sealed' : 'Sealed ($reason)',
+    );
+  }
+  return (
+    state: HssfSegmentDisplayState.unsealed,
+    badge: 'UNSEALED',
+    detailLabel: s.truncated ? 'Truncated tail' : 'Unsealed (no EOF summary)',
+  );
+}
+
 class _LiveLastSyncedText extends StatefulWidget {
   final DateTime lastSync;
 
@@ -532,7 +572,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
           items: cumStepPts,
           timeSelector: (r) => r.time,
           valueSelector: (r) => r.cumulativeSteps,
-          unit: 'st',
+          unit: '',
           decimals: 0,
           sampleCount: stepSampleCount,
           clampMinZero: true,
@@ -592,6 +632,9 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
     );
     final latestVal = spots.last.y;
     final displaySampleCount = sampleCount ?? spots.length;
+    String fmtVal(double v) => unit.isEmpty
+        ? v.toStringAsFixed(decimals)
+        : '${v.toStringAsFixed(decimals)} $unit';
 
     return SettingsGroupCard(
       padding: const EdgeInsets.all(18),
@@ -614,7 +657,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
               ),
               const SizedBox(width: 8),
               Text(
-                '${latestVal.toStringAsFixed(decimals)} $unit',
+                fmtVal(latestVal),
                 style: WatchTheme.monoValue(
                   fontSize: 17.5,
                   color: WatchTheme.plotBlue,
@@ -634,7 +677,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
                 ),
               ),
               Text(
-                'Min ${rawMin.toStringAsFixed(decimals)} $unit  •  Max ${rawMax.toStringAsFixed(decimals)} $unit',
+                'Min ${fmtVal(rawMin)}  •  Max ${fmtVal(rawMax)}',
                 style: WatchTheme.monoMicro(
                   fontSize: 13,
                   color: WatchTheme.textMuted,
@@ -698,7 +741,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
                       );
                       final timeStr = DateFormat('HH:mm').format(dt);
                       return LineTooltipItem(
-                        '${s.y.toStringAsFixed(decimals)} $unit\n',
+                        '${fmtVal(s.y)}\n',
                         const TextStyle(
                           color: WatchTheme.plotBlue,
                           fontWeight: FontWeight.w700,
@@ -897,26 +940,26 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
         separatorBuilder: (_, __) => const SizedBox(height: 6),
         itemBuilder: (context, idx) {
           final s = segs[idx];
-          final statusColor = !s.crcValid
-              ? WatchTheme.alertRed
-              : (s.cleanlyClosed ? WatchTheme.statusGreen : WatchTheme.plotBlue);
-          final closeReason = s.closeReason;
-          final stateBadge = !s.crcValid
-              ? 'CRC ERR'
-              : (s.cleanlyClosed
-                  ? (closeReason != null &&
-                          closeReason.isNotEmpty &&
-                          closeReason != 'MIGRATE'
-                      ? 'SEALED ($closeReason)'
-                      : 'SEALED')
-                  : 'ACTIVE');
+          final isNewest = idx == 0;
+          final segStatus = classifyHssfSegmentState(s, isNewest: isNewest);
+          final statusColor = switch (segStatus.state) {
+            HssfSegmentDisplayState.crcError => WatchTheme.alertRed,
+            HssfSegmentDisplayState.sealed => WatchTheme.statusGreen,
+            HssfSegmentDisplayState.active => WatchTheme.plotBlue,
+            HssfSegmentDisplayState.unsealed => WatchTheme.accentAmber,
+          };
+          final stateBadge = segStatus.badge;
           final spanStr = (s.firstDateTime != null && s.lastDateTime != null)
               ? formatHssfSegmentTimeSpan(s.firstDateTime!, s.lastDateTime!, now)
               : 'Boot #${s.bootId}';
 
           return SettingsGroupCard(
             child: InkWell(
-              onTap: () => _showSegmentDetailDialog(context, s),
+              onTap: () => _showSegmentDetailDialog(
+                context,
+                s,
+                detailLabel: segStatus.detailLabel,
+              ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
@@ -929,9 +972,9 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
                       backgroundColor: statusColor.withValues(alpha: 0.12),
                       foregroundColor: statusColor,
                       child: Icon(
-                        s.cleanlyClosed
-                            ? Icons.inventory_2_outlined
-                            : Icons.fiber_smart_record_outlined,
+                        segStatus.state == HssfSegmentDisplayState.active
+                            ? Icons.fiber_smart_record_outlined
+                            : Icons.inventory_2_outlined,
                         size: 18,
                       ),
                     ),
@@ -1221,8 +1264,9 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
 
   Future<void> _showSegmentDetailDialog(
     BuildContext context,
-    HssfSegmentSummary s,
-  ) async {
+    HssfSegmentSummary s, {
+    required String detailLabel,
+  }) async {
     final crcHex =
         '0x${s.headerCrc32.toRadixString(16).padLeft(8, "0").toUpperCase()}';
 
@@ -1259,13 +1303,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
                 _buildDetailRow(
                   'Records',
                   '${s.recordCount}',
-                  subValue: s.cleanlyClosed
-                      ? (s.closeReason != null &&
-                              s.closeReason!.isNotEmpty &&
-                              s.closeReason != 'MIGRATE'
-                          ? 'Sealed (${s.closeReason})'
-                          : 'Sealed')
-                      : (s.truncated ? 'Truncated tail' : 'Open / Active'),
+                  subValue: detailLabel,
                 ),
                 const SizedBox(height: 12),
                 const Text(

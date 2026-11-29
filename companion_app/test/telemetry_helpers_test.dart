@@ -213,4 +213,85 @@ void main() {
       );
     });
   });
+
+  group('classifyHssfSegmentState', () {
+    HssfSegmentSummary mkSeg({
+      bool crcValid = true,
+      bool cleanlyClosed = false,
+      bool truncated = false,
+      String? closeReason,
+    }) =>
+        HssfSegmentSummary(
+          fileName: 'b00120_000.hssf',
+          filePath: '/tmp/b00120_000.hssf',
+          bootId: 120,
+          fileSeq: 0,
+          byteSize: 2048,
+          deviceId: 'DEV',
+          fwVer: '3fb9f5*',
+          tzOffsetMins: 0,
+          headerCrc32: 0x12345678,
+          dataOffset: 560,
+          rawHeaderText: '',
+          recordCount: 10,
+          verifiedCheckpoints: 1,
+          crcValid: crcValid,
+          cleanlyClosed: cleanlyClosed,
+          truncated: truncated,
+          closeReason: closeReason,
+        );
+
+    test('labels newest open or CHKPT segment as ACTIVE, terminal as SEALED', () {
+      expect(
+        classifyHssfSegmentState(mkSeg(), isNewest: true).badge,
+        'ACTIVE',
+      );
+      final chk = classifyHssfSegmentState(
+        mkSeg(cleanlyClosed: true, closeReason: 'CHKPT'),
+        isNewest: true,
+      );
+      expect(chk.state, HssfSegmentDisplayState.active);
+      expect(chk.badge, 'ACTIVE');
+      expect(chk.detailLabel, 'Active (checkpointed)');
+
+      final rot = classifyHssfSegmentState(
+        mkSeg(cleanlyClosed: true, closeReason: 'ROTATE'),
+        isNewest: true,
+      );
+      expect(rot.state, HssfSegmentDisplayState.sealed);
+      expect(rot.badge, 'SEALED (ROTATE)');
+    });
+
+    test('labels older segments as SEALED or UNSEALED, never ACTIVE', () {
+      final oldOpen = classifyHssfSegmentState(mkSeg(), isNewest: false);
+      expect(oldOpen.state, HssfSegmentDisplayState.unsealed);
+      expect(oldOpen.badge, 'UNSEALED');
+
+      final oldChk = classifyHssfSegmentState(
+        mkSeg(cleanlyClosed: true, closeReason: 'CHKPT'),
+        isNewest: false,
+      );
+      expect(oldChk.state, HssfSegmentDisplayState.sealed);
+      expect(oldChk.badge, 'SEALED');
+
+      final oldMig = classifyHssfSegmentState(
+        mkSeg(cleanlyClosed: true, closeReason: 'MIGRATE'),
+        isNewest: false,
+      );
+      expect(oldMig.badge, 'SEALED');
+
+      final oldShip = classifyHssfSegmentState(
+        mkSeg(cleanlyClosed: true, closeReason: 'SHIPOFF'),
+        isNewest: false,
+      );
+      expect(oldShip.badge, 'SEALED (SHIPOFF)');
+
+      final badCrc = classifyHssfSegmentState(
+        mkSeg(crcValid: false),
+        isNewest: false,
+      );
+      expect(badCrc.state, HssfSegmentDisplayState.crcError);
+      expect(badCrc.badge, 'CRC ERR');
+    });
+  });
 }

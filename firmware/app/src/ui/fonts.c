@@ -175,78 +175,78 @@ void ui_draw_clock_hhmm(uint16_t y, uint8_t hour, uint8_t min, uint8_t fg)
 }
 
 /*
- * Medium-Large 24x40 px Blocky Numerals (matching Full-Face-2 aesthetic, 4 px slits)
- * Vertical slabs: 11 + 4 + 10 + 4 + 11 = 40 px; Horizontal: 10 + 4 + 10 = 24 px.
+ * Large 30x50 px Blocky Numerals (matching Full-Face-2 aesthetic, 6 px slits)
+ * Vertical slabs: 13 + 6 + 12 + 6 + 13 = 50 px; Horizontal: 12 + 6 + 12 = 30 px.
  */
-static void draw_block_digit_24x40(uint16_t x, uint16_t y, uint8_t digit, uint8_t fg)
+static void draw_block_digit_30x50(uint16_t x, uint16_t y, uint8_t digit, uint8_t fg)
 {
 	switch (digit % 10U) {
 	case 0U:
-		lpm_fb_fill_rect(x, y, 24U, 11U, fg);
-		lpm_fb_fill_rect(x, (uint16_t)(y + 11U), 10U, 18U, fg);
-		lpm_fb_fill_rect((uint16_t)(x + 14U), (uint16_t)(y + 11U), 10U, 18U, fg);
-		lpm_fb_fill_rect(x, (uint16_t)(y + 29U), 24U, 11U, fg);
+		lpm_fb_fill_rect(x, y, 30U, 13U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 13U), 12U, 24U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 18U), (uint16_t)(y + 13U), 12U, 24U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 37U), 30U, 13U, fg);
 		break;
 	case 1U:
-		lpm_fb_fill_rect(x, y, 17U, 11U, fg);
-		lpm_fb_fill_rect((uint16_t)(x + 7U), (uint16_t)(y + 11U), 10U, 18U, fg);
-		lpm_fb_fill_rect(x, (uint16_t)(y + 29U), 24U, 11U, fg);
+		lpm_fb_fill_rect(x, y, 21U, 13U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 9U), (uint16_t)(y + 13U), 12U, 24U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 37U), 30U, 13U, fg);
 		break;
 	case 2U:
-		lpm_fb_fill_rect(x, y, 24U, 11U, fg);
-		lpm_fb_fill_rect((uint16_t)(x + 17U), (uint16_t)(y + 11U), 7U, 4U, fg);
-		lpm_fb_fill_rect(x, (uint16_t)(y + 15U), 24U, 10U, fg);
-		lpm_fb_fill_rect(x, (uint16_t)(y + 25U), 7U, 4U, fg);
-		lpm_fb_fill_rect(x, (uint16_t)(y + 29U), 24U, 11U, fg);
+		lpm_fb_fill_rect(x, y, 30U, 13U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 21U), (uint16_t)(y + 13U), 9U, 6U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 19U), 30U, 12U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 31U), 9U, 6U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 37U), 30U, 13U, fg);
 		break;
 	case 3U:
-		lpm_fb_fill_rect(x, y, 24U, 11U, fg);
-		lpm_fb_fill_rect((uint16_t)(x + 17U), (uint16_t)(y + 11U), 7U, 4U, fg);
-		lpm_fb_fill_rect(x, (uint16_t)(y + 15U), 24U, 10U, fg);
-		lpm_fb_fill_rect((uint16_t)(x + 17U), (uint16_t)(y + 25U), 7U, 4U, fg);
-		lpm_fb_fill_rect(x, (uint16_t)(y + 29U), 24U, 11U, fg);
+		lpm_fb_fill_rect(x, y, 30U, 13U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 21U), (uint16_t)(y + 13U), 9U, 6U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 19U), 30U, 12U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 21U), (uint16_t)(y + 31U), 9U, 6U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 37U), 30U, 13U, fg);
 		break;
 	case 4U:
-		lpm_fb_fill_rect(x, y, 10U, 15U, fg);
-		lpm_fb_fill_rect((uint16_t)(x + 14U), y, 10U, 15U, fg);
-		lpm_fb_fill_rect(x, (uint16_t)(y + 15U), 24U, 10U, fg);
-		lpm_fb_fill_rect((uint16_t)(x + 14U), (uint16_t)(y + 25U), 10U, 15U, fg);
+		lpm_fb_fill_rect(x, y, 12U, 19U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 18U), y, 12U, 19U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 19U), 30U, 12U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 18U), (uint16_t)(y + 31U), 12U, 19U, fg);
 		break;
 	case 5U:
-		lpm_fb_fill_rect(x, y, 24U, 11U, fg);
-		lpm_fb_fill_rect(x, (uint16_t)(y + 11U), 7U, 4U, fg);
-		lpm_fb_fill_rect(x, (uint16_t)(y + 15U), 24U, 10U, fg);
-		lpm_fb_fill_rect((uint16_t)(x + 17U), (uint16_t)(y + 25U), 7U, 4U, fg);
-		lpm_fb_fill_rect(x, (uint16_t)(y + 29U), 24U, 11U, fg);
+		lpm_fb_fill_rect(x, y, 30U, 13U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 13U), 9U, 6U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 19U), 30U, 12U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 21U), (uint16_t)(y + 31U), 9U, 6U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 37U), 30U, 13U, fg);
 		break;
 	case 6U:
-		lpm_fb_fill_rect(x, y, 24U, 11U, fg);
-		lpm_fb_fill_rect(x, (uint16_t)(y + 11U), 7U, 4U, fg);
-		lpm_fb_fill_rect(x, (uint16_t)(y + 15U), 24U, 10U, fg);
-		lpm_fb_fill_rect(x, (uint16_t)(y + 25U), 7U, 4U, fg);
-		lpm_fb_fill_rect((uint16_t)(x + 17U), (uint16_t)(y + 25U), 7U, 4U, fg);
-		lpm_fb_fill_rect(x, (uint16_t)(y + 29U), 24U, 11U, fg);
+		lpm_fb_fill_rect(x, y, 30U, 13U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 13U), 9U, 6U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 19U), 30U, 12U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 31U), 9U, 6U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 21U), (uint16_t)(y + 31U), 9U, 6U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 37U), 30U, 13U, fg);
 		break;
 	case 7U:
-		lpm_fb_fill_rect(x, y, 24U, 11U, fg);
-		lpm_fb_fill_rect((uint16_t)(x + 14U), (uint16_t)(y + 11U), 10U, 29U, fg);
+		lpm_fb_fill_rect(x, y, 30U, 13U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 18U), (uint16_t)(y + 13U), 12U, 37U, fg);
 		break;
 	case 8U:
-		lpm_fb_fill_rect(x, y, 24U, 11U, fg);
-		lpm_fb_fill_rect(x, (uint16_t)(y + 11U), 7U, 4U, fg);
-		lpm_fb_fill_rect((uint16_t)(x + 17U), (uint16_t)(y + 11U), 7U, 4U, fg);
-		lpm_fb_fill_rect(x, (uint16_t)(y + 15U), 24U, 10U, fg);
-		lpm_fb_fill_rect(x, (uint16_t)(y + 25U), 7U, 4U, fg);
-		lpm_fb_fill_rect((uint16_t)(x + 17U), (uint16_t)(y + 25U), 7U, 4U, fg);
-		lpm_fb_fill_rect(x, (uint16_t)(y + 29U), 24U, 11U, fg);
+		lpm_fb_fill_rect(x, y, 30U, 13U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 13U), 9U, 6U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 21U), (uint16_t)(y + 13U), 9U, 6U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 19U), 30U, 12U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 31U), 9U, 6U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 21U), (uint16_t)(y + 31U), 9U, 6U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 37U), 30U, 13U, fg);
 		break;
 	case 9U:
-		lpm_fb_fill_rect(x, y, 24U, 11U, fg);
-		lpm_fb_fill_rect(x, (uint16_t)(y + 11U), 7U, 4U, fg);
-		lpm_fb_fill_rect((uint16_t)(x + 17U), (uint16_t)(y + 11U), 7U, 4U, fg);
-		lpm_fb_fill_rect(x, (uint16_t)(y + 15U), 24U, 10U, fg);
-		lpm_fb_fill_rect((uint16_t)(x + 17U), (uint16_t)(y + 25U), 7U, 4U, fg);
-		lpm_fb_fill_rect(x, (uint16_t)(y + 29U), 24U, 11U, fg);
+		lpm_fb_fill_rect(x, y, 30U, 13U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 13U), 9U, 6U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 21U), (uint16_t)(y + 13U), 9U, 6U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 19U), 30U, 12U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 21U), (uint16_t)(y + 31U), 9U, 6U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 37U), 30U, 13U, fg);
 		break;
 	}
 }
@@ -254,12 +254,12 @@ static void draw_block_digit_24x40(uint16_t x, uint16_t y, uint8_t digit, uint8_
 static uint16_t big_num_char_width(char ch)
 {
 	if (ch == ':') {
-		return 5U;
+		return 6U;
 	}
 	if (ch == ' ') {
-		return 10U;
+		return 12U;
 	}
-	return 24U;
+	return 30U;
 }
 
 uint16_t ui_big_num_width(const char *str)
@@ -290,12 +290,12 @@ void ui_draw_big_num(uint16_t x, uint16_t y, const char *str, uint8_t fg)
 		char ch = *str++;
 
 		if (ch >= '0' && ch <= '9') {
-			draw_block_digit_24x40(cx, y, (uint8_t)(ch - '0'), fg);
+			draw_block_digit_30x50(cx, y, (uint8_t)(ch - '0'), fg);
 		} else if (ch == '-') {
-			lpm_fb_fill_rect((uint16_t)(cx + 2U), (uint16_t)(y + 16U), 20U, 8U, fg);
+			lpm_fb_fill_rect((uint16_t)(cx + 3U), (uint16_t)(y + 20U), 24U, 10U, fg);
 		} else if (ch == ':') {
-			lpm_fb_fill_rect(cx, (uint16_t)(y + 10U), 5U, 6U, fg);
-			lpm_fb_fill_rect(cx, (uint16_t)(y + 24U), 5U, 6U, fg);
+			lpm_fb_fill_rect(cx, (uint16_t)(y + 12U), 6U, 7U, fg);
+			lpm_fb_fill_rect(cx, (uint16_t)(y + 31U), 6U, 7U, fg);
 		}
 		cx = (uint16_t)(cx + big_num_char_width(ch) + 4U);
 	}

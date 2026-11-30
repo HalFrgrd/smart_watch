@@ -422,7 +422,7 @@ static void sports_on_render(enum watch_power_state pwr_state)
 	/* 1. Top Status Bar (`y = 0..23`) with live BPM-flashing heart when connected */
 	ui_draw_status_bar(&sp_ble, &sp_pwr);
 
-	/* 2. Session State Badge (left, PAUSED only) & Top-Right Action Pill (`y = 26..40`) */
+	/* 2. Top-Right Action Pill (`y = 26..40`) */
 	if (overlay_mode == SPORTS_OVERLAY_NONE) {
 		const char *act_lbl = "START";
 		uint8_t act_fill = LPM_GREEN;
@@ -431,12 +431,6 @@ static void sports_on_render(enum watch_power_state pwr_state)
 			act_lbl = "PAUSE";
 			act_fill = LPM_YELLOW;
 		} else if (sess.state == SPORTS_SESSION_PAUSED) {
-			const char *st_lbl = "PAUSED";
-			uint16_t st_w = (uint16_t)(ui_text_width(st_lbl, 1U) + 10U);
-
-			gfx_fill_chamfer_box(8U, 26U, st_w, 14U, LPM_YELLOW, LPM_BLACK);
-			ui_draw_text(13U, 30U, st_lbl, LPM_BLACK, LPM_YELLOW, 1U);
-
 			act_lbl = "CONT";
 			act_fill = LPM_GREEN;
 		}
@@ -448,7 +442,7 @@ static void sports_on_render(enum watch_power_state pwr_state)
 		ui_draw_text((uint16_t)(act_x + 5U), 30U, act_lbl, LPM_BLACK, act_fill, 1U);
 	}
 
-	/* 3. Hero Heart Rate (`y = 44..84`): 40 px blocky numerals + Heart & BPM unit */
+	/* 3. Hero Heart Rate (`y = 31..81`): 50 px blocky numerals + Heart & BPM under action pill */
 	bool hr_valid = (sp_hr.state == WATCH_HR_STATE_CONNECTED && sp_hr.bpm > 0U);
 	char bpm_str[8];
 
@@ -459,20 +453,25 @@ static void sports_on_render(enum watch_power_state pwr_state)
 	}
 
 	uint16_t num_w = ui_big_num_width(bpm_str);
-	uint16_t unit_w = ui_text_width("BPM", 1U); /* 17 px */
-	uint16_t gap = 8U;
+	uint16_t unit_w = ui_text_width_compact2x("BPM"); /* 32 px */
+	uint16_t gap = 14U;
 	uint16_t total_hr_w = (uint16_t)(num_w + gap + unit_w);
 	uint16_t hr_x0 = (total_hr_w < LPM_WIDTH)
 		? (uint16_t)((LPM_WIDTH - total_hr_w) / 2U)
 		: 8U;
 
-	ui_draw_big_num(hr_x0, 44U, bpm_str, hr_valid ? LPM_BLACK : LPM_RED);
+	/* Keep digits cleanly clear of the top-right action pill (`x = 129..167, y = 26..39`) */
+	if ((uint16_t)(hr_x0 + num_w) > 120U) {
+		hr_x0 = (num_w < 120U) ? (uint16_t)(120U - num_w) : 8U;
+	}
+
+	ui_draw_big_num(hr_x0, 31U, bpm_str, hr_valid ? LPM_BLACK : LPM_RED);
 
 	uint16_t unit_x = (uint16_t)(hr_x0 + num_w + gap);
 	bool beat_solid = hr_valid ? hr_mgr_get_heart_flash_phase(NULL) : false;
 
-	draw_sports_heart_icon((uint16_t)(unit_x + 3U), 51U, beat_solid);
-	ui_draw_text(unit_x, 68U, "BPM", LPM_RED, LPM_WHITE, 1U);
+	draw_sports_heart_icon((uint16_t)(unit_x + (unit_w - 11U) / 2U), 50U, beat_solid);
+	ui_draw_text_compact2x(unit_x, 67U, "BPM", LPM_RED, LPM_WHITE);
 
 	/* 4. Hero Active Duration (`y = 88..126`): label + bold scale=3 MM:SS / H:MM:SS */
 	gfx_fill_rect(8U, 88U, 160U, 1U, LPM_BLACK);

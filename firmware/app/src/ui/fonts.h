@@ -27,7 +27,7 @@ void ui_draw_text_compact2x(uint16_t x, uint16_t y, const char *str,
 /* Draws ultra-crisp 164x56 px blocky Full-Face-2 style `HH:MM` centered horizontally at `y` */
 void ui_draw_clock_hhmm(uint16_t y, uint8_t hour, uint8_t min, uint8_t fg);
 
-/* Medium-large 24x40 px blocky numerals ('0'..'9', '-', ':') for Sports HR readout */
+/* Large 30x50 px blocky numerals ('0'..'9', '-', ':') for Sports HR readout */
 uint16_t ui_big_num_width(const char *str);
 void ui_draw_big_num(uint16_t x, uint16_t y, const char *str, uint8_t fg);
 

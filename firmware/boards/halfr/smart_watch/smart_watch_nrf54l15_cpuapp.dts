@@ -190,7 +190,7 @@
 /* HJ-N54_SIP-L15 integrates both 32.768 kHz LFXO and 32 MHz HFXO using nRF54L internal caps */
 &lfxo {
 	load-capacitors = "internal";
-	load-capacitance-femtofarad = <18000>;
+	load-capacitance-femtofarad = <17000>;
 	status = "okay";
 };
 

@@ -42,7 +42,8 @@
 #define MIN_60FPS_PERIOD_US  16667U
 #define MIN_30FPS_PERIOD_US  33333U
 #define MIN_24FPS_PERIOD_US  41667U
-#define CHG_ANIM_PERIOD_MS   75U
+#define CHG_ANIM_PERIOD_MS   333U
+#define CHG_ANIM_STEPS       6U
 
 ZBUS_MSG_SUBSCRIBER_DEFINE(ui_evt_sub);
 
@@ -71,6 +72,7 @@ static bool last_weather_anim_on;
 static bool last_settings_anim_on;
 static bool last_hr_connected;
 static bool last_hr_heart_on;
+static uint8_t last_chg_step;
 static int64_t last_vcom_flip_ms;
 static uint32_t last_render_cyc;
 
@@ -366,13 +368,6 @@ static uint32_t current_anim_period_us(void)
 		}
 	}
 
-	if (smf_obj.charging) {
-		uint32_t chg_us = CHG_ANIM_PERIOD_MS * 1000U;
-
-		if (period_us == 0U || chg_us < period_us) {
-			period_us = chg_us;
-		}
-	}
 	return period_us;
 }
 
@@ -421,6 +416,8 @@ static void render_and_flush_now(void)
 	ui_draw_backlight_time_popup();
 
 	int64_t now_ms = k_uptime_get();
+
+	last_chg_step = (uint8_t)((now_ms / (int64_t)CHG_ANIM_PERIOD_MS) % CHG_ANIM_STEPS);
 	bool flip_vcom = false;
 
 	if ((now_ms - last_vcom_flip_ms) >= 250) {
@@ -445,8 +442,13 @@ static k_timeout_t compute_event_sleep_timeout(void)
 
 	uint32_t anim_us = current_anim_period_us();
 	uint32_t hr_toggle_ms = 0U;
+	uint32_t chg_rem_ms = 0U;
 
 	(void)hr_mgr_get_heart_flash_phase(&hr_toggle_ms);
+	if (smf_obj.charging) {
+		chg_rem_ms = CHG_ANIM_PERIOD_MS -
+			     (uint32_t)(k_uptime_get() % (int64_t)CHG_ANIM_PERIOD_MS) + 2U;
+	}
 
 	if (anim_us > 0U) {
 		uint32_t elapsed_us = k_cyc_to_us_floor32(k_cycle_get_32() - last_render_cyc);
@@ -459,6 +461,13 @@ static k_timeout_t compute_event_sleep_timeout(void)
 				rem_us = hr_us;
 			}
 		}
+		if (chg_rem_ms > 0U) {
+			uint32_t chg_us = chg_rem_ms * 1000U;
+
+			if (chg_us < rem_us) {
+				rem_us = chg_us;
+			}
+		}
 		return (rem_us == 0U) ? K_NO_WAIT : K_USEC(rem_us);
 	}
 
@@ -467,6 +476,10 @@ static k_timeout_t compute_event_sleep_timeout(void)
 
 	if (hr_toggle_ms > 0U) {
 		min_wait_ms = hr_toggle_ms + 3U;
+		has_limit = true;
+	}
+	if (chg_rem_ms > 0U && chg_rem_ms < min_wait_ms) {
+		min_wait_ms = chg_rem_ms;
 		has_limit = true;
 	}
 	uint32_t notif_rem = notif_popup_remaining_ms();
@@ -549,6 +562,7 @@ static void ui_app_thread_entry(void *p1, void *p2, void *p3)
 		hr_mgr_get_snapshot(&hr_now);
 		bool hr_conn_now = (hr_now.state == WATCH_HR_STATE_CONNECTED);
 		bool hr_heart_now = hr_mgr_get_heart_flash_phase(NULL);
+		uint8_t chg_step_now = (uint8_t)((k_uptime_get() / (int64_t)CHG_ANIM_PERIOD_MS) % CHG_ANIM_STEPS);
 
 		if (notif_popup_is_active() != last_notif_on ||
 		    notif_popup_take_dirty() ||
@@ -557,7 +571,8 @@ static void ui_app_thread_entry(void *p1, void *p2, void *p3)
 		    weather_app_needs_anim() != last_weather_anim_on ||
 		    settings_app_needs_anim() != last_settings_anim_on ||
 		    hr_conn_now != last_hr_connected ||
-		    hr_heart_now != last_hr_heart_on) {
+		    hr_heart_now != last_hr_heart_on ||
+		    (smf_obj.charging && chg_step_now != last_chg_step)) {
 			needs_redraw = true;
 		}
 

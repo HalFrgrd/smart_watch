@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../services/hssf_store.dart';
 import '../theme/app_theme.dart';
+import 'telemetry_series_chart_card.dart';
 
 /// Minimum valid wall-clock UTC epoch (ms) for HSSF samples (~Nov 2023).
 const int kMinValidHssfUtcMs = 1700000000000;
@@ -455,7 +456,11 @@ class HeartRateChartCard extends StatelessWidget {
       minX = firstMs - 30000.0;
       maxX = firstMs + 30000.0;
     }
-    final xInterval = _pickCleanTimeIntervalMs(maxX - minX);
+    final xInterval = pickCleanTimeIntervalMs(
+      maxX - minX,
+      allowSubMinute: true,
+      maxTicks: 5.5,
+    );
 
     final rawMin = series.minBpm.toDouble();
     final rawMax = series.maxBpm.toDouble();
@@ -463,7 +468,7 @@ class HeartRateChartCard extends StatelessWidget {
     final minY = math.max(0.0, rawMin - ySpan * 0.15);
     final maxY = rawMax + ySpan * 0.28;
     final yRange = maxY - minY;
-    final yInterval = _pickCleanBpmInterval(yRange);
+    final yInterval = pickCleanYInterval(yRange, minStep: 5.0);
 
     final bool multiSessionView =
         activeSession == null && windowSessions.length > 1;
@@ -945,43 +950,5 @@ class HeartRateChartCard extends StatelessWidget {
         : DateFormat('dd MMM').format(s.startTime);
     final durStr = formatHrDuration(s.activeDuration, compact: true);
     return '#${s.sessionId} · $timeStr ($durStr)';
-  }
-
-  double _pickCleanTimeIntervalMs(double spanMs) {
-    const stepsSec = <int>[
-      5,
-      10,
-      15,
-      30,
-      60,
-      120,
-      300,
-      600,
-      900,
-      1800,
-      3600,
-      7200,
-      14400,
-      21600,
-      43200,
-      86400,
-    ];
-    final spanSec = spanMs / 1000.0;
-    for (final step in stepsSec) {
-      if ((spanSec / step) <= 5.5) {
-        return step * 1000.0;
-      }
-    }
-    return 86400 * 1000.0;
-  }
-
-  double _pickCleanBpmInterval(double yRange) {
-    const steps = <double>[5.0, 10.0, 20.0, 25.0, 50.0, 100.0];
-    for (final s in steps) {
-      if ((yRange / s) <= 5.0) {
-        return s;
-      }
-    }
-    return 50.0;
   }
 }

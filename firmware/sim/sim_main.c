@@ -258,10 +258,22 @@ static int run_headless_snap(const char *out_dir)
 				printf("[SIM] Saved %s\n", path);
 			}
 
-			/* Pause session -> Pause popup (Continue / Save / Discard) */
+			/* Short-press SW_1 -> clean PAUSED dashboard (CONT top-right, no popup) */
 			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			if (sports_mgr_get_state() != SPORTS_SESSION_PAUSED) {
+				fprintf(stderr, "[SIM][ERR] Expected PAUSED after SW_1 short press\n");
+				return 1;
+			}
 			cur_app->on_render(current_pwr_state());
 			snprintf(path, sizeof(path), "%s/03_sports_paused.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
+				printf("[SIM] Saved %s\n", path);
+			}
+
+			/* Long-hold SW_1 -> PAUSED menu popup (CLOSE / SAVE / DISCARD) */
+			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_LONG_PRESS);
+			cur_app->on_render(current_pwr_state());
+			snprintf(path, sizeof(path), "%s/03_sports_menu.bmp", out_dir);
 			if (sim_fb_save_bmp(path, 3, false) == 0) {
 				printf("[SIM] Saved %s\n", path);
 			}
@@ -276,11 +288,39 @@ static int run_headless_snap(const char *out_dir)
 				printf("[SIM] Saved %s\n", path);
 			}
 
-			/* Verify SW_4 closes Discard popup back to Pause popup (does not switch screen) */
+			/* Verify SW_4 closes Discard -> Pause menu -> paused dashboard (stays on Sports) */
+			size_t sports_idx = cur_app_idx;
+
 			dispatch_button(WATCH_BTN_SW4_BOTTOM_RIGHT, WATCH_INPUT_SHORT_PRESS);
-			/* Select SAVE (cursor was on DISCARD, up 1 -> SAVE) to cleanly end session */
-			dispatch_button(WATCH_BTN_SW2_TOP_LEFT, WATCH_INPUT_SHORT_PRESS);
+			dispatch_button(WATCH_BTN_SW4_BOTTOM_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			if (cur_app_idx != sports_idx ||
+			    sports_mgr_get_state() != SPORTS_SESSION_PAUSED) {
+				fprintf(stderr, "[SIM][ERR] SW_4 popup close failed\n");
+				return 1;
+			}
+
+			/* Verify SW_1 short press resumes (CONT), then SW_1 long press auto-pauses & opens menu */
 			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			if (sports_mgr_get_state() != SPORTS_SESSION_RUNNING) {
+				fprintf(stderr, "[SIM][ERR] SW_1 short press did not resume\n");
+				return 1;
+			}
+			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_LONG_PRESS);
+			/* Verify CLOSE closes popup while keeping session PAUSED */
+			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			if (sports_mgr_get_state() != SPORTS_SESSION_PAUSED) {
+				fprintf(stderr, "[SIM][ERR] CLOSE should keep session PAUSED\n");
+				return 1;
+			}
+
+			/* Re-open PAUSED menu, move down 1 -> SAVE, confirm to cleanly end session */
+			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_LONG_PRESS);
+			dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
+			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			if (sports_mgr_get_state() != SPORTS_SESSION_IDLE) {
+				fprintf(stderr, "[SIM][ERR] SAVE did not end session\n");
+				return 1;
+			}
 			sim_mocks_hr_force_disconnect();
 		}
 

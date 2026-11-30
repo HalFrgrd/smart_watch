@@ -92,7 +92,6 @@ void gfx_draw_battery_icon(uint16_t x, uint16_t y, int soc_pct, bool charging)
 		uint32_t step = (uint32_t)((k_uptime_get() / 333LL) % 6U);
 
 		fill_w = chg_widths[step];
-		bar_color = LPM_CYAN;
 	} else {
 		fill_w = (uint16_t)((soc_pct * (int)inner_w + 50) / 100);
 		if (soc_pct > 0 && fill_w == 0U) {

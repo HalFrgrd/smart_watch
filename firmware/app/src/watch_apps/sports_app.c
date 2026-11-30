@@ -11,11 +11,12 @@
  *   - Time of Day (HH:MM) & HR Sensor Battery %
  *
  * Controls:
- *   - SW_1 (Top-Right)    : Start / Pause / Confirm popup option
- *   - SW_2 (Top-Left)     : Move up in popups (Hold 600ms -> global 5s backlight)
- *   - SW_3 (Bottom-Left)  : Move down in popups
- *   - SW_4 (Bottom-Right) : Closes Discard popup if open; otherwise cycles to next screen
- *                           (including from Pause popup, keeping session paused)
+ *   - SW_1 (Top-Right) short : Start / Pause / Continue (on dashboard), or Confirm popup item
+ *   - SW_1 (Top-Right) hold  : Pause (if running) & open PAUSED menu (CLOSE / SAVE / DISCARD)
+ *   - SW_2 (Top-Left)        : Move up in popups (Hold 600ms -> global 5s backlight)
+ *   - SW_3 (Bottom-Left)     : Move down in popups
+ *   - SW_4 (Bottom-Right)    : Closes active popup (DISCARD? -> PAUSED menu -> dashboard);
+ *                              otherwise cycles to next screen
  */
 
 #include "app_mgr/watch_app.h"
@@ -41,10 +42,10 @@ enum sports_overlay_mode {
 };
 
 enum sports_pause_option {
-	PAUSE_OPT_CONTINUE = 0,
-	PAUSE_OPT_SAVE     = 1,
-	PAUSE_OPT_DISCARD  = 2,
-	PAUSE_OPT_COUNT    = 3,
+	PAUSE_OPT_CLOSE   = 0,
+	PAUSE_OPT_SAVE    = 1,
+	PAUSE_OPT_DISCARD = 2,
+	PAUSE_OPT_COUNT   = 3,
 };
 
 static struct watch_ble_msg sp_ble;
@@ -71,23 +72,14 @@ static void sports_refresh_snapshots(void)
 static void sports_on_enter(void)
 {
 	sports_refresh_snapshots();
-	enum sports_session_state st = sports_mgr_get_state();
-
-	if (st == SPORTS_SESSION_PAUSED) {
-		overlay_mode = SPORTS_OVERLAY_PAUSE;
-		pause_cursor = (uint8_t)PAUSE_OPT_CONTINUE;
-	} else {
-		overlay_mode = SPORTS_OVERLAY_NONE;
-	}
+	/* Always land on the clean dashboard (even when paused -> shows CONT pill) */
+	overlay_mode = SPORTS_OVERLAY_NONE;
 	power_mgr_request_immediate_publish();
 }
 
 static void sports_on_exit(void)
 {
-	/* Close any Discard prompt if exiting via external request, keep session state intact */
-	if (overlay_mode == SPORTS_OVERLAY_DISCARD) {
-		overlay_mode = SPORTS_OVERLAY_PAUSE;
-	}
+	overlay_mode = SPORTS_OVERLAY_NONE;
 }
 
 static bool sports_on_event(const struct watch_app_event *evt)
@@ -112,8 +104,35 @@ static bool sports_on_event(const struct watch_app_event *evt)
 
 static bool sports_on_input(const struct watch_input_msg *input)
 {
-	if (input == NULL || input->type != WATCH_INPUT_SHORT_PRESS) {
+	if (input == NULL) {
+		return false;
+	}
+
+	/* Long-hold SW_1 (Top-Right, 600 ms): pause if running & open PAUSED menu */
+	if (input->type == WATCH_INPUT_LONG_PRESS) {
+		if (input->button == WATCH_BTN_SW1_TOP_RIGHT &&
+		    overlay_mode == SPORTS_OVERLAY_NONE) {
+			enum sports_session_state st = sports_mgr_get_state();
+
+			if (st == SPORTS_SESSION_RUNNING) {
+				sports_mgr_pause();
+				pause_cursor = (uint8_t)PAUSE_OPT_CLOSE;
+				overlay_mode = SPORTS_OVERLAY_PAUSE;
+				feedback_mgr_click();
+				return true;
+			}
+			if (st == SPORTS_SESSION_PAUSED) {
+				pause_cursor = (uint8_t)PAUSE_OPT_CLOSE;
+				overlay_mode = SPORTS_OVERLAY_PAUSE;
+				feedback_mgr_click();
+				return true;
+			}
+		}
 		return false; /* Preserve global SW_2 long-hold 5s backlight */
+	}
+
+	if (input->type != WATCH_INPUT_SHORT_PRESS) {
+		return false; /* Ignore REPEAT so holding SW_1 never double-triggers */
 	}
 
 	/* 1. Discard Confirmation Popup (`YES` / `NO`) */
@@ -136,7 +155,7 @@ static bool sports_on_input(const struct watch_input_msg *input)
 			return true;
 		}
 		if (input->button == WATCH_BTN_SW4_BOTTOM_RIGHT) {
-			/* Bottom-right on discard confirmation closes the discard popup */
+			/* Bottom-right on discard confirmation closes back to PAUSED menu */
 			feedback_mgr_click();
 			overlay_mode = SPORTS_OVERLAY_PAUSE;
 			return true;
@@ -144,7 +163,7 @@ static bool sports_on_input(const struct watch_input_msg *input)
 		return true;
 	}
 
-	/* 2. Pause Menu Popup (`CONTINUE` / `SAVE` / `DISCARD`) */
+	/* 2. Pause Menu Popup (`CLOSE` / `SAVE` / `DISCARD`) */
 	if (overlay_mode == SPORTS_OVERLAY_PAUSE) {
 		if (input->button == WATCH_BTN_SW2_TOP_LEFT) {
 			feedback_mgr_click();
@@ -160,10 +179,10 @@ static bool sports_on_input(const struct watch_input_msg *input)
 		}
 		if (input->button == WATCH_BTN_SW1_TOP_RIGHT) {
 			switch ((enum sports_pause_option)pause_cursor) {
-			case PAUSE_OPT_CONTINUE:
-				sports_mgr_resume();
+			case PAUSE_OPT_CLOSE:
+				/* Just close popup (session stays paused; press SW_1 CONT to resume) */
 				overlay_mode = SPORTS_OVERLAY_NONE;
-				feedback_mgr_chirp();
+				feedback_mgr_click();
 				break;
 			case PAUSE_OPT_SAVE:
 				sports_mgr_end_save();
@@ -180,8 +199,10 @@ static bool sports_on_input(const struct watch_input_msg *input)
 			return true;
 		}
 		if (input->button == WATCH_BTN_SW4_BOTTOM_RIGHT) {
-			/* Bottom-right on pause popup leaves to next screen (session stays paused) */
-			return false;
+			/* Bottom-right closes the PAUSED popup back to the paused dashboard */
+			feedback_mgr_click();
+			overlay_mode = SPORTS_OVERLAY_NONE;
+			return true;
 		}
 		return true;
 	}
@@ -195,13 +216,10 @@ static bool sports_on_input(const struct watch_input_msg *input)
 			feedback_mgr_chirp();
 		} else if (st == SPORTS_SESSION_RUNNING) {
 			sports_mgr_pause();
-			pause_cursor = (uint8_t)PAUSE_OPT_CONTINUE;
-			overlay_mode = SPORTS_OVERLAY_PAUSE;
 			feedback_mgr_click();
 		} else {
-			pause_cursor = (uint8_t)PAUSE_OPT_CONTINUE;
-			overlay_mode = SPORTS_OVERLAY_PAUSE;
-			feedback_mgr_click();
+			sports_mgr_resume();
+			feedback_mgr_chirp();
 		}
 		return true;
 	}
@@ -309,7 +327,7 @@ static void render_pause_popup(uint32_t elapsed_sec)
 		     hdr, LPM_YELLOW, LPM_BLACK, 1U);
 
 	static const char *const opts[PAUSE_OPT_COUNT] = {
-		"CONTINUE",
+		"CLOSE",
 		"SAVE",
 		"DISCARD",
 	};
@@ -404,32 +422,24 @@ static void sports_on_render(enum watch_power_state pwr_state)
 	/* 1. Top Status Bar (`y = 0..23`) with live BPM-flashing heart when connected */
 	ui_draw_status_bar(&sp_ble, &sp_pwr);
 
-	/* 2. Session State Badge (left) & Top-Right Action Pill (right) (`y = 26..40`) */
+	/* 2. Session State Badge (left, PAUSED only) & Top-Right Action Pill (`y = 26..40`) */
 	if (overlay_mode == SPORTS_OVERLAY_NONE) {
-		const char *st_lbl = "SPORTS";
-		uint8_t st_fill = LPM_WHITE;
-		uint8_t st_fg = LPM_BLACK;
 		const char *act_lbl = "START";
 		uint8_t act_fill = LPM_GREEN;
 
 		if (sess.state == SPORTS_SESSION_RUNNING) {
-			st_lbl = "REC";
-			st_fill = LPM_RED;
-			st_fg = LPM_WHITE;
 			act_lbl = "PAUSE";
 			act_fill = LPM_YELLOW;
 		} else if (sess.state == SPORTS_SESSION_PAUSED) {
-			st_lbl = "PAUSED";
-			st_fill = LPM_YELLOW;
-			st_fg = LPM_BLACK;
-			act_lbl = "RESUME";
+			const char *st_lbl = "PAUSED";
+			uint16_t st_w = (uint16_t)(ui_text_width(st_lbl, 1U) + 10U);
+
+			gfx_fill_chamfer_box(8U, 26U, st_w, 14U, LPM_YELLOW, LPM_BLACK);
+			ui_draw_text(13U, 30U, st_lbl, LPM_BLACK, LPM_YELLOW, 1U);
+
+			act_lbl = "CONT";
 			act_fill = LPM_GREEN;
 		}
-
-		uint16_t st_w = (uint16_t)(ui_text_width(st_lbl, 1U) + 10U);
-
-		gfx_fill_chamfer_box(8U, 26U, st_w, 14U, st_fill, LPM_BLACK);
-		ui_draw_text(13U, 30U, st_lbl, st_fg, st_fill, 1U);
 
 		uint16_t act_w = (uint16_t)(ui_text_width(act_lbl, 1U) + 10U);
 		uint16_t act_x = (uint16_t)(168U - act_w);

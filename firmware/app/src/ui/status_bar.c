@@ -10,6 +10,7 @@
 #include "ui/fonts.h"
 #include "managers/feedback_mgr.h"
 #include "managers/hr_mgr.h"
+#include "managers/sports_mgr.h"
 #include "managers/time_mgr.h"
 
 #include <math.h>
@@ -104,6 +105,40 @@ static void draw_hr_heart_icon(uint16_t x, uint16_t y, bool solid_beat)
 	}
 }
 
+static void draw_rec_heart_icon(uint16_t x, uint16_t y, bool solid_beat)
+{
+	/* Crisp 9x8 white beating heart inside the red REC status-bar box */
+	static const char heart_on[8][10] = {
+		".WW...WW.",
+		"WWWW.WWWW",
+		"WWWWWWWWW",
+		"WWWWWWWWW",
+		".WWWWWWW.",
+		"..WWWWW..",
+		"...WWW...",
+		"....W....",
+	};
+	static const char heart_off[8][10] = {
+		".WW...WW.",
+		"W..W.W..W",
+		"W...W...W",
+		"W.......W",
+		".W.....W.",
+		"..W...W..",
+		"...W.W...",
+		"....W....",
+	};
+	const char (*rows)[10] = solid_beat ? heart_on : heart_off;
+
+	for (uint16_t r = 0U; r < 8U; r++) {
+		for (uint16_t c = 0U; c < 9U; c++) {
+			if (rows[r][c] == 'W') {
+				lpm_fb_set_pixel((uint16_t)(x + c), (uint16_t)(y + r), LPM_WHITE);
+			}
+		}
+	}
+}
+
 void ui_draw_status_bar(const struct watch_ble_msg *ble,
 			const struct watch_power_msg *pwr)
 {
@@ -139,49 +174,76 @@ void ui_draw_status_bar(const struct watch_ble_msg *ble,
 	gfx_fill_chamfer_box(10U, 3U, 50U, 15U, ble_fill, LPM_BLACK);
 	ui_draw_text(14U, 7U, ble_label, LPM_BLACK, ble_fill, 1U);
 
-	/* 2. Center: USB Trident Icon when VBUS is present + Muted Speaker / Quiet Moon */
+	/* 2. Right: Battery SoC % + 28x15 Battery Icon (computed first for center budget) */
 	int soc_int = 50;
 	bool charging = false;
-	bool usb_drawn = false;
+	bool vbus_present = false;
 
 	if (pwr != NULL) {
 		soc_int = CLAMP((int)roundf(pwr->soc_pct), 0, 100);
-		charging = pwr->vbus_present &&
+		vbus_present = pwr->vbus_present;
+		charging = vbus_present &&
 			   (pwr->chg_state == WATCH_CHG_TRICKLE ||
 			    pwr->chg_state == WATCH_CHG_CC ||
 			    pwr->chg_state == WATCH_CHG_CV);
-
-		if (pwr->vbus_present) {
-			gfx_draw_usb_icon(62U, 5U, LPM_BLACK);
-			usb_drawn = true;
-		}
 	}
 
-	if (!feedback_mgr_get_sound_enabled()) {
-		draw_muted_speaker_icon(usb_drawn ? 85U : 64U, 6U);
-	} else if (feedback_mgr_is_quiet_hours_active()) {
-		draw_quiet_moon_icon(usb_drawn ? 86U : 65U, 5U);
-	}
-
-	/* 3. Right: Optional BPM-Flashing HR Heart + Battery SoC % + 28x15 Battery Icon */
 	char bat_buf[8];
 
 	snprintf(bat_buf, sizeof(bat_buf), "%d%%", soc_int);
 	uint16_t bat_w = ui_text_width(bat_buf, 1U);
 	uint16_t bat_x = (bat_w < 141U) ? (uint16_t)(141U - bat_w) : 98U;
 
+	ui_draw_text(bat_x, 7U, bat_buf, LPM_BLACK, LPM_WHITE, 1U);
+	gfx_draw_battery_icon(144U, 3U, soc_int, charging);
+
+	/*
+	 * 3. Center-Left (immediately right of BLE pill, `x = 63 .. bat_x - 2`):
+	 *    - Recording workout: red box `REC [beating heart]` (or `REC` if no HR sensor)
+	 *    - Not recording / paused with HR connected: standalone beating red heart
+	 *    - Followed by USB trident + Muted Speaker / Quiet Moon while space remains
+	 */
+	uint16_t cx = 63U;
+	uint16_t max_x = (bat_x > 2U) ? (uint16_t)(bat_x - 2U) : 63U;
 	struct watch_hr_msg hr;
 
 	hr_mgr_get_snapshot(&hr);
-	if (hr.state == WATCH_HR_STATE_CONNECTED) {
-		bool beat_on = hr_mgr_get_heart_flash_phase(NULL);
-		uint16_t heart_x = (bat_x >= 14U) ? (uint16_t)(bat_x - 14U) : 98U;
+	bool hr_conn = (hr.state == WATCH_HR_STATE_CONNECTED);
+	bool beat_on = hr_conn ? hr_mgr_get_heart_flash_phase(NULL) : false;
+	bool recording = (sports_mgr_get_state() == SPORTS_SESSION_RUNNING);
 
-		draw_hr_heart_icon(heart_x, 6U, beat_on);
+	if (recording) {
+		uint16_t rec_w = hr_conn ? 37U : 25U;
+
+		if ((uint16_t)(cx + rec_w) <= max_x) {
+			gfx_fill_chamfer_box(cx, 3U, rec_w, 15U, LPM_RED, LPM_BLACK);
+			ui_draw_text((uint16_t)(cx + 4U), 7U, "REC", LPM_WHITE, LPM_RED, 1U);
+			if (hr_conn) {
+				draw_rec_heart_icon((uint16_t)(cx + 24U), 7U, beat_on);
+			}
+			cx = (uint16_t)(cx + rec_w + 3U);
+		}
+	} else if (hr_conn) {
+		if ((uint16_t)(cx + 11U) <= max_x) {
+			draw_hr_heart_icon(cx, 6U, beat_on);
+			cx = (uint16_t)(cx + 14U);
+		}
 	}
 
-	ui_draw_text(bat_x, 7U, bat_buf, LPM_BLACK, LPM_WHITE, 1U);
-	gfx_draw_battery_icon(144U, 3U, soc_int, charging);
+	if (vbus_present && (uint16_t)(cx + 21U) <= max_x) {
+		gfx_draw_usb_icon(cx, 5U, LPM_BLACK);
+		cx = (uint16_t)(cx + 23U);
+	}
+
+	if (!feedback_mgr_get_sound_enabled()) {
+		if ((uint16_t)(cx + 11U) <= max_x) {
+			draw_muted_speaker_icon(cx, 6U);
+		}
+	} else if (feedback_mgr_is_quiet_hours_active()) {
+		if ((uint16_t)(cx + 9U) <= max_x) {
+			draw_quiet_moon_icon(cx, 5U);
+		}
+	}
 }
 
 void ui_draw_backlight_time_popup(void)

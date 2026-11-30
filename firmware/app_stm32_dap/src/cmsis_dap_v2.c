@@ -914,7 +914,12 @@ static uint16_t cmsis_dap_execute(const uint8_t *req, size_t req_len, uint8_t *r
 			 * even if a prior probe-rs session exited on Ctrl+C without sending
 			 * ID_DAP_DISCONNECT (leaving dap_state.connected == true).
 			 */
-			smartwatch_dap_pre_flash_checkpoint(300U);
+			/*
+			 * Hold ID_DAP_CONNECT up to 800 ms (safely below probe-rs's 1000 ms
+			 * CMSIS-DAP v2 USB bulk timeout) so U1 completes its coalesced
+			 * pre-flash checkpoint before SWD halts the CPU.
+			 */
+			smartwatch_dap_pre_flash_checkpoint(800U);
 			dap_state.debug_port = DAP_PORT_SWD;
 			dap_state.connected = true;
 			dap_state.turnaround = 1U;

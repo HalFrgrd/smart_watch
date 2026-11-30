@@ -111,10 +111,13 @@ static struct fs_mount_t sensor_lfs_mnt = {
 };
 
 struct lfs_write_ctx {
-	char     path[36];
-	uint16_t boot_id;
-	uint16_t file_seq;
-	uint32_t bytes_written;
+	char             path[36];
+	uint16_t         boot_id;
+	uint16_t         file_seq;
+	uint32_t         bytes_written;
+	struct fs_file_t batch_file;
+	bool             batch_open;
+	uint32_t         batch_bytes;
 };
 
 struct lfs_buffered_reader {
@@ -323,11 +326,63 @@ static void prune_oldest_if_needed_locked(void)
 	}
 }
 
+static int lfs_batch_begin_locked(struct lfs_write_ctx *wctx)
+{
+	if (wctx->batch_open) {
+		return 0;
+	}
+	fs_file_t_init(&wctx->batch_file);
+	int rc = fs_open(&wctx->batch_file, wctx->path,
+			 FS_O_CREATE | FS_O_WRITE | FS_O_APPEND);
+
+	if (rc < 0) {
+		printk("[FLOG][ERR] batch open %s failed (%d)\n", wctx->path, rc);
+		return rc;
+	}
+	wctx->batch_open = true;
+	wctx->batch_bytes = 0U;
+	return 0;
+}
+
+static int lfs_batch_end_locked(struct lfs_write_ctx *wctx)
+{
+	if (!wctx->batch_open) {
+		return 0;
+	}
+	int cl = fs_close(&wctx->batch_file);
+
+	wctx->batch_open = false;
+	if (cl < 0) {
+		printk("[FLOG][ERR] batch close %s failed (%d)\n", wctx->path, cl);
+		wctx->batch_bytes = 0U;
+		return cl;
+	}
+	if (wctx->batch_bytes > 0U) {
+		wctx->bytes_written += wctx->batch_bytes;
+		wctx->batch_bytes = 0U;
+		upsert_segment_locked(wctx->boot_id, wctx->file_seq, wctx->bytes_written);
+		invalidate_read_cache_locked();
+	}
+	return 0;
+}
+
 static int lfs_hssf_write_cb(void *ctx, const void *data, size_t len)
 {
 	struct lfs_write_ctx *wctx = (struct lfs_write_ctx *)ctx;
 
 	if (len == 0U) {
+		return 0;
+	}
+
+	if (wctx->batch_open) {
+		ssize_t wr = fs_write(&wctx->batch_file, data, len);
+
+		if (wr < 0 || (size_t)wr != len) {
+			printk("[FLOG][ERR] batch write %s failed (wr=%d)\n",
+			       wctx->path, (int)wr);
+			return -1;
+		}
+		wctx->batch_bytes += (uint32_t)len;
 		return 0;
 	}
 
@@ -502,6 +557,7 @@ static int open_active_segment_locked(uint16_t file_seq)
 {
 	prune_oldest_if_needed_locked();
 
+	memset(&active_wctx, 0, sizeof(active_wctx));
 	active_file_seq = file_seq;
 	active_wctx.boot_id = cur_boot_id;
 	active_wctx.file_seq = file_seq;
@@ -571,7 +627,12 @@ static int rotate_if_needed_locked(size_t upcoming_bytes)
 				 ? time_mgr_get_utc_epoch_ms()
 				 : 0LL;
 
-	(void)hssf_writer_close(&active_writer, now_ms, utc_ms, "ROTATE");
+	if (lfs_batch_begin_locked(&active_wctx) == 0) {
+		(void)hssf_writer_close(&active_writer, now_ms, utc_ms, "ROTATE");
+		(void)lfs_batch_end_locked(&active_wctx);
+	} else {
+		(void)hssf_writer_close(&active_writer, now_ms, utc_ms, "ROTATE");
+	}
 	active_writer_open = false;
 	int rc = open_active_segment_locked((uint16_t)(active_file_seq + 1U));
 
@@ -754,11 +815,9 @@ int flash_log_append_sports_event(uint32_t session_id, const char *event)
 					&rec, sizeof(rec));
 	}
 	if (rc == HSSF_OK && force_flush) {
-		if (flush_active_locked(true) != 0) {
+		if (flush_active_locked(false) != 0) {
 			rc = HSSF_ERR_IO;
 		}
-	} else if (active_wctx.bytes_written != before_written) {
-		refresh_fs_statvfs_locked();
 	}
 	bool did_flush = (active_wctx.bytes_written != before_written);
 
@@ -822,14 +881,20 @@ int flash_log_checkpoint_summary(const char *reason)
 	int rc = 0;
 
 	if (flog_ready && active_writer_open) {
-		if (!active_has_summary || active_writer.record_count != active_last_summary_recs) {
+		if (!active_has_summary ||
+		    active_writer.record_count != active_last_summary_recs ||
+		    active_writer.buf_used > 0U) {
 			int64_t now_ms = k_uptime_get();
 			int64_t utc_ms = (time_mgr_get_source() != WATCH_TIME_SRC_UNSET)
 						 ? time_mgr_get_utc_epoch_ms()
 						 : 0LL;
 
-			if (hssf_writer_close(&active_writer, now_ms, utc_ms,
-					      (reason != NULL) ? reason : "CHKPT") != HSSF_OK) {
+			int brc = lfs_batch_begin_locked(&active_wctx);
+			int hrc = hssf_writer_close(&active_writer, now_ms, utc_ms,
+						    (reason != NULL) ? reason : "CHKPT");
+			int erc = (brc == 0) ? lfs_batch_end_locked(&active_wctx) : 0;
+
+			if (hrc != HSSF_OK || erc != 0) {
 				rc = -EIO;
 			} else {
 				active_has_summary = true;
@@ -852,8 +917,12 @@ int flash_log_close_shutdown(const char *reason)
 					 ? time_mgr_get_utc_epoch_ms()
 					 : 0LL;
 
-		if (hssf_writer_close(&active_writer, now_ms, utc_ms,
-				      (reason != NULL) ? reason : "SHUTDWN") != HSSF_OK) {
+		int brc = lfs_batch_begin_locked(&active_wctx);
+		int hrc = hssf_writer_close(&active_writer, now_ms, utc_ms,
+					    (reason != NULL) ? reason : "SHUTDWN");
+		int erc = (brc == 0) ? lfs_batch_end_locked(&active_wctx) : 0;
+
+		if (hrc != HSSF_OK || erc != 0) {
 			rc = -EIO;
 		} else {
 			active_has_summary = true;

@@ -15,6 +15,7 @@
 
 #include <zephyr/kernel.h>
 #include <zephyr/device.h>
+#include <zephyr/drivers/flash.h>
 #include <zephyr/settings/settings.h>
 #include <zephyr/sys/printk.h>
 #include <zephyr/sys/reboot.h>
@@ -305,6 +306,51 @@ static void handle_rtt_cmd(char *line)
 		flash_log_rtt_tail((uint8_t)n);
 	} else if (strcmp(line, "logsteps") == 0) {
 		flash_log_rtt_dump_steps();
+	} else if (strcmp(line, "sfdp") == 0) {
+		const struct device *fdev = DEVICE_DT_GET(DT_NODELABEL(w25q512jv));
+		uint8_t jid[3] = { 0 };
+		uint8_t hdr[8] = { 0 };
+
+		if (!device_is_ready(fdev)) {
+			printk("[SFDP] flash not ready\n");
+		} else {
+			(void)flash_read_jedec_id(fdev, jid);
+			printk("[SFDP] jedec-id = [%02x %02x %02x]\n", jid[0], jid[1], jid[2]);
+			if (flash_sfdp_read(fdev, 0, hdr, sizeof(hdr)) == 0 &&
+			    hdr[0] == 'S' && hdr[1] == 'F' && hdr[2] == 'D' && hdr[3] == 'P') {
+				uint8_t nph = hdr[6] + 1U;
+
+				printk("[SFDP] rev=%u.%u tables=%u\n", hdr[5], hdr[4], nph);
+				for (uint8_t t = 0U; t < nph && t < 8U; t++) {
+					uint8_t ph[8] = { 0 };
+
+					if (flash_sfdp_read(fdev, 8U + t * 8U, ph, sizeof(ph)) != 0) {
+						break;
+					}
+					uint16_t pid = ((uint16_t)ph[7] << 8) | ph[0];
+					uint8_t dw_len = ph[3];
+					uint32_t ptr = ph[4] | ((uint32_t)ph[5] << 8) |
+						       ((uint32_t)ph[6] << 16);
+					uint8_t tbl[128] = { 0 };
+					size_t blen = MIN((size_t)dw_len * 4U, sizeof(tbl));
+
+					if (flash_sfdp_read(fdev, (off_t)ptr, tbl, blen) == 0) {
+						printk("[SFDP] id=0x%04x rev=%u.%u ptr=0x%x len=%u B:\n ",
+						       pid, ph[2], ph[1], (unsigned int)ptr,
+						       (unsigned int)blen);
+						for (size_t k = 0U; k < blen; k++) {
+							printk(" %02x", tbl[k]);
+							if (((k + 1U) % 16U) == 0U && (k + 1U) < blen) {
+								printk("\n ");
+							}
+						}
+						printk("\n");
+					}
+				}
+			} else {
+				printk("[SFDP] header read failed\n");
+			}
+		}
 	} else if (strcmp(line, "reboot") == 0) {
 		power_mgr_reboot();
 	} else {

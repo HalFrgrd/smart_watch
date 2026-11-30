@@ -436,7 +436,7 @@ void power_mgr_get_snapshot(struct watch_power_msg *out)
 	(void)k_mutex_unlock(&pwr_mutex);
 }
 
-static void persist_state_before_shutdown(void)
+static void persist_state_before_shutdown(bool is_real_shutdown)
 {
 	/*
 	 * 1. Save wall-clock epoch and fuel-gauge state to internal RRAM first (< 1 ms)
@@ -454,15 +454,22 @@ static void persist_state_before_shutdown(void)
 		(void)k_mutex_unlock(&pwr_mutex);
 	}
 
-	/* 2. Finalize any active sports session + save daily steps & flush LittleFS */
-	sports_mgr_finalize_before_shutdown();
+	/*
+	 * 2. Finalize any active sports session ONLY on real power-off/reboot (never on
+	 *    non-destructive probe-rs attach checkpoints), then append partial step/env
+	 *    telemetry into the RAM buffer. The caller's `flash_log_checkpoint_summary()`
+	 *    or `flash_log_close_shutdown()` flushes both buffered records and the FSSH
+	 *    summary in a single coalesced LittleFS commit.
+	 */
+	if (is_real_shutdown) {
+		sports_mgr_finalize_before_shutdown();
+	}
 	sensor_mgr_log_partial_before_shutdown();
-	(void)flash_log_flush();
 }
 
 void power_mgr_checkpoint_state(void)
 {
-	persist_state_before_shutdown();
+	persist_state_before_shutdown(false);
 	/*
 	 * Append an FSSH summary checkpoint while keeping the segment open:
 	 * if probe-rs flashes/resets right after, the segment is cleanly sealed;
@@ -477,7 +484,7 @@ void power_mgr_enter_ship_mode(void)
 	(void)k_work_cancel_delayable(&power_poll_work);
 	feedback_mgr_stop_melody();
 	feedback_mgr_backlight_off();
-	persist_state_before_shutdown();
+	persist_state_before_shutdown(true);
 	(void)flash_log_close_shutdown("SHIPOFF");
 
 	/* Clear reflective MIP panel so it goes blank instead of holding a frozen screen */
@@ -506,7 +513,7 @@ void power_mgr_reboot(void)
 	(void)k_work_cancel_delayable(&power_poll_work);
 	feedback_mgr_stop_melody();
 	feedback_mgr_backlight_off();
-	persist_state_before_shutdown();
+	persist_state_before_shutdown(true);
 	(void)flash_log_close_shutdown("REBOOT");
 	k_msleep(30);
 	sys_reboot(SYS_REBOOT_COLD);

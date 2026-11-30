@@ -119,6 +119,28 @@ struct watch_sensor_msg {
 	bool env_valid;
 };
 
+/* =========================================================================
+ * 6. BLE Central Heart Rate Sensor Channel (`chan_hr`)
+ * ========================================================================= */
+enum watch_hr_state {
+	WATCH_HR_STATE_DISCONNECTED = 0,
+	WATCH_HR_STATE_SCANNING     = 1,
+	WATCH_HR_STATE_CONNECTING   = 2,
+	WATCH_HR_STATE_CONNECTED    = 3,
+};
+
+#define WATCH_HR_BATT_UNKNOWN 0xFFU
+
+struct watch_hr_msg {
+	enum watch_hr_state state;
+	uint16_t bpm;             /* 0 when disconnected or no valid reading */
+	uint8_t batt_pct;         /* 0..100, or WATCH_HR_BATT_UNKNOWN (0xFF) */
+	bool contact_supported;
+	bool contact_detected;
+	int8_t rssi_dbm;          /* -127 when unavailable */
+	uint8_t scan_count;       /* Number of HRS peripherals in scan list */
+};
+
 /* Union sized for `zbus_sub_wait_msg()` static receive buffer */
 union watch_zbus_msg_buf {
 	struct watch_input_msg input;
@@ -126,9 +148,10 @@ union watch_zbus_msg_buf {
 	struct watch_power_msg power;
 	struct watch_time_msg time;
 	struct watch_sensor_msg sensor;
+	struct watch_hr_msg hr;
 };
 
-ZBUS_CHAN_DECLARE(chan_input, chan_ble, chan_power, chan_time, chan_sensor);
+ZBUS_CHAN_DECLARE(chan_input, chan_ble, chan_power, chan_time, chan_sensor, chan_hr);
 ZBUS_OBS_DECLARE(ui_evt_sub);
 
 #endif /* SMARTWATCH_WATCH_EVENTS_H_ */

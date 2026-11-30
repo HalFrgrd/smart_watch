@@ -169,3 +169,130 @@ void ui_draw_clock_hhmm(uint16_t y, uint8_t hour, uint8_t min, uint8_t fg)
 	draw_block_digit_35x56((uint16_t)(x0 + 90U), y, (uint8_t)((min / 10U) % 10U), fg);
 	draw_block_digit_35x56((uint16_t)(x0 + 129U), y, (uint8_t)(min % 10U), fg);
 }
+
+/*
+ * Medium-Large 24x40 px Blocky Numerals (matching Full-Face-2 aesthetic, 2 px slits)
+ * Vertical slabs: 12 + 2 + 12 + 2 + 12 = 40 px; Horizontal width: 24 px.
+ */
+static void draw_block_digit_24x40(uint16_t x, uint16_t y, uint8_t digit, uint8_t fg)
+{
+	switch (digit % 10U) {
+	case 0U:
+		lpm_fb_fill_rect(x, y, 24U, 12U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 12U), 11U, 16U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 13U), (uint16_t)(y + 12U), 11U, 16U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 28U), 24U, 12U, fg);
+		break;
+	case 1U:
+		lpm_fb_fill_rect(x, y, 17U, 12U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 7U), (uint16_t)(y + 12U), 10U, 16U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 28U), 24U, 12U, fg);
+		break;
+	case 2U:
+		lpm_fb_fill_rect(x, y, 24U, 12U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 17U), (uint16_t)(y + 12U), 7U, 2U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 14U), 24U, 12U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 26U), 7U, 2U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 28U), 24U, 12U, fg);
+		break;
+	case 3U:
+		lpm_fb_fill_rect(x, y, 24U, 12U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 17U), (uint16_t)(y + 12U), 7U, 2U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 14U), 24U, 12U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 17U), (uint16_t)(y + 26U), 7U, 2U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 28U), 24U, 12U, fg);
+		break;
+	case 4U:
+		lpm_fb_fill_rect(x, y, 11U, 14U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 13U), y, 11U, 14U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 14U), 24U, 12U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 13U), (uint16_t)(y + 26U), 11U, 14U, fg);
+		break;
+	case 5U:
+		lpm_fb_fill_rect(x, y, 24U, 12U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 12U), 7U, 2U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 14U), 24U, 12U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 17U), (uint16_t)(y + 26U), 7U, 2U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 28U), 24U, 12U, fg);
+		break;
+	case 6U:
+		lpm_fb_fill_rect(x, y, 24U, 12U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 12U), 7U, 2U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 14U), 24U, 12U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 26U), 7U, 2U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 17U), (uint16_t)(y + 26U), 7U, 2U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 28U), 24U, 12U, fg);
+		break;
+	case 7U:
+		lpm_fb_fill_rect(x, y, 24U, 12U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 13U), (uint16_t)(y + 12U), 11U, 28U, fg);
+		break;
+	case 8U:
+		lpm_fb_fill_rect(x, y, 24U, 12U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 12U), 7U, 2U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 17U), (uint16_t)(y + 12U), 7U, 2U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 14U), 24U, 12U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 26U), 7U, 2U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 17U), (uint16_t)(y + 26U), 7U, 2U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 28U), 24U, 12U, fg);
+		break;
+	case 9U:
+		lpm_fb_fill_rect(x, y, 24U, 12U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 12U), 7U, 2U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 17U), (uint16_t)(y + 12U), 7U, 2U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 14U), 24U, 12U, fg);
+		lpm_fb_fill_rect((uint16_t)(x + 17U), (uint16_t)(y + 26U), 7U, 2U, fg);
+		lpm_fb_fill_rect(x, (uint16_t)(y + 28U), 24U, 12U, fg);
+		break;
+	}
+}
+
+static uint16_t big_num_char_width(char ch)
+{
+	if (ch == ':') {
+		return 5U;
+	}
+	if (ch == ' ') {
+		return 10U;
+	}
+	return 24U;
+}
+
+uint16_t ui_big_num_width(const char *str)
+{
+	if (str == NULL || str[0] == '\0') {
+		return 0U;
+	}
+	uint16_t w = 0U;
+
+	while (*str != '\0') {
+		w = (uint16_t)(w + big_num_char_width(*str));
+		str++;
+		if (*str != '\0') {
+			w = (uint16_t)(w + 4U);
+		}
+	}
+	return w;
+}
+
+void ui_draw_big_num(uint16_t x, uint16_t y, const char *str, uint8_t fg)
+{
+	if (str == NULL) {
+		return;
+	}
+	uint16_t cx = x;
+
+	while (*str != '\0') {
+		char ch = *str++;
+
+		if (ch >= '0' && ch <= '9') {
+			draw_block_digit_24x40(cx, y, (uint8_t)(ch - '0'), fg);
+		} else if (ch == '-') {
+			lpm_fb_fill_rect((uint16_t)(cx + 2U), (uint16_t)(y + 16U), 20U, 8U, fg);
+		} else if (ch == ':') {
+			lpm_fb_fill_rect(cx, (uint16_t)(y + 10U), 5U, 6U, fg);
+			lpm_fb_fill_rect(cx, (uint16_t)(y + 24U), 5U, 6U, fg);
+		}
+		cx = (uint16_t)(cx + big_num_char_width(ch) + 4U);
+	}
+}

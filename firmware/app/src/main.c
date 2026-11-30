@@ -29,9 +29,11 @@
 #include "managers/ble_mgr.h"
 #include "managers/feedback_mgr.h"
 #include "managers/flash_log.h"
+#include "managers/hr_mgr.h"
 #include "managers/input_mgr.h"
 #include "managers/power_mgr.h"
 #include "managers/sensor_mgr.h"
+#include "managers/sports_mgr.h"
 #include "managers/stm32_mgr.h"
 #include "managers/time_mgr.h"
 
@@ -42,8 +44,9 @@ static void print_rtt_help(void)
 {
 	printk("\n--- SmartWatch rev13 OS RTT Commands ---\n");
 	printk("  status                : Show Power, Fuel Gauge, BLE, Time & Screen\n");
-	printk("  next / screen [0..6]  : Cycle or jump to screen (Clock/Weather/Cube/Tunes/Media/Settings/Sensors)\n");
+	printk("  next / screen [0..7]  : Cycle or jump to screen (Clock/Weather/Cube/Sports/Tunes/Media/Settings/Sensors)\n");
 	printk("  ble [adv|on|off]      : Cycle or set BLE mode\n");
+	printk("  hr [scan|stop|disc]   : Scan for Polar/HRS monitors or disconnect HR sensor\n");
 	printk("  spi [0..5]            : Cycle or set LCD SPI clock (2.0M..6.4M)\n");
 	printk("  bl                    : Trigger 5-second white cutout backlight\n");
 	printk("  beep / tune           : Play buzzer chirp or 'Morning Mood' startup tune\n");
@@ -61,11 +64,15 @@ static void print_rtt_status(void)
 	struct watch_ble_msg ble;
 	struct watch_time_msg tm;
 	struct watch_sensor_msg sen;
+	struct watch_hr_msg hr;
+	struct sports_session_snapshot sp;
 
 	power_mgr_get_snapshot(&pwr);
 	ble_mgr_get_snapshot(&ble);
 	time_mgr_get_now(&tm);
 	sensor_mgr_get_snapshot(&sen);
+	hr_mgr_get_snapshot(&hr);
+	sports_mgr_get_snapshot(&sp);
 
 	printk("\n=== SmartWatch rev13 Live Status ===\n");
 	printk("  Power SMF : %s (VBUS=%s, Chg=%d)\n",
@@ -80,6 +87,17 @@ static void print_rtt_status(void)
 	       ble_mgr_mode_str(ble.mode),
 	       ble_mgr_state_short_str(ble.state),
 	       ble.fast_gear ? "FAST(USB)" : "LOW-PWR(BAT)");
+	if (hr.batt_pct <= 100U) {
+		printk("  HR Sensor : state=%s | bpm=%u | batt=%u%% | Sports=%s (#%u, %us)\n",
+		       hr_mgr_state_str(hr.state), (unsigned int)hr.bpm,
+		       (unsigned int)hr.batt_pct, sports_mgr_state_str(sp.state),
+		       (unsigned int)sp.session_id, (unsigned int)sp.elapsed_sec);
+	} else {
+		printk("  HR Sensor : state=%s | bpm=%u | batt=--%% | Sports=%s (#%u, %us)\n",
+		       hr_mgr_state_str(hr.state), (unsigned int)hr.bpm,
+		       sports_mgr_state_str(sp.state),
+		       (unsigned int)sp.session_id, (unsigned int)sp.elapsed_sec);
+	}
 	printk("  Screen    : [%u/%u] %s | Sound=%s | Light=%s | SPI=%s\n",
 	       (unsigned int)app_mgr_get_active_index(),
 	       (unsigned int)app_mgr_get_app_count(),
@@ -169,6 +187,38 @@ static void handle_rtt_cmd(char *line)
 			ble_mgr_set_mode(WATCH_BLE_MODE_OFF);
 		}
 		printk("[BLE] Target mode -> %s\n", ble_mgr_mode_str(ble_mgr_get_mode()));
+	} else if (strcmp(line, "hr") == 0 || strncmp(line, "hr ", 3) == 0) {
+		const char *arg = line + 2;
+
+		while (*arg != '\0' && isspace((unsigned char)*arg)) {
+			arg++;
+		}
+		if (strcmp(arg, "scan") == 0) {
+			int err = hr_mgr_start_scan();
+
+			printk("[HR] Start scan -> err=%d\n", err);
+		} else if (strcmp(arg, "stop") == 0) {
+			hr_mgr_stop_scan();
+			printk("[HR] Scan stopped.\n");
+		} else if (strcmp(arg, "disc") == 0) {
+			hr_mgr_disconnect();
+			printk("[HR] Disconnected.\n");
+		} else {
+			struct hr_scan_device devs[HR_SCAN_MAX_DEVICES];
+			size_t n = hr_mgr_get_scan_list(devs, HR_SCAN_MAX_DEVICES);
+			struct watch_hr_msg h;
+
+			hr_mgr_get_snapshot(&h);
+			printk("[HR] state=%s bpm=%u batt=%u%% found=%u\n",
+			       hr_mgr_state_str(h.state), (unsigned int)h.bpm,
+			       (unsigned int)h.batt_pct, (unsigned int)n);
+			for (size_t i = 0U; i < n; i++) {
+				printk("  [%u] %s (%s, %d dBm%s)\n",
+				       (unsigned int)i, devs[i].name, devs[i].addr_str,
+				       (int)devs[i].rssi_dbm,
+				       devs[i].is_saved ? ", SAVED" : "");
+			}
+		}
 	} else if (strcmp(line, "spi") == 0 || strncmp(line, "spi ", 4) == 0) {
 		const char *arg = line + 3;
 
@@ -282,6 +332,8 @@ int main(void)
 	(void)sensor_mgr_init();
 	(void)feedback_mgr_init();
 	(void)ble_mgr_init();
+	(void)sports_mgr_init();
+	(void)hr_mgr_init();
 	(void)power_mgr_init();
 	(void)stm32_mgr_init();
 	(void)input_mgr_init();

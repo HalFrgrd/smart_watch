@@ -7,6 +7,8 @@ abstract final class HasioHssfIds {
   static const int sht41 = 16;
   static const int bmi270Steps = 17;
   static const int npm1300Power = 18;
+  static const int sportsSessionEvent = 19;
+  static const int sportsSessionHr = 20;
 
   static String activityLabel(int code) => switch (code) {
         0 => 'STILL',
@@ -76,6 +78,52 @@ class HssfStepsSample {
   });
 
   String get activityLabel => HasioHssfIds.activityLabel(activityCode);
+
+  DateTime get dateTime => utcMs != null && utcMs! >= 1700000000000
+      ? DateTime.fromMillisecondsSinceEpoch(utcMs!, isUtc: true).toLocal()
+      : DateTime.fromMillisecondsSinceEpoch(tsMs);
+}
+
+class HssfSportsEventSample {
+  final int bootId;
+  final int tsMs;
+  final int? utcMs;
+  final int sessionId;
+  final String event;
+
+  const HssfSportsEventSample({
+    required this.bootId,
+    required this.tsMs,
+    required this.utcMs,
+    required this.sessionId,
+    required this.event,
+  });
+
+  DateTime get dateTime => utcMs != null && utcMs! >= 1700000000000
+      ? DateTime.fromMillisecondsSinceEpoch(utcMs!, isUtc: true).toLocal()
+      : DateTime.fromMillisecondsSinceEpoch(tsMs);
+}
+
+class HssfSportsHrSample {
+  final int bootId;
+  final int tsMs;
+  final int? utcMs;
+  final int sessionId;
+  final int avgBpm;
+  final int minBpm;
+  final int maxBpm;
+  final int samples;
+
+  const HssfSportsHrSample({
+    required this.bootId,
+    required this.tsMs,
+    required this.utcMs,
+    required this.sessionId,
+    required this.avgBpm,
+    required this.minBpm,
+    required this.maxBpm,
+    required this.samples,
+  });
 
   DateTime get dateTime => utcMs != null && utcMs! >= 1700000000000
       ? DateTime.fromMillisecondsSinceEpoch(utcMs!, isUtc: true).toLocal()
@@ -211,6 +259,8 @@ class HssfStore {
   final List<HssfEnvSample> _envSamples = [];
   final List<HssfPowerSample> _powerSamples = [];
   final List<HssfStepsSample> _stepsSamples = [];
+  final List<HssfSportsEventSample> _sportsEvents = [];
+  final List<HssfSportsHrSample> _sportsHrSamples = [];
   final List<HssfInspectorEntry> _inspectorEntries = [];
   int _totalDecodedRecords = 0;
 
@@ -223,6 +273,10 @@ class HssfStore {
   List<HssfEnvSample> get envSamples => List.unmodifiable(_envSamples);
   List<HssfPowerSample> get powerSamples => List.unmodifiable(_powerSamples);
   List<HssfStepsSample> get stepsSamples => List.unmodifiable(_stepsSamples);
+  List<HssfSportsEventSample> get sportsEvents =>
+      List.unmodifiable(_sportsEvents);
+  List<HssfSportsHrSample> get sportsHrSamples =>
+      List.unmodifiable(_sportsHrSamples);
   List<HssfInspectorEntry> get inspectorEntries =>
       List.unmodifiable(_inspectorEntries);
 
@@ -403,6 +457,8 @@ class HssfStore {
     _envSamples.clear();
     _powerSamples.clear();
     _stepsSamples.clear();
+    _sportsEvents.clear();
+    _sportsHrSamples.clear();
     _inspectorEntries.clear();
     _totalDecodedRecords = 0;
 
@@ -504,6 +560,46 @@ class HssfStore {
             );
             summaryText =
                 '+$st steps · ${HasioHssfIds.activityLabel(act)} (${dur}s)';
+          } else if (rec.id == HasioHssfIds.sportsSessionEvent &&
+              rec.payload.length >= 20) {
+            final bd = rec.payloadData;
+            final sid = bd.getUint32(8, Endian.little);
+            int evEnd = 20;
+            while (evEnd > 12 && rec.payload[evEnd - 1] == 0) {
+              evEnd--;
+            }
+            final evStr = String.fromCharCodes(rec.payload.sublist(12, evEnd));
+            _sportsEvents.add(
+              HssfSportsEventSample(
+                bootId: hdr.bootId,
+                tsMs: rec.ts,
+                utcMs: utcMs,
+                sessionId: sid,
+                event: evStr,
+              ),
+            );
+            summaryText = 'Session #$sid · $evStr';
+          } else if (rec.id == HasioHssfIds.sportsSessionHr &&
+              rec.payload.length >= 16) {
+            final bd = rec.payloadData;
+            final sid = bd.getUint32(8, Endian.little);
+            final avg = bd.getUint8(12);
+            final min = bd.getUint8(13);
+            final max = bd.getUint8(14);
+            final smp = bd.getUint8(15);
+            _sportsHrSamples.add(
+              HssfSportsHrSample(
+                bootId: hdr.bootId,
+                tsMs: rec.ts,
+                utcMs: utcMs,
+                sessionId: sid,
+                avgBpm: avg,
+                minBpm: min,
+                maxBpm: max,
+                samples: smp,
+              ),
+            );
+            summaryText = '$avg bpm ($min–$max · ${smp}s) · #$sid';
           } else if (rec.id == HssfRecordIds.timeSync &&
               rec.payload.length >= 32) {
             final f = rec.decodeFields();
@@ -592,6 +688,12 @@ class HssfStore {
       (a, b) => cmpTime(a.utcMs, a.bootId, a.tsMs, b.utcMs, b.bootId, b.tsMs),
     );
     _stepsSamples.sort(
+      (a, b) => cmpTime(a.utcMs, a.bootId, a.tsMs, b.utcMs, b.bootId, b.tsMs),
+    );
+    _sportsEvents.sort(
+      (a, b) => cmpTime(a.utcMs, a.bootId, a.tsMs, b.utcMs, b.bootId, b.tsMs),
+    );
+    _sportsHrSamples.sort(
       (a, b) => cmpTime(a.utcMs, a.bootId, a.tsMs, b.utcMs, b.bootId, b.tsMs),
     );
 

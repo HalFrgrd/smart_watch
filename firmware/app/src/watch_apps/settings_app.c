@@ -6,9 +6,11 @@
  */
 
 #include "app_mgr/watch_app.h"
+#include "watch_apps/settings_app.h"
 #include "hal/lpm013m126a.h"
 #include "managers/ble_mgr.h"
 #include "managers/feedback_mgr.h"
+#include "managers/hr_mgr.h"
 #include "managers/power_mgr.h"
 #include "managers/time_mgr.h"
 #include "ui/fonts.h"
@@ -17,6 +19,8 @@
 #include "ui/world_map_bitmap.h"
 
 #include <stdio.h>
+#include <string.h>
+#include <zephyr/kernel.h>
 #include <zephyr/sys/util.h>
 
 #define SETTINGS_VISIBLE_ROWS 5U
@@ -24,21 +28,28 @@
 #define SETTINGS_ROW_HEIGHT   27U
 #define SETTINGS_LIST_Y0      27U
 
+#define HR_LIST_VISIBLE_ROWS  5U
+#define HR_LIST_ROW_PITCH     29U
+#define HR_LIST_ROW_HEIGHT    27U
+#define HR_LIST_Y0            25U
+
 enum settings_item_id {
 	SET_ITEM_BLE      = 0,
-	SET_ITEM_SOUND    = 1,
-	SET_ITEM_LIGHT    = 2,
-	SET_ITEM_LCD_SPI  = 3,
-	SET_ITEM_TZ       = 4,
-	SET_ITEM_POWEROFF = 5,
-	SET_ITEM_REBOOT   = 6,
-	SET_ITEM_COUNT    = 7,
+	SET_ITEM_HR       = 1,
+	SET_ITEM_SOUND    = 2,
+	SET_ITEM_LIGHT    = 3,
+	SET_ITEM_LCD_SPI  = 4,
+	SET_ITEM_TZ       = 5,
+	SET_ITEM_POWEROFF = 6,
+	SET_ITEM_REBOOT   = 7,
+	SET_ITEM_COUNT    = 8,
 };
 
 enum settings_picker_mode {
-	PICKER_NONE     = 0,
-	PICKER_TZ       = 1,
-	PICKER_POWEROFF = 2,
+	PICKER_NONE      = 0,
+	PICKER_TZ        = 1,
+	PICKER_POWEROFF  = 2,
+	PICKER_HR_SENSOR = 3,
 };
 
 static uint8_t cursor_idx;
@@ -47,8 +58,12 @@ static enum settings_picker_mode picker_mode;
 static uint8_t picker_val;
 static uint8_t picker_tz_idx;
 static int16_t picker_tz_min;
+static uint8_t hr_cursor_idx;
+static uint8_t hr_scroll_top;
+static uint8_t hr_conn_cursor; /* 0 = DISCONNECT, 1 = SCAN NEW */
 static struct watch_ble_msg st_ble;
 static struct watch_power_msg st_pwr;
+static struct watch_hr_msg st_hr;
 
 static uint8_t find_tz_zone_index(int16_t offset_min)
 {
@@ -85,6 +100,18 @@ static void settings_refresh_snapshots(void)
 {
 	ble_mgr_get_snapshot(&st_ble);
 	power_mgr_get_snapshot(&st_pwr);
+	hr_mgr_get_snapshot(&st_hr);
+}
+
+bool settings_app_needs_anim(void)
+{
+	if (picker_mode != PICKER_HR_SENSOR) {
+		return false;
+	}
+	struct watch_hr_msg h;
+
+	hr_mgr_get_snapshot(&h);
+	return (h.state == WATCH_HR_STATE_SCANNING || h.state == WATCH_HR_STATE_CONNECTING);
 }
 
 static void settings_on_enter(void)
@@ -97,6 +124,9 @@ static void settings_on_enter(void)
 
 static void settings_on_exit(void)
 {
+	if (picker_mode == PICKER_HR_SENSOR) {
+		hr_mgr_stop_scan();
+	}
 	picker_mode = PICKER_NONE;
 }
 
@@ -108,6 +138,9 @@ static bool settings_on_event(const struct watch_app_event *evt)
 		return true;
 	case WATCH_EVT_POWER:
 		st_pwr = evt->data->power;
+		return true;
+	case WATCH_EVT_HR:
+		st_hr = evt->data->hr;
 		return true;
 	case WATCH_EVT_TIME:
 		return true;
@@ -123,6 +156,20 @@ static void activate_selected_item(void)
 		feedback_mgr_click();
 		ble_mgr_cycle_mode();
 		ble_mgr_get_snapshot(&st_ble);
+		break;
+	case SET_ITEM_HR:
+		feedback_mgr_click();
+		hr_cursor_idx = 0U;
+		hr_scroll_top = 0U;
+		hr_conn_cursor = 0U;
+		picker_mode = PICKER_HR_SENSOR;
+		hr_mgr_get_snapshot(&st_hr);
+		if (st_hr.state != WATCH_HR_STATE_CONNECTED &&
+		    st_hr.state != WATCH_HR_STATE_CONNECTING) {
+			(void)hr_mgr_start_scan();
+			hr_mgr_get_snapshot(&st_hr);
+			ble_mgr_get_snapshot(&st_ble);
+		}
 		break;
 	case SET_ITEM_SOUND:
 		feedback_mgr_toggle_sound();
@@ -172,6 +219,89 @@ static bool settings_on_input(const struct watch_input_msg *input)
 {
 	if (input == NULL) {
 		return false;
+	}
+
+	/* HR Sensor Scanner / Connected Status Submenu */
+	if (picker_mode == PICKER_HR_SENSOR) {
+		if (input->type != WATCH_INPUT_SHORT_PRESS) {
+			return false; /* Allow SW_2 long-hold 5s backlight */
+		}
+
+		hr_mgr_get_snapshot(&st_hr);
+		if (st_hr.state == WATCH_HR_STATE_CONNECTED) {
+			if (input->button == WATCH_BTN_SW2_TOP_LEFT ||
+			    input->button == WATCH_BTN_SW3_BOTTOM_LEFT) {
+				feedback_mgr_click();
+				hr_conn_cursor = (hr_conn_cursor == 0U) ? 1U : 0U;
+				return true;
+			}
+			if (input->button == WATCH_BTN_SW1_TOP_RIGHT) {
+				feedback_mgr_click();
+				if (hr_conn_cursor == 0U) {
+					hr_mgr_disconnect();
+					picker_mode = PICKER_NONE;
+				} else {
+					hr_mgr_disconnect();
+					hr_cursor_idx = 0U;
+					hr_scroll_top = 0U;
+					(void)hr_mgr_start_scan();
+				}
+				hr_mgr_get_snapshot(&st_hr);
+				return true;
+			}
+			if (input->button == WATCH_BTN_SW4_BOTTOM_RIGHT) {
+				feedback_mgr_click();
+				picker_mode = PICKER_NONE;
+				return true;
+			}
+			return true;
+		}
+
+		struct hr_scan_device devs[HR_SCAN_MAX_DEVICES];
+		size_t count = hr_mgr_get_scan_list(devs, HR_SCAN_MAX_DEVICES);
+
+		if (count > 0U && hr_cursor_idx >= (uint8_t)count) {
+			hr_cursor_idx = (uint8_t)(count - 1U);
+		}
+
+		if (input->button == WATCH_BTN_SW2_TOP_LEFT && count > 0U) {
+			feedback_mgr_click();
+			hr_cursor_idx = (hr_cursor_idx == 0U)
+				? (uint8_t)(count - 1U)
+				: (uint8_t)(hr_cursor_idx - 1U);
+			return true;
+		}
+		if (input->button == WATCH_BTN_SW3_BOTTOM_LEFT && count > 0U) {
+			feedback_mgr_click();
+			hr_cursor_idx = (uint8_t)((hr_cursor_idx + 1U) % (uint8_t)count);
+			return true;
+		}
+		if (input->button == WATCH_BTN_SW1_TOP_RIGHT) {
+			feedback_mgr_click();
+			if (st_hr.state == WATCH_HR_STATE_CONNECTING) {
+				return true;
+			}
+			if (count > 0U && hr_cursor_idx < (uint8_t)count) {
+				(void)hr_mgr_connect_index(hr_cursor_idx);
+			} else if (st_hr.state != WATCH_HR_STATE_SCANNING) {
+				(void)hr_mgr_start_scan();
+			}
+			hr_mgr_get_snapshot(&st_hr);
+			ble_mgr_get_snapshot(&st_ble);
+			return true;
+		}
+		if (input->button == WATCH_BTN_SW4_BOTTOM_RIGHT) {
+			feedback_mgr_click();
+			if (st_hr.state == WATCH_HR_STATE_CONNECTING) {
+				hr_mgr_disconnect();
+			} else {
+				hr_mgr_stop_scan();
+			}
+			hr_mgr_get_snapshot(&st_hr);
+			picker_mode = PICKER_NONE;
+			return true;
+		}
+		return true;
 	}
 
 	/* Power-Off Confirmation Popup captures all 4 buttons while open */
@@ -432,6 +562,251 @@ static void render_tz_world_map_picker(void)
 	gfx_fill_rect((uint16_t)(band_cx - 2U), 155U, 5U, 5U, LPM_RED);
 }
 
+static void draw_loading_spinner(int16_t cx, int16_t cy, bool large,
+				 uint8_t active_col, uint8_t trail_col, uint8_t dim_col)
+{
+	/* 8-step circular dot spinner (small: r=5 px for header; large: r=12 px for body) */
+	static const int8_t off_sm[8][2] = {
+		{  0, -5 }, {  4, -4 }, {  5,  0 }, {  4,  4 },
+		{  0,  5 }, { -4,  4 }, { -5,  0 }, { -4, -4 },
+	};
+	static const int8_t off_lg[8][2] = {
+		{   0, -12 }, {   8,  -8 }, {  12,   0 }, {   8,   8 },
+		{   0,  12 }, {  -8,   8 }, { -12,   0 }, {  -8,  -8 },
+	};
+	uint8_t head = (uint8_t)((k_uptime_get() / 125LL) & 7U);
+
+	for (uint8_t i = 0U; i < 8U; i++) {
+		uint8_t age = (uint8_t)((head + 8U - i) & 7U);
+		int16_t px = (int16_t)(cx + (large ? off_lg[i][0] : off_sm[i][0]));
+		int16_t py = (int16_t)(cy + (large ? off_lg[i][1] : off_sm[i][1]));
+		uint8_t col = (age == 0U) ? active_col :
+			      (age <= 2U) ? trail_col :
+					    dim_col;
+		uint16_t sz = large ? ((age == 0U) ? 4U : (age <= 2U) ? 3U : 2U)
+				    : ((age <= 1U) ? 2U : 1U);
+		int16_t ox = (int16_t)(px - (int16_t)(sz / 2U));
+		int16_t oy = (int16_t)(py - (int16_t)(sz / 2U));
+
+		if (ox >= 0 && oy >= 0 && ox < (int16_t)LPM_WIDTH && oy < (int16_t)LPM_HEIGHT) {
+			gfx_fill_rect((uint16_t)ox, (uint16_t)oy, sz, sz, col);
+		}
+	}
+}
+
+static void draw_rssi_bars(uint16_t x, uint16_t y, int8_t rssi, uint8_t active_col, uint8_t off_col)
+{
+	uint8_t bars = (rssi >= -60) ? 4U :
+		       (rssi >= -72) ? 3U :
+		       (rssi >= -84) ? 2U :
+		       (rssi > -120) ? 1U : 0U;
+
+	for (uint8_t b = 0U; b < 4U; b++) {
+		uint16_t bh = (uint16_t)(3U + b * 2U);
+		uint16_t by = (uint16_t)(y + (9U - bh));
+		uint8_t col = (b < bars) ? active_col : off_col;
+
+		gfx_fill_rect((uint16_t)(x + b * 4U), by, 2U, bh, col);
+	}
+}
+
+static void render_hr_sensor_submenu(void)
+{
+	hr_mgr_get_snapshot(&st_hr);
+	gfx_clear(LPM_WHITE);
+
+	/* Top title bar (`y = 0..20`, black background, +6px top-left bezel inset) */
+	gfx_fill_rect(0U, 0U, LPM_WIDTH, 21U, LPM_BLACK);
+	ui_draw_text(12U, 7U, "HR SENSOR", LPM_WHITE, LPM_BLACK, 1U);
+
+	if (st_hr.state == WATCH_HR_STATE_CONNECTED) {
+		gfx_fill_chamfer_box(138U, 3U, 30U, 15U, LPM_GREEN, LPM_WHITE);
+		ui_draw_text(144U, 7U, "CON", LPM_BLACK, LPM_GREEN, 1U);
+
+		char name_buf[HR_DEVICE_NAME_CAP];
+
+		hr_mgr_get_connected_name(name_buf, sizeof(name_buf));
+
+		/* Connected sensor info card (`x = 10..165, y = 27..98`) */
+		gfx_fill_chamfer_box(10U, 27U, 156U, 72U, LPM_WHITE, LPM_BLACK);
+
+		/* Sensor name centered */
+		uint16_t nw_c2x = ui_text_width_compact2x(name_buf);
+
+		if (nw_c2x <= 146U) {
+			ui_draw_text_compact2x((uint16_t)(10U + (156U - nw_c2x) / 2U), 33U,
+					       name_buf, LPM_BLACK, LPM_WHITE);
+		} else {
+			char clip[24];
+
+			snprintf(clip, sizeof(clip), "%.22s", name_buf);
+			uint16_t nw1 = ui_text_width(clip, 1U);
+
+			ui_draw_text((uint16_t)(10U + (156U - nw1) / 2U), 36U,
+				     clip, LPM_BLACK, LPM_WHITE, 1U);
+		}
+
+		gfx_draw_hline(16U, 51U, 144U, LPM_BLACK);
+		gfx_draw_vline(88U, 55U, 38U, LPM_BLACK);
+
+		/* Left column: Live HR BPM */
+		uint16_t hlbl_w = ui_text_width("HEART", 1U);
+
+		ui_draw_text((uint16_t)(12U + (76U - hlbl_w) / 2U), 57U,
+			     "HEART", LPM_RED, LPM_WHITE, 1U);
+		char bpm_buf[12];
+
+		if (st_hr.bpm > 0U) {
+			snprintf(bpm_buf, sizeof(bpm_buf), "%u", (unsigned int)st_hr.bpm);
+		} else {
+			snprintf(bpm_buf, sizeof(bpm_buf), "--");
+		}
+		uint16_t bw = ui_text_width_compact2x(bpm_buf);
+
+		ui_draw_text_compact2x((uint16_t)(12U + (76U - bw) / 2U), 72U,
+				       bpm_buf, LPM_BLACK, LPM_WHITE);
+
+		/* Right column: Sensor Battery % */
+		uint16_t blbl_w = ui_text_width("BATTERY", 1U);
+
+		ui_draw_text((uint16_t)(88U + (76U - blbl_w) / 2U), 57U,
+			     "BATTERY", LPM_BLACK, LPM_WHITE, 1U);
+		char bat_buf[12];
+		uint8_t bat_col = LPM_BLACK;
+
+		if (st_hr.batt_pct <= 100U) {
+			snprintf(bat_buf, sizeof(bat_buf), "%u%%", (unsigned int)st_hr.batt_pct);
+			if (st_hr.batt_pct <= 15U) {
+				bat_col = LPM_RED;
+			}
+		} else {
+			snprintf(bat_buf, sizeof(bat_buf), "--%%");
+		}
+		uint16_t pct_w = ui_text_width_compact2x(bat_buf);
+
+		ui_draw_text_compact2x((uint16_t)(88U + (76U - pct_w) / 2U), 72U,
+				       bat_buf, bat_col, LPM_WHITE);
+
+		/* Stacked actions: DISCONNECT / SCAN NEW */
+		static const char *const act_labels[2] = { "DISCONNECT", "SCAN NEW" };
+
+		for (uint8_t i = 0U; i < 2U; i++) {
+			uint16_t ay = (uint16_t)(107U + i * 31U);
+			bool sel = (hr_conn_cursor == i);
+			uint8_t bg = sel ? LPM_BLACK : LPM_WHITE;
+			uint8_t fg = sel ? LPM_WHITE : LPM_BLACK;
+			uint16_t tw = ui_text_width_compact2x(act_labels[i]);
+
+			gfx_fill_chamfer_box(16U, ay, 144U, 26U, bg, LPM_BLACK);
+			if (sel) {
+				gfx_fill_rect(21U, (uint16_t)(ay + 6U), 3U, 14U, LPM_YELLOW);
+			}
+			ui_draw_text_compact2x((uint16_t)(16U + (144U - tw) / 2U),
+					       (uint16_t)(ay + 6U), act_labels[i], fg, bg);
+		}
+		return;
+	}
+
+	/* Scanning / Disconnected / Connecting view */
+	bool busy = (st_hr.state == WATCH_HR_STATE_SCANNING ||
+		     st_hr.state == WATCH_HR_STATE_CONNECTING);
+
+	if (busy) {
+		draw_loading_spinner(158, 10, false, LPM_CYAN, LPM_YELLOW, LPM_WHITE);
+	} else {
+		ui_draw_text(136U, 7U, "IDLE", LPM_YELLOW, LPM_BLACK, 1U);
+	}
+
+	struct hr_scan_device devs[HR_SCAN_MAX_DEVICES];
+	size_t count = hr_mgr_get_scan_list(devs, HR_SCAN_MAX_DEVICES);
+
+	if (count == 0U) {
+		if (busy) {
+			draw_loading_spinner(88, 72, true, LPM_BLUE, LPM_CYAN, LPM_BLACK);
+			const char *hdr = (st_hr.state == WATCH_HR_STATE_CONNECTING)
+				? "CONNECTING"
+				: "SEARCHING";
+			uint16_t hw = ui_text_width_compact2x(hdr);
+
+			ui_draw_text_compact2x((uint16_t)((LPM_WIDTH - hw) / 2U), 102U,
+					       hdr, LPM_BLACK, LPM_WHITE);
+			ui_draw_text_centered(124U, "FOR HR MONITORS", LPM_BLUE, LPM_WHITE, 1U);
+		} else {
+			const char *none = "NONE FOUND";
+			uint16_t nw = ui_text_width_compact2x(none);
+
+			ui_draw_text_compact2x((uint16_t)((LPM_WIDTH - nw) / 2U), 78U,
+					       none, LPM_BLACK, LPM_WHITE);
+			ui_draw_text_centered(104U, "WEAR HR STRAP", LPM_BLUE, LPM_WHITE, 1U);
+		}
+	} else {
+		if (hr_cursor_idx >= (uint8_t)count) {
+			hr_cursor_idx = (uint8_t)(count - 1U);
+		}
+		if (hr_cursor_idx < hr_scroll_top) {
+			hr_scroll_top = hr_cursor_idx;
+		} else if (hr_cursor_idx >= (uint8_t)(hr_scroll_top + HR_LIST_VISIBLE_ROWS)) {
+			hr_scroll_top = (uint8_t)(hr_cursor_idx - HR_LIST_VISIBLE_ROWS + 1U);
+		}
+		if (count <= HR_LIST_VISIBLE_ROWS) {
+			hr_scroll_top = 0U;
+		} else if (hr_scroll_top + HR_LIST_VISIBLE_ROWS > (uint8_t)count) {
+			hr_scroll_top = (uint8_t)(count - HR_LIST_VISIBLE_ROWS);
+		}
+
+		if (count > HR_LIST_VISIBLE_ROWS) {
+			gfx_draw_scrollbar(2U, 26U, 142U, hr_cursor_idx, (uint16_t)count);
+		}
+
+		for (uint8_t slot = 0U; slot < HR_LIST_VISIBLE_ROWS; slot++) {
+			uint8_t idx = (uint8_t)(hr_scroll_top + slot);
+
+			if (idx >= (uint8_t)count) {
+				break;
+			}
+			const struct hr_scan_device *d = &devs[idx];
+			uint16_t ry = (uint16_t)(HR_LIST_Y0 + slot * HR_LIST_ROW_PITCH);
+			bool sel = (idx == hr_cursor_idx);
+			uint8_t bg = sel ? LPM_BLACK : LPM_WHITE;
+			uint8_t fg = sel ? LPM_WHITE : LPM_BLACK;
+
+			if (sel) {
+				gfx_fill_chamfer_box(9U, ry, 162U, HR_LIST_ROW_HEIGHT,
+						     LPM_BLACK, LPM_BLACK);
+				gfx_fill_rect(13U, (uint16_t)(ry + 5U), 3U, 17U, LPM_YELLOW);
+			} else {
+				gfx_draw_hline(12U, (uint16_t)(ry + HR_LIST_ROW_HEIGHT + 1U),
+					       156U, LPM_BLACK);
+			}
+
+			/* Row line 1: Device name (up to 20 chars -> full "Polar H9 XXXXXXXX") */
+			char name_clip[22];
+
+			snprintf(name_clip, sizeof(name_clip), "%.20s", d->name);
+			ui_draw_text(20U, (uint16_t)(ry + 4U), name_clip, fg, bg, 1U);
+
+			/* Row line 2: Status/MAC on left + RSSI/SAVED on right */
+			if (sel && st_hr.state == WATCH_HR_STATE_CONNECTING) {
+				ui_draw_text(20U, (uint16_t)(ry + 16U), "CONNECTING...",
+					     LPM_YELLOW, bg, 1U);
+			} else if (d->is_saved && !d->seen_in_scan) {
+				ui_draw_text(20U, (uint16_t)(ry + 16U), "SAVED SENSOR",
+					     sel ? LPM_CYAN : LPM_BLUE, bg, 1U);
+			} else {
+				char sub[22];
+
+				snprintf(sub, sizeof(sub), "%s%d dBm",
+					 d->is_saved ? "SAVED " : "", (int)d->rssi_dbm);
+				ui_draw_text(20U, (uint16_t)(ry + 16U), sub,
+					     sel ? LPM_CYAN : LPM_BLUE, bg, 1U);
+				draw_rssi_bars(150U, (uint16_t)(ry + 14U), d->rssi_dbm,
+					       sel ? LPM_GREEN : LPM_BLACK,
+					       sel ? LPM_BLACK : LPM_WHITE);
+			}
+		}
+	}
+}
+
 static void format_row_strings(enum settings_item_id id,
 			       char *label_out, size_t label_cap,
 			       char *val_out, size_t val_cap,
@@ -451,6 +826,28 @@ static void format_row_strings(enum settings_item_id id,
 			*badge_color_out = LPM_CYAN;
 		} else {
 			*badge_color_out = LPM_RED;
+		}
+		break;
+
+	case SET_ITEM_HR:
+		snprintf(label_out, label_cap, "HR SENSOR");
+		if (st_hr.state == WATCH_HR_STATE_CONNECTED) {
+			if (st_hr.batt_pct <= 100U) {
+				snprintf(val_out, val_cap, "%u%%", (unsigned int)st_hr.batt_pct);
+				*badge_color_out = (st_hr.batt_pct <= 15U) ? LPM_RED :
+						   (st_hr.batt_pct <= 30U) ? LPM_YELLOW :
+									     LPM_GREEN;
+			} else {
+				snprintf(val_out, val_cap, "CON");
+				*badge_color_out = LPM_GREEN;
+			}
+		} else if (st_hr.state == WATCH_HR_STATE_CONNECTING ||
+			   st_hr.state == WATCH_HR_STATE_SCANNING) {
+			snprintf(val_out, val_cap, "...");
+			*badge_color_out = LPM_YELLOW;
+		} else {
+			snprintf(val_out, val_cap, "OFF");
+			*badge_color_out = LPM_WHITE;
 		}
 		break;
 
@@ -510,10 +907,15 @@ static void settings_on_render(enum watch_power_state pwr_state)
 {
 	ARG_UNUSED(pwr_state);
 	power_mgr_get_snapshot(&st_pwr);
+	hr_mgr_get_snapshot(&st_hr);
 	sync_scroll_window();
 
 	if (picker_mode == PICKER_TZ) {
 		render_tz_world_map_picker();
+		return;
+	}
+	if (picker_mode == PICKER_HR_SENSOR) {
+		render_hr_sensor_submenu();
 		return;
 	}
 

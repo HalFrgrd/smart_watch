@@ -15,8 +15,10 @@
 #include "managers/feedback_mgr.h"
 #include "managers/watch_tunes.h"
 #include "managers/flash_log.h"
+#include "managers/hr_mgr.h"
 #include "managers/power_mgr.h"
 #include "managers/sensor_mgr.h"
+#include "managers/sports_mgr.h"
 #include "managers/time_mgr.h"
 #include "watch_apps/media_app.h"
 #include "watch_apps/weather_app.h"
@@ -137,6 +139,7 @@ void ble_mgr_set_mode(enum watch_ble_mode mode)
 {
 	sim_ble.mode = mode;
 	if (mode == WATCH_BLE_MODE_OFF) {
+		hr_mgr_on_ble_disabling();
 		sim_ble.state = WATCH_BLE_STATE_OFF;
 	} else if (mode == WATCH_BLE_MODE_ON) {
 		sim_ble.state = WATCH_BLE_STATE_ON;
@@ -169,6 +172,19 @@ void ble_mgr_get_snapshot(struct watch_ble_msg *out)
 	if (out != NULL) {
 		*out = sim_ble;
 	}
+}
+
+bool ble_mgr_is_controller_enabled(void)
+{
+	return sim_ble.mode != WATCH_BLE_MODE_OFF;
+}
+
+int ble_mgr_ensure_enabled_for_central(void)
+{
+	if (sim_ble.mode == WATCH_BLE_MODE_OFF) {
+		ble_mgr_set_mode(WATCH_BLE_MODE_ON);
+	}
+	return 0;
 }
 
 #define SIM_BLE_CHART_PTS 61U /* 60 intervals matching ble_mgr.c */
@@ -360,6 +376,300 @@ void sim_mocks_toggle_ble_connected(void)
 		sim_ble.state = WATCH_BLE_STATE_CONNECTED;
 	}
 	emit_ble();
+}
+
+/* =========================================================================
+ * 3b. Mock BLE Central HR Sensor Manager (Polar H9)
+ * ========================================================================= */
+static struct watch_hr_msg sim_hr = {
+	.state = WATCH_HR_STATE_DISCONNECTED,
+	.bpm = 0U,
+	.batt_pct = WATCH_HR_BATT_UNKNOWN,
+	.contact_supported = true,
+	.contact_detected = false,
+	.rssi_dbm = -127,
+	.scan_count = 0U,
+};
+
+static struct hr_scan_device sim_hr_scan[HR_SCAN_MAX_DEVICES];
+static size_t sim_hr_scan_count;
+static char sim_hr_conn_name[HR_DEVICE_NAME_CAP] = "Polar H9 4A7B1C2D";
+static bool sim_hr_has_saved;
+static int64_t sim_hr_scan_start_ms;
+static int64_t sim_hr_conn_start_ms;
+static int64_t sim_hr_last_sample_ms;
+static int64_t sim_hr_beat_epoch_ms;
+static uint16_t sim_hr_beat_period_ms;
+static int sim_hr_manual_bpm; /* 0 = automatic (72 rest / 148 active) */
+static bool sim_hr_force_solid_beat;
+
+static void emit_hr(void)
+{
+	union watch_zbus_msg_buf buf;
+
+	buf.hr = sim_hr;
+	sim_notify_event(WATCH_EVT_HR, &buf);
+}
+
+static void sim_hr_update_beat_period(uint16_t bpm, int64_t now_ms)
+{
+	if (bpm < 30U || bpm > 240U) {
+		sim_hr_beat_period_ms = 0U;
+		return;
+	}
+	uint16_t new_period = (uint16_t)(60000U / bpm);
+
+	if (sim_hr_beat_period_ms == 0U) {
+		sim_hr_beat_epoch_ms = now_ms;
+		sim_hr_beat_period_ms = new_period;
+	} else if (new_period != sim_hr_beat_period_ms) {
+		int64_t el = now_ms - sim_hr_beat_epoch_ms;
+
+		if (el < 0LL) {
+			el = 0LL;
+		}
+		uint32_t old_ph = (uint32_t)(el % (int64_t)sim_hr_beat_period_ms);
+		uint32_t new_ph = (uint32_t)(((uint64_t)old_ph * new_period) /
+					     sim_hr_beat_period_ms);
+
+		sim_hr_beat_epoch_ms = now_ms - (int64_t)new_ph;
+		sim_hr_beat_period_ms = new_period;
+	}
+}
+
+int hr_mgr_init(void)
+{
+	return 0;
+}
+
+int hr_mgr_start_scan(void)
+{
+	(void)ble_mgr_ensure_enabled_for_central();
+	memset(sim_hr_scan, 0, sizeof(sim_hr_scan));
+	sim_hr_scan_count = 0U;
+	if (sim_hr_has_saved) {
+		snprintf(sim_hr_scan[0].name, sizeof(sim_hr_scan[0].name), "%s", sim_hr_conn_name);
+		snprintf(sim_hr_scan[0].addr_str, sizeof(sim_hr_scan[0].addr_str),
+			 "A0:9E:1A:4A:7B:1C");
+		sim_hr_scan[0].rssi_dbm = -127;
+		sim_hr_scan[0].is_saved = true;
+		sim_hr_scan[0].seen_in_scan = false;
+		sim_hr_scan_count = 1U;
+	}
+	sim_hr.state = WATCH_HR_STATE_SCANNING;
+	sim_hr.scan_count = (uint8_t)sim_hr_scan_count;
+	sim_hr_scan_start_ms = k_uptime_get();
+	emit_hr();
+	return 0;
+}
+
+void hr_mgr_stop_scan(void)
+{
+	if (sim_hr.state == WATCH_HR_STATE_SCANNING) {
+		sim_hr.state = WATCH_HR_STATE_DISCONNECTED;
+		emit_hr();
+	}
+}
+
+bool hr_mgr_is_scanning(void)
+{
+	return sim_hr.state == WATCH_HR_STATE_SCANNING;
+}
+
+int hr_mgr_connect_index(size_t idx)
+{
+	if (idx >= sim_hr_scan_count) {
+		return -1;
+	}
+	(void)ble_mgr_ensure_enabled_for_central();
+	snprintf(sim_hr_conn_name, sizeof(sim_hr_conn_name), "%s", sim_hr_scan[idx].name);
+	sim_hr.state = WATCH_HR_STATE_CONNECTING;
+	sim_hr.rssi_dbm = sim_hr_scan[idx].rssi_dbm;
+	sim_hr_conn_start_ms = k_uptime_get();
+	emit_hr();
+	return 0;
+}
+
+void hr_mgr_disconnect(void)
+{
+	sim_hr.state = WATCH_HR_STATE_DISCONNECTED;
+	sim_hr.bpm = 0U;
+	sim_hr.batt_pct = WATCH_HR_BATT_UNKNOWN;
+	sim_hr.contact_detected = false;
+	sim_hr.rssi_dbm = -127;
+	sim_hr_beat_period_ms = 0U;
+	sim_hr_force_solid_beat = false;
+	emit_hr();
+}
+
+void hr_mgr_on_ble_disabling(void)
+{
+	hr_mgr_disconnect();
+}
+
+void hr_mgr_get_snapshot(struct watch_hr_msg *out)
+{
+	if (out != NULL) {
+		*out = sim_hr;
+	}
+}
+
+size_t hr_mgr_get_scan_list(struct hr_scan_device *out, size_t max_out)
+{
+	if (out == NULL || max_out == 0U) {
+		return 0U;
+	}
+	size_t n = (sim_hr_scan_count < max_out) ? sim_hr_scan_count : max_out;
+
+	if (n > 0U) {
+		memcpy(out, sim_hr_scan, n * sizeof(out[0]));
+	}
+	return n;
+}
+
+void hr_mgr_get_connected_name(char *out, size_t cap)
+{
+	if (out != NULL && cap > 0U) {
+		snprintf(out, cap, "%s", sim_hr_conn_name);
+	}
+}
+
+bool hr_mgr_has_saved_sensor(char *name_out, size_t cap)
+{
+	if (sim_hr_has_saved && name_out != NULL && cap > 0U) {
+		snprintf(name_out, cap, "%s", sim_hr_conn_name);
+	}
+	return sim_hr_has_saved;
+}
+
+bool hr_mgr_get_heart_flash_phase(uint32_t *next_toggle_ms_out)
+{
+	if (sim_hr.state != WATCH_HR_STATE_CONNECTED || sim_hr.bpm < 30U || sim_hr.bpm > 240U) {
+		if (next_toggle_ms_out != NULL) {
+			*next_toggle_ms_out = 0U;
+		}
+		return false;
+	}
+	if (sim_hr_force_solid_beat) {
+		if (next_toggle_ms_out != NULL) {
+			*next_toggle_ms_out = 0U;
+		}
+		return true;
+	}
+	int64_t now_ms = k_uptime_get();
+
+	if (sim_hr_beat_period_ms == 0U) {
+		sim_hr_update_beat_period(sim_hr.bpm, now_ms);
+	}
+	uint32_t period = sim_hr_beat_period_ms;
+	uint32_t on_ms = CLAMP((period * 35U) / 100U, 110U, 240U);
+	int64_t el = now_ms - sim_hr_beat_epoch_ms;
+
+	if (el < 0LL) {
+		el = 0LL;
+	}
+	uint32_t ph = (uint32_t)(el % (int64_t)period);
+
+	if (ph < on_ms) {
+		if (next_toggle_ms_out != NULL) {
+			*next_toggle_ms_out = on_ms - ph;
+		}
+		return true;
+	}
+	if (next_toggle_ms_out != NULL) {
+		*next_toggle_ms_out = period - ph;
+	}
+	return false;
+}
+
+const char *hr_mgr_state_str(enum watch_hr_state state)
+{
+	switch (state) {
+	case WATCH_HR_STATE_SCANNING:     return "SCAN";
+	case WATCH_HR_STATE_CONNECTING:   return "CONN...";
+	case WATCH_HR_STATE_CONNECTED:    return "CON";
+	case WATCH_HR_STATE_DISCONNECTED:
+	default:                          return "OFF";
+	}
+}
+
+void sim_mocks_hr_populate_scan_now(void)
+{
+	memset(sim_hr_scan, 0, sizeof(sim_hr_scan));
+	snprintf(sim_hr_scan[0].name, sizeof(sim_hr_scan[0].name), "Polar H9 4A7B1C2D");
+	snprintf(sim_hr_scan[0].addr_str, sizeof(sim_hr_scan[0].addr_str), "A0:9E:1A:4A:7B:1C");
+	sim_hr_scan[0].rssi_dbm = -56;
+	sim_hr_scan[0].is_saved = sim_hr_has_saved;
+	sim_hr_scan[0].seen_in_scan = true;
+
+	snprintf(sim_hr_scan[1].name, sizeof(sim_hr_scan[1].name), "Polar H10 8F31A209");
+	snprintf(sim_hr_scan[1].addr_str, sizeof(sim_hr_scan[1].addr_str), "A0:9E:1A:8F:31:A2");
+	sim_hr_scan[1].rssi_dbm = -74;
+	sim_hr_scan[1].is_saved = false;
+	sim_hr_scan[1].seen_in_scan = true;
+
+	sim_hr_scan_count = 2U;
+	sim_hr.scan_count = 2U;
+	emit_hr();
+}
+
+void sim_mocks_hr_force_connect_demo(uint16_t bpm, uint8_t batt_pct)
+{
+	snprintf(sim_hr_conn_name, sizeof(sim_hr_conn_name), "Polar H9 4A7B1C2D");
+	sim_hr_has_saved = true;
+	sim_hr.state = WATCH_HR_STATE_CONNECTED;
+	sim_hr.bpm = bpm;
+	sim_hr.batt_pct = batt_pct;
+	sim_hr.contact_supported = true;
+	sim_hr.contact_detected = true;
+	sim_hr.rssi_dbm = -58;
+	sim_hr_last_sample_ms = k_uptime_get();
+	sim_hr_update_beat_period(bpm, sim_hr_last_sample_ms);
+	sim_hr_force_solid_beat = true;
+	emit_hr();
+}
+
+void sim_mocks_hr_force_disconnect(void)
+{
+	hr_mgr_disconnect();
+}
+
+void sim_mocks_hr_clear_saved(void)
+{
+	sim_hr_has_saved = false;
+	sim_hr_scan_count = 0U;
+	sim_hr.scan_count = 0U;
+}
+
+void sim_mocks_toggle_hr_connected(void)
+{
+	if (sim_hr.state == WATCH_HR_STATE_CONNECTED) {
+		hr_mgr_disconnect();
+		printf("[SIM][HR] Polar H9 disconnected\n");
+	} else {
+		uint16_t bpm = (sim_hr_manual_bpm > 0)
+			? (uint16_t)sim_hr_manual_bpm
+			: (sports_mgr_is_active() ? 148U : 72U);
+
+		sim_mocks_hr_force_connect_demo(bpm, 87U);
+		sim_hr_force_solid_beat = false;
+		printf("[SIM][HR] Polar H9 connected (%u BPM, 87%% batt)\n", (unsigned int)bpm);
+	}
+}
+
+void sim_mocks_adjust_hr_bpm(int delta_bpm)
+{
+	int cur = (sim_hr_manual_bpm > 0) ? sim_hr_manual_bpm :
+		  (sim_hr.bpm > 0U ? (int)sim_hr.bpm : 140);
+
+	cur = CLAMP(cur + delta_bpm, 40, 210);
+	sim_hr_manual_bpm = cur;
+	if (sim_hr.state == WATCH_HR_STATE_CONNECTED) {
+		sim_hr.bpm = (uint16_t)cur;
+		sim_hr_update_beat_period(sim_hr.bpm, k_uptime_get());
+		emit_hr();
+	}
+	printf("[SIM][HR] Target BPM -> %d\n", cur);
 }
 
 /* =========================================================================
@@ -1304,6 +1614,8 @@ int sensor_mgr_read_9dof_fast(struct imu_9dof_sample *out)
 void sim_mocks_init(void)
 {
 	ensure_boot_ts();
+	(void)sports_mgr_init();
+	(void)hr_mgr_init();
 	struct watch_time_msg tm;
 
 	time_mgr_get_now(&tm);
@@ -1365,6 +1677,49 @@ void sim_mocks_tick(void)
 		}
 		emit_time(false);
 	}
+
+	/* Mock Polar H9 scanner, connection progression, and 1 Hz HR notifications */
+	if (sim_hr.state == WATCH_HR_STATE_SCANNING) {
+		int64_t scan_el = now_ms - sim_hr_scan_start_ms;
+
+		if (scan_el >= 500LL && sim_hr_scan_count < 2U) {
+			sim_mocks_hr_populate_scan_now();
+		} else if (scan_el >= 30000LL) {
+			hr_mgr_stop_scan();
+		}
+	} else if (sim_hr.state == WATCH_HR_STATE_CONNECTING) {
+		if ((now_ms - sim_hr_conn_start_ms) >= 450LL) {
+			uint16_t bpm = (sim_hr_manual_bpm > 0)
+				? (uint16_t)sim_hr_manual_bpm
+				: (sports_mgr_is_active() ? 148U : 72U);
+
+			sim_hr_has_saved = true;
+			sim_hr.state = WATCH_HR_STATE_CONNECTED;
+			sim_hr.bpm = bpm;
+			sim_hr.batt_pct = 87U;
+			sim_hr.contact_supported = true;
+			sim_hr.contact_detected = true;
+			sim_hr_last_sample_ms = now_ms;
+			sim_hr_force_solid_beat = false;
+			sim_hr_update_beat_period(bpm, now_ms);
+			emit_hr();
+		}
+	} else if (sim_hr.state == WATCH_HR_STATE_CONNECTED) {
+		if ((now_ms - sim_hr_last_sample_ms) >= 1000LL) {
+			sim_hr_last_sample_ms = now_ms;
+			float t = (float)now_ms * 0.001f;
+			int base = (sim_hr_manual_bpm > 0)
+				? sim_hr_manual_bpm
+				: (sports_mgr_is_active() ? 148 : 72);
+			int jitter = (int)lroundf(4.0f * sinf(t * 0.35f) + 1.5f * cosf(t * 1.1f));
+
+			sim_hr.bpm = (uint16_t)CLAMP(base + jitter, 40, 210);
+			sim_hr_update_beat_period(sim_hr.bpm, now_ms);
+			sports_mgr_on_hr_sample(sim_hr.bpm, true);
+			emit_hr();
+		}
+	}
+	sports_mgr_tick();
 }
 
 /* =========================================================================
@@ -1408,4 +1763,20 @@ void flash_log_get_info(struct flash_log_info *out)
 
 void flash_log_refresh_stats(void)
 {
+}
+
+int flash_log_append_sports_event(uint32_t session_id, const char *event)
+{
+	printf("[SIM][HSSF] rec_19 sports_session_event: sid=%u event=%s\n",
+	       (unsigned int)session_id, (event != NULL) ? event : "");
+	return 0;
+}
+
+int flash_log_append_sports_hr(uint32_t session_id, uint8_t avg_bpm,
+			       uint8_t min_bpm, uint8_t max_bpm, uint8_t samples)
+{
+	printf("[SIM][HSSF] rec_20 sports_session_hr: sid=%u avg=%u min=%u max=%u samples=%u\n",
+	       (unsigned int)session_id, (unsigned int)avg_bpm,
+	       (unsigned int)min_bpm, (unsigned int)max_bpm, (unsigned int)samples);
+	return 0;
 }

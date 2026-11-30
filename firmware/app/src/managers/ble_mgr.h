@@ -42,6 +42,8 @@ void ble_mgr_cycle_mode(void);
 enum watch_ble_mode ble_mgr_get_mode(void);
 enum watch_ble_state ble_mgr_get_state(void);
 void ble_mgr_get_snapshot(struct watch_ble_msg *out);
+bool ble_mgr_is_controller_enabled(void);
+int ble_mgr_ensure_enabled_for_central(void);
 
 void ble_mgr_get_link_debug(uint16_t span_sec, struct ble_link_debug_state *out);
 void ble_mgr_set_debug_fast_poll(bool enable);

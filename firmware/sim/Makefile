@@ -26,6 +26,7 @@ SRCS := \
 	sim_fb.c \
 	sim_audio.c \
 	sim_mocks.c \
+	$(APP_SRC)/managers/sports_mgr.c \
 	$(wildcard $(APP_SRC)/ui/*.c) \
 	$(wildcard $(APP_SRC)/watch_apps/*.c)
 

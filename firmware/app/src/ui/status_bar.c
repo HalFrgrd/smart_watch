@@ -9,6 +9,7 @@
 #include "ui/gfx.h"
 #include "ui/fonts.h"
 #include "managers/feedback_mgr.h"
+#include "managers/hr_mgr.h"
 #include "managers/time_mgr.h"
 
 #include <math.h>
@@ -56,6 +57,48 @@ static void draw_quiet_moon_icon(uint16_t x, uint16_t y)
 				lpm_fb_set_pixel((uint16_t)(x + c), (uint16_t)(y + r), LPM_BLACK);
 			} else if (ch == 'Y') {
 				lpm_fb_set_pixel((uint16_t)(x + c), (uint16_t)(y + r), LPM_YELLOW);
+			}
+		}
+	}
+}
+
+static void draw_hr_heart_icon(uint16_t x, uint16_t y, bool solid_beat)
+{
+	/* Crisp 11x10 heart: solid red with black outline on beat, hollow red outline off-beat */
+	static const char heart_on[10][12] = {
+		".KKK...KKK.",
+		"KRRRK.KRRRK",
+		"KRRRRKRRRRK",
+		"KRRRRRRRRRK",
+		"KRRRRRRRRRK",
+		".KRRRRRRRK.",
+		"..KRRRRRK..",
+		"...KRRRK...",
+		"....KRK....",
+		".....K.....",
+	};
+	static const char heart_off[10][12] = {
+		".RRR...RRR.",
+		"R...R.R...R",
+		"R....R....R",
+		"R.........R",
+		"R.........R",
+		".R.......R.",
+		"..R.....R..",
+		"...R...R...",
+		"....R.R....",
+		".....R.....",
+	};
+	const char (*rows)[12] = solid_beat ? heart_on : heart_off;
+
+	for (uint16_t r = 0U; r < 10U; r++) {
+		for (uint16_t c = 0U; c < 11U; c++) {
+			char ch = rows[r][c];
+
+			if (ch == 'K') {
+				lpm_fb_set_pixel((uint16_t)(x + c), (uint16_t)(y + r), LPM_BLACK);
+			} else if (ch == 'R') {
+				lpm_fb_set_pixel((uint16_t)(x + c), (uint16_t)(y + r), LPM_RED);
 			}
 		}
 	}
@@ -120,12 +163,22 @@ void ui_draw_status_bar(const struct watch_ble_msg *ble,
 		draw_quiet_moon_icon(usb_drawn ? 86U : 65U, 5U);
 	}
 
-	/* 3. Right: Battery SoC % + 28x15 Battery Icon */
+	/* 3. Right: Optional BPM-Flashing HR Heart + Battery SoC % + 28x15 Battery Icon */
 	char bat_buf[8];
 
 	snprintf(bat_buf, sizeof(bat_buf), "%d%%", soc_int);
 	uint16_t bat_w = ui_text_width(bat_buf, 1U);
 	uint16_t bat_x = (bat_w < 141U) ? (uint16_t)(141U - bat_w) : 98U;
+
+	struct watch_hr_msg hr;
+
+	hr_mgr_get_snapshot(&hr);
+	if (hr.state == WATCH_HR_STATE_CONNECTED) {
+		bool beat_on = hr_mgr_get_heart_flash_phase(NULL);
+		uint16_t heart_x = (bat_x >= 14U) ? (uint16_t)(bat_x - 14U) : 98U;
+
+		draw_hr_heart_icon(heart_x, 6U, beat_on);
+	}
 
 	ui_draw_text(bat_x, 7U, bat_buf, LPM_BLACK, LPM_WHITE, 1U);
 	gfx_draw_battery_icon(144U, 3U, soc_int, charging);

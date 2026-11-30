@@ -27,6 +27,8 @@
 #define HSSF_REC_SHT41         16U
 #define HSSF_REC_BMI270_STEPS  17U
 #define HSSF_REC_NPM1300_POWER 18U
+#define HSSF_REC_SPORTS_EVENT  19U
+#define HSSF_REC_SPORTS_HR     20U
 
 struct flash_log_info {
 	bool     ready;
@@ -56,6 +58,11 @@ int flash_log_append_sensor_1min(float temp_c, float rh_pct, bool env_valid,
 				 uint8_t duration_s);
 
 int flash_log_append_time_sync(int64_t unix_utc_ms, uint8_t time_src);
+
+int flash_log_append_sports_event(uint32_t session_id, const char *event);
+
+int flash_log_append_sports_hr(uint32_t session_id, uint8_t avg_bpm,
+			       uint8_t min_bpm, uint8_t max_bpm, uint8_t samples);
 
 int flash_log_flush(void);
 

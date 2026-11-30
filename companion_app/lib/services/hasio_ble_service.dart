@@ -217,6 +217,10 @@ class HasioBleService extends ChangeNotifier {
       _hssfStore?.powerSamples ?? const [];
   List<HssfStepsSample> get stepsSamples =>
       _hssfStore?.stepsSamples ?? const [];
+  List<HssfSportsEventSample> get sportsEvents =>
+      _hssfStore?.sportsEvents ?? const [];
+  List<HssfSportsHrSample> get sportsHrSamples =>
+      _hssfStore?.sportsHrSamples ?? const [];
   List<HssfInspectorEntry> get hssfInspectorEntries =>
       _hssfStore?.inspectorEntries ?? const [];
   int get hssfTotalRecords => _hssfStore?.totalDecodedRecords ?? 0;

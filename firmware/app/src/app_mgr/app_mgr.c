@@ -19,11 +19,15 @@
 #include "hal/lpm013m126a.h"
 #include "managers/ble_mgr.h"
 #include "managers/feedback_mgr.h"
+#include "managers/hr_mgr.h"
 #include "managers/power_mgr.h"
 #include "managers/sensor_mgr.h"
+#include "managers/sports_mgr.h"
 #include "ui/notif_popup.h"
 #include "ui/status_bar.h"
 #include "watch_apps/media_app.h"
+#include "watch_apps/settings_app.h"
+#include "watch_apps/sports_app.h"
 #include "watch_apps/weather_app.h"
 
 #include <string.h>
@@ -64,6 +68,9 @@ static bool last_bl_popup_on;
 static bool last_notif_on;
 static bool last_quiet_on;
 static bool last_weather_anim_on;
+static bool last_settings_anim_on;
+static bool last_hr_connected;
+static bool last_hr_heart_on;
 static int64_t last_vcom_flip_ms;
 static uint32_t last_render_cyc;
 
@@ -168,6 +175,13 @@ static void active_entry(void *o)
 	ble_mgr_set_power_state(WATCH_POWER_ACTIVE);
 }
 
+static bool is_sports_keep_awake(void)
+{
+	return (active_app != NULL &&
+		strcmp(active_app->name, "Sports") == 0 &&
+		sports_mgr_is_active());
+}
+
 static enum smf_state_result active_run(void *o)
 {
 	struct app_smf_obj *s = (struct app_smf_obj *)o;
@@ -177,7 +191,7 @@ static enum smf_state_result active_run(void *o)
 		return SMF_EVENT_HANDLED;
 	}
 
-	if (notif_popup_is_active()) {
+	if (notif_popup_is_active() || is_sports_keep_awake()) {
 		s->last_activity_ms = k_uptime_get();
 		return SMF_EVENT_HANDLED;
 	}
@@ -288,6 +302,9 @@ static void handle_zbus_message(const struct zbus_channel *chan,
 	} else if (chan == &chan_sensor) {
 		evt.kind = WATCH_EVT_SENSOR;
 		evt.data = msg;
+	} else if (chan == &chan_hr) {
+		evt.kind = WATCH_EVT_HR;
+		evt.data = msg;
 	} else {
 		return;
 	}
@@ -330,11 +347,22 @@ static uint32_t current_anim_period_us(void)
 		}
 	}
 
-	if (!notif_popup_is_active() && weather_app_needs_anim()) {
-		uint32_t wt_us = 125000U; /* 8 FPS weather/radar refresh spinner */
+	if (!notif_popup_is_active() &&
+	    (weather_app_needs_anim() || settings_app_needs_anim())) {
+		uint32_t spin_us = 125000U; /* 8 FPS weather/radar & HR scanner spinner */
 
-		if (period_us == 0U || wt_us < period_us) {
-			period_us = wt_us;
+		if (period_us == 0U || spin_us < period_us) {
+			period_us = spin_us;
+		}
+	}
+
+	if (!notif_popup_is_active() &&
+	    active_app != NULL && strcmp(active_app->name, "Sports") == 0 &&
+	    sports_app_needs_1hz_tick()) {
+		uint32_t sp_us = 1000000U; /* 1 Hz active workout duration timer */
+
+		if (period_us == 0U || sp_us < period_us) {
+			period_us = sp_us;
 		}
 	}
 
@@ -382,6 +410,14 @@ static void render_and_flush_now(void)
 	last_bl_popup_on = feedback_mgr_is_backlight_popup_on();
 	last_quiet_on = feedback_mgr_is_quiet_hours_active();
 	last_weather_anim_on = weather_app_needs_anim();
+	last_settings_anim_on = settings_app_needs_anim();
+	{
+		struct watch_hr_msg hr_snap;
+
+		hr_mgr_get_snapshot(&hr_snap);
+		last_hr_connected = (hr_snap.state == WATCH_HR_STATE_CONNECTED);
+		last_hr_heart_on = hr_mgr_get_heart_flash_phase(NULL);
+	}
 	ui_draw_backlight_time_popup();
 
 	int64_t now_ms = k_uptime_get();
@@ -408,25 +444,40 @@ static k_timeout_t compute_event_sleep_timeout(void)
 	}
 
 	uint32_t anim_us = current_anim_period_us();
+	uint32_t hr_toggle_ms = 0U;
+
+	(void)hr_mgr_get_heart_flash_phase(&hr_toggle_ms);
 
 	if (anim_us > 0U) {
 		uint32_t elapsed_us = k_cyc_to_us_floor32(k_cycle_get_32() - last_render_cyc);
+		uint32_t rem_us = (elapsed_us >= anim_us) ? 0U : (anim_us - elapsed_us);
 
-		if (elapsed_us >= anim_us) {
-			return K_NO_WAIT;
+		if (hr_toggle_ms > 0U) {
+			uint32_t hr_us = (hr_toggle_ms + 3U) * 1000U;
+
+			if (hr_us < rem_us) {
+				rem_us = hr_us;
+			}
 		}
-		return K_USEC(anim_us - elapsed_us);
+		return (rem_us == 0U) ? K_NO_WAIT : K_USEC(rem_us);
 	}
 
 	bool has_limit = false;
 	uint32_t min_wait_ms = UINT32_MAX;
+
+	if (hr_toggle_ms > 0U) {
+		min_wait_ms = hr_toggle_ms + 3U;
+		has_limit = true;
+	}
 	uint32_t notif_rem = notif_popup_remaining_ms();
 
-	if (notif_rem > 0U) {
+	if (notif_rem > 0U && (notif_rem + 5U) < min_wait_ms) {
 		min_wait_ms = notif_rem + 5U;
 		has_limit = true;
 	}
-	if (smf_obj.state_id == WATCH_POWER_ACTIVE && !notif_popup_is_active()) {
+	if (smf_obj.state_id == WATCH_POWER_ACTIVE &&
+	    !notif_popup_is_active() &&
+	    !is_sports_keep_awake()) {
 		uint32_t timeout_ms = (active_app != NULL && active_app->inactivity_timeout_ms > 0U)
 			? active_app->inactivity_timeout_ms
 			: 20000U;
@@ -493,11 +544,20 @@ static void ui_app_thread_entry(void *p1, void *p2, void *p3)
 		process_pending_screen_request();
 		(void)smf_run_state(SMF_CTX(&smf_obj));
 
+		struct watch_hr_msg hr_now;
+
+		hr_mgr_get_snapshot(&hr_now);
+		bool hr_conn_now = (hr_now.state == WATCH_HR_STATE_CONNECTED);
+		bool hr_heart_now = hr_mgr_get_heart_flash_phase(NULL);
+
 		if (notif_popup_is_active() != last_notif_on ||
 		    notif_popup_take_dirty() ||
 		    feedback_mgr_is_backlight_popup_on() != last_bl_popup_on ||
 		    feedback_mgr_is_quiet_hours_active() != last_quiet_on ||
-		    weather_app_needs_anim() != last_weather_anim_on) {
+		    weather_app_needs_anim() != last_weather_anim_on ||
+		    settings_app_needs_anim() != last_settings_anim_on ||
+		    hr_conn_now != last_hr_connected ||
+		    hr_heart_now != last_hr_heart_on) {
 			needs_redraw = true;
 		}
 

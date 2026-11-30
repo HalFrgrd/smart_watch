@@ -47,6 +47,8 @@ target_sources(app PRIVATE
 	src/managers/feedback_mgr.c
 	src/managers/flash_log.c
 	src/managers/ble_mgr.c
+	src/managers/hr_mgr.c
+	src/managers/sports_mgr.c
 	src/managers/sensor_mgr.c
 	src/managers/stm32_mgr.c
 	src/ui/gfx.c
@@ -57,6 +59,7 @@ target_sources(app PRIVATE
 	src/watch_apps/watchface_app.c
 	src/watch_apps/weather_app.c
 	src/watch_apps/cube_3d_app.c
+	src/watch_apps/sports_app.c
 	src/watch_apps/tunes_app.c
 	src/watch_apps/media_app.c
 	src/watch_apps/settings_app.c

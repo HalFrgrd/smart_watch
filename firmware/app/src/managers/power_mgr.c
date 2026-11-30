@@ -20,6 +20,7 @@
 #include "managers/feedback_mgr.h"
 #include "managers/flash_log.h"
 #include "managers/sensor_mgr.h"
+#include "managers/sports_mgr.h"
 #include "managers/time_mgr.h"
 #include "hal/lpm013m126a.h"
 
@@ -453,7 +454,8 @@ static void persist_state_before_shutdown(void)
 		(void)k_mutex_unlock(&pwr_mutex);
 	}
 
-	/* 2. Save daily step total to RRAM + append partial sensor record & flush LittleFS */
+	/* 2. Finalize any active sports session + save daily steps & flush LittleFS */
+	sports_mgr_finalize_before_shutdown();
 	sensor_mgr_log_partial_before_shutdown();
 	(void)flash_log_flush();
 }

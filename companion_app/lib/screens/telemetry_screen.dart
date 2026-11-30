@@ -24,6 +24,8 @@ enum TelemetrySpan {
 enum HssfInspectorFilter {
   segments('Segments'),
   allRecords('All Records'),
+  sportsEvents('sports_event'),
+  sportsHr('sports_hr'),
   sht41('sht41'),
   steps('bmi270_steps'),
   power('npm1300_power'),
@@ -1048,6 +1050,10 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
         HssfInspectorFilter.segments => true,
         HssfInspectorFilter.allRecords =>
           e.recordId != HssfRecordIds.crcCheckpoint,
+        HssfInspectorFilter.sportsEvents =>
+          e.recordId == HasioHssfIds.sportsSessionEvent,
+        HssfInspectorFilter.sportsHr =>
+          e.recordId == HasioHssfIds.sportsSessionHr,
         HssfInspectorFilter.sht41 => e.recordId == HasioHssfIds.sht41,
         HssfInspectorFilter.steps => e.recordId == HasioHssfIds.bmi270Steps,
         HssfInspectorFilter.power => e.recordId == HasioHssfIds.npm1300Power,
@@ -1171,6 +1177,8 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
 
   Color _recordColor(int id) {
     return switch (id) {
+      HasioHssfIds.sportsSessionEvent => WatchTheme.alertRed,
+      HasioHssfIds.sportsSessionHr => WatchTheme.alertRed,
       HasioHssfIds.sht41 => WatchTheme.plotBlue,
       HasioHssfIds.bmi270Steps => WatchTheme.statusGreen,
       HasioHssfIds.npm1300Power => const Color(0xFF7B1FA2),
@@ -1183,6 +1191,8 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
 
   IconData _recordIcon(int id) {
     return switch (id) {
+      HasioHssfIds.sportsSessionEvent => Icons.directions_run,
+      HasioHssfIds.sportsSessionHr => Icons.favorite_outline,
       HasioHssfIds.sht41 => Icons.thermostat_outlined,
       HasioHssfIds.bmi270Steps => Icons.directions_walk,
       HasioHssfIds.npm1300Power => Icons.battery_charging_full,

@@ -68,3 +68,16 @@ ZBUS_CHAN_DEFINE(chan_sensor,
 			       .rh_pct = 45.0f,
 			       .steps = 0U,
 			       .env_valid = false));
+
+ZBUS_CHAN_DEFINE(chan_hr,
+		 struct watch_hr_msg,
+		 NULL,
+		 NULL,
+		 ZBUS_OBSERVERS(ui_evt_sub),
+		 ZBUS_MSG_INIT(.state = WATCH_HR_STATE_DISCONNECTED,
+			       .bpm = 0U,
+			       .batt_pct = WATCH_HR_BATT_UNKNOWN,
+			       .contact_supported = false,
+			       .contact_detected = false,
+			       .rssi_dbm = -127,
+			       .scan_count = 0U));

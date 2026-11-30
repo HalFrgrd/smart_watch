@@ -28,10 +28,14 @@
 #include "sim_internal.h"
 #include "hal/lpm013m126a.h"
 #include "managers/feedback_mgr.h"
+#include "managers/hr_mgr.h"
 #include "managers/power_mgr.h"
+#include "managers/sports_mgr.h"
 #include "ui/notif_popup.h"
 #include "ui/status_bar.h"
 #include "watch_apps/media_app.h"
+#include "watch_apps/settings_app.h"
+#include "watch_apps/sports_app.h"
 #include "watch_apps/weather_app.h"
 
 #include <zephyr/kernel.h>
@@ -243,6 +247,43 @@ static int run_headless_snap(const char *out_dir)
 			dispatch_button(WATCH_BTN_SW2_TOP_LEFT, WATCH_INPUT_SHORT_PRESS);
 		}
 
+		if (strcmp(cur_app->name, "Sports") == 0 &&
+		    cur_app->on_input != NULL && cur_app->on_render != NULL) {
+			/* Connect Polar H9 (154 BPM, 87% battery), start session, snap running */
+			sim_mocks_hr_force_connect_demo(154U, 87U);
+			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			cur_app->on_render(current_pwr_state());
+			snprintf(path, sizeof(path), "%s/03_sports_running.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
+				printf("[SIM] Saved %s\n", path);
+			}
+
+			/* Pause session -> Pause popup (Continue / Save / Discard) */
+			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			cur_app->on_render(current_pwr_state());
+			snprintf(path, sizeof(path), "%s/03_sports_paused.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
+				printf("[SIM] Saved %s\n", path);
+			}
+
+			/* Scroll down 2x to DISCARD, open Discard YES/NO popup */
+			dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
+			dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
+			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			cur_app->on_render(current_pwr_state());
+			snprintf(path, sizeof(path), "%s/03_sports_discard.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
+				printf("[SIM] Saved %s\n", path);
+			}
+
+			/* Verify SW_4 closes Discard popup back to Pause popup (does not switch screen) */
+			dispatch_button(WATCH_BTN_SW4_BOTTOM_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			/* Select SAVE (cursor was on DISCARD, up 1 -> SAVE) to cleanly end session */
+			dispatch_button(WATCH_BTN_SW2_TOP_LEFT, WATCH_INPUT_SHORT_PRESS);
+			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			sim_mocks_hr_force_disconnect();
+		}
+
 		if (strcmp(cur_app->name, "Tunes") == 0 &&
 		    cur_app->on_input != NULL && cur_app->on_render != NULL) {
 			/* Scroll down to SANDSTORM, press SW_1 to start playback, and snap */
@@ -257,8 +298,42 @@ static int run_headless_snap(const char *out_dir)
 
 		if (strcmp(cur_app->name, "Settings") == 0 &&
 		    cur_app->on_input != NULL && cur_app->on_render != NULL) {
-			/* Scroll 3x down to TZ, open TIMEZONE modal, step +1h (2x +30m), snap */
-			for (int k = 0; k < 3; k++) {
+			/* Clear saved sensor briefly so searching spinner view shows centered spinner */
+			sim_mocks_hr_clear_saved();
+			/* Scroll 1x down to HR SENSOR, open searching spinner view */
+			dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
+			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			cur_app->on_render(current_pwr_state());
+			snprintf(path, sizeof(path), "%s/02_settings_hr_searching.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
+				printf("[SIM] Saved %s\n", path);
+			}
+
+			/* Populate discovered Polar H9 sensors and snap scan list */
+			sim_mocks_hr_populate_scan_now();
+			cur_app->on_render(current_pwr_state());
+			snprintf(path, sizeof(path), "%s/02_settings_hr_scan.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
+				printf("[SIM] Saved %s\n", path);
+			}
+
+			/* Connect Polar H9 and snap connected submenu + Settings battery badge */
+			sim_mocks_hr_force_connect_demo(72U, 87U);
+			cur_app->on_render(current_pwr_state());
+			snprintf(path, sizeof(path), "%s/02_settings_hr_connected.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
+				printf("[SIM] Saved %s\n", path);
+			}
+			dispatch_button(WATCH_BTN_SW4_BOTTOM_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			cur_app->on_render(current_pwr_state());
+			snprintf(path, sizeof(path), "%s/02_settings_hr_row.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
+				printf("[SIM] Saved %s\n", path);
+			}
+			sim_mocks_hr_force_disconnect();
+
+			/* Scroll 4x down from HR SENSOR (idx 1) to TZ (idx 5), open TIMEZONE modal */
+			for (int k = 0; k < 4; k++) {
 				dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
 			}
 			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
@@ -529,7 +604,7 @@ int main(int argc, char **argv)
 	printf("  E                 : Top-Right SW_1 (Settings Toggle / Picker OK / Cube Mag Toggle)\n");
 	printf("  A (tap/hold)      : Bot-Left  SW_3 (Settings Down / Picker - / Cube Center)\n");
 	printf("  D                 : Bot-Right SW_4 (Cycle Screen / Picker OK)\n");
-	printf("  U=USB  C=BLE Conn  [ / ]=Battery%%  G=Charger  T=+1min  W=BMI Evt  L=Light  M=Tune  S=Mute  Space=Spin  P=Snap\n\n");
+	printf("  U=USB  C=BLE Conn  H=HR Polar H9  -/==HR BPM  [ / ]=Battery%%  G=Charger  T=+1min  W=BMI Evt  L=Light  M=Tune  S=Mute  Space=Spin  P=Snap\n\n");
 
 	uint32_t argb[LPM_WIDTH * LPM_HEIGHT];
 	bool btn_down[4] = { false };
@@ -540,6 +615,8 @@ int main(int argc, char **argv)
 	bool lcd_dragging = false;
 	bool prev_bl_state = false;
 	bool prev_notif_state = false;
+	bool prev_hr_conn = false;
+	bool prev_hr_beat = false;
 	int64_t last_render_ms = 0;
 	bool running = true;
 
@@ -560,6 +637,9 @@ int main(int argc, char **argv)
 				case SDLK_d: b = WATCH_BTN_SW4_BOTTOM_RIGHT; break;
 				case SDLK_u: sim_mocks_toggle_usb(); break;
 				case SDLK_c: sim_mocks_toggle_ble_connected(); break;
+				case SDLK_h: sim_mocks_toggle_hr_connected(); break;
+				case SDLK_MINUS: sim_mocks_adjust_hr_bpm(-10); break;
+				case SDLK_EQUALS: sim_mocks_adjust_hr_bpm(10); break;
 				case SDLK_LEFTBRACKET: sim_mocks_adjust_soc(-5); break;
 				case SDLK_RIGHTBRACKET: sim_mocks_adjust_soc(5); break;
 				case SDLK_g: sim_mocks_cycle_chg_state(); break;
@@ -657,10 +737,18 @@ int main(int argc, char **argv)
 
 		bool bl_on = feedback_mgr_is_backlight_on();
 		bool notif_on = notif_popup_is_active();
+		struct watch_hr_msg sim_hr;
 
-		if (bl_on != prev_bl_state || notif_on != prev_notif_state) {
+		hr_mgr_get_snapshot(&sim_hr);
+		bool hr_conn = (sim_hr.state == WATCH_HR_STATE_CONNECTED);
+		bool hr_beat = hr_mgr_get_heart_flash_phase(NULL);
+
+		if (bl_on != prev_bl_state || notif_on != prev_notif_state ||
+		    hr_conn != prev_hr_conn || hr_beat != prev_hr_beat) {
 			prev_bl_state = bl_on;
 			prev_notif_state = notif_on;
+			prev_hr_conn = hr_conn;
+			prev_hr_beat = hr_beat;
 			dirty = true;
 		}
 
@@ -682,8 +770,14 @@ int main(int argc, char **argv)
 		    media_app_needs_anim() && (target_tick_ms == 0U || target_tick_ms > 42U)) {
 			target_tick_ms = 42U;
 		}
-		if (weather_app_needs_anim() && (target_tick_ms == 0U || target_tick_ms > 125U)) {
+		if ((weather_app_needs_anim() || settings_app_needs_anim()) &&
+		    (target_tick_ms == 0U || target_tick_ms > 125U)) {
 			target_tick_ms = 125U;
+		}
+		if (cur_app != NULL && strcmp(cur_app->name, "Sports") == 0 &&
+		    sports_app_needs_1hz_tick() &&
+		    (target_tick_ms == 0U || target_tick_ms > 1000U)) {
+			target_tick_ms = 1000U;
 		}
 		if (sim_charging && (target_tick_ms == 0U || target_tick_ms > 75U)) {
 			target_tick_ms = 75U;

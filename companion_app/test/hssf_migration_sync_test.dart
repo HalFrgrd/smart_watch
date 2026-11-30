@@ -20,6 +20,17 @@ const _watchSchemas = [
     payloadLength: 12,
     bodySpec: 'npm1300_power;ts:i64;vbat_mv:u16;soc_pct:u8;usb_present:bool',
   ),
+  HssfUserSchemaDef(
+    id: HasioHssfIds.sportsSessionEvent,
+    payloadLength: 20,
+    bodySpec: 'sports_session_event;ts:i64;session_id:u32;event:char[8]',
+  ),
+  HssfUserSchemaDef(
+    id: HasioHssfIds.sportsSessionHr,
+    payloadLength: 16,
+    bodySpec:
+        'sports_session_hr;ts:i64;session_id:u32;avg_bpm:u8;min_bpm:u8;max_bpm:u8;samples:u8',
+  ),
 ];
 
 void main() {
@@ -193,6 +204,152 @@ void main() {
         expect(store.segments.last.cleanlyClosed, isTrue);
         expect(store.segments.last.closeReason, 'SHIPOFF');
         expect(store.powerSamples.length, 4);
+      } finally {
+        if (tempDir.existsSync()) {
+          tempDir.deleteSync(recursive: true);
+        }
+      }
+    },
+  );
+
+  test(
+    'Decodes sports_session_event (rec_19) and sports_session_hr (rec_20) records',
+    () async {
+      final tempDir = Directory.systemTemp.createTempSync('hasio_sports_hssf_');
+      try {
+        final store = HssfStore(tempDir);
+        await store.initAndLoad();
+
+        const int baseSec = 1796000000;
+        final writer = HssfWriter(
+          deviceId: '56F7DE79C0307371',
+          bootId: 7,
+          fileSeq: 0,
+          fwVer: 'sports1',
+          deviceDescription: 'SmartWatch rev13',
+          relTimeUnits: 'ms',
+          tzOffsetMins: 0,
+          userSchemas: _watchSchemas,
+        );
+        writer.appendTimeSync(
+          ts: 1000,
+          unixUtc: baseSec * 1000,
+          src: 'BLE',
+        );
+
+        Uint8List makeSportsEvent(int tsMs, int sid, String event) {
+          final b = Uint8List(20);
+          ByteData.sublistView(b)
+            ..setInt64(0, tsMs, Endian.little)
+            ..setUint32(8, sid, Endian.little);
+          final codes = event.codeUnits;
+          for (int i = 0; i < codes.length && i < 8; i++) {
+            b[12 + i] = codes[i];
+          }
+          return b;
+        }
+
+        Uint8List makeSportsHr(
+          int tsMs,
+          int sid,
+          int avg,
+          int min,
+          int max,
+          int samples,
+        ) {
+          final b = Uint8List(16);
+          ByteData.sublistView(b)
+            ..setInt64(0, tsMs, Endian.little)
+            ..setUint32(8, sid, Endian.little)
+            ..setUint8(12, avg)
+            ..setUint8(13, min)
+            ..setUint8(14, max)
+            ..setUint8(15, samples);
+          return b;
+        }
+
+        writer.appendPayload(
+          HasioHssfIds.sportsSessionEvent,
+          makeSportsEvent(10000, 1, 'START'),
+        );
+        writer.appendPayload(
+          HasioHssfIds.sportsSessionHr,
+          makeSportsHr(15000, 1, 148, 144, 152, 5),
+        );
+        writer.appendPayload(
+          HasioHssfIds.sportsSessionEvent,
+          makeSportsEvent(20000, 1, 'PAUSE'),
+        );
+        writer.appendPayload(
+          HasioHssfIds.sportsSessionEvent,
+          makeSportsEvent(30000, 1, 'RESUME'),
+        );
+        writer.appendPayload(
+          HasioHssfIds.sportsSessionHr,
+          makeSportsHr(35000, 1, 156, 153, 160, 5),
+        );
+        writer.appendPayload(
+          HasioHssfIds.sportsSessionEvent,
+          makeSportsEvent(40000, 1, 'END'),
+        );
+        writer.appendPayload(
+          HasioHssfIds.sportsSessionEvent,
+          makeSportsEvent(50000, 2, 'START'),
+        );
+        writer.appendPayload(
+          HasioHssfIds.sportsSessionEvent,
+          makeSportsEvent(55000, 2, 'DISCARD'),
+        );
+
+        final bytes = writer.close(
+          ts: 60000,
+          utcTs: (baseSec + 59) * 1000,
+          reason: 'CHKPT',
+        );
+
+        expect(
+          store.beginSegmentSync(
+            bootId: 7,
+            fileSeq: 0,
+            startOffset: 0,
+            targetSize: bytes.length,
+          ),
+          isTrue,
+        );
+        expect(
+          store.appendSegmentChunk(
+            bootId: 7,
+            fileSeq: 0,
+            offset: 0,
+            data: bytes,
+          ),
+          isTrue,
+        );
+        store.finishSyncSession();
+
+        expect(store.allCrcsValid, isTrue);
+        expect(store.sportsEvents.length, 6);
+        expect(
+          store.sportsEvents.map((e) => '${e.sessionId}:${e.event}').toList(),
+          ['1:START', '1:PAUSE', '1:RESUME', '1:END', '2:START', '2:DISCARD'],
+        );
+        expect(store.sportsHrSamples.length, 2);
+        expect(store.sportsHrSamples[0].sessionId, 1);
+        expect(store.sportsHrSamples[0].avgBpm, 148);
+        expect(store.sportsHrSamples[0].minBpm, 144);
+        expect(store.sportsHrSamples[0].maxBpm, 152);
+        expect(store.sportsHrSamples[0].samples, 5);
+        expect(store.sportsHrSamples[1].avgBpm, 156);
+
+        final evtEntries = store.inspectorEntries
+            .where((e) => e.recordId == HasioHssfIds.sportsSessionEvent)
+            .toList();
+        expect(evtEntries.first.summaryText, 'Session #1 · START');
+        expect(evtEntries.last.summaryText, 'Session #2 · DISCARD');
+        final hrEntries = store.inspectorEntries
+            .where((e) => e.recordId == HasioHssfIds.sportsSessionHr)
+            .toList();
+        expect(hrEntries.first.summaryText, '148 bpm (144–152 · 5s) · #1');
       } finally {
         if (tempDir.existsSync()) {
           tempDir.deleteSync(recursive: true);

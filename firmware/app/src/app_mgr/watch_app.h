@@ -19,6 +19,7 @@ enum watch_event_kind {
 	WATCH_EVT_BLE    = 1,
 	WATCH_EVT_POWER  = 2,
 	WATCH_EVT_SENSOR = 3,
+	WATCH_EVT_HR     = 4,
 };
 
 struct watch_app_event {

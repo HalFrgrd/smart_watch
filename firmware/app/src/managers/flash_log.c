@@ -59,6 +59,21 @@ struct HSSF_PACKED hssf_rec_npm1300_power {
 	uint8_t  usb_present;
 };
 
+struct HSSF_PACKED hssf_rec_sports_event {
+	int64_t  ts;
+	uint32_t session_id;
+	char     event[8]; /* Zero-padded: START, PAUSE, RESUME, END, DISCARD */
+};
+
+struct HSSF_PACKED hssf_rec_sports_hr {
+	int64_t  ts;
+	uint32_t session_id;
+	uint8_t  avg_bpm;
+	uint8_t  min_bpm;
+	uint8_t  max_bpm;
+	uint8_t  samples;
+};
+
 static const struct hssf_rec_def watch_hssf_defs[] = {
 	{
 		.id = HSSF_REC_SHT41,
@@ -74,6 +89,16 @@ static const struct hssf_rec_def watch_hssf_defs[] = {
 		.id = HSSF_REC_NPM1300_POWER,
 		.payload_len = sizeof(struct hssf_rec_npm1300_power),
 		.schema = "npm1300_power;ts:i64;vbat_mv:u16;soc_pct:u8;usb_present:bool",
+	},
+	{
+		.id = HSSF_REC_SPORTS_EVENT,
+		.payload_len = sizeof(struct hssf_rec_sports_event),
+		.schema = "sports_session_event;ts:i64;session_id:u32;event:char[8]",
+	},
+	{
+		.id = HSSF_REC_SPORTS_HR,
+		.payload_len = sizeof(struct hssf_rec_sports_hr),
+		.schema = "sports_session_hr;ts:i64;session_id:u32;avg_bpm:u8;min_bpm:u8;max_bpm:u8;samples:u8",
 	},
 };
 
@@ -702,6 +727,86 @@ int flash_log_append_time_sync(int64_t unix_utc_ms, uint8_t time_src)
 	return (rc == HSSF_OK) ? 0 : -EIO;
 }
 
+int flash_log_append_sports_event(uint32_t session_id, const char *event)
+{
+	if (!flog_ready || event == NULL) {
+		return -EINVAL;
+	}
+
+	int64_t ts_ms = k_uptime_get();
+	struct hssf_rec_sports_event rec;
+
+	memset(&rec, 0, sizeof(rec));
+	rec.ts = ts_ms;
+	rec.session_id = session_id;
+	size_t n = strlen(event);
+
+	memcpy(rec.event, event, (n < sizeof(rec.event)) ? n : sizeof(rec.event));
+
+	bool force_flush = (strcmp(event, "END") == 0 || strcmp(event, "DISCARD") == 0);
+
+	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
+	int rc = rotate_if_needed_locked(sizeof(rec) + 4U);
+	uint32_t before_written = active_wctx.bytes_written;
+
+	if (rc == 0) {
+		rc = hssf_writer_append(&active_writer, HSSF_REC_SPORTS_EVENT,
+					&rec, sizeof(rec));
+	}
+	if (rc == HSSF_OK && force_flush) {
+		if (flush_active_locked(true) != 0) {
+			rc = HSSF_ERR_IO;
+		}
+	} else if (active_wctx.bytes_written != before_written) {
+		refresh_fs_statvfs_locked();
+	}
+	bool did_flush = (active_wctx.bytes_written != before_written);
+
+	(void)k_mutex_unlock(&flog_mutex);
+
+	if (did_flush || force_flush) {
+		time_mgr_save_now();
+	}
+	return (rc == HSSF_OK) ? 0 : -EIO;
+}
+
+int flash_log_append_sports_hr(uint32_t session_id, uint8_t avg_bpm,
+			       uint8_t min_bpm, uint8_t max_bpm, uint8_t samples)
+{
+	if (!flog_ready) {
+		return -ENODEV;
+	}
+
+	struct hssf_rec_sports_hr rec = {
+		.ts = k_uptime_get(),
+		.session_id = session_id,
+		.avg_bpm = avg_bpm,
+		.min_bpm = min_bpm,
+		.max_bpm = max_bpm,
+		.samples = samples,
+	};
+
+	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
+	int rc = rotate_if_needed_locked(sizeof(rec) + 4U);
+	uint32_t before_written = active_wctx.bytes_written;
+
+	if (rc == 0) {
+		rc = hssf_writer_append(&active_writer, HSSF_REC_SPORTS_HR,
+					&rec, sizeof(rec));
+	}
+	bool did_flush = (active_wctx.bytes_written != before_written);
+
+	if (did_flush) {
+		refresh_fs_statvfs_locked();
+	}
+	(void)k_mutex_unlock(&flog_mutex);
+
+	if (did_flush) {
+		time_mgr_save_now();
+	}
+	return (rc == HSSF_OK) ? 0 : -EIO;
+}
+
 int flash_log_flush(void)
 {
 	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
@@ -1128,6 +1233,26 @@ static void print_decoded_hssf_record(uint16_t boot_id, const struct hssf_record
 		       (unsigned int)boot_id, (long long)rec->ts, utc_s,
 		       (unsigned int)p.soc_pct, (unsigned int)p.vbat_mv,
 		       (unsigned int)p.usb_present);
+	} else if (rec->id == HSSF_REC_SPORTS_EVENT &&
+		   rec->len >= sizeof(struct hssf_rec_sports_event)) {
+		struct hssf_rec_sports_event ev;
+		char ev_str[9] = { 0 };
+
+		memcpy(&ev, rec->payload, sizeof(ev));
+		memcpy(ev_str, ev.event, 8);
+		printk("  [b#%u ts=%lldms utc=%llds] SPORTS_EVT #%u %s\n",
+		       (unsigned int)boot_id, (long long)rec->ts, utc_s,
+		       (unsigned int)ev.session_id, ev_str);
+	} else if (rec->id == HSSF_REC_SPORTS_HR &&
+		   rec->len >= sizeof(struct hssf_rec_sports_hr)) {
+		struct hssf_rec_sports_hr hr;
+
+		memcpy(&hr, rec->payload, sizeof(hr));
+		printk("  [b#%u ts=%lldms utc=%llds] SPORTS_HR #%u avg=%u (%u..%u, n=%u)\n",
+		       (unsigned int)boot_id, (long long)rec->ts, utc_s,
+		       (unsigned int)hr.session_id,
+		       (unsigned int)hr.avg_bpm, (unsigned int)hr.min_bpm,
+		       (unsigned int)hr.max_bpm, (unsigned int)hr.samples);
 	} else if (rec->id == HSSF_REC_SUMMARY && rec->len >= sizeof(struct hssf_summary)) {
 		struct hssf_summary sum;
 		char rsn[9] = { 0 };

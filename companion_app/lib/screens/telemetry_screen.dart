@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import '../services/hasio_ble_service.dart';
 import '../services/hssf_store.dart';
 import '../theme/app_theme.dart';
+import '../widgets/heart_rate_chart_card.dart';
 
 enum TelemetrySpan {
   h1('1h', Duration(hours: 1)),
@@ -222,8 +223,20 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
   TelemetrySpan _span = TelemetrySpan.h6;
   int _subTab = 0; // 0 = Charts, 1 = HSSF Browser
   HssfInspectorFilter _hssfFilter = HssfInspectorFilter.segments;
+  SportsSessionKey? _selectedHrSession;
   bool _exporting = false;
   final ScrollController _hssfScrollCtrl = ScrollController();
+
+  TelemetrySpan _spanContaining(DateTime target) {
+    final now = DateTime.now();
+    for (final span in TelemetrySpan.values) {
+      if (span == TelemetrySpan.all ||
+          target.isAfter(now.subtract(span.duration))) {
+        return span;
+      }
+    }
+    return TelemetrySpan.all;
+  }
 
   @override
   void dispose() {
@@ -288,9 +301,19 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
     final stepPts = widget.ble.stepsSamples
         .where((s) => inWindow(s.utcMs, s.dateTime))
         .toList();
+    final hrCutoff = _span == TelemetrySpan.all ? null : cutoff;
+    final hrSessionsAll = buildHrWorkoutSessions(
+      widget.ble.sportsHrSamples,
+      widget.ble.sportsEvents,
+    );
+    final hasHrInWindow = hrCutoff == null
+        ? hrSessionsAll.isNotEmpty
+        : hrSessionsAll.any(
+            (s) => s.samples.any((pt) => pt.dateTime.isAfter(hrCutoff)),
+          );
     final cumStepPts = buildCumulativeDailySteps(
       widget.ble.stepsSamples,
-      cutoff: _span == TelemetrySpan.all ? null : cutoff,
+      cutoff: hrCutoff,
     );
 
     final drain = widget.ble.computeDischargeStats(_span.duration);
@@ -314,6 +337,8 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
                   cumStepPts,
                   stepPts.length,
                   drain,
+                  hrCutoff,
+                  hasHrInWindow,
                 )
               : _buildHssfBrowser(context),
         ),
@@ -494,8 +519,13 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
     List<({DateTime time, double cumulativeSteps})> cumStepPts,
     int stepSampleCount,
     ({double avgCurrentUa, double avgPowerMw, double hoursCovered}) drain,
+    DateTime? hrCutoff,
+    bool hasHrInWindow,
   ) {
-    if (pwrPts.isEmpty && envPts.isEmpty && cumStepPts.isEmpty) {
+    if (pwrPts.isEmpty &&
+        envPts.isEmpty &&
+        cumStepPts.isEmpty &&
+        !hasHrInWindow) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -578,6 +608,19 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
           decimals: 0,
           sampleCount: stepSampleCount,
           clampMinZero: true,
+        ),
+        const SizedBox(height: 12),
+        HeartRateChartCard(
+          allHrSamples: widget.ble.sportsHrSamples,
+          allSportsEvents: widget.ble.sportsEvents,
+          cutoff: hrCutoff,
+          spanLabel: _span.label,
+          selectedSession: _selectedHrSession,
+          onSelectSession: (key) => setState(() => _selectedHrSession = key),
+          onViewLatestSession: (session) => setState(() {
+            _span = _spanContaining(session.startTime);
+            _selectedHrSession = session.key;
+          }),
         ),
       ],
     );

@@ -3,4 +3,4 @@
 	url = https://github.com/HalFrgrd/kicad_assets.git
 [submodule "lib/hssf"]
 	path = lib/hssf
-	url = git@github.com:HalFrgrd/hssf.git
+	url = https://github.com/HalFrgrd/hssf.git

@@ -1711,7 +1711,7 @@
       (net 35 "PMIC_CHG") (pinfunction "CHG") (pintype "passive") (tstamp 35c3f3d6-6d08-48ca-ba5c-0802df9f89db))
     (pad "E5" smd circle (at 0.8 0.8 90) (size 0.221 0.221) (layers "F.Cu" "F.Paste" "F.Mask")
       (net 1 "GND") (pinfunction "MODE") (pintype "passive") (tstamp 2b796ac4-dff2-4415-a1ba-7ec288111575))
-    (model "C:\\Users\\hal\\Documents\\SamacLibraryLoader\\SamacSys_Parts.3dshapes\\NPM1100-CAAA-R.stp"
+    (model "NPM1100-CAAA-R.stp"
       (offset (xyz 0 0 0))
       (scale (xyz 1 1 1))
       (rotate (xyz 0 0 0))

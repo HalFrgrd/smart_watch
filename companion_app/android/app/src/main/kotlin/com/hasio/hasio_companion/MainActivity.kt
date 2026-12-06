@@ -57,6 +57,7 @@ import javax.crypto.spec.GCMParameterSpec
 class MainActivity : FlutterActivity() {
     private val channelName = "com.hasio.hasio_companion/notifications"
     private val weatherChannelName = "com.hasio.hasio_companion/weather"
+    private val telemetryChannelName = "com.hasio.hasio_companion/telemetry"
     private val securePrefsName = "hasio_secure_keystore_prefs"
     private val keystoreAlias = "hasio_api_keys_aes_v1"
     private val bgExecutor = Executors.newSingleThreadExecutor()
@@ -233,6 +234,32 @@ class MainActivity : FlutterActivity() {
                             }
                         }
                     }
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        val tmc = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, telemetryChannelName)
+        tmc.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "secureGet" -> {
+                    val key = call.argument<String>("key") ?: ""
+                    result.success(secureGetString(key))
+                }
+                "secureSet" -> {
+                    val key = call.argument<String>("key") ?: ""
+                    val value = call.argument<String>("value") ?: ""
+                    try {
+                        securePutString(key, value)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("KEYSTORE_ERR", e.message, null)
+                    }
+                }
+                "secureDelete" -> {
+                    val key = call.argument<String>("key") ?: ""
+                    secureDeleteKey(key)
+                    result.success(true)
                 }
                 else -> result.notImplemented()
             }

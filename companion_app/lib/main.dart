@@ -4,12 +4,16 @@ import 'screens/debug_log_screen.dart';
 import 'screens/telemetry_screen.dart';
 import 'services/hasio_ble_service.dart';
 import 'services/hasio_weather_service.dart';
+import 'services/telemetry_upload_service.dart';
 import 'theme/app_theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final bleService = HasioBleService();
   final weatherService = HasioWeatherService(onLog: bleService.logExternal);
+  final telemetryUploadService = TelemetryUploadService(
+    onLog: bleService.logExternal,
+  );
 
   Future<void> pushLatestWeather() async {
     if (!bleService.isConnected) return;
@@ -47,19 +51,32 @@ void main() {
     }
   };
 
+  bleService.onHssfSyncCompleted = () async {
+    await telemetryUploadService.maybeAutoUpload(bleService.hssfSegments);
+  };
+
   bleService.init();
   weatherService.init();
-  runApp(HasioCompanionApp(ble: bleService, weather: weatherService));
+  telemetryUploadService.init();
+  runApp(
+    HasioCompanionApp(
+      ble: bleService,
+      weather: weatherService,
+      telemetryUpload: telemetryUploadService,
+    ),
+  );
 }
 
 class HasioCompanionApp extends StatefulWidget {
   final HasioBleService ble;
   final HasioWeatherService weather;
+  final TelemetryUploadService telemetryUpload;
 
   const HasioCompanionApp({
     super.key,
     required this.ble,
     required this.weather,
+    required this.telemetryUpload,
   });
 
   @override
@@ -77,7 +94,11 @@ class _HasioCompanionAppState extends State<HasioCompanionApp> {
       themeMode: ThemeMode.light,
       theme: WatchTheme.light(),
       home: AnimatedBuilder(
-        animation: Listenable.merge([widget.ble, widget.weather]),
+        animation: Listenable.merge([
+          widget.ble,
+          widget.weather,
+          widget.telemetryUpload,
+        ]),
         builder: (context, _) {
           final (statusText, statusColor, statusBg) = switch (widget.ble.hsmState) {
             HasioBleHsmState.connBonding ||
@@ -202,7 +223,10 @@ class _HasioCompanionAppState extends State<HasioCompanionApp> {
               index: _tabIndex,
               children: [
                 DashboardScreen(ble: widget.ble, weather: widget.weather),
-                TelemetryScreen(ble: widget.ble),
+                TelemetryScreen(
+                  ble: widget.ble,
+                  upload: widget.telemetryUpload,
+                ),
                 DebugLogScreen(ble: widget.ble),
               ],
             ),

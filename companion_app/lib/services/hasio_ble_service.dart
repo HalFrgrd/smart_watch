@@ -133,6 +133,7 @@ class HasioBleService extends ChangeNotifier {
   String _lastMediaWire = '';
   Future<void> Function()? onConnectedWeatherPush;
   Future<void> Function()? onWeatherSyncRequested;
+  Future<void> Function()? onHssfSyncCompleted;
   DateTime? _lastConnectedAt;
   int _sessionConnectCount = 0;
   int? _negotiatedMtu;
@@ -1517,6 +1518,9 @@ class HasioBleService extends ChangeNotifier {
       notifyListeners();
     });
     notifyListeners();
+    if (onHssfSyncCompleted != null) {
+      unawaited(onHssfSyncCompleted!());
+    }
   }
 
   void _armSyncWatchdog() {

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Allows cleartext HTTP traffic and user-installed TLS certificates for
+  self-hosted Tailscale / LAN telemetry endpoints (e.g. http://100.x.y.z:port
+  or https://host.tailnet.ts.net).
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

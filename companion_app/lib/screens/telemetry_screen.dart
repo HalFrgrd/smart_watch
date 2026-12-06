@@ -5,9 +5,11 @@ import 'package:hssf/hssf.dart';
 import 'package:intl/intl.dart';
 import '../services/hasio_ble_service.dart';
 import '../services/hssf_store.dart';
+import '../services/telemetry_upload_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/heart_rate_chart_card.dart';
 import '../widgets/telemetry_series_chart_card.dart';
+import 'telemetry_settings_screen.dart';
 
 enum TelemetrySpan {
   h1('1h', Duration(hours: 1)),
@@ -211,8 +213,13 @@ class _LiveLastSyncedTextState extends State<_LiveLastSyncedText> {
 
 class TelemetryScreen extends StatefulWidget {
   final HasioBleService ble;
+  final TelemetryUploadService upload;
 
-  const TelemetryScreen({super.key, required this.ble});
+  const TelemetryScreen({
+    super.key,
+    required this.ble,
+    required this.upload,
+  });
 
   @override
   State<TelemetryScreen> createState() => _TelemetryScreenState();
@@ -223,7 +230,6 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
   int _subTab = 0; // 0 = Charts, 1 = HSSF Browser
   HssfInspectorFilter _hssfFilter = HssfInspectorFilter.segments;
   SportsSessionKey? _selectedHrSession;
-  bool _exporting = false;
   final ScrollController _hssfScrollCtrl = ScrollController();
 
   TelemetrySpan _spanContaining(DateTime target) {
@@ -251,36 +257,15 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
     return '${(bytes / (1024.0 * 1024.0)).toStringAsFixed(2)} MB';
   }
 
-  Future<void> _handleExportHssf(BuildContext context) async {
-    if (_exporting) return;
-    setState(() => _exporting = true);
-    try {
-      final res = await widget.ble.exportHssfArchiveToDownloads();
-      if (!context.mounted) return;
-      if (res != null) {
-        final fname = res['fileName'] ?? 'Hasio_HSSF.zip';
-        final cnt = res['fileCount'] ?? 0;
-        final zipBytes = (res['zipBytes'] as num?)?.toInt() ?? 0;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Saved $cnt .hssf files (${_formatBytes(zipBytes)}) to Downloads/$fname',
-            ),
-            duration: const Duration(seconds: 4),
-          ),
-        );
-      }
-    } catch (e) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Export failed: $e'),
-          backgroundColor: WatchTheme.alertRed,
+  void _openTelemetrySettings(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TelemetrySettingsScreen(
+          ble: widget.ble,
+          upload: widget.upload,
         ),
-      );
-    } finally {
-      if (mounted) setState(() => _exporting = false);
-    }
+      ),
+    );
   }
 
   @override
@@ -348,26 +333,61 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
   Widget _buildSyncCard(BuildContext context) {
     final syncing = widget.ble.syncInProgress;
     final lastTime = widget.ble.lastLogSyncTime;
-    final segCount = widget.ble.hssfSegments.length;
+    final segs = widget.ble.hssfSegments;
+    final segCount = segs.length;
     final totBytes = widget.ble.hssfTotalBytes;
     final crcOk = widget.ble.hssfAllCrcsValid;
-    final showHssfActions = _subTab == 1;
+    final upload = widget.upload;
+    final uploadStats = upload.summarizeSegments(segs);
 
-    final Widget subtitleWidget = syncing
+    final Widget watchSyncLine = syncing
         ? Text(widget.ble.syncProgressLabel)
         : (lastTime != null
             ? _LiveLastSyncedText(lastSync: lastTime)
             : const Text('Last synced: Never'));
+
+    Widget? uploadStatusLine;
+    if (upload.uploading) {
+      uploadStatusLine = Text(
+        upload.uploadProgressLabel.isNotEmpty
+            ? upload.uploadProgressLabel
+            : 'Uploading telemetry...',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 12.5, color: WatchTheme.plotBlue),
+      );
+    } else if (upload.isConfigured) {
+      final validCount = segs.where((s) => s.crcValid && s.byteSize > 0).length;
+      if (upload.lastError != null) {
+        uploadStatusLine = const Text(
+          'Remote upload error · tap settings',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 12.5, color: WatchTheme.alertRed),
+        );
+      } else if (uploadStats.pendingCount == 0 && validCount > 0) {
+        uploadStatusLine = Text(
+          'Remote: all $validCount uploaded',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 12.5, color: WatchTheme.statusGreen),
+        );
+      } else if (validCount > 0) {
+        uploadStatusLine = Text(
+          'Remote: ${uploadStats.syncedCount}/$validCount uploaded · ${_formatBytes(uploadStats.pendingBytes)} pending',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 12.5, color: WatchTheme.textMuted),
+        );
+      }
+    }
 
     return SettingsGroupCard(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           ListTile(
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 2,
-            ),
+            contentPadding: const EdgeInsets.fromLTRB(16, 2, 8, 2),
             leading: CircleAvatar(
               backgroundColor: crcOk
                   ? const Color(0xFFD3E3FD)
@@ -381,15 +401,25 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
             title: Text(
               '$segCount HSSF ${segCount == 1 ? 'segment' : 'segments'} · ${_formatBytes(totBytes)}',
             ),
-            subtitle: subtitleWidget,
+            subtitle: uploadStatusLine == null
+                ? watchSyncLine
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      watchSyncLine,
+                      const SizedBox(height: 1),
+                      uploadStatusLine,
+                    ],
+                  ),
+            trailing: IconButton(
+              tooltip: 'Telemetry settings',
+              icon: const Icon(Icons.settings_outlined),
+              onPressed: () => _openTelemetrySettings(context),
+            ),
           ),
           Padding(
-            padding: EdgeInsets.fromLTRB(
-              16,
-              0,
-              16,
-              showHssfActions ? 8 : 12,
-            ),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: Row(
               children: [
                 Expanded(
@@ -435,41 +465,6 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
               ],
             ),
           ),
-          if (showHssfActions)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: (segCount == 0 || _exporting)
-                          ? null
-                          : () => _handleExportHssf(context),
-                      icon: _exporting
-                          ? const SizedBox(
-                              width: 15,
-                              height: 15,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.archive_outlined, size: 18),
-                      label: const Text('Export .hssf'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: syncing
-                          ? null
-                          : () => widget.ble.syncLogsIncremental(
-                                fullResync: true,
-                              ),
-                      icon: const Icon(Icons.download_outlined, size: 18),
-                      label: const Text('Full Sync'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
         ],
       ),
     );
@@ -674,6 +669,32 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
           final spanStr = (s.firstDateTime != null && s.lastDateTime != null)
               ? formatHssfSegmentTimeSpan(s.firstDateTime!, s.lastDateTime!, now)
               : 'Boot #${s.bootId}';
+          final up = widget.upload.progressForSegment(s);
+          final showUploadProgress = widget.upload.isConfigured ||
+              up.uploadedBytes > 0 ||
+              up.state == HssfUploadSyncState.collision;
+          final (upIcon, upColor, upText) = switch (up.state) {
+            HssfUploadSyncState.synced => (
+                Icons.cloud_done_outlined,
+                WatchTheme.statusGreen,
+                'Synced · 100%',
+              ),
+            HssfUploadSyncState.partial => (
+                Icons.cloud_upload_outlined,
+                WatchTheme.plotBlue,
+                'Synced ${_formatBytes(up.syncedBytesClamped)} / ${_formatBytes(up.totalBytes)} (${up.percent}%)',
+              ),
+            HssfUploadSyncState.collision => (
+                Icons.warning_amber_rounded,
+                WatchTheme.accentAmber,
+                'Server collision (preserved separately)',
+              ),
+            HssfUploadSyncState.notUploaded => (
+                Icons.cloud_off_outlined,
+                WatchTheme.textDim,
+                'Not uploaded (0%)',
+              ),
+          };
 
           return SettingsGroupCard(
             child: InkWell(
@@ -681,6 +702,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
                 context,
                 s,
                 detailLabel: segStatus.detailLabel,
+                uploadProgress: up,
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
@@ -745,6 +767,38 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
                               color: WatchTheme.textDim,
                             ),
                           ),
+                          if (showUploadProgress) ...[
+                            const SizedBox(height: 4),
+                            Row(
+                              children: [
+                                Icon(upIcon, size: 13.5, color: upColor),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(
+                                    upText,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: WatchTheme.monoMicro(
+                                      fontSize: 11.5,
+                                      color: upColor,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (up.state == HssfUploadSyncState.partial) ...[
+                              const SizedBox(height: 4),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(2),
+                                child: LinearProgressIndicator(
+                                  value: up.fraction,
+                                  minHeight: 3,
+                                  backgroundColor: WatchTheme.surfaceSubtle,
+                                  color: WatchTheme.plotBlue,
+                                ),
+                              ),
+                            ],
+                          ],
                         ],
                       ),
                     ),
@@ -996,9 +1050,21 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
     BuildContext context,
     HssfSegmentSummary s, {
     required String detailLabel,
+    required HssfSegmentUploadProgress uploadProgress,
   }) async {
     final crcHex =
         '0x${s.headerCrc32.toRadixString(16).padLeft(8, "0").toUpperCase()}';
+    final uploadVal = switch (uploadProgress.state) {
+      HssfUploadSyncState.synced =>
+        '${_formatBytes(uploadProgress.syncedBytesClamped)} / ${_formatBytes(uploadProgress.totalBytes)} (100%)',
+      HssfUploadSyncState.partial =>
+        '${_formatBytes(uploadProgress.syncedBytesClamped)} / ${_formatBytes(uploadProgress.totalBytes)} (${uploadProgress.percent}%)',
+      HssfUploadSyncState.collision => 'Collision',
+      HssfUploadSyncState.notUploaded => 'Not uploaded (0%)',
+    };
+    final uploadSub = uploadProgress.updatedAt != null
+        ? '${uploadProgress.serverStatus.isNotEmpty ? "${uploadProgress.serverStatus} · " : ""}${DateFormat('dd MMM HH:mm').format(uploadProgress.updatedAt!)}'
+        : (widget.upload.isConfigured ? 'Pending next upload' : 'Remote server not set');
 
     await showDialog<void>(
       context: context,
@@ -1034,6 +1100,11 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
                   'Records',
                   '${s.recordCount}',
                   subValue: detailLabel,
+                ),
+                _buildDetailRow(
+                  'Remote Upload',
+                  uploadVal,
+                  subValue: uploadSub,
                 ),
                 const SizedBox(height: 12),
                 const Text(

@@ -46,6 +46,7 @@ HssfInspectorEntry _mkEntry({
   required DateTime dt,
   required int byteOffset,
   required HssfRecordSchema schema,
+  Uint8List? rawPayload,
 }) {
   final utcMs = dt.toUtc().millisecondsSinceEpoch;
   return HssfInspectorEntry(
@@ -59,9 +60,22 @@ HssfInspectorEntry _mkEntry({
     tsMs: byteOffset * 1000,
     utcMs: utcMs,
     summaryText: summaryText,
-    rawPayload: Uint8List(schema.payloadLength),
+    rawPayload: rawPayload ?? Uint8List(schema.payloadLength),
     schema: schema,
   );
+}
+
+Uint8List _mkShtPayload({
+  required int tsMs,
+  required int tempX100,
+  required int rhX100,
+}) {
+  final bytes = Uint8List(12);
+  final bd = ByteData.sublistView(bytes);
+  bd.setInt64(0, tsMs, Endian.little);
+  bd.setInt16(8, tempX100, Endian.little);
+  bd.setUint16(10, rhX100, Endian.little);
+  return bytes;
 }
 
 void main() {
@@ -189,9 +203,32 @@ rec_18=12;npm1300_power;ts:i64;vbat_mv:u16;soc_pct:u8;usb_present:u8
       );
       expect(shtOnlyAsc.map((e) => e.byteOffset), [560, 586]);
     });
+
+    test('formatDecodedRecordFields renders scaled sht41 values with raw context', () {
+      final entry = _mkEntry(
+        recordId: HasioHssfIds.sht41,
+        recordName: 'sht41',
+        summaryText: '29.24 °C · 43.7% RH',
+        dt: DateTime(2026, 12, 7, 17, 52, 33),
+        byteOffset: 35977,
+        schema: shtSchema,
+        rawPayload: _mkShtPayload(
+          tsMs: 52939287,
+          tempX100: 2924,
+          rhX100: 4374,
+        ),
+      );
+      final rows = formatDecodedRecordFields(entry);
+      expect(rows.map((r) => r.label), ['Uptime', 'Temperature', 'Humidity']);
+      expect(rows[1].value, '29.24 °C');
+      expect(rows[1].raw, '2924');
+      expect(rows[2].value, '43.74% RH');
+      expect(rows[2].raw, '4374');
+    });
   });
 
-  testWidgets('HssfSegmentDetailScreen formats info/header and filters/sorts records',
+  testWidgets(
+      'HssfSegmentDetailScreen collapses header by default, filters/sorts records, and opens detail sheet',
       (tester) async {
     const rawHeader = '''
 device_id=56F7DE79C0307371
@@ -214,6 +251,11 @@ rec_18=12;npm1300_power;ts:i64;vbat_mv:u16;soc_pct:u8;usb_present:u8
         dt: t1,
         byteOffset: 560,
         schema: shtSchema,
+        rawPayload: _mkShtPayload(
+          tsMs: 52939287,
+          tempX100: 2924,
+          rhX100: 4374,
+        ),
       ),
       _mkEntry(
         recordId: HasioHssfIds.npm1300Power,
@@ -257,24 +299,8 @@ rec_18=12;npm1300_power;ts:i64;vbat_mv:u16;soc_pct:u8;usb_present:u8
     expect(find.textContaining('data_offset'), findsNothing);
     expect(find.textContaining('Open / Active'), findsNothing);
 
-    // Structured formatted header (not plain raw ASCII spec).
-    expect(find.text('Device ID'), findsOneWidget);
-    expect(find.text('56F7DE79C0307371'), findsOneWidget);
-    expect(find.text('UTC+01:00'), findsOneWidget);
-    expect(find.text('Record Schemas'), findsOneWidget);
-    expect(
-      find.textContaining('rec_16=12;sht41;ts:i64'),
-      findsNothing,
-    );
-
-    // Scroll down to individual records header and verify sort & filter controls.
-    await tester.scrollUntilVisible(
-      find.text('NEW_PWR_SAMPLE'),
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
-
+    // Header starts collapsed so Records are immediately visible without scrolling.
+    expect(find.text('RECORD SCHEMAS'), findsNothing);
     expect(find.text('Newest first'), findsOneWidget);
     expect(find.text('OLD_SHT_SAMPLE'), findsOneWidget);
     expect(find.text('NEW_PWR_SAMPLE'), findsOneWidget);
@@ -284,6 +310,20 @@ rec_18=12;npm1300_power;ts:i64;vbat_mv:u16;soc_pct:u8;usb_present:u8
       tester.getTopLeft(find.text('NEW_PWR_SAMPLE')).dy,
       lessThan(tester.getTopLeft(find.text('OLD_SHT_SAMPLE')).dy),
     );
+
+    // Expand HSSF Header and confirm flat formatted metadata + schemas.
+    await tester.tap(find.text('HSSF Header'));
+    await tester.pumpAndSettle();
+    expect(find.text('Device ID'), findsOneWidget);
+    expect(find.text('56F7DE79C0307371'), findsOneWidget);
+    expect(find.text('UTC+01:00'), findsOneWidget);
+    expect(find.text('RECORD SCHEMAS'), findsOneWidget);
+    expect(find.text('ts:i64  temp_c_x100:i16  rh_pct_x100:u16'), findsOneWidget);
+    expect(find.textContaining('rec_16=12;sht41;ts:i64'), findsNothing);
+
+    // Collapse Header again so records are in view.
+    await tester.tap(find.text('HSSF Header'));
+    await tester.pumpAndSettle();
 
     // Toggle sort to ascending (oldest first).
     await tester.tap(find.text('Newest first'));
@@ -299,5 +339,14 @@ rec_18=12;npm1300_power;ts:i64;vbat_mv:u16;soc_pct:u8;usb_present:u8
     await tester.pumpAndSettle();
     expect(find.text('OLD_SHT_SAMPLE'), findsOneWidget);
     expect(find.text('NEW_PWR_SAMPLE'), findsNothing);
+
+    // Tap record to open full-width detail bottom sheet with scaled values and no raw Schema line.
+    await tester.tap(find.text('OLD_SHT_SAMPLE'));
+    await tester.pumpAndSettle();
+    expect(find.text('29.24 °C'), findsOneWidget);
+    expect(find.text('43.74% RH'), findsOneWidget);
+    expect(find.text('WIRE BYTES (HEX)'), findsOneWidget);
+    expect(find.textContaining('Schema: rec_'), findsNothing);
+    expect(find.text('Segment'), findsNothing);
   });
 }

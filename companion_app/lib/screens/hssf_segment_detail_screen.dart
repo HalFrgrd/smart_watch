@@ -70,6 +70,173 @@ String formatHssfMetadataValue(String key, String value) {
   return value;
 }
 
+/// Formats an [HssfInspectorEntry]'s decoded payload fields into clean
+/// human-readable rows (preserving raw scaled integers as muted context).
+List<({String label, String value, String? raw})> formatDecodedRecordFields(
+  HssfInspectorEntry e,
+) {
+  final fields = e.decodeFields();
+  final rows = <({String label, String value, String? raw})>[];
+
+  String fmtUptimeMs(int ms) {
+    final clamped = ms < 0 ? 0 : ms;
+    final totalSec = clamped ~/ 1000;
+    final remMs = clamped % 1000;
+    final msStr = remMs.toString().padLeft(3, '0');
+    if (totalSec < 60) return '$totalSec.${msStr}s';
+    if (totalSec < 3600) {
+      return '${totalSec ~/ 60}m ${totalSec % 60}.${msStr}s';
+    }
+    final h = totalSec ~/ 3600;
+    final m = (totalSec % 3600) ~/ 60;
+    final s = totalSec % 60;
+    if (h < 24) return '${h}h ${m}m $s.${msStr}s';
+    final d = h ~/ 24;
+    return '${d}d ${h % 24}h ${m}m ${s}s';
+  }
+
+  String fmtHex32(Object? v) {
+    if (v is int) {
+      return '0x${(v & 0xFFFFFFFF).toRadixString(16).padLeft(8, '0').toUpperCase()}';
+    }
+    return '$v';
+  }
+
+  final tsVal = fields['ts'];
+  if (tsVal is int) {
+    rows.add((
+      label: 'Uptime',
+      value: fmtUptimeMs(tsVal),
+      raw: '$tsVal ms',
+    ));
+  }
+
+  if (e.recordId == HasioHssfIds.sht41 &&
+      fields['temp_c_x100'] is int &&
+      fields['rh_pct_x100'] is int) {
+    final rawT = fields['temp_c_x100'] as int;
+    final rawRh = fields['rh_pct_x100'] as int;
+    rows.add((
+      label: 'Temperature',
+      value: '${(rawT / 100.0).toStringAsFixed(2)} °C',
+      raw: '$rawT',
+    ));
+    rows.add((
+      label: 'Humidity',
+      value: '${(rawRh / 100.0).toStringAsFixed(2)}% RH',
+      raw: '$rawRh',
+    ));
+    return rows;
+  }
+
+  if (e.recordId == HasioHssfIds.npm1300Power &&
+      fields['vbat_mv'] is int &&
+      fields['soc_pct'] is int) {
+    final vbat = fields['vbat_mv'] as int;
+    final soc = fields['soc_pct'] as int;
+    final usb = fields['usb_present'];
+    final usbOn = usb == true || (usb is int && usb != 0);
+    rows.add((
+      label: 'Battery Voltage',
+      value: '${(vbat / 1000.0).toStringAsFixed(3)} V',
+      raw: '$vbat mV',
+    ));
+    rows.add((label: 'State of Charge', value: '$soc%', raw: null));
+    rows.add((
+      label: 'Power Source',
+      value: usbOn ? 'USB' : 'Battery',
+      raw: null,
+    ));
+    return rows;
+  }
+
+  if (e.recordId == HasioHssfIds.bmi270Steps &&
+      fields['steps'] is int &&
+      fields['activity'] is int &&
+      fields['dur_s'] is int) {
+    final steps = fields['steps'] as int;
+    final act = fields['activity'] as int;
+    final dur = fields['dur_s'] as int;
+    rows.add((label: 'Steps', value: '+$steps', raw: null));
+    rows.add((
+      label: 'Activity',
+      value: HasioHssfIds.activityLabel(act),
+      raw: 'code $act',
+    ));
+    rows.add((label: 'Interval', value: '${dur}s', raw: null));
+    return rows;
+  }
+
+  if (e.recordId == HasioHssfIds.sportsSessionEvent &&
+      fields['session_id'] is int) {
+    rows.add((label: 'Session', value: '#${fields['session_id']}', raw: null));
+    if (fields.containsKey('event')) {
+      rows.add((label: 'Event', value: '${fields['event']}', raw: null));
+    }
+    return rows;
+  }
+
+  if (e.recordId == HasioHssfIds.sportsSessionHr &&
+      fields['session_id'] is int &&
+      fields['avg_bpm'] is int) {
+    rows.add((label: 'Session', value: '#${fields['session_id']}', raw: null));
+    rows.add((
+      label: 'Average HR',
+      value: '${fields['avg_bpm']} bpm',
+      raw: null,
+    ));
+    if (fields['min_bpm'] is int && fields['max_bpm'] is int) {
+      rows.add((
+        label: 'Range',
+        value: '${fields['min_bpm']}–${fields['max_bpm']} bpm',
+        raw: null,
+      ));
+    }
+    if (fields['samples'] is int) {
+      rows.add((label: 'Samples', value: '${fields['samples']}', raw: null));
+    }
+    return rows;
+  }
+
+  for (final entry in fields.entries) {
+    if (entry.key == 'ts' && tsVal is int) continue;
+    final k = entry.key;
+    final v = entry.value;
+    if (k == 'crc32') {
+      rows.add((label: 'CRC32', value: fmtHex32(v), raw: null));
+    } else if (k == 'unix_utc' && v is int && v >= 1700000000000) {
+      final dt = DateTime.fromMillisecondsSinceEpoch(v, isUtc: true).toLocal();
+      rows.add((
+        label: 'UTC Sync',
+        value: DateFormat('yyyy-MM-dd HH:mm:ss').format(dt),
+        raw: '$v',
+      ));
+    } else if (k == 'first_utc_ts' && v is int && v >= 1700000000000) {
+      final dt = DateTime.fromMillisecondsSinceEpoch(v, isUtc: true).toLocal();
+      rows.add((
+        label: 'First Record',
+        value: DateFormat('yyyy-MM-dd HH:mm:ss').format(dt),
+        raw: '$v',
+      ));
+    } else if (k == 'utc_ts' && v is int && v >= 1700000000000) {
+      final dt = DateTime.fromMillisecondsSinceEpoch(v, isUtc: true).toLocal();
+      rows.add((
+        label: 'Closed At',
+        value: DateFormat('yyyy-MM-dd HH:mm:ss').format(dt),
+        raw: '$v',
+      ));
+    } else {
+      rows.add((
+        label: formatHssfMetadataKey(k),
+        value: '$v',
+        raw: null,
+      ));
+    }
+  }
+
+  return rows;
+}
+
 class HssfSegmentDetailScreen extends StatefulWidget {
   final HssfSegmentSummary segment;
   final HasioBleService? ble;
@@ -94,13 +261,15 @@ class HssfSegmentDetailScreen extends StatefulWidget {
 }
 
 class _HssfSegmentDetailScreenState extends State<HssfSegmentDetailScreen> {
+  static const double _cardRadius = 14;
+
   final ScrollController _scrollCtrl = ScrollController();
 
   late HssfSegmentSummary _segment;
   late List<HssfInspectorEntry> _allRecords;
   int? _selectedRecordId; // null = All
   bool _sortAscending = false; // false = Newest first (descending)
-  bool _headerExpanded = true;
+  bool _headerExpanded = false;
 
   @override
   void initState() {
@@ -166,33 +335,7 @@ class _HssfSegmentDetailScreenState extends State<HssfSegmentDetailScreen> {
     return '${(bytes / (1024.0 * 1024.0)).toStringAsFixed(2)} MB';
   }
 
-  static Color _recordColor(int id) {
-    return switch (id) {
-      HasioHssfIds.sportsSessionEvent => WatchTheme.alertRed,
-      HasioHssfIds.sportsSessionHr => WatchTheme.alertRed,
-      HasioHssfIds.sht41 => WatchTheme.plotBlue,
-      HasioHssfIds.bmi270Steps => WatchTheme.statusGreen,
-      HasioHssfIds.npm1300Power => const Color(0xFF7B1FA2),
-      HssfRecordIds.timeSync => WatchTheme.accentAmber,
-      HssfRecordIds.summary => WatchTheme.statusGreen,
-      HssfRecordIds.crcCheckpoint => WatchTheme.textMuted,
-      _ => WatchTheme.plotBlue,
-    };
-  }
-
-  static IconData _recordIcon(int id) {
-    return switch (id) {
-      HasioHssfIds.sportsSessionEvent => Icons.directions_run,
-      HasioHssfIds.sportsSessionHr => Icons.favorite_outline,
-      HasioHssfIds.sht41 => Icons.thermostat_outlined,
-      HasioHssfIds.bmi270Steps => Icons.directions_walk,
-      HasioHssfIds.npm1300Power => Icons.battery_charging_full,
-      HssfRecordIds.timeSync => Icons.schedule_outlined,
-      HssfRecordIds.summary => Icons.verified_outlined,
-      HssfRecordIds.crcCheckpoint => Icons.shield_outlined,
-      _ => Icons.memory,
-    };
-  }
+  static String _formatInt(int value) => NumberFormat.decimalPattern().format(value);
 
   static int _typeSortOrder(int id) {
     return switch (id) {
@@ -242,52 +385,76 @@ class _HssfSegmentDetailScreenState extends State<HssfSegmentDetailScreen> {
     return list;
   }
 
-  Widget _buildDetailRow(String label, String value, {String? subValue}) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 124,
-            child: Text(
-              label,
-              style: const TextStyle(
-                fontSize: 13,
-                color: WatchTheme.textMuted,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  value,
-                  textAlign: TextAlign.right,
-                  style: WatchTheme.monoValue(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                    color: WatchTheme.textPrimary,
+  Widget _buildSurface({required Widget child}) {
+    return Container(
+      decoration: BoxDecoration(
+        color: WatchTheme.surface,
+        borderRadius: BorderRadius.circular(_cardRadius),
+        border: Border.all(color: WatchTheme.borderSubtle),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: child,
+    );
+  }
+
+  Widget _buildDetailRow(
+    String label,
+    String value, {
+    String? subValue,
+    bool showDivider = false,
+  }) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 118,
+                child: Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: WatchTheme.textMuted,
                   ),
                 ),
-                if (subValue != null) ...[
-                  const SizedBox(height: 1),
-                  Text(
-                    subValue,
-                    textAlign: TextAlign.right,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: WatchTheme.textMuted,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      value,
+                      textAlign: TextAlign.right,
+                      style: WatchTheme.monoValue(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: WatchTheme.textPrimary,
+                      ),
                     ),
-                  ),
-                ],
-              ],
-            ),
+                    if (subValue != null) ...[
+                      const SizedBox(height: 1),
+                      Text(
+                        subValue,
+                        textAlign: TextAlign.right,
+                        style: WatchTheme.monoMicro(
+                          fontSize: 11.5,
+                          color: WatchTheme.textDim,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+        if (showDivider)
+          const Divider(height: 1, indent: 14, endIndent: 14),
+      ],
     );
   }
 
@@ -327,52 +494,57 @@ class _HssfSegmentDetailScreenState extends State<HssfSegmentDetailScreen> {
 
     final recCount = _allRecords.isNotEmpty ? _allRecords.length : s.recordCount;
 
-    return SettingsGroupCard(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+    final rows = <({String label, String value, String? subValue})>[
+      (label: 'Boot', value: '#${s.bootId}', subValue: null),
+      (label: 'Seq', value: '${s.fileSeq}', subValue: null),
+      (
+        label: 'Segment Size',
+        value: '${_formatBytes(s.byteSize)} (${s.byteSize} B)',
+        subValue: null,
+      ),
+      (label: 'Records', value: '$recCount', subValue: null),
+      if (spanStr != null) (label: 'Time Span', value: spanStr, subValue: null),
+      if (uploadVal != null)
+        (label: 'Remote Upload', value: uploadVal, subValue: uploadSub),
+    ];
+
+    return _buildSurface(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const Text(
-                'File Info',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: WatchTheme.textPrimary,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+            child: Row(
+              children: [
+                const Text(
+                  'File Info',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: WatchTheme.textPrimary,
+                  ),
                 ),
-              ),
-              const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
+                const Spacer(),
+                Text(
                   segStatus.badge,
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 11.5,
                     fontWeight: FontWeight.w700,
+                    letterSpacing: 0.3,
                     color: statusColor,
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-          const SizedBox(height: 8),
-          const Divider(),
-          const SizedBox(height: 4),
-          _buildDetailRow('Boot', '#${s.bootId}'),
-          _buildDetailRow('Seq', '${s.fileSeq}'),
-          _buildDetailRow(
-            'Segment Size',
-            '${_formatBytes(s.byteSize)} (${s.byteSize} B)',
-          ),
-          _buildDetailRow('Records', '$recCount'),
-          if (spanStr != null) _buildDetailRow('Time Span', spanStr),
-          if (uploadVal != null)
-            _buildDetailRow('Remote Upload', uploadVal, subValue: uploadSub),
+          const Divider(height: 1),
+          for (int i = 0; i < rows.length; i++)
+            _buildDetailRow(
+              rows[i].label,
+              rows[i].value,
+              subValue: rows[i].subValue,
+              showDivider: i < rows.length - 1,
+            ),
         ],
       ),
     );
@@ -384,50 +556,39 @@ class _HssfSegmentDetailScreenState extends State<HssfSegmentDetailScreen> {
       return const SizedBox.shrink();
     }
 
-    // Boot and Seq are already shown on their own lines in File Info above.
     final displayMetadata = parsed.metadata.entries
         .where((e) => e.key != 'boot_id' && e.key != 'file_seq')
         .toList();
 
-    return SettingsGroupCard(
+    return _buildSurface(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           InkWell(
             onTap: () => setState(() => _headerExpanded = !_headerExpanded),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+              padding: const EdgeInsets.fromLTRB(14, 11, 12, 11),
               child: Row(
                 children: [
                   const Text(
                     'HSSF Header',
                     style: TextStyle(
-                      fontSize: 14,
+                      fontSize: 13.5,
                       fontWeight: FontWeight.w600,
                       color: WatchTheme.textPrimary,
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  if (parsed.schemas.isNotEmpty)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: WatchTheme.surfaceSubtle,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        '${parsed.schemas.length} schemas',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: WatchTheme.textMuted,
-                        ),
+                  const Spacer(),
+                  if (parsed.schemas.isNotEmpty) ...[
+                    Text(
+                      '${parsed.schemas.length} schemas',
+                      style: WatchTheme.monoMicro(
+                        fontSize: 12,
+                        color: WatchTheme.textDim,
                       ),
                     ),
-                  const Spacer(),
+                    const SizedBox(width: 4),
+                  ],
                   Icon(
                     _headerExpanded
                         ? Icons.keyboard_arrow_up
@@ -440,35 +601,43 @@ class _HssfSegmentDetailScreenState extends State<HssfSegmentDetailScreen> {
             ),
           ),
           if (_headerExpanded) ...[
-            const Divider(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final entry in displayMetadata)
-                    _buildDetailRow(
-                      formatHssfMetadataKey(entry.key),
-                      formatHssfMetadataValue(entry.key, entry.value),
-                    ),
-                  if (parsed.schemas.isNotEmpty) ...[
-                    if (displayMetadata.isNotEmpty) const SizedBox(height: 10),
-                    const Text(
-                      'Record Schemas',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: WatchTheme.textMuted,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    for (int i = 0; i < parsed.schemas.length; i++) ...[
-                      if (i > 0) const SizedBox(height: 8),
-                      _buildSchemaTile(parsed.schemas[i]),
-                    ],
-                  ],
-                  if (parsed.extraLines.isNotEmpty) ...[
-                    const SizedBox(height: 10),
+            const Divider(height: 1),
+            for (int i = 0; i < displayMetadata.length; i++)
+              _buildDetailRow(
+                formatHssfMetadataKey(displayMetadata[i].key),
+                formatHssfMetadataValue(
+                  displayMetadata[i].key,
+                  displayMetadata[i].value,
+                ),
+                showDivider:
+                    i < displayMetadata.length - 1 || parsed.schemas.isNotEmpty,
+              ),
+            if (parsed.schemas.isNotEmpty) ...[
+              const Padding(
+                padding: EdgeInsets.fromLTRB(14, 10, 14, 4),
+                child: Text(
+                  'RECORD SCHEMAS',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.6,
+                    color: WatchTheme.textDim,
+                  ),
+                ),
+              ),
+              for (int i = 0; i < parsed.schemas.length; i++)
+                _buildSchemaRow(
+                  parsed.schemas[i],
+                  showDivider: i < parsed.schemas.length - 1,
+                ),
+            ],
+            if (parsed.extraLines.isNotEmpty) ...[
+              const Divider(height: 1),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     for (final line in parsed.extraLines)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 2),
@@ -482,382 +651,316 @@ class _HssfSegmentDetailScreenState extends State<HssfSegmentDetailScreen> {
                         ),
                       ),
                   ],
-                ],
+                ),
               ),
-            ),
+            ],
           ],
         ],
       ),
     );
   }
 
-  Widget _buildSchemaTile(HssfRecordSchema schema) {
-    final col = _recordColor(schema.id);
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-      decoration: BoxDecoration(
-        color: WatchTheme.bg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: WatchTheme.borderSubtle),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                  color: col.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  'rec_${schema.id}',
-                  style: WatchTheme.monoMicro(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    color: col,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  schema.name,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: WatchTheme.textPrimary,
-                  ),
-                ),
-              ),
-              Text(
-                '${schema.payloadLength} B',
-                style: WatchTheme.monoMicro(
-                  fontSize: 11.5,
-                  color: WatchTheme.textDim,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 5,
-            runSpacing: 5,
-            children: [
-              for (final f in schema.fields)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: WatchTheme.surface,
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: WatchTheme.borderSubtle),
-                  ),
-                  child: Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(
-                          text: f.name,
-                          style: WatchTheme.monoMicro(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: WatchTheme.textPrimary,
-                          ),
-                        ),
-                        TextSpan(
-                          text: ' : ${f.typeSpec}',
-                          style: WatchTheme.monoMicro(
-                            fontSize: 11,
-                            color: WatchTheme.textDim,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildRecordsHeader(
-    BuildContext context, {
-    required int shownCount,
-    required int totalCount,
-    required List<({int id, String name, int count})> types,
+  Widget _buildSchemaRow(
+    HssfRecordSchema schema, {
+    required bool showDivider,
   }) {
-    final countText = _selectedRecordId == null
-        ? 'Records ($totalCount)'
-        : 'Records ($shownCount / $totalCount)';
+    final fieldsLine = schema.fields
+        .map((f) => '${f.name}:${f.typeSpec}')
+        .join('  ');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Text(
-              countText,
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: WatchTheme.textMuted,
-                letterSpacing: 0.1,
-              ),
-            ),
-            const Spacer(),
-            ActionChip(
-              avatar: Icon(
-                _sortAscending ? Icons.arrow_upward : Icons.arrow_downward,
-                size: 16,
-                color: WatchTheme.plotBlue,
-              ),
-              label: Text(
-                _sortAscending ? 'Oldest first' : 'Newest first',
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: WatchTheme.textPrimary,
-                ),
-              ),
-              visualDensity: VisualDensity.compact,
-              onPressed: () =>
-                  setState(() => _sortAscending = !_sortAscending),
-            ),
-          ],
-        ),
-        if (types.isNotEmpty) ...[
-          const SizedBox(height: 6),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                ChoiceChip(
-                  label: Text('All ($totalCount)'),
-                  selected: _selectedRecordId == null,
-                  showCheckmark: false,
-                  onSelected: (_) => setState(() => _selectedRecordId = null),
-                ),
-                for (final t in types) ...[
-                  const SizedBox(width: 6),
-                  ChoiceChip(
-                    label: Text('${t.name} (${t.count})'),
-                    selected: _selectedRecordId == t.id,
-                    showCheckmark: false,
-                    onSelected: (_) => setState(
-                      () => _selectedRecordId =
-                          _selectedRecordId == t.id ? null : t.id,
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  SizedBox(
+                    width: 28,
+                    child: Text(
+                      '${schema.id}',
+                      style: WatchTheme.monoMicro(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: WatchTheme.textDim,
+                        monospace: true,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      schema.name,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: WatchTheme.textPrimary,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '${schema.payloadLength} B',
+                    style: WatchTheme.monoMicro(
+                      fontSize: 12,
+                      color: WatchTheme.textDim,
                     ),
                   ),
                 ],
-              ],
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _buildRecordTile(
-    BuildContext context,
-    HssfInspectorEntry e,
-    DateTime now,
-  ) {
-    final col = _recordColor(e.recordId);
-    final shortTs = e.utcMs != null && e.utcMs! >= 1700000000000
-        ? _formatShortTimestamp(e.dateTime, now)
-        : _formatUptime(e.tsMs ~/ 1000);
-
-    return SettingsGroupCard(
-      child: InkWell(
-        onTap: () => _showRecordDetailDialog(context, e),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-          child: Row(
-            children: [
-              CircleAvatar(
-                radius: 16,
-                backgroundColor: col.withValues(alpha: 0.12),
-                foregroundColor: col,
-                child: Icon(_recordIcon(e.recordId), size: 17),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Text(
-                          'rec_${e.recordId}',
-                          style: WatchTheme.monoValue(
-                            fontSize: 13.5,
-                            color: WatchTheme.textPrimary,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            e.recordName,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
-                              color: col,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      e.summaryText,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: WatchTheme.monoMicro(
-                        fontSize: 13,
-                        color: WatchTheme.textMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                shortTs,
-                style: WatchTheme.monoMicro(
-                  fontSize: 13,
-                  color: WatchTheme.textMuted,
-                ),
-              ),
-              const SizedBox(width: 2),
-              const Icon(
-                Icons.chevron_right,
-                size: 18,
-                color: WatchTheme.textDim,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _showRecordDetailDialog(
-    BuildContext context,
-    HssfInspectorEntry e,
-  ) async {
-    final col = _recordColor(e.recordId);
-    final fields = e.decodeFields();
-    final wireHex = e.toWireHex();
-    final utcStr = e.utcMs != null && e.utcMs! >= 1700000000000
-        ? DateFormat('yyyy-MM-dd HH:mm:ss.SSS').format(e.dateTime)
-        : 'Unset (relative only)';
-
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Row(
-          children: [
-            CircleAvatar(
-              radius: 16,
-              backgroundColor: col.withValues(alpha: 0.12),
-              foregroundColor: col,
-              child: Icon(_recordIcon(e.recordId), size: 18),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'rec_${e.recordId} (${e.recordName})',
-                style: const TextStyle(
-                  fontSize: 17.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-        ),
-        content: SizedBox(
-          width: double.maxFinite,
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _buildDetailRow(
-                  'Segment',
-                  e.segmentFileName,
-                  subValue: 'offset ${e.byteOffset} B (${e.wireLength} B wire)',
-                ),
-                _buildDetailRow('Local Time', utcStr),
-                const Divider(height: 18),
-                for (final entry in fields.entries)
-                  _buildDetailRow(entry.key, '${entry.value}'),
-                const SizedBox(height: 12),
-                Text(
-                  'Schema: rec_${e.recordId}=${e.schema.rawSpec}',
+              const SizedBox(height: 3),
+              Padding(
+                padding: const EdgeInsets.only(left: 28),
+                child: Text(
+                  fieldsLine,
                   style: WatchTheme.monoMicro(
                     fontSize: 11.5,
                     color: WatchTheme.textMuted,
                     monospace: true,
                   ),
                 ),
-                const SizedBox(height: 8),
+              ),
+            ],
+          ),
+        ),
+        if (showDivider) const Divider(height: 1, indent: 14, endIndent: 14),
+      ],
+    );
+  }
+
+  Widget _buildRecordRow(
+    BuildContext context,
+    HssfInspectorEntry e,
+    DateTime now, {
+    required bool isFirst,
+    required bool isLast,
+  }) {
+    final shortTs = e.utcMs != null && e.utcMs! >= 1700000000000
+        ? _formatShortTimestamp(e.dateTime, now)
+        : _formatUptime(e.tsMs ~/ 1000);
+
+    final radius = BorderRadius.vertical(
+      top: isFirst ? const Radius.circular(_cardRadius) : Radius.zero,
+      bottom: isLast ? const Radius.circular(_cardRadius) : Radius.zero,
+    );
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: WatchTheme.surface,
+        borderRadius: radius,
+        border: Border(
+          top: isFirst
+              ? const BorderSide(color: WatchTheme.borderSubtle)
+              : BorderSide.none,
+          bottom: isLast
+              ? const BorderSide(color: WatchTheme.borderSubtle)
+              : BorderSide.none,
+          left: const BorderSide(color: WatchTheme.borderSubtle),
+          right: const BorderSide(color: WatchTheme.borderSubtle),
+        ),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _showRecordDetailSheet(context, e),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 9,
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    SizedBox(
+                      width: 28,
+                      child: Text(
+                        '${e.recordId}',
+                        style: WatchTheme.monoMicro(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: WatchTheme.textDim,
+                          monospace: true,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            e.recordName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: WatchTheme.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 1),
+                          Text(
+                            e.summaryText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: WatchTheme.monoMicro(
+                              fontSize: 12.5,
+                              color: WatchTheme.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      shortTs,
+                      style: WatchTheme.monoMicro(
+                        fontSize: 12,
+                        color: WatchTheme.textDim,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (!isLast) const Divider(height: 1, indent: 14, endIndent: 14),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showRecordDetailSheet(
+    BuildContext context,
+    HssfInspectorEntry e,
+  ) async {
+    final formattedFields = formatDecodedRecordFields(e);
+    final wireHex = e.toWireHex();
+    final utcStr = e.utcMs != null && e.utcMs! >= 1700000000000
+        ? DateFormat('yyyy-MM-dd HH:mm:ss.SSS').format(e.dateTime)
+        : 'Unset (relative only)';
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: WatchTheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.56,
+        minChildSize: 0.35,
+        maxChildSize: 0.9,
+        builder: (ctx, sheetScrollCtrl) => ListView(
+          controller: sheetScrollCtrl,
+          padding: EdgeInsets.fromLTRB(
+            20,
+            0,
+            20,
+            20 + MediaQuery.paddingOf(ctx).bottom,
+          ),
+          children: [
+            Text(
+              e.recordName,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                color: WatchTheme.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              'rec_${e.recordId} · offset ${_formatInt(e.byteOffset)} B · ${e.wireLength} B wire',
+              style: WatchTheme.monoMicro(
+                fontSize: 12.5,
+                color: WatchTheme.textDim,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Container(
+              decoration: BoxDecoration(
+                color: WatchTheme.bg,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: WatchTheme.borderSubtle),
+              ),
+              child: Column(
+                children: [
+                  _buildDetailRow(
+                    'Local Time',
+                    utcStr,
+                    showDivider: formattedFields.isNotEmpty,
+                  ),
+                  for (int i = 0; i < formattedFields.length; i++)
+                    _buildDetailRow(
+                      formattedFields[i].label,
+                      formattedFields[i].value,
+                      subValue: formattedFields[i].raw,
+                      showDivider: i < formattedFields.length - 1,
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
                 const Text(
-                  'Raw Binary Wire Bytes (Hex)',
+                  'WIRE BYTES (HEX)',
                   style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: WatchTheme.textMuted,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.6,
+                    color: WatchTheme.textDim,
                   ),
                 ),
-                const SizedBox(height: 6),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: WatchTheme.surfaceSubtle,
-                    borderRadius: BorderRadius.circular(10),
+                const Spacer(),
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
                   ),
-                  child: SelectableText(
-                    wireHex,
-                    style: WatchTheme.monoMicro(
-                      fontSize: 12,
-                      color: WatchTheme.textPrimary,
-                      monospace: true,
-                    ),
-                  ),
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: wireHex));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Copied HSSF record hex bytes'),
+                        duration: Duration(seconds: 2),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.copy_outlined, size: 15),
+                  label: const Text('Copy'),
                 ),
               ],
             ),
-          ),
-        ),
-        actions: [
-          TextButton.icon(
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: wireHex));
-              Navigator.of(ctx).pop();
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Copied HSSF record hex bytes'),
-                  duration: Duration(seconds: 2),
+            const SizedBox(height: 4),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: WatchTheme.bg,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: WatchTheme.borderSubtle),
+              ),
+              child: SelectableText(
+                wireHex,
+                style: WatchTheme.monoMicro(
+                  fontSize: 12,
+                  color: WatchTheme.textPrimary,
+                  monospace: true,
                 ),
-              );
-            },
-            icon: const Icon(Icons.copy_outlined, size: 18),
-            label: const Text('Copy Hex'),
-          ),
-          FilledButton.tonal(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Close'),
-          ),
-        ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -875,6 +978,7 @@ class _HssfSegmentDetailScreenState extends State<HssfSegmentDetailScreen> {
       recordIdFilter: _selectedRecordId,
       ascending: _sortAscending,
     );
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
 
     return Scaffold(
       appBar: AppBar(
@@ -912,29 +1016,34 @@ class _HssfSegmentDetailScreenState extends State<HssfSegmentDetailScreen> {
           controller: _scrollCtrl,
           slivers: [
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
               sliver: SliverToBoxAdapter(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _buildFileInfoCard(context, now),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                     _buildFormattedHeaderCard(context),
-                    const SizedBox(height: 16),
-                    _buildRecordsHeader(
-                      context,
-                      shownCount: displayed.length,
-                      totalCount: _allRecords.length,
-                      types: types,
-                    ),
-                    const SizedBox(height: 8),
                   ],
                 ),
               ),
             ),
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: _RecordsFilterHeaderDelegate(
+                shownCount: displayed.length,
+                totalCount: _allRecords.length,
+                selectedRecordId: _selectedRecordId,
+                sortAscending: _sortAscending,
+                types: types,
+                onToggleSort: () =>
+                    setState(() => _sortAscending = !_sortAscending),
+                onSelectType: (id) => setState(() => _selectedRecordId = id),
+              ),
+            ),
             if (displayed.isEmpty)
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
+                padding: EdgeInsets.fromLTRB(16, 24, 16, 28 + bottomInset),
                 sliver: SliverToBoxAdapter(
                   child: Center(
                     child: Text(
@@ -946,12 +1055,16 @@ class _HssfSegmentDetailScreenState extends State<HssfSegmentDetailScreen> {
               )
             else
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
-                sliver: SliverList.separated(
+                padding: EdgeInsets.fromLTRB(16, 8, 16, 24 + bottomInset),
+                sliver: SliverList.builder(
                   itemCount: displayed.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 6),
-                  itemBuilder: (context, idx) =>
-                      _buildRecordTile(context, displayed[idx], now),
+                  itemBuilder: (context, idx) => _buildRecordRow(
+                    context,
+                    displayed[idx],
+                    now,
+                    isFirst: idx == 0,
+                    isLast: idx == displayed.length - 1,
+                  ),
                 ),
               ),
           ],
@@ -959,4 +1072,143 @@ class _HssfSegmentDetailScreenState extends State<HssfSegmentDetailScreen> {
       ),
     );
   }
+}
+
+class _RecordsFilterHeaderDelegate extends SliverPersistentHeaderDelegate {
+  final int shownCount;
+  final int totalCount;
+  final int? selectedRecordId;
+  final bool sortAscending;
+  final List<({int id, String name, int count})> types;
+  final VoidCallback onToggleSort;
+  final ValueChanged<int?> onSelectType;
+
+  _RecordsFilterHeaderDelegate({
+    required this.shownCount,
+    required this.totalCount,
+    required this.selectedRecordId,
+    required this.sortAscending,
+    required this.types,
+    required this.onToggleSort,
+    required this.onSelectType,
+  });
+
+  double get _height => types.isEmpty ? 46.0 : 94.0;
+
+  @override
+  double get minExtent => _height;
+
+  @override
+  double get maxExtent => _height;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    final countText = selectedRecordId == null
+        ? 'Records ($totalCount)'
+        : 'Records ($shownCount / $totalCount)';
+
+    return Material(
+      color: WatchTheme.bg,
+      child: Container(
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: overlapsContent
+                  ? WatchTheme.border
+                  : Colors.transparent,
+            ),
+          ),
+        ),
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SizedBox(
+              height: 32,
+              child: Row(
+                children: [
+                  Text(
+                    countText,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: WatchTheme.textMuted,
+                    ),
+                  ),
+                  const Spacer(),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: onToggleSort,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            sortAscending
+                                ? Icons.arrow_upward
+                                : Icons.arrow_downward,
+                            size: 15,
+                            color: WatchTheme.plotBlue,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            sortAscending ? 'Oldest first' : 'Newest first',
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: WatchTheme.plotBlue,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (types.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              SizedBox(
+                height: 40,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    ChoiceChip(
+                      label: Text('All ($totalCount)'),
+                      selected: selectedRecordId == null,
+                      showCheckmark: false,
+                      onSelected: (_) => onSelectType(null),
+                    ),
+                    for (final t in types) ...[
+                      const SizedBox(width: 8),
+                      ChoiceChip(
+                        label: Text('${t.name} (${t.count})'),
+                        selected: selectedRecordId == t.id,
+                        showCheckmark: false,
+                        onSelected: (_) => onSelectType(
+                          selectedRecordId == t.id ? null : t.id,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant _RecordsFilterHeaderDelegate oldDelegate) => true;
 }

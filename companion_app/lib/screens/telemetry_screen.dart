@@ -662,6 +662,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
     }
 
     final newestFileName = allSegs.last.fileName;
+    const double cardRadius = 14;
 
     return Scrollbar(
       controller: _hssfScrollCtrl,
@@ -669,13 +670,14 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
       interactive: true,
       thickness: 6,
       radius: const Radius.circular(3),
-      child: ListView.separated(
+      child: ListView.builder(
         controller: _hssfScrollCtrl,
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
         itemCount: segs.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 6),
         itemBuilder: (context, idx) {
           final s = segs[idx];
+          final isFirst = idx == 0;
+          final isLast = idx == segs.length - 1;
           final isNewest = s.fileName == newestFileName;
           final segStatus = classifyHssfSegmentState(s, isNewest: isNewest);
           final statusColor = switch (segStatus.state) {
@@ -692,79 +694,91 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
           final showUploadProgress = widget.upload.isConfigured ||
               up.uploadedBytes > 0 ||
               up.state == HssfUploadSyncState.collision;
-          final (upIcon, upColor, upText) = switch (up.state) {
+          final (upColor, upText) = switch (up.state) {
             HssfUploadSyncState.synced => (
-                Icons.cloud_done_outlined,
                 WatchTheme.statusGreen,
-                'Synced · 100%',
+                'Synced',
               ),
             HssfUploadSyncState.partial => (
-                Icons.cloud_upload_outlined,
                 WatchTheme.plotBlue,
-                'Synced ${_formatBytes(up.syncedBytesClamped)} / ${_formatBytes(up.totalBytes)} (${up.percent}%)',
+                'Synced ${up.percent}%',
               ),
             HssfUploadSyncState.collision => (
-                Icons.warning_amber_rounded,
                 WatchTheme.accentAmber,
-                'Server collision (preserved separately)',
+                'Collision',
               ),
             HssfUploadSyncState.notUploaded => (
-                Icons.cloud_off_outlined,
                 WatchTheme.textDim,
-                'Not uploaded (0%)',
+                'Local only',
               ),
           };
 
-          return SettingsGroupCard(
-            child: InkWell(
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => HssfSegmentDetailScreen(
-                    segment: s,
-                    ble: widget.ble,
-                    upload: widget.upload,
-                    isNewest: isNewest,
+          final radius = BorderRadius.vertical(
+            top: isFirst ? const Radius.circular(cardRadius) : Radius.zero,
+            bottom: isLast ? const Radius.circular(cardRadius) : Radius.zero,
+          );
+
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              color: WatchTheme.surface,
+              borderRadius: radius,
+              border: Border(
+                top: isFirst
+                    ? const BorderSide(color: WatchTheme.borderSubtle)
+                    : BorderSide.none,
+                bottom: isLast
+                    ? const BorderSide(color: WatchTheme.borderSubtle)
+                    : BorderSide.none,
+                left: const BorderSide(color: WatchTheme.borderSubtle),
+                right: const BorderSide(color: WatchTheme.borderSubtle),
+              ),
+            ),
+            child: Material(
+              color: Colors.transparent,
+              borderRadius: radius,
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => HssfSegmentDetailScreen(
+                      segment: s,
+                      ble: widget.ble,
+                      upload: widget.upload,
+                      isNewest: isNewest,
+                    ),
                   ),
                 ),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-                child: Row(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    CircleAvatar(
-                      radius: 17,
-                      backgroundColor: statusColor.withValues(alpha: 0.12),
-                      foregroundColor: statusColor,
-                      child: Icon(
-                        segStatus.state == HssfSegmentDisplayState.active
-                            ? Icons.fiber_smart_record_outlined
-                            : Icons.inventory_2_outlined,
-                        size: 18,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 11,
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
                             children: [
-                              Text(
-                                s.fileName,
-                                style: WatchTheme.monoValue(
-                                  fontSize: 14.5,
-                                  color: WatchTheme.textPrimary,
+                              Expanded(
+                                child: Text(
+                                  s.fileName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: WatchTheme.monoValue(
+                                    fontSize: 14,
+                                    color: WatchTheme.textPrimary,
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: 8),
                               Text(
                                 stateBadge,
                                 style: TextStyle(
-                                  fontSize: 11.5,
+                                  fontSize: 11,
                                   fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.3,
                                   color: statusColor,
                                 ),
                               ),
@@ -781,55 +795,49 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
                             ),
                           ),
                           const SizedBox(height: 2),
-                          Text(
-                            spanStr,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: WatchTheme.monoMicro(
-                              fontSize: 12,
-                              color: WatchTheme.textDim,
-                            ),
-                          ),
-                          if (showUploadProgress) ...[
-                            const SizedBox(height: 4),
-                            Row(
-                              children: [
-                                Icon(upIcon, size: 13.5, color: upColor),
-                                const SizedBox(width: 4),
-                                Expanded(
-                                  child: Text(
-                                    upText,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: WatchTheme.monoMicro(
-                                      fontSize: 11.5,
-                                      color: upColor,
-                                    ),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  spanStr,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: WatchTheme.monoMicro(
+                                    fontSize: 12,
+                                    color: WatchTheme.textDim,
+                                  ),
+                                ),
+                              ),
+                              if (showUploadProgress) ...[
+                                const SizedBox(width: 8),
+                                Text(
+                                  upText,
+                                  style: WatchTheme.monoMicro(
+                                    fontSize: 11.5,
+                                    color: upColor,
                                   ),
                                 ),
                               ],
-                            ),
-                            if (up.state == HssfUploadSyncState.partial) ...[
-                              const SizedBox(height: 4),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(2),
-                                child: LinearProgressIndicator(
-                                  value: up.fraction,
-                                  minHeight: 3,
-                                  backgroundColor: WatchTheme.surfaceSubtle,
-                                  color: WatchTheme.plotBlue,
-                                ),
-                              ),
                             ],
+                          ),
+                          if (showUploadProgress &&
+                              up.state == HssfUploadSyncState.partial) ...[
+                            const SizedBox(height: 5),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(2),
+                              child: LinearProgressIndicator(
+                                value: up.fraction,
+                                minHeight: 2.5,
+                                backgroundColor: WatchTheme.surfaceSubtle,
+                                color: WatchTheme.plotBlue,
+                              ),
+                            ),
                           ],
                         ],
                       ),
                     ),
-                    const Icon(
-                      Icons.chevron_right,
-                      size: 18,
-                      color: WatchTheme.textDim,
-                    ),
+                    if (!isLast)
+                      const Divider(height: 1, indent: 14, endIndent: 14),
                   ],
                 ),
               ),

@@ -122,72 +122,78 @@ class _HasioCompanionAppState extends State<HasioCompanionApp> {
 
           return Scaffold(
             appBar: AppBar(
-              title: const Text('Hasio'),
-              actions: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 16),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (widget.ble.showSyncBanner) ...[
-                        if (widget.ble.syncSuccessHold)
-                          const Icon(
-                            Icons.check,
-                            size: 14,
-                            color: WatchTheme.statusGreen,
-                          )
-                        else
-                          SizedBox(
-                            width: 11,
-                            height: 11,
-                            child: CircularProgressIndicator(
-                              value: widget.ble.syncProgress,
-                              strokeWidth: 1.8,
-                              color: WatchTheme.plotBlue,
-                              backgroundColor: WatchTheme.border,
+              title: Row(
+                children: [
+                  const Text('Hasio'),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (widget.ble.showSyncBanner) ...[
+                            if (widget.ble.syncSuccessHold)
+                              const Icon(
+                                Icons.check,
+                                size: 14,
+                                color: WatchTheme.statusGreen,
+                              )
+                            else
+                              SizedBox(
+                                width: 11,
+                                height: 11,
+                                child: CircularProgressIndicator(
+                                  value: widget.ble.syncProgress,
+                                  strokeWidth: 1.8,
+                                  color: WatchTheme.plotBlue,
+                                  backgroundColor: WatchTheme.border,
+                                ),
+                              ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                widget.ble.syncCompactLabel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: WatchTheme.monoMicro(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: widget.ble.syncSuccessHold
+                                      ? WatchTheme.statusGreen
+                                      : WatchTheme.plotBlue,
+                                ),
+                              ),
                             ),
-                          ),
-                        const SizedBox(width: 6),
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 120),
-                          child: Text(
-                            widget.ble.syncCompactLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: WatchTheme.monoMicro(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              monospace: true,
-                              color: widget.ble.syncSuccessHold
-                                  ? WatchTheme.statusGreen
-                                  : WatchTheme.plotBlue,
+                          ] else ...[
+                            Container(
+                              width: 7,
+                              height: 7,
+                              decoration: BoxDecoration(
+                                color: statusColor,
+                                shape: BoxShape.circle,
+                              ),
                             ),
-                          ),
-                        ),
-                      ] else ...[
-                        Container(
-                          width: 7,
-                          height: 7,
-                          decoration: BoxDecoration(
-                            color: statusColor,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          statusText,
-                          style: WatchTheme.monoMicro(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            monospace: true,
-                            color: WatchTheme.textMuted,
-                          ),
-                        ),
-                      ],
-                    ],
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                statusText,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: WatchTheme.monoMicro(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: WatchTheme.textMuted,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
             body: IndexedStack(
               index: _tabIndex,

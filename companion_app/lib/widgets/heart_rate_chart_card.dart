@@ -814,10 +814,10 @@ class HeartRateChartCard extends StatelessWidget {
     return SettingsGroupCard(
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        leading: CircleAvatar(
-          backgroundColor: _hrColor.withValues(alpha: 0.12),
-          foregroundColor: _hrColor,
-          child: const Icon(Icons.favorite_outline, size: 20),
+        leading: const Icon(
+          Icons.favorite_outline,
+          size: 22,
+          color: _hrColor,
         ),
         title: const Text(
           'Heart Rate (bpm)',

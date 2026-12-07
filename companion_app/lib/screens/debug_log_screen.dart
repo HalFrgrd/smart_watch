@@ -34,74 +34,80 @@ class _DebugLogScreenState extends State<DebugLogScreen> {
 
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-          child: SettingsGroupCard(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed: () {
-                          final text = entries
-                              .map((e) =>
-                                  '${DateFormat('yyyy-MM-dd HH:mm:ss.SSS').format(e.timestamp)} [${e.category}] ${e.message}')
-                              .join('\n');
-                          Clipboard.setData(ClipboardData(text: text));
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                'Copied ${entries.length} log entries to clipboard',
-                              ),
-                            ),
-                          );
-                        },
-                        icon: const Icon(Icons.copy, size: 17),
-                        label: const Text('Copy'),
-                      ),
-                      const SizedBox(width: 8),
-                      OutlinedButton.icon(
-                        onPressed: widget.ble.clearDebugLogs,
-                        icon: const Icon(Icons.delete_outline, size: 18),
-                        label: const Text('Clear'),
-                      ),
-                      const SizedBox(width: 12),
-                      Text(
-                        '${entries.length} events · 7-day disk log',
-                        style: WatchTheme.monoMicro(
-                          fontSize: 12,
-                          color: WatchTheme.textMuted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 10),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (int i = 0; i < _categories.length; i++) ...[
-                        if (i > 0) const SizedBox(width: 6),
-                        ChoiceChip(
-                          label: Text(
-                            _categories[i] == 'ALL' ? 'All' : _categories[i],
+        Container(
+          width: double.infinity,
+          decoration: const BoxDecoration(
+            color: WatchTheme.bg,
+            border: Border(bottom: BorderSide(color: WatchTheme.border)),
+          ),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    onPressed: () {
+                      final text = entries
+                          .map((e) =>
+                              '${DateFormat('yyyy-MM-dd HH:mm:ss.SSS').format(e.timestamp)} [${e.category}] ${e.message}')
+                          .join('\n');
+                      Clipboard.setData(ClipboardData(text: text));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'Copied ${entries.length} log entries to clipboard',
                           ),
-                          selected: _filter == _categories[i],
-                          showCheckmark: false,
-                          onSelected: (_) =>
-                              setState(() => _filter = _categories[i]),
                         ),
-                      ],
-                    ],
+                      );
+                    },
+                    icon: const Icon(Icons.copy, size: 16),
+                    label: const Text('Copy'),
                   ),
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    onPressed: widget.ble.clearDebugLogs,
+                    icon: const Icon(Icons.delete_outline, size: 17),
+                    label: const Text('Clear'),
+                  ),
+                  const Spacer(),
+                  Text(
+                    '${entries.length} events',
+                    style: WatchTheme.monoMicro(
+                      fontSize: 12,
+                      color: WatchTheme.textMuted,
+                      monospace: true,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (int i = 0; i < _categories.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 6),
+                      ChoiceChip(
+                        label: Text(
+                          _categories[i] == 'ALL' ? 'All' : _categories[i],
+                        ),
+                        selected: _filter == _categories[i],
+                        showCheckmark: false,
+                        onSelected: (_) =>
+                            setState(() => _filter = _categories[i]),
+                      ),
+                    ],
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
         Expanded(

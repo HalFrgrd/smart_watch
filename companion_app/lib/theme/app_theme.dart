@@ -1,25 +1,36 @@
 import 'package:flutter/material.dart';
 
-/// Material 3 Android System Settings theme for Hasio SW-rev13.
+/// Material 3 Android System Settings theme tinted like a reflective MIP LCD
+/// (LPM013M126A silver-sage ground, crisp carbon ink, and deep MIP cobalt).
 class WatchTheme {
-  static const bg = Color(0xFFF2F4F8);
-  static const surface = Color(0xFFFFFFFF);
-  static const surfaceSubtle = Color(0xFFE8ECF4);
-  static const border = Color(0xFFDADCE0);
-  static const borderSubtle = Color(0xFFE8EAED);
-  static const gridLine = Color(0xFFE0E3E9);
-  static const textPrimary = Color(0xFF1F1F1F);
-  static const textMuted = Color(0xFF444746);
-  static const textDim = Color(0xFF747775);
-  static const plotBlue = Color(0xFF0B57D0);
-  static const statusGreen = Color(0xFF146C2E);
-  static const accentAmber = Color(0xFFB06000);
-  static const alertRed = Color(0xFFB3261E);
+  static const bg = Color(0xFFEAEDE8);
+  static const surface = Color(0xFFF7F9F6);
+  static const surfaceSubtle = Color(0xFFE0E5DD);
+  static const border = Color(0xFFCFD6CB);
+  static const borderSubtle = Color(0xFFDFE4DC);
+  static const gridLine = Color(0xFFD8DFD5);
+  static const textPrimary = Color(0xFF161A16);
+  static const textMuted = Color(0xFF4B534B);
+  static const textDim = Color(0xFF555E55);
+  static const plotBlue = Color(0xFF15578A);
+  static const statusGreen = Color(0xFF1B6B38);
+  static const accentAmber = Color(0xFF9A5B00);
+  static const alertRed = Color(0xFFB42318);
+
+  static const accentTint = Color(0xFFDCE7F0);
+  static const statusGreenTint = Color(0xFFDCF0E2);
+  static const accentAmberTint = Color(0xFFF6ECD4);
+  static const alertRedTint = Color(0xFFF8E0DE);
+
+  static const String displayFont = 'SpaceGrotesk';
+  static const String bodyFont = 'IBMPlexSans';
+  static const String monoFont = 'IBMPlexMono';
 
   static const List<FontFeature> tabular = [FontFeature.tabularFigures()];
 
   static TextStyle label({Color color = textMuted, double fontSize = 14}) {
     return TextStyle(
+      fontFamily: bodyFont,
       fontSize: fontSize,
       fontWeight: FontWeight.w500,
       color: color,
@@ -34,6 +45,7 @@ class WatchTheme {
     double letterSpacing = 0.0,
   }) {
     return TextStyle(
+      fontFamily: bodyFont,
       fontSize: fontSize,
       fontWeight: fontWeight,
       letterSpacing: letterSpacing,
@@ -47,22 +59,24 @@ class WatchTheme {
     Color color = textPrimary,
   }) {
     return TextStyle(
+      fontFamily: displayFont,
       fontSize: fontSize,
       fontWeight: FontWeight.w600,
-      letterSpacing: -0.8,
+      letterSpacing: -1.0,
       color: color,
       fontFeatures: tabular,
-      height: 1.1,
+      height: 1.08,
     );
   }
 
   static TextStyle monoValue({
-    double fontSize = 17,
+    double fontSize = 16,
     FontWeight fontWeight = FontWeight.w600,
     Color color = textPrimary,
-    double letterSpacing = 0.0,
+    double letterSpacing = -0.2,
   }) {
     return TextStyle(
+      fontFamily: monoFont,
       fontSize: fontSize,
       fontWeight: fontWeight,
       letterSpacing: letterSpacing,
@@ -76,11 +90,11 @@ class WatchTheme {
     double fontSize = 13,
     FontWeight fontWeight = FontWeight.w500,
     Color color = textMuted,
-    double letterSpacing = 0.1,
+    double letterSpacing = 0.0,
     bool monospace = false,
   }) {
     return TextStyle(
-      fontFamily: monospace ? 'monospace' : null,
+      fontFamily: monospace ? monoFont : bodyFont,
       fontSize: fontSize,
       fontWeight: fontWeight,
       letterSpacing: letterSpacing,
@@ -97,12 +111,17 @@ class WatchTheme {
       primary: plotBlue,
       surface: surface,
       onSurface: textPrimary,
+      onSurfaceVariant: textMuted,
+      outline: border,
+      outlineVariant: borderSubtle,
+      surfaceContainerHighest: surfaceSubtle,
       error: alertRed,
     );
 
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.light,
+      fontFamily: bodyFont,
       colorScheme: scheme,
       scaffoldBackgroundColor: bg,
       appBarTheme: const AppBarTheme(
@@ -112,10 +131,12 @@ class WatchTheme {
         scrolledUnderElevation: 0,
         centerTitle: false,
         titleSpacing: 16,
-        toolbarHeight: 60,
+        toolbarHeight: 58,
         titleTextStyle: TextStyle(
-          fontSize: 22,
-          fontWeight: FontWeight.w500,
+          fontFamily: displayFont,
+          fontSize: 21,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.3,
           color: textPrimary,
         ),
       ),
@@ -125,23 +146,41 @@ class WatchTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: borderSubtle),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: surface,
+        selectedColor: accentTint,
+        side: const BorderSide(color: border),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+        labelStyle: const TextStyle(
+          fontFamily: bodyFont,
+          fontSize: 13,
+          fontWeight: FontWeight.w500,
+          color: textPrimary,
         ),
       ),
       listTileTheme: const ListTileThemeData(
-        contentPadding: EdgeInsets.symmetric(horizontal: 18, vertical: 2),
+        contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 2),
         titleTextStyle: TextStyle(
-          fontSize: 16,
+          fontFamily: bodyFont,
+          fontSize: 15.5,
           fontWeight: FontWeight.w500,
           color: textPrimary,
         ),
         subtitleTextStyle: TextStyle(
-          fontSize: 13.5,
+          fontFamily: bodyFont,
+          fontSize: 13,
           fontWeight: FontWeight.w400,
           color: textMuted,
         ),
         leadingAndTrailingTextStyle: TextStyle(
-          fontSize: 14.5,
+          fontFamily: monoFont,
+          fontSize: 14,
           fontWeight: FontWeight.w600,
           color: textPrimary,
           fontFeatures: tabular,
@@ -150,12 +189,13 @@ class WatchTheme {
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: surface,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: const Color(0xFFD3E3FD),
-        height: 68,
+        indicatorColor: accentTint,
+        height: 66,
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final sel = states.contains(WidgetState.selected);
           return TextStyle(
-            fontSize: 13,
+            fontFamily: bodyFont,
+            fontSize: 12.5,
             fontWeight: sel ? FontWeight.w600 : FontWeight.w500,
             color: sel ? textPrimary : textMuted,
           );
@@ -185,11 +225,12 @@ class SettingsSectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(left: 16, right: 16, top: 16, bottom: 8),
+      padding: const EdgeInsets.only(left: 16, right: 16, top: 16, bottom: 7),
       child: Text(
         title,
         style: const TextStyle(
-          fontSize: 14,
+          fontFamily: WatchTheme.bodyFont,
+          fontSize: 13.5,
           fontWeight: FontWeight.w600,
           color: WatchTheme.textMuted,
           letterSpacing: 0.1,

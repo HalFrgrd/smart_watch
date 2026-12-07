@@ -429,19 +429,15 @@ class _TelemetrySettingsScreenState extends State<TelemetrySettingsScreen> {
                         horizontal: 18,
                         vertical: 4,
                       ),
-                      leading: CircleAvatar(
-                        backgroundColor: statusColor.withValues(alpha: 0.12),
-                        foregroundColor: statusColor,
-                        child: uploading
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : Icon(statusIcon),
-                      ),
+                      leading: uploading
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                              ),
+                            )
+                          : Icon(statusIcon, color: statusColor),
                       title: Text(statusTitle),
                       subtitle: Text(statusSub),
                     ),

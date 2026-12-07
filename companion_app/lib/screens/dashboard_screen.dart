@@ -64,16 +64,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
       children: [
         const SettingsSectionHeader('Bluetooth & Connection'),
         _buildConnectionCard(context, live),
+        const SettingsSectionHeader('Battery & Power'),
+        _buildBatteryPowerCard(context, live, discharge24h),
+        const SettingsSectionHeader('Sensors & Storage'),
+        _buildLiveSensorsCard(context, live),
         const SettingsSectionHeader('Time Sync'),
         _buildClockCtsSyncCard(context, live),
         const SettingsSectionHeader('Notifications'),
         _buildNotificationsCard(context),
         const SettingsSectionHeader('Weather'),
         _buildWeatherCard(context),
-        const SettingsSectionHeader('Battery & Power'),
-        _buildBatteryPowerCard(context, live, discharge24h),
-        const SettingsSectionHeader('Sensors & Storage'),
-        _buildLiveSensorsCard(context, live),
         const SettingsSectionHeader('Find My Watch'),
         _buildTransducerCard(context, live),
       ],
@@ -146,18 +146,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
               horizontal: 18,
               vertical: 6,
             ),
-            leading: CircleAvatar(
-              backgroundColor: ble.isConnected
-                  ? const Color(0xFFD3E3FD)
-                  : WatchTheme.surfaceSubtle,
-              foregroundColor: ble.isConnected
+            leading: Icon(
+              ble.isConnected
+                  ? Icons.bluetooth_connected
+                  : Icons.bluetooth_disabled,
+              color: ble.isConnected
                   ? WatchTheme.plotBlue
                   : WatchTheme.textMuted,
-              child: Icon(
-                ble.isConnected
-                    ? Icons.bluetooth_connected
-                    : Icons.bluetooth_disabled,
-              ),
             ),
             title: const Text(HasioUuids.watchDeviceName),
             subtitle: Text(
@@ -215,10 +210,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
               horizontal: 18,
               vertical: 2,
             ),
-            leading: const CircleAvatar(
-              backgroundColor: WatchTheme.surfaceSubtle,
-              foregroundColor: WatchTheme.textMuted,
-              child: Icon(Icons.settings_bluetooth_outlined),
+            leading: const Icon(
+              Icons.settings_bluetooth_outlined,
+              color: WatchTheme.textMuted,
             ),
             title: const Text('Connection Settings'),
             subtitle: Text(connSettingsSummary),
@@ -336,17 +330,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
               horizontal: 18,
               vertical: 4,
             ),
-            leading: CircleAvatar(
-              backgroundColor: const Color(0xFFD3E3FD),
-              foregroundColor: WatchTheme.plotBlue,
-              child: busy
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2.2),
-                    )
-                  : const Icon(Icons.schedule),
-            ),
+            leading: busy
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.schedule, color: WatchTheme.plotBlue),
             title: const Text('Precision Time Sync'),
             subtitle: Text(stateSubtitle),
           ),
@@ -505,18 +495,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
               horizontal: 18,
               vertical: 4,
             ),
-            leading: CircleAvatar(
-              backgroundColor: listenerOk
-                  ? const Color(0xFFE6F4EA)
-                  : const Color(0xFFFCE8E6),
-              foregroundColor: listenerOk
+            leading: Icon(
+              listenerOk
+                  ? Icons.notifications_active_outlined
+                  : Icons.notifications_off_outlined,
+              color: listenerOk
                   ? WatchTheme.statusGreen
                   : WatchTheme.alertRed,
-              child: Icon(
-                listenerOk
-                    ? Icons.notifications_active_outlined
-                    : Icons.notifications_off_outlined,
-              ),
             ),
             title: Text(
               listenerOk ? 'Phone OS Bridge Active' : 'Phone OS Access Off',
@@ -553,18 +538,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
               horizontal: 18,
               vertical: 2,
             ),
-            leading: CircleAvatar(
-              backgroundColor: ble.isQuietHoursActiveNow
-                  ? const Color(0xFFD3E3FD)
-                  : WatchTheme.surfaceSubtle,
-              foregroundColor: ble.isQuietHoursActiveNow
+            leading: Icon(
+              ble.isQuietHoursActiveNow
+                  ? Icons.bedtime_outlined
+                  : Icons.tune_outlined,
+              color: ble.isQuietHoursActiveNow
                   ? WatchTheme.plotBlue
                   : WatchTheme.textMuted,
-              child: Icon(
-                ble.isQuietHoursActiveNow
-                    ? Icons.bedtime_outlined
-                    : Icons.tune_outlined,
-              ),
             ),
             title: const Text('Notification Settings'),
             subtitle: Text(
@@ -678,12 +658,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
               horizontal: 18,
               vertical: 6,
             ),
-            leading: CircleAvatar(
-              backgroundColor: const Color(0xFFD3E3FD),
-              foregroundColor: WatchTheme.plotBlue,
-              child: Icon(
-                f != null ? _weatherIconFor(f.icon) : Icons.cloud_outlined,
-              ),
+            leading: Icon(
+              f != null ? _weatherIconFor(f.icon) : Icons.cloud_outlined,
+              color: WatchTheme.plotBlue,
             ),
             title: Text(headerTitle),
             subtitle: Text(headerSub),
@@ -972,10 +949,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   horizontal: 18,
                   vertical: 2,
                 ),
-                leading: const CircleAvatar(
-                  backgroundColor: WatchTheme.surfaceSubtle,
-                  foregroundColor: WatchTheme.textMuted,
-                  child: Icon(Icons.tune_outlined),
+                leading: const Icon(
+                  Icons.tune_outlined,
+                  color: WatchTheme.textMuted,
                 ),
                 title: const Text('Weather Settings'),
                 subtitle: Text(summary),
@@ -1120,7 +1096,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final isRinging = live?.findingWatch ?? false;
 
     return SettingsGroupCard(
-      color: isRinging ? const Color(0xFFFCE8E6) : WatchTheme.surface,
+      color: isRinging ? WatchTheme.alertRedTint : WatchTheme.surface,
       padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

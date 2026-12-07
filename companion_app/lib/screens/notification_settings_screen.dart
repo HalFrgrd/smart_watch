@@ -203,14 +203,11 @@ class _NotificationSettingsScreenState
                               horizontal: 18,
                               vertical: 4,
                             ),
-                            secondary: CircleAvatar(
-                              backgroundColor: quietActiveNow
-                                  ? const Color(0xFFD3E3FD)
-                                  : WatchTheme.surfaceSubtle,
-                              foregroundColor: quietActiveNow
+                            secondary: Icon(
+                              Icons.bedtime_outlined,
+                              color: quietActiveNow
                                   ? WatchTheme.plotBlue
                                   : WatchTheme.textMuted,
-                              child: const Icon(Icons.bedtime_outlined),
                             ),
                             title: const Text('Silence watch beeps'),
                             subtitle: Text(

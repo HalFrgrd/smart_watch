@@ -100,50 +100,74 @@ class _HasioCompanionAppState extends State<HasioCompanionApp> {
           widget.telemetryUpload,
         ]),
         builder: (context, _) {
-          final (statusText, statusColor, statusBg) = switch (widget.ble.hsmState) {
+          final (statusText, statusColor) = switch (widget.ble.hsmState) {
             HasioBleHsmState.connBonding ||
             HasioBleHsmState.connGattSetup ||
             HasioBleHsmState.connInitialTimeSync ||
             HasioBleHsmState.connReady => (
               'Connected',
               WatchTheme.statusGreen,
-              const Color(0xFFE6F4EA),
             ),
             HasioBleHsmState.discIdle => (
               'Disconnected',
               WatchTheme.alertRed,
-              const Color(0xFFFCE8E6),
             ),
             HasioBleHsmState.discScanning ||
             HasioBleHsmState.discDirectConnecting ||
             HasioBleHsmState.discAutoConnectArmed => (
               'Connecting',
               WatchTheme.accentAmber,
-              const Color(0xFFFEF7E0),
             ),
           };
 
           return Scaffold(
             appBar: AppBar(
-              title: Row(
-                children: [
-                  const Text('Hasio'),
-                  const SizedBox(width: 10),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: statusBg,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
+              title: const Text('Hasio'),
+              actions: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 16),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (widget.ble.showSyncBanner) ...[
+                        if (widget.ble.syncSuccessHold)
+                          const Icon(
+                            Icons.check,
+                            size: 14,
+                            color: WatchTheme.statusGreen,
+                          )
+                        else
+                          SizedBox(
+                            width: 11,
+                            height: 11,
+                            child: CircularProgressIndicator(
+                              value: widget.ble.syncProgress,
+                              strokeWidth: 1.8,
+                              color: WatchTheme.plotBlue,
+                              backgroundColor: WatchTheme.border,
+                            ),
+                          ),
+                        const SizedBox(width: 6),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 120),
+                          child: Text(
+                            widget.ble.syncCompactLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: WatchTheme.monoMicro(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              monospace: true,
+                              color: widget.ble.syncSuccessHold
+                                  ? WatchTheme.statusGreen
+                                  : WatchTheme.plotBlue,
+                            ),
+                          ),
+                        ),
+                      ] else ...[
                         Container(
-                          width: 8,
-                          height: 8,
+                          width: 7,
+                          height: 7,
                           decoration: BoxDecoration(
                             color: statusColor,
                             shape: BoxShape.circle,
@@ -152,72 +176,18 @@ class _HasioCompanionAppState extends State<HasioCompanionApp> {
                         const SizedBox(width: 6),
                         Text(
                           statusText,
-                          style: TextStyle(
-                            fontSize: 13,
+                          style: WatchTheme.monoMicro(
+                            fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: statusColor,
+                            monospace: true,
+                            color: WatchTheme.textMuted,
                           ),
                         ),
                       ],
-                    ),
+                    ],
                   ),
-                  if (widget.ble.showSyncBanner) ...[
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: widget.ble.syncSuccessHold
-                              ? const Color(0xFFE6F4EA)
-                              : const Color(0xFFD3E3FD),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (widget.ble.syncSuccessHold)
-                              const Icon(
-                                Icons.check_circle_outline,
-                                size: 14,
-                                color: WatchTheme.statusGreen,
-                              )
-                            else
-                              SizedBox(
-                                width: 12,
-                                height: 12,
-                                child: CircularProgressIndicator(
-                                  value: widget.ble.syncProgress,
-                                  strokeWidth: 2,
-                                  color: WatchTheme.plotBlue,
-                                  backgroundColor: const Color(0xFFA8C7FA),
-                                ),
-                              ),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                widget.ble.syncCompactLabel,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  fontFeatures: WatchTheme.tabular,
-                                  color: widget.ble.syncSuccessHold
-                                      ? WatchTheme.statusGreen
-                                      : WatchTheme.plotBlue,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+                ),
+              ],
             ),
             body: IndexedStack(
               index: _tabIndex,
@@ -230,26 +200,34 @@ class _HasioCompanionAppState extends State<HasioCompanionApp> {
                 DebugLogScreen(ble: widget.ble),
               ],
             ),
-            bottomNavigationBar: NavigationBar(
-              selectedIndex: _tabIndex,
-              onDestinationSelected: (idx) => setState(() => _tabIndex = idx),
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.watch_outlined),
-                  selectedIcon: Icon(Icons.watch),
-                  label: 'Watch',
+            bottomNavigationBar: DecoratedBox(
+              decoration: const BoxDecoration(
+                border: Border(
+                  top: BorderSide(color: WatchTheme.borderSubtle),
                 ),
-                NavigationDestination(
-                  icon: Icon(Icons.insights_outlined),
-                  selectedIcon: Icon(Icons.insights),
-                  label: 'Telemetry',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.terminal_outlined),
-                  selectedIcon: Icon(Icons.terminal),
-                  label: 'Console',
-                ),
-              ],
+              ),
+              child: NavigationBar(
+                selectedIndex: _tabIndex,
+                onDestinationSelected: (idx) =>
+                    setState(() => _tabIndex = idx),
+                destinations: const [
+                  NavigationDestination(
+                    icon: Icon(Icons.watch_outlined),
+                    selectedIcon: Icon(Icons.watch),
+                    label: 'Watch',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.insights_outlined),
+                    selectedIcon: Icon(Icons.insights),
+                    label: 'Telemetry',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.terminal_outlined),
+                    selectedIcon: Icon(Icons.terminal),
+                    label: 'Console',
+                  ),
+                ],
+              ),
             ),
           );
         },

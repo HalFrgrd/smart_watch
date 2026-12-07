@@ -393,15 +393,9 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
         children: [
           ListTile(
             contentPadding: const EdgeInsets.fromLTRB(16, 2, 8, 2),
-            leading: CircleAvatar(
-              backgroundColor: crcOk
-                  ? const Color(0xFFD3E3FD)
-                  : const Color(0xFFFCE8E6),
-              foregroundColor:
-                  crcOk ? WatchTheme.plotBlue : WatchTheme.alertRed,
-              child: Icon(
-                crcOk ? Icons.verified_outlined : Icons.warning_amber_rounded,
-              ),
+            leading: Icon(
+              crcOk ? Icons.verified_outlined : Icons.warning_amber_rounded,
+              color: crcOk ? WatchTheme.plotBlue : WatchTheme.alertRed,
             ),
             title: Text(
               '$segCount HSSF ${segCount == 1 ? 'segment' : 'segments'} · ${_formatBytes(totBytes)}',

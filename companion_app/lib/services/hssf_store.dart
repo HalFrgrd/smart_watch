@@ -248,6 +248,20 @@ class _ActiveSegmentRx {
   });
 }
 
+class HssfParsedHeaderSection {
+  final Map<String, String> metadata;
+  final List<HssfRecordSchema> schemas;
+  final List<String> extraLines;
+
+  const HssfParsedHeaderSection({
+    required this.metadata,
+    required this.schemas,
+    required this.extraLines,
+  });
+
+  bool get isEmpty => metadata.isEmpty && schemas.isEmpty && extraLines.isEmpty;
+}
+
 /// Manages byte-exact `.hssf` segment files in `<filesDir>/hssf/`, incremental
 /// BLE binary slice appending, and fast decoded time-series & inspector views.
 class HssfStore {
@@ -307,6 +321,138 @@ class HssfStore {
     final s = int.tryParse(m.group(2)!);
     if (b == null || s == null) return null;
     return (bootId: b, fileSeq: s);
+  }
+
+  static String summarizeRecord(HssfRecord rec, {required int bootId}) {
+    if (rec.id == HasioHssfIds.sht41 && rec.payload.length >= 12) {
+      final bd = rec.payloadData;
+      final tC = bd.getInt16(8, Endian.little) / 100.0;
+      final rh = bd.getUint16(10, Endian.little) / 100.0;
+      return '${tC.toStringAsFixed(2)} °C · ${rh.toStringAsFixed(1)}% RH';
+    }
+    if (rec.id == HasioHssfIds.npm1300Power && rec.payload.length >= 12) {
+      final bd = rec.payloadData;
+      final vbat = bd.getUint16(8, Endian.little);
+      final soc = bd.getUint8(10);
+      final usb = bd.getUint8(11) != 0;
+      return '$soc% · ${(vbat / 1000.0).toStringAsFixed(3)} V${usb ? " · USB" : ""}';
+    }
+    if (rec.id == HasioHssfIds.bmi270Steps && rec.payload.length >= 12) {
+      final bd = rec.payloadData;
+      final st = bd.getUint16(8, Endian.little);
+      final act = bd.getUint8(10);
+      final dur = bd.getUint8(11);
+      return '+$st steps · ${HasioHssfIds.activityLabel(act)} (${dur}s)';
+    }
+    if (rec.id == HasioHssfIds.sportsSessionEvent && rec.payload.length >= 20) {
+      final bd = rec.payloadData;
+      final sid = bd.getUint32(8, Endian.little);
+      int evEnd = 20;
+      while (evEnd > 12 && rec.payload[evEnd - 1] == 0) {
+        evEnd--;
+      }
+      final evStr = String.fromCharCodes(rec.payload.sublist(12, evEnd));
+      return 'Session #$sid · $evStr';
+    }
+    if (rec.id == HasioHssfIds.sportsSessionHr && rec.payload.length >= 16) {
+      final bd = rec.payloadData;
+      final sid = bd.getUint32(8, Endian.little);
+      final avg = bd.getUint8(12);
+      final min = bd.getUint8(13);
+      final max = bd.getUint8(14);
+      final smp = bd.getUint8(15);
+      return '$avg bpm ($min–$max · ${smp}s) · #$sid';
+    }
+    if (rec.id == HssfRecordIds.timeSync && rec.payload.length >= 32) {
+      final f = rec.decodeFields();
+      final src = f['src'] ?? 'BLE';
+      return 'Clock synced ($src) · Boot #$bootId';
+    }
+    if (rec.id == HssfRecordIds.crcCheckpoint && rec.payload.length >= 19) {
+      final bd = rec.payloadData;
+      final blk = bd.getUint32(11, Endian.little);
+      final crc = bd.getUint32(15, Endian.little);
+      return 'CRC block $blk B · 0x${crc.toRadixString(16).padLeft(8, '0').toUpperCase()}';
+    }
+    if (rec.id == HssfRecordIds.summary && rec.payload.length >= 44) {
+      final f = rec.decodeFields();
+      return 'Summary (${f['close_reason']}) · ${f['record_count']} records';
+    }
+    return '${rec.schema.name} (${rec.payload.length} B)';
+  }
+
+  /// Parses the plain ASCII flexible header text into structured metadata
+  /// entries and decoded [HssfRecordSchema] definitions for rich UI display.
+  static HssfParsedHeaderSection parseHeaderText(String rawHeaderText) {
+    final metadata = <String, String>{};
+    final schemas = <HssfRecordSchema>[];
+    final extraLines = <String>[];
+
+    for (final rawLine in rawHeaderText.split('\n')) {
+      final line = rawLine.trim();
+      if (line.isEmpty) continue;
+      final eq = line.indexOf('=');
+      if (eq <= 0) {
+        extraLines.add(line);
+        continue;
+      }
+      final key = line.substring(0, eq).trim();
+      final val = line.substring(eq + 1).trim();
+      if (key.startsWith('rec_')) {
+        final id = int.tryParse(key.substring(4));
+        if (id != null) {
+          try {
+            schemas.add(HssfRecordSchema.parse(id, val));
+            continue;
+          } catch (_) {}
+        }
+      }
+      metadata[key] = val;
+    }
+
+    schemas.sort((a, b) => a.id.compareTo(b.id));
+    return HssfParsedHeaderSection(
+      metadata: Map.unmodifiable(metadata),
+      schemas: List.unmodifiable(schemas),
+      extraLines: List.unmodifiable(extraLines),
+    );
+  }
+
+  /// Loads every decoded record from a single `.hssf` segment file on disk
+  /// (unaffected by the global inspector ring-buffer cap).
+  static List<HssfInspectorEntry> loadSegmentRecordsSync(
+    HssfSegmentSummary segment,
+  ) {
+    try {
+      final file = File(segment.filePath);
+      if (!file.existsSync()) return const [];
+      final bytes = file.readAsBytesSync();
+      if (bytes.length < HssfReader.fixedHeaderSize) return const [];
+      final parsed = HssfReader.parse(bytes, verifyCheckpoints: true);
+      final hdr = parsed.header;
+      final out = <HssfInspectorEntry>[];
+      for (final rec in parsed.records) {
+        out.add(
+          HssfInspectorEntry(
+            segmentFileName: segment.fileName,
+            bootId: hdr.bootId,
+            fileSeq: hdr.fileSeq,
+            recordId: rec.id,
+            recordName: rec.schema.name,
+            byteOffset: rec.offset,
+            wireLength: 1 + rec.payload.length,
+            tsMs: rec.ts,
+            utcMs: rec.utcTs,
+            summaryText: summarizeRecord(rec, bootId: hdr.bootId),
+            rawPayload: Uint8List.fromList(rec.payload),
+            schema: rec.schema,
+          ),
+        );
+      }
+      return out;
+    } catch (_) {
+      return const [];
+    }
   }
 
   /// Highest `(bootId, fileSeq, byteOffset)` mirrored on disk.
@@ -508,7 +654,7 @@ class HssfStore {
             lastDt = dt;
           }
 
-          String summaryText;
+          final summaryText = summarizeRecord(rec, bootId: hdr.bootId);
           if (rec.id == HasioHssfIds.sht41 && rec.payload.length >= 12) {
             final bd = rec.payloadData;
             final tC = bd.getInt16(8, Endian.little) / 100.0;
@@ -522,8 +668,6 @@ class HssfStore {
                 rhPct: rh,
               ),
             );
-            summaryText =
-                '${tC.toStringAsFixed(2)} °C · ${rh.toStringAsFixed(1)}% RH';
           } else if (rec.id == HasioHssfIds.npm1300Power &&
               rec.payload.length >= 12) {
             final bd = rec.payloadData;
@@ -540,8 +684,6 @@ class HssfStore {
                 usbPresent: usb,
               ),
             );
-            summaryText =
-                '$soc% · ${(vbat / 1000.0).toStringAsFixed(3)} V${usb ? " · USB" : ""}';
           } else if (rec.id == HasioHssfIds.bmi270Steps &&
               rec.payload.length >= 12) {
             final bd = rec.payloadData;
@@ -558,8 +700,6 @@ class HssfStore {
                 durSec: dur,
               ),
             );
-            summaryText =
-                '+$st steps · ${HasioHssfIds.activityLabel(act)} (${dur}s)';
           } else if (rec.id == HasioHssfIds.sportsSessionEvent &&
               rec.payload.length >= 20) {
             final bd = rec.payloadData;
@@ -578,7 +718,6 @@ class HssfStore {
                 event: evStr,
               ),
             );
-            summaryText = 'Session #$sid · $evStr';
           } else if (rec.id == HasioHssfIds.sportsSessionHr &&
               rec.payload.length >= 16) {
             final bd = rec.payloadData;
@@ -599,26 +738,6 @@ class HssfStore {
                 samples: smp,
               ),
             );
-            summaryText = '$avg bpm ($min–$max · ${smp}s) · #$sid';
-          } else if (rec.id == HssfRecordIds.timeSync &&
-              rec.payload.length >= 32) {
-            final f = rec.decodeFields();
-            final src = f['src'] ?? 'BLE';
-            summaryText = 'Clock synced ($src) · Boot #${hdr.bootId}';
-          } else if (rec.id == HssfRecordIds.crcCheckpoint &&
-              rec.payload.length >= 19) {
-            final bd = rec.payloadData;
-            final blk = bd.getUint32(11, Endian.little);
-            final crc = bd.getUint32(15, Endian.little);
-            summaryText =
-                'CRC block $blk B · 0x${crc.toRadixString(16).padLeft(8, '0').toUpperCase()}';
-          } else if (rec.id == HssfRecordIds.summary &&
-              rec.payload.length >= 44) {
-            final f = rec.decodeFields();
-            summaryText =
-                'Summary (${f['close_reason']}) · ${f['record_count']} records';
-          } else {
-            summaryText = '${rec.schema.name} (${rec.payload.length} B)';
           }
 
           ringInspector.add(

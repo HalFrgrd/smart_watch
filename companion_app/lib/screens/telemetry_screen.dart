@@ -1,7 +1,5 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:hssf/hssf.dart';
 import 'package:intl/intl.dart';
 import '../services/hasio_ble_service.dart';
 import '../services/hssf_store.dart';
@@ -9,6 +7,7 @@ import '../services/telemetry_upload_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/heart_rate_chart_card.dart';
 import '../widgets/telemetry_series_chart_card.dart';
+import 'hssf_segment_detail_screen.dart';
 import 'telemetry_settings_screen.dart';
 
 enum TelemetrySpan {
@@ -23,19 +22,26 @@ enum TelemetrySpan {
   const TelemetrySpan(this.label, this.duration);
 }
 
-enum HssfInspectorFilter {
-  segments('Segments'),
-  allRecords('All Records'),
-  sportsEvents('sports_event'),
-  sportsHr('sports_hr'),
-  sht41('sht41'),
-  steps('bmi270_steps'),
-  power('npm1300_power'),
-  timeSync('time_sync'),
-  integrity('crc / summary');
-
-  final String label;
-  const HssfInspectorFilter(this.label);
+/// Filters HSSF segment summaries to those overlapping the selected [span]
+/// window, returned newest-first.
+List<HssfSegmentSummary> filterHssfSegmentsBySpan(
+  List<HssfSegmentSummary> segments,
+  TelemetrySpan span, {
+  DateTime? now,
+}) {
+  if (span == TelemetrySpan.all) {
+    return segments.reversed.toList();
+  }
+  final cutoff = (now ?? DateTime.now()).subtract(span.duration);
+  return segments
+      .where(
+        (s) =>
+            (s.lastDateTime != null && s.lastDateTime!.isAfter(cutoff)) ||
+            (s.firstDateTime != null && s.firstDateTime!.isAfter(cutoff)),
+      )
+      .toList()
+      .reversed
+      .toList();
 }
 
 /// Formats an HSSF segment time span without repeating the date when [first]
@@ -228,7 +234,6 @@ class TelemetryScreen extends StatefulWidget {
 class _TelemetryScreenState extends State<TelemetryScreen> {
   TelemetrySpan _span = TelemetrySpan.h6;
   int _subTab = 0; // 0 = Charts, 1 = HSSF Browser
-  HssfInspectorFilter _hssfFilter = HssfInspectorFilter.segments;
   SportsSessionKey? _selectedHrSession;
   final ScrollController _hssfScrollCtrl = ScrollController();
 
@@ -477,29 +482,16 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
-            if (_subTab == 0)
-              for (int i = 0; i < TelemetrySpan.values.length; i++) ...[
-                if (i > 0) const SizedBox(width: 6),
-                ChoiceChip(
-                  label: Text(TelemetrySpan.values[i].label),
-                  selected: _span == TelemetrySpan.values[i],
-                  showCheckmark: false,
-                  onSelected: (_) =>
-                      setState(() => _span = TelemetrySpan.values[i]),
-                ),
-              ]
-            else
-              for (int i = 0; i < HssfInspectorFilter.values.length; i++) ...[
-                if (i > 0) const SizedBox(width: 6),
-                ChoiceChip(
-                  label: Text(HssfInspectorFilter.values[i].label),
-                  selected: _hssfFilter == HssfInspectorFilter.values[i],
-                  showCheckmark: false,
-                  onSelected: (_) => setState(
-                    () => _hssfFilter = HssfInspectorFilter.values[i],
-                  ),
-                ),
-              ],
+            for (int i = 0; i < TelemetrySpan.values.length; i++) ...[
+              if (i > 0) const SizedBox(width: 6),
+              ChoiceChip(
+                label: Text(TelemetrySpan.values[i].label),
+                selected: _span == TelemetrySpan.values[i],
+                showCheckmark: false,
+                onSelected: (_) =>
+                    setState(() => _span = TelemetrySpan.values[i]),
+              ),
+            ],
           ],
         ),
       ),
@@ -621,19 +613,16 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
   }
 
   // ===========================================================================
-  // HSSF Segment & Record Inspector
+  // HSSF Segment Browser
   // ===========================================================================
 
   Widget _buildHssfBrowser(BuildContext context) {
-    if (_hssfFilter == HssfInspectorFilter.segments) {
-      return _buildSegmentsList(context);
-    }
-    return _buildRecordsList(context);
+    return _buildSegmentsList(context);
   }
 
   Widget _buildSegmentsList(BuildContext context) {
-    final segs = widget.ble.hssfSegments.reversed.toList();
-    if (segs.isEmpty) {
+    final allSegs = widget.ble.hssfSegments;
+    if (allSegs.isEmpty) {
       return Center(
         child: Text(
           'No mirrored .hssf files yet',
@@ -643,6 +632,36 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
     }
 
     final now = DateTime.now();
+    final segs = filterHssfSegmentsBySpan(allSegs, _span, now: now);
+    if (segs.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.inventory_2_outlined,
+                size: 36,
+                color: WatchTheme.textMuted,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'No HSSF segments in ${_span.label} window',
+                style: WatchTheme.label(fontSize: 15),
+              ),
+              const SizedBox(height: 14),
+              FilledButton.tonal(
+                onPressed: () => setState(() => _span = TelemetrySpan.all),
+                child: const Text('Show All'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final newestFileName = allSegs.last.fileName;
 
     return Scrollbar(
       controller: _hssfScrollCtrl,
@@ -657,7 +676,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
         separatorBuilder: (_, __) => const SizedBox(height: 6),
         itemBuilder: (context, idx) {
           final s = segs[idx];
-          final isNewest = idx == 0;
+          final isNewest = s.fileName == newestFileName;
           final segStatus = classifyHssfSegmentState(s, isNewest: isNewest);
           final statusColor = switch (segStatus.state) {
             HssfSegmentDisplayState.crcError => WatchTheme.alertRed,
@@ -698,11 +717,15 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
 
           return SettingsGroupCard(
             child: InkWell(
-              onTap: () => _showSegmentDetailDialog(
-                context,
-                s,
-                detailLabel: segStatus.detailLabel,
-                uploadProgress: up,
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => HssfSegmentDetailScreen(
+                    segment: s,
+                    ble: widget.ble,
+                    upload: widget.upload,
+                    isNewest: isNewest,
+                  ),
+                ),
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
@@ -813,462 +836,6 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
             ),
           );
         },
-      ),
-    );
-  }
-
-  Widget _buildRecordsList(BuildContext context) {
-    final all = widget.ble.hssfInspectorEntries;
-    final filtered = all.where((e) {
-      return switch (_hssfFilter) {
-        HssfInspectorFilter.segments => true,
-        HssfInspectorFilter.allRecords =>
-          e.recordId != HssfRecordIds.crcCheckpoint,
-        HssfInspectorFilter.sportsEvents =>
-          e.recordId == HasioHssfIds.sportsSessionEvent,
-        HssfInspectorFilter.sportsHr =>
-          e.recordId == HasioHssfIds.sportsSessionHr,
-        HssfInspectorFilter.sht41 => e.recordId == HasioHssfIds.sht41,
-        HssfInspectorFilter.steps => e.recordId == HasioHssfIds.bmi270Steps,
-        HssfInspectorFilter.power => e.recordId == HasioHssfIds.npm1300Power,
-        HssfInspectorFilter.timeSync => e.recordId == HssfRecordIds.timeSync,
-        HssfInspectorFilter.integrity =>
-          e.recordId == HssfRecordIds.crcCheckpoint ||
-              e.recordId == HssfRecordIds.summary,
-      };
-    }).toList();
-
-    final reversed = filtered.reversed.toList();
-    if (reversed.isEmpty) {
-      return Center(
-        child: Text(
-          'No matching HSSF records',
-          style: WatchTheme.label(fontSize: 15),
-        ),
-      );
-    }
-
-    final now = DateTime.now();
-
-    return Scrollbar(
-      controller: _hssfScrollCtrl,
-      thumbVisibility: true,
-      interactive: true,
-      thickness: 6,
-      radius: const Radius.circular(3),
-      child: ListView.separated(
-        controller: _hssfScrollCtrl,
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-        itemCount: reversed.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 6),
-        itemBuilder: (context, idx) {
-          final e = reversed[idx];
-          final col = _recordColor(e.recordId);
-          final shortTs = e.utcMs != null && e.utcMs! >= 1700000000000
-              ? _formatShortTimestamp(e.dateTime, now)
-              : _formatUptime(e.tsMs ~/ 1000);
-
-          return SettingsGroupCard(
-            child: InkWell(
-              onTap: () => _showRecordDetailDialog(context, e),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 11,
-                ),
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 16,
-                      backgroundColor: col.withValues(alpha: 0.12),
-                      foregroundColor: col,
-                      child: Icon(_recordIcon(e.recordId), size: 17),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Text(
-                                'rec_${e.recordId}',
-                                style: WatchTheme.monoValue(
-                                  fontSize: 13.5,
-                                  color: WatchTheme.textPrimary,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  e.recordName,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: col,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            e.summaryText,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: WatchTheme.monoMicro(
-                              fontSize: 13,
-                              color: WatchTheme.textMuted,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      shortTs,
-                      style: WatchTheme.monoMicro(
-                        fontSize: 13,
-                        color: WatchTheme.textMuted,
-                      ),
-                    ),
-                    const SizedBox(width: 2),
-                    const Icon(
-                      Icons.chevron_right,
-                      size: 18,
-                      color: WatchTheme.textDim,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Color _recordColor(int id) {
-    return switch (id) {
-      HasioHssfIds.sportsSessionEvent => WatchTheme.alertRed,
-      HasioHssfIds.sportsSessionHr => WatchTheme.alertRed,
-      HasioHssfIds.sht41 => WatchTheme.plotBlue,
-      HasioHssfIds.bmi270Steps => WatchTheme.statusGreen,
-      HasioHssfIds.npm1300Power => const Color(0xFF7B1FA2),
-      HssfRecordIds.timeSync => WatchTheme.accentAmber,
-      HssfRecordIds.summary => WatchTheme.statusGreen,
-      HssfRecordIds.crcCheckpoint => WatchTheme.textMuted,
-      _ => WatchTheme.plotBlue,
-    };
-  }
-
-  IconData _recordIcon(int id) {
-    return switch (id) {
-      HasioHssfIds.sportsSessionEvent => Icons.directions_run,
-      HasioHssfIds.sportsSessionHr => Icons.favorite_outline,
-      HasioHssfIds.sht41 => Icons.thermostat_outlined,
-      HasioHssfIds.bmi270Steps => Icons.directions_walk,
-      HasioHssfIds.npm1300Power => Icons.battery_charging_full,
-      HssfRecordIds.timeSync => Icons.schedule_outlined,
-      HssfRecordIds.summary => Icons.verified_outlined,
-      HssfRecordIds.crcCheckpoint => Icons.shield_outlined,
-      _ => Icons.memory,
-    };
-  }
-
-  String _formatUptime(int totalSeconds) {
-    final s = totalSeconds.clamp(0, 99999999);
-    if (s < 60) return '${s}s';
-    if (s < 3600) return '${s ~/ 60}m ${s % 60}s';
-    final h = s ~/ 3600;
-    final m = (s % 3600) ~/ 60;
-    final remS = s % 60;
-    if (h < 24) return '${h}h ${m}m ${remS}s';
-    final d = h ~/ 24;
-    return '${d}d ${h % 24}h ${m}m';
-  }
-
-  String _formatShortTimestamp(DateTime dt, DateTime now) {
-    final sameDay =
-        dt.year == now.year && dt.month == now.month && dt.day == now.day;
-    return sameDay
-        ? DateFormat('HH:mm:ss').format(dt)
-        : DateFormat('dd MMM HH:mm').format(dt);
-  }
-
-  Widget _buildDetailRow(String label, String value, {String? subValue}) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 122,
-            child: Text(
-              label,
-              style: const TextStyle(
-                fontSize: 13,
-                color: WatchTheme.textMuted,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  value,
-                  textAlign: TextAlign.right,
-                  style: WatchTheme.monoValue(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                    color: WatchTheme.textPrimary,
-                  ),
-                ),
-                if (subValue != null) ...[
-                  const SizedBox(height: 1),
-                  Text(
-                    subValue,
-                    textAlign: TextAlign.right,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: WatchTheme.textMuted,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _showSegmentDetailDialog(
-    BuildContext context,
-    HssfSegmentSummary s, {
-    required String detailLabel,
-    required HssfSegmentUploadProgress uploadProgress,
-  }) async {
-    final crcHex =
-        '0x${s.headerCrc32.toRadixString(16).padLeft(8, "0").toUpperCase()}';
-    final uploadVal = switch (uploadProgress.state) {
-      HssfUploadSyncState.synced =>
-        '${_formatBytes(uploadProgress.syncedBytesClamped)} / ${_formatBytes(uploadProgress.totalBytes)} (100%)',
-      HssfUploadSyncState.partial =>
-        '${_formatBytes(uploadProgress.syncedBytesClamped)} / ${_formatBytes(uploadProgress.totalBytes)} (${uploadProgress.percent}%)',
-      HssfUploadSyncState.collision => 'Collision',
-      HssfUploadSyncState.notUploaded => 'Not uploaded (0%)',
-    };
-    final uploadSub = uploadProgress.updatedAt != null
-        ? '${uploadProgress.serverStatus.isNotEmpty ? "${uploadProgress.serverStatus} · " : ""}${DateFormat('dd MMM HH:mm').format(uploadProgress.updatedAt!)}'
-        : (widget.upload.isConfigured ? 'Pending next upload' : 'Remote server not set');
-
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          s.fileName,
-          style: WatchTheme.monoValue(
-            fontSize: 17.5,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        content: SizedBox(
-          width: double.maxFinite,
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _buildDetailRow('Boot / Seq', '#${s.bootId} / seq ${s.fileSeq}'),
-                _buildDetailRow(
-                  'Segment Size',
-                  '${_formatBytes(s.byteSize)} (${s.byteSize} B)',
-                  subValue: 'data_offset = ${s.dataOffset} B (8B aligned)',
-                ),
-                _buildDetailRow(
-                  'Header CRC32',
-                  crcHex,
-                  subValue: s.crcValid
-                      ? '${s.verifiedCheckpoints} block CRCs verified'
-                      : 'CRC check failed',
-                ),
-                _buildDetailRow(
-                  'Records',
-                  '${s.recordCount}',
-                  subValue: detailLabel,
-                ),
-                _buildDetailRow(
-                  'Remote Upload',
-                  uploadVal,
-                  subValue: uploadSub,
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Self-Describing HSSF Flexible Header',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: WatchTheme.textMuted,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: WatchTheme.surfaceSubtle,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: SelectableText(
-                    s.rawHeaderText.trimRight(),
-                    style: WatchTheme.monoMicro(
-                      fontSize: 12,
-                      color: WatchTheme.textPrimary,
-                      monospace: true,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton.icon(
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: s.rawHeaderText));
-              Navigator.of(ctx).pop();
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('Copied ${s.fileName} ASCII header'),
-                  duration: const Duration(seconds: 2),
-                ),
-              );
-            },
-            icon: const Icon(Icons.copy_outlined, size: 18),
-            label: const Text('Copy Header'),
-          ),
-          FilledButton.tonal(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Close'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _showRecordDetailDialog(
-    BuildContext context,
-    HssfInspectorEntry e,
-  ) async {
-    final col = _recordColor(e.recordId);
-    final fields = e.decodeFields();
-    final wireHex = e.toWireHex();
-    final utcStr = e.utcMs != null && e.utcMs! >= 1700000000000
-        ? DateFormat('yyyy-MM-dd HH:mm:ss.SSS').format(e.dateTime)
-        : 'Unset (relative only)';
-
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Row(
-          children: [
-            CircleAvatar(
-              radius: 16,
-              backgroundColor: col.withValues(alpha: 0.12),
-              foregroundColor: col,
-              child: Icon(_recordIcon(e.recordId), size: 18),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'rec_${e.recordId} (${e.recordName})',
-                style: const TextStyle(
-                  fontSize: 17.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-        ),
-        content: SizedBox(
-          width: double.maxFinite,
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _buildDetailRow(
-                  'Segment',
-                  e.segmentFileName,
-                  subValue: 'offset ${e.byteOffset} B (${e.wireLength} B wire)',
-                ),
-                _buildDetailRow('Local Time', utcStr),
-                const Divider(height: 18),
-                for (final entry in fields.entries)
-                  _buildDetailRow(entry.key, '${entry.value}'),
-                const SizedBox(height: 12),
-                Text(
-                  'Schema: rec_${e.recordId}=${e.schema.rawSpec}',
-                  style: WatchTheme.monoMicro(
-                    fontSize: 11.5,
-                    color: WatchTheme.textMuted,
-                    monospace: true,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Raw Binary Wire Bytes (Hex)',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: WatchTheme.textMuted,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: WatchTheme.surfaceSubtle,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: SelectableText(
-                    wireHex,
-                    style: WatchTheme.monoMicro(
-                      fontSize: 12,
-                      color: WatchTheme.textPrimary,
-                      monospace: true,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton.icon(
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: wireHex));
-              Navigator.of(ctx).pop();
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Copied HSSF record hex bytes'),
-                  duration: Duration(seconds: 2),
-                ),
-              );
-            },
-            icon: const Icon(Icons.copy_outlined, size: 18),
-            label: const Text('Copy Hex'),
-          ),
-          FilledButton.tonal(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Close'),
-          ),
-        ],
       ),
     );
   }

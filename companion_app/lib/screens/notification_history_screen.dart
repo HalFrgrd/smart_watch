@@ -60,10 +60,10 @@ class _NotificationHistoryScreenState extends State<NotificationHistoryScreen> {
       }
     }
     return CircleAvatar(
-      radius: 18,
+      radius: 19,
       backgroundColor: item.urgent
-          ? WatchTheme.alertRedTint
-          : WatchTheme.accentTint,
+          ? const Color(0xFFFCE8E6)
+          : const Color(0xFFD3E3FD),
       foregroundColor: item.urgent
           ? WatchTheme.alertRed
           : WatchTheme.plotBlue,
@@ -73,7 +73,7 @@ class _NotificationHistoryScreenState extends State<NotificationHistoryScreen> {
             : item.silent
                 ? Icons.bedtime_outlined
                 : Icons.notifications_outlined,
-        size: 19,
+        size: 20,
       ),
     );
   }

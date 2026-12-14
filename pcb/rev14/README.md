@@ -1,4 +1,7 @@
 # Main PCB
+0.8mm.
+Need to pick a stackup.
+Probably pick ENIG.
 
 ## Main MCU:
 - SIWG917
@@ -41,6 +44,8 @@ The SiWG917 can have a peak current of 400mA for WiFi transmit.
 External 3v3 BUCK that can handle 500mA.
 - Feeds the SiWG917 PA2G_AVDD.
 - Maybe the TPS631000DRLR?
+
+Perhaps a real coulomb counter: MAX17262REWL?
 
 ## Interface MCU
 I have 4 STM32L432KBU6TR from the rev13. It seems to work well.
@@ -87,12 +92,28 @@ LEDs
 - SFH 7018A_C28598189
 - Should I consider more wavelengths.
 
+Skin temperature:
+- Im planning to mount this one upside down so that it contacts a metal skin contact.
+- Maybe this is silly.
 
 # Backplate PCBs
 I'm looking at:
 USB: CX90BW-16P1
 Speaker: AS01508MS-SC14-WP
 
+
+# External side wet PCBs
+2x3mm push switch.
+BME690
+LED torch?
+
+# Internal side dry PCB
+One microphone on each one.
+
+
+# Front, beneath acrylic display
+Light sensor, gesture sensor.
+Capacitive sensing?
 
 # Battery
 The Garmin Epix gen 2 has a large, high density battery.

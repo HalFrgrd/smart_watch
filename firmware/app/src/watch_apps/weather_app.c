@@ -553,14 +553,14 @@ static void draw_wrapped_summary(uint16_t x, uint16_t y_top, uint16_t y_bot,
 		return;
 	}
 
-	/* Prefer large compact2x (14 px tall) up to 4 lines; only drop to 1x if > 4 lines */
-	char c2x_lines[4][24];
+	/* Prefer large compact2x (14 px cap + 4 px descender = 18 px) up to 3 lines; drop to 1x if > 3 lines */
+	char c2x_lines[3][24];
 	bool overflow = false;
-	uint8_t n = wrap_lines_c2x(text, max_px, c2x_lines, 4U, &overflow);
+	uint8_t n = wrap_lines_c2x(text, max_px, c2x_lines, 3U, &overflow);
 
 	if (!overflow && n > 0U) {
-		uint16_t pitch = (n <= 3U) ? 17U : 15U;
-		uint16_t block_h = (uint16_t)((n - 1U) * pitch + 14U);
+		uint16_t pitch = 20U;
+		uint16_t block_h = (uint16_t)((n - 1U) * pitch + 18U);
 		uint16_t avail_h = (y_bot > y_top) ? (uint16_t)(y_bot - y_top) : 0U;
 		uint16_t y0 = (avail_h > block_h)
 			? (uint16_t)(y_top + (avail_h - block_h) / 2U)
@@ -617,7 +617,7 @@ static void draw_wrapped_summary(uint16_t x, uint16_t y_top, uint16_t y_bot,
 		p += cut;
 	}
 
-	uint16_t block_h = (uint16_t)((s1_count > 0U) ? ((s1_count - 1U) * 11U + 7U) : 0U);
+	uint16_t block_h = (uint16_t)((s1_count > 0U) ? ((s1_count - 1U) * 11U + 9U) : 0U);
 	uint16_t avail_h = (y_bot > y_top) ? (uint16_t)(y_bot - y_top) : 0U;
 	uint16_t y0 = (avail_h > block_h) ? (uint16_t)(y_top + (avail_h - block_h) / 2U) : y_top;
 

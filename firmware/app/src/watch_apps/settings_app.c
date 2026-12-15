@@ -634,7 +634,7 @@ static void render_hr_sensor_submenu(void)
 		uint16_t nw_c2x = ui_text_width_compact2x(name_buf);
 
 		if (nw_c2x <= 146U) {
-			ui_draw_text_compact2x((uint16_t)(10U + (156U - nw_c2x) / 2U), 33U,
+			ui_draw_text_compact2x((uint16_t)(10U + (156U - nw_c2x) / 2U), 31U,
 					       name_buf, LPM_BLACK, LPM_WHITE);
 		} else {
 			char clip[24];
@@ -642,7 +642,7 @@ static void render_hr_sensor_submenu(void)
 			snprintf(clip, sizeof(clip), "%.22s", name_buf);
 			uint16_t nw1 = ui_text_width(clip, 1U);
 
-			ui_draw_text((uint16_t)(10U + (156U - nw1) / 2U), 36U,
+			ui_draw_text((uint16_t)(10U + (156U - nw1) / 2U), 35U,
 				     clip, LPM_BLACK, LPM_WHITE, 1U);
 		}
 

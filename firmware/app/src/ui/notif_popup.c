@@ -29,7 +29,7 @@
 #define NOTIF_LINE_BUF_CAP     32U
 #define NOTIF_MAX_LINE_PX     158U /* x = 10..168 (left scrollbar at x = 2..5) */
 #define NOTIF_HEADER_VIEW_PX  160U /* x = 8..168 */
-#define NOTIF_VISIBLE_LINES     6U
+#define NOTIF_VISIBLE_LINES     5U
 
 /* Marquee tuning: 1000 ms initial dwell, 48 px/sec (2 px @ 24 FPS), 44 px loop gap */
 #define MARQUEE_PAUSE_MS     1000LL
@@ -763,31 +763,31 @@ void notif_popup_render(void)
 	/* 1. Top Status Bar (y = 0..23) — shows Muted Speaker or Quiet Moon icon */
 	ui_draw_status_bar(&ble_snap, &pwr_snap);
 
-	/* 2. Full-width Notification Header Band (y = 24..43) */
+	/* 2. Full-width Notification Header Band (y = 24..44, room for 18px 5x9 descenders) */
 	uint8_t hdr_bg = notif_urgent ? LPM_RED : LPM_BLACK;
 
-	gfx_fill_rect(0U, 24U, LPM_WIDTH, 20U, hdr_bg);
-	draw_marquee_line(27U, notif_source, notif_source_px, LPM_WHITE, hdr_bg);
+	gfx_fill_rect(0U, 24U, LPM_WIDTH, 21U, hdr_bg);
+	draw_marquee_line(26U, notif_source, notif_source_px, LPM_WHITE, hdr_bg);
 
-	/* 3. Sender / Title Band (y = 44..63, 2px divider at y = 64..65, 24 FPS marquee if long) */
+	/* 3. Sender / Title Band (y = 45..65, 2px divider at y = 66..67, 24 FPS marquee if long) */
 	draw_marquee_line(47U, notif_title, notif_title_px, LPM_BLACK, LPM_WHITE);
-	gfx_fill_rect(0U, 64U, LPM_WIDTH, 2U, LPM_BLACK);
+	gfx_fill_rect(0U, 66U, LPM_WIDTH, 2U, LPM_BLACK);
 
-	/* 4. Left-Edge Vertical Scrollbar (x = 2..5, y = 69..168, shared primitive) */
+	/* 4. Left-Edge Vertical Scrollbar (x = 2..5, y = 70..167, shared primitive) */
 	if (notif_line_count > NOTIF_VISIBLE_LINES) {
 		uint16_t steps = (uint16_t)(notif_line_count - NOTIF_VISIBLE_LINES + 1U);
 
-		gfx_draw_scrollbar(2U, 69U, 99U, notif_scroll_top, steps);
+		gfx_draw_scrollbar(2U, 70U, 98U, notif_scroll_top, steps);
 	}
 
-	/* 5. Word-Wrapped Scrollable Body (6 visible lines at x = 10..168, y = 69..168) */
+	/* 5. Word-Wrapped Scrollable Body (5 visible lines at x = 10..168, y = 70..167, 20px pitch) */
 	for (uint8_t slot = 0U; slot < NOTIF_VISIBLE_LINES; slot++) {
 		uint8_t idx = (uint8_t)(notif_scroll_top + slot);
 
 		if (idx >= notif_line_count) {
 			break;
 		}
-		uint16_t ly = (uint16_t)(69U + (uint16_t)slot * 17U);
+		uint16_t ly = (uint16_t)(70U + (uint16_t)slot * 20U);
 
 		draw_rich_text_clipped(10, ly, 10, 168, notif_lines[idx], LPM_BLACK, LPM_WHITE);
 	}

@@ -641,9 +641,9 @@ static void render_system_info(void)
 	flash_log_get_info(&fl);
 
 	draw_header("SYSTEM INFO",
-		    fl.ready ? "LFS OK" : "NO LFS",
-		    fl.ready ? LPM_GREEN : LPM_RED,
-		    fl.ready ? LPM_BLACK : LPM_WHITE);
+		    fl.ready ? "LFS OK" : (fl.mounting ? "MOUNTING" : "NO LFS"),
+		    fl.ready ? LPM_GREEN : (fl.mounting ? LPM_YELLOW : LPM_RED),
+		    (fl.ready || fl.mounting) ? LPM_BLACK : LPM_WHITE);
 	draw_left_scrollbar();
 
 	/* Top Storage Summary Card: LittleFS Partition Usage */

@@ -19,10 +19,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <zephyr/device.h>
 #include <zephyr/drivers/hwinfo.h>
 #include <zephyr/fs/fs.h>
 #include <zephyr/fs/littlefs.h>
 #include <zephyr/kernel.h>
+#include <zephyr/pm/device_runtime.h>
 #include <zephyr/settings/settings.h>
 #include <zephyr/storage/flash_map.h>
 #include <zephyr/sys/printk.h>
@@ -126,8 +128,37 @@ struct lfs_buffered_reader {
 	uint16_t         valid_len;
 };
 
+static const struct device *const sqspi_dev = DEVICE_DT_GET(DT_NODELABEL(sqspi));
+static const struct device *const ext_flash_dev = DEVICE_DT_GET(DT_NODELABEL(w25q512jv));
+
+static void ext_flash_burst_begin(void)
+{
+	if (device_is_ready(sqspi_dev)) {
+		(void)pm_device_runtime_get(sqspi_dev);
+	}
+	if (device_is_ready(ext_flash_dev)) {
+		(void)pm_device_runtime_get(ext_flash_dev);
+	}
+}
+
+static void ext_flash_burst_end(void)
+{
+	if (device_is_ready(ext_flash_dev)) {
+		(void)pm_device_runtime_put(ext_flash_dev);
+	}
+	if (device_is_ready(sqspi_dev)) {
+		(void)pm_device_runtime_put(sqspi_dev);
+	}
+}
+
+#define FLOG_INIT_STACK_SIZE 4096U
+static K_THREAD_STACK_DEFINE(flog_init_stack, FLOG_INIT_STACK_SIZE);
+static struct k_thread flog_init_thread;
+static void (*flog_ready_cb)(void);
+
 static K_MUTEX_DEFINE(flog_mutex);
 static bool flog_ready;
+static bool flog_mounting;
 static bool active_writer_open;
 static bool active_has_summary;
 static uint32_t active_last_summary_recs;
@@ -497,36 +528,39 @@ static void cleanup_empty_stubs_locked(void)
 
 		format_hssf_path(seg->boot_id, seg->file_seq, path, sizeof(path));
 
-		bool provably_empty = false;
-		struct lfs_buffered_reader br = { 0 };
+		bool provably_empty = (seg->size == 0U);
 
-		fs_file_t_init(&br.file);
-		if (fs_open(&br.file, path, FS_O_READ) != 0) {
-			i++;
-			continue;
-		}
+		if (!provably_empty) {
+			struct lfs_buffered_reader br = { 0 };
 
-		struct hssf_reader r;
-		int rc = hssf_reader_open(&r, lfs_buffered_read_cb, &br,
-					  seg->size, io_scratch, sizeof(io_scratch));
-		if (rc == HSSF_OK) {
-			bool has_user_record = false;
-			struct hssf_record rec;
-			int next_rc;
+			fs_file_t_init(&br.file);
+			if (fs_open(&br.file, path, FS_O_READ) != 0) {
+				i++;
+				continue;
+			}
 
-			while ((next_rc = hssf_reader_next(&r, &rec, io_scratch,
-							   sizeof(io_scratch))) == HSSF_OK) {
-				if (rec.id >= HSSF_USER_ID_MIN) {
-					has_user_record = true;
-					break;
+			struct hssf_reader r;
+			int rc = hssf_reader_open(&r, lfs_buffered_read_cb, &br,
+						  seg->size, io_scratch, sizeof(io_scratch));
+			if (rc == HSSF_OK) {
+				bool has_user_record = false;
+				struct hssf_record rec;
+				int next_rc;
+
+				while ((next_rc = hssf_reader_next(&r, &rec, io_scratch,
+								   sizeof(io_scratch))) == HSSF_OK) {
+					if (rec.id >= HSSF_USER_ID_MIN) {
+						has_user_record = true;
+						break;
+					}
+				}
+				/* Only unlink if header is valid, scan reached clean EOF, and 0 user records exist */
+				if (!has_user_record && next_rc == HSSF_EOF && !r.truncated) {
+					provably_empty = true;
 				}
 			}
-			/* Only unlink if header is valid, scan reached clean EOF, and 0 user records exist */
-			if (!has_user_record && next_rc == HSSF_EOF && !r.truncated) {
-				provably_empty = true;
-			}
+			(void)fs_close(&br.file);
 		}
-		(void)fs_close(&br.file);
 
 		if (provably_empty) {
 			if (fs_unlink(path) == 0) {
@@ -656,39 +690,80 @@ static int flush_active_locked(bool refresh_statvfs)
 /* =========================================================================
  * Public API
  * ========================================================================= */
-int flash_log_init(void)
+static int flash_log_init_internal(void (*on_ready_cb)(void))
 {
+	int64_t t_start = k_uptime_get();
+
 	init_hw_device_id();
 
-	if (IS_ENABLED(CONFIG_SETTINGS)) {
-		uint16_t prev_id = 0U;
+	ext_flash_burst_begin();
 
-		if (settings_load_one(BOOT_ID_SETTINGS_KEY, &prev_id, sizeof(prev_id)) ==
-		    (ssize_t)sizeof(prev_id)) {
-			cur_boot_id = (uint16_t)(prev_id + 1U);
-			if (cur_boot_id == 0U) {
-				cur_boot_id = 1U;
-			}
-		} else {
-			cur_boot_id = 1U;
-		}
-		(void)settings_save_one(BOOT_ID_SETTINGS_KEY, &cur_boot_id, sizeof(cur_boot_id));
-	}
-
+	int64_t t0 = k_uptime_get();
 	int rc = fs_mount(&sensor_lfs_mnt);
+	int64_t t_mnt = k_uptime_get() - t0;
 
 	if (rc < 0) {
-		printk("[FLOG][ERR] LittleFS mount %s failed (%d)\n", LFS_MOUNT_POINT, rc);
+		(void)k_mutex_lock(&flog_mutex, K_FOREVER);
+		flog_mounting = false;
+		(void)k_mutex_unlock(&flog_mutex);
+		ext_flash_burst_end();
+		printk("[FLOG][ERR] LittleFS mount %s failed (%d) after %lld ms\n",
+		       LFS_MOUNT_POINT, rc, (long long)t_mnt);
 		return rc;
 	}
 
 	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
+	int64_t t1 = k_uptime_get();
+
 	scan_hssf_segments_locked();
-	cleanup_empty_stubs_locked();
-	flog_ready = true;
+	int64_t t_scan = k_uptime_get() - t1;
+
+	/*
+	 * Monotonic boot_id: take max(saved_zms_boot_id, highest_lfs_boot_id) + 1 so an
+	 * internal RRAM wipe (`--allow-erase-all`) can never rewind boot_id and collide
+	 * with older archived segments on external flash.
+	 */
+	uint16_t saved_id = 0U;
+
+	if (IS_ENABLED(CONFIG_SETTINGS)) {
+		(void)settings_load_one(BOOT_ID_SETTINGS_KEY, &saved_id, sizeof(saved_id));
+	}
+	uint16_t max_lfs_id = (seg_count > 0U) ? segs[seg_count - 1U].boot_id : 0U;
+	uint16_t base_id = (max_lfs_id > saved_id) ? max_lfs_id : saved_id;
+
+	cur_boot_id = (uint16_t)(base_id + 1U);
+	if (cur_boot_id == 0U) {
+		cur_boot_id = 1U;
+	}
+	if (IS_ENABLED(CONFIG_SETTINGS)) {
+		(void)settings_save_one(BOOT_ID_SETTINGS_KEY, &cur_boot_id, sizeof(cur_boot_id));
+	}
+
+	int64_t t2 = k_uptime_get();
 
 	(void)open_active_segment_locked(0U);
+	int64_t t_open = k_uptime_get() - t2;
+
+	flog_ready = true;
+	flog_mounting = false;
+	(void)k_mutex_unlock(&flog_mutex);
+
+	/* Backfill 24h env/battery history while sQSPI burst lock is already held */
+	if (on_ready_cb != NULL) {
+		on_ready_cb();
+	}
+
+	/* Post-ready housekeeping: prune empty stubs & compute statvfs without delaying ready */
+	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
+	int64_t t3 = k_uptime_get();
+
+	cleanup_empty_stubs_locked();
+	int64_t t_clean = k_uptime_get() - t3;
+
+	int64_t t4 = k_uptime_get();
+
 	refresh_fs_statvfs_locked();
+	int64_t t_stat = k_uptime_get() - t4;
 
 	uint16_t f_cnt = seg_count;
 	uint32_t f_sz = active_wctx.bytes_written;
@@ -698,10 +773,52 @@ int flash_log_init(void)
 
 	(void)k_mutex_unlock(&flog_mutex);
 
-	printk("[FLOG] HSSF v1 %s ready | id=%s fw[%s] boot=#%u | segs=%u (%u/%u KB) | b%05u_000.hssf (%u B, recs=%u)\n",
-	       LFS_MOUNT_POINT, hw_device_id, build_info_git_hash(),
+	ext_flash_burst_end();
+
+	int64_t t_total = k_uptime_get() - t_start;
+
+	printk("[FLOG] HSSF v1 %s ready in %lld ms (mnt=%lld scan=%lld open=%lld clean=%lld stat=%lld) | "
+	       "id=%s fw[%s] boot=#%u | segs=%u (%u/%u KB) | b%05u_000.hssf (%u B, recs=%u)\n",
+	       LFS_MOUNT_POINT, (long long)t_total, (long long)t_mnt, (long long)t_scan,
+	       (long long)t_open, (long long)t_clean, (long long)t_stat,
+	       hw_device_id, build_info_git_hash(),
 	       (unsigned int)cur_boot_id, (unsigned int)f_cnt, u_kb, t_kb,
 	       (unsigned int)cur_boot_id, f_sz, r_cnt);
+	return 0;
+}
+
+static void flog_init_thread_entry(void *p1, void *p2, void *p3)
+{
+	ARG_UNUSED(p1);
+	ARG_UNUSED(p2);
+	ARG_UNUSED(p3);
+	(void)flash_log_init_internal(flog_ready_cb);
+}
+
+int flash_log_init(void)
+{
+	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
+	flog_mounting = true;
+	(void)k_mutex_unlock(&flog_mutex);
+	return flash_log_init_internal(NULL);
+}
+
+int flash_log_init_async(void (*on_ready_cb)(void))
+{
+	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
+	if (flog_ready || flog_mounting) {
+		(void)k_mutex_unlock(&flog_mutex);
+		return 0;
+	}
+	flog_mounting = true;
+	flog_ready_cb = on_ready_cb;
+	(void)k_mutex_unlock(&flog_mutex);
+
+	k_thread_create(&flog_init_thread, flog_init_stack,
+			K_THREAD_STACK_SIZEOF(flog_init_stack),
+			flog_init_thread_entry, NULL, NULL, NULL,
+			K_LOWEST_APPLICATION_THREAD_PRIO, 0, K_NO_WAIT);
+	k_thread_name_set(&flog_init_thread, "flog_init");
 	return 0;
 }
 
@@ -941,6 +1058,7 @@ void flash_log_get_info(struct flash_log_info *out)
 	}
 	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
 	out->ready = flog_ready;
+	out->mounting = flog_mounting;
 	out->boot_id = cur_boot_id;
 	out->file_count = seg_count;
 	out->max_files = MAX_HSSF_SEGS;
@@ -959,9 +1077,11 @@ void flash_log_refresh_stats(void)
 	if (!flog_ready) {
 		return;
 	}
+	ext_flash_burst_begin();
 	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
 	refresh_fs_statvfs_locked();
 	(void)k_mutex_unlock(&flog_mutex);
+	ext_flash_burst_end();
 }
 
 /* =========================================================================
@@ -996,6 +1116,7 @@ size_t flash_log_load_recent_env(int16_t *temp_x10_out, uint8_t *rh_out,
 		return 0U;
 	}
 
+	ext_flash_burst_begin();
 	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
 	invalidate_read_cache_locked();
 
@@ -1075,6 +1196,7 @@ size_t flash_log_load_recent_env(int16_t *temp_x10_out, uint8_t *rh_out,
 
 	invalidate_read_cache_locked();
 	(void)k_mutex_unlock(&flog_mutex);
+	ext_flash_burst_end();
 
 	if (ring_cnt == max_samples && ring_head != 0U) {
 		reverse_env_slice(temp_x10_out, rh_out, soc_out, 0U, ring_head - 1U);

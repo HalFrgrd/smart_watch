@@ -118,3 +118,10 @@ probe-rs run --chip nRF54L15 build/zephyr/zephyr.elf
 probe-rs attach --chip nRF54L15 build/zephyr/zephyr.elf
 ```
 An interactive SEGGER RTT developer console is available when attached via `probe-rs`; type `help` in the RTT terminal to see the available debug and inspection commands.
+
+
+
+# Recovering after a mid flash problem
+```
+probe-rs download --chip nRF54L15 --allow-erase-all --disable-double-buffering --speed 1000 build/zephyr/zephyr.elf && probe-rs reset --chip nRF54L15
+```

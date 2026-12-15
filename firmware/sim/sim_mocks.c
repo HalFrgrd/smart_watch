@@ -1749,6 +1749,7 @@ void flash_log_get_info(struct flash_log_info *out)
 		return;
 	}
 	out->ready = true;
+	out->mounting = false;
 	out->boot_id = 4U;
 	out->file_count = 14U;
 	out->max_files = 384U;

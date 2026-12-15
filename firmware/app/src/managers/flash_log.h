@@ -32,6 +32,7 @@
 
 struct flash_log_info {
 	bool     ready;
+	bool     mounting;
 	uint16_t boot_id;
 	uint16_t file_count;
 	uint16_t max_files;
@@ -51,6 +52,7 @@ struct flash_log_seg_info {
 };
 
 int flash_log_init(void);
+int flash_log_init_async(void (*on_ready_cb)(void));
 
 int flash_log_append_sensor_1min(float temp_c, float rh_pct, bool env_valid,
 				 uint16_t steps_delta, uint8_t activity,

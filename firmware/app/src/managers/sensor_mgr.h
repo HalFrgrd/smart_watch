@@ -72,6 +72,7 @@ struct sensor_batt_history {
 };
 
 int sensor_mgr_init(void);
+void sensor_mgr_on_flash_log_ready(void);
 
 void sensor_mgr_acquire(uint32_t lease_mask);
 void sensor_mgr_release(uint32_t lease_mask);

@@ -126,7 +126,8 @@ static void print_rtt_status(void)
 	       imu_mag_ll_has_bmm150() ? "OK" : "N/A",
 	       input_mgr_get_stuck_mask());
 	printk("  FlashLog  : %s | boot=#%u | segs=%u | %u/%u KB | b%05u_%03u.hssf (%u B) | recs=%u | ram=%uB\n\n",
-	       fl.ready ? "HSSF OK" : "ERR", (unsigned int)fl.boot_id,
+	       fl.ready ? "HSSF OK" : (fl.mounting ? "MOUNTING" : "ERR"),
+	       (unsigned int)fl.boot_id,
 	       (unsigned int)fl.file_count,
 	       fl.fs_used_kb, fl.fs_total_kb,
 	       (unsigned int)fl.boot_id, (unsigned int)fl.active_file_seq,
@@ -372,9 +373,8 @@ int main(void)
 	(void)lpm013m126a_init();
 	lpm_set_rotation(90U);
 
-	/* 2. Initialize Decoupled System Managers (time_mgr first so flash_log & sensor_mgr know TZ/date) */
+	/* 2. Initialize Decoupled System Managers (fast boot path — /lfs mounts in background) */
 	(void)time_mgr_init();
-	(void)flash_log_init();
 	(void)sensor_mgr_init();
 	(void)feedback_mgr_init();
 	(void)ble_mgr_init();
@@ -384,9 +384,12 @@ int main(void)
 	(void)stm32_mgr_init();
 	(void)input_mgr_init();
 
-	/* 3. Launch Unified SMF + Iterable Watch App UI Thread */
+	/* 3. Launch Unified SMF + Iterable Watch App UI Thread immediately (< 1 s to Clock) */
 	(void)app_mgr_start();
 	k_msleep(50); /* Allow ui_app thread to enter initial SMF state & screen */
+
+	/* 4. Mount /lfs & backfill 24h sensor history asynchronously on low-priority thread */
+	(void)flash_log_init_async(sensor_mgr_on_flash_log_ready);
 
 	/* 4. Play non-blocking ~10s Grieg 'Morning Mood' power-on melody (if SOUND=ON) */
 	feedback_mgr_play_morning_mood();

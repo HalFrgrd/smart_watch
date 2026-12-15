@@ -672,7 +672,7 @@ static void render_system_info(void)
 			snprintf(pct_str, sizeof(pct_str), "%u%%", (unsigned int)(pct10 / 10U));
 		}
 	} else {
-		snprintf(usage_hdr, sizeof(usage_hdr), "OFFLINE");
+		snprintf(usage_hdr, sizeof(usage_hdr), fl.mounting ? "MOUNTING..." : "OFFLINE");
 		snprintf(pct_str, sizeof(pct_str), "--%%");
 	}
 

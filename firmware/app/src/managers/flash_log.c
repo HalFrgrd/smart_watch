@@ -272,6 +272,27 @@ static int seg_key_cmp(uint16_t b1, uint16_t s1, uint16_t b2, uint16_t s2)
 	return 0;
 }
 
+static void estimate_fs_usage_locked(void)
+{
+	const uint32_t blk_sz = 65536U;
+	uint32_t total_kb = (uint32_t)(PARTITION_SIZE(sensor_lfs_partition) / 1024U);
+	uint32_t blocks = 2U; /* Root directory metadata pair */
+
+	for (size_t i = 0U; i < seg_count; i++) {
+		if (segs[i].size > 0U) {
+			blocks += (segs[i].size + blk_sz - 1U) / blk_sz;
+		}
+	}
+
+	uint32_t used_kb = blocks * (blk_sz / 1024U);
+
+	if (used_kb > total_kb) {
+		used_kb = total_kb;
+	}
+	cached_fs_total_kb = total_kb;
+	cached_fs_used_kb = used_kb;
+}
+
 static void refresh_fs_statvfs_locked(void)
 {
 	struct fs_statvfs sbuf;
@@ -508,13 +529,15 @@ static void scan_hssf_segments_locked(void)
 }
 
 /*
- * Unlinks previous-boot stub segments that contain zero user sensor records
- * (e.g. header-only or time_sync/checkpoint-only files left by rapid flashes/resets).
+ * Unlinks recent previous-boot stub segments that contain zero user sensor records
+ * (e.g. header-only, 0-byte, or time_sync/checkpoint-only files left by rapid flashes/resets).
+ * Scans only the most recent 6 segments so older historical files aren't re-parsed every boot.
  */
 static void cleanup_empty_stubs_locked(void)
 {
+	const size_t max_recent = 6U;
 	uint16_t removed = 0U;
-	size_t i = 0U;
+	size_t i = (seg_count > max_recent) ? (seg_count - max_recent) : 0U;
 
 	while (i < seg_count) {
 		struct flash_log_seg_info *seg = &segs[i];
@@ -744,6 +767,7 @@ static int flash_log_init_internal(void (*on_ready_cb)(void))
 	(void)open_active_segment_locked(0U);
 	int64_t t_open = k_uptime_get() - t2;
 
+	estimate_fs_usage_locked();
 	flog_ready = true;
 	flog_mounting = false;
 	(void)k_mutex_unlock(&flog_mutex);
@@ -753,17 +777,14 @@ static int flash_log_init_internal(void (*on_ready_cb)(void))
 		on_ready_cb();
 	}
 
-	/* Post-ready housekeeping: prune empty stubs & compute statvfs without delaying ready */
+	/* Post-ready housekeeping: prune recent empty stubs & update fast usage estimate */
 	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
 	int64_t t3 = k_uptime_get();
 
 	cleanup_empty_stubs_locked();
 	int64_t t_clean = k_uptime_get() - t3;
 
-	int64_t t4 = k_uptime_get();
-
-	refresh_fs_statvfs_locked();
-	int64_t t_stat = k_uptime_get() - t4;
+	estimate_fs_usage_locked();
 
 	uint16_t f_cnt = seg_count;
 	uint32_t f_sz = active_wctx.bytes_written;
@@ -777,10 +798,10 @@ static int flash_log_init_internal(void (*on_ready_cb)(void))
 
 	int64_t t_total = k_uptime_get() - t_start;
 
-	printk("[FLOG] HSSF v1 %s ready in %lld ms (mnt=%lld scan=%lld open=%lld clean=%lld stat=%lld) | "
-	       "id=%s fw[%s] boot=#%u | segs=%u (%u/%u KB) | b%05u_000.hssf (%u B, recs=%u)\n",
+	printk("[FLOG] HSSF v1 %s ready in %lld ms (mnt=%lld scan=%lld open=%lld clean=%lld) | "
+	       "id=%s fw[%s] boot=#%u | segs=%u (~%u/%u KB) | b%05u_000.hssf (%u B, recs=%u)\n",
 	       LFS_MOUNT_POINT, (long long)t_total, (long long)t_mnt, (long long)t_scan,
-	       (long long)t_open, (long long)t_clean, (long long)t_stat,
+	       (long long)t_open, (long long)t_clean,
 	       hw_device_id, build_info_git_hash(),
 	       (unsigned int)cur_boot_id, (unsigned int)f_cnt, u_kb, t_kb,
 	       (unsigned int)cur_boot_id, f_sz, r_cnt);

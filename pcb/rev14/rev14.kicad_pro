@@ -707,7 +707,7 @@
         "uuid": "aad9c93f-a924-4404-a213-5eba7c6bc3fb"
       }
     ],
-    "used_designators": "#PWR1-110,BT1,C1-55,CN1-3,Card1,D1-3,FB1,FPC1-2,J1-7,JP1-2,L1-4,LED1-2,Q1,R1-19,SW1-11,TP1-6,U1-14,X1-2",
+    "used_designators": "#PWR1-146,BT1,C1-90,CN1-4,Card1,D1-4,FB1,FPC1-2,J1-7,JP1-3,L1-7,LED1-2,Q1,R1-28,SW1-11,TP1-8,U1-14,USB1,X1-2",
     "variants": []
   },
   "sheets": [
@@ -722,10 +722,6 @@
     [
       "91bf87c1-8938-4b4a-af60-2e101469818c",
       "main_mcu"
-    ],
-    [
-      "8c1de374-fcea-4464-abcf-0fcda06e5a1d",
-      "usb"
     ],
     [
       "19bd87b1-a9f6-4cf3-8c01-a89b41dcebc6",

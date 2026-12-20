@@ -1944,16 +1944,6 @@
 	)
 	(wire
 		(pts
-			(xy 210.82 113.03) (xy 185.42 113.03)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "d9a567ca-2b8d-4ad2-b59b-0eef80782147")
-	)
-	(wire
-		(pts
 			(xy 60.96 80.01) (xy 63.5 80.01)
 		)
 		(stroke
@@ -1964,7 +1954,7 @@
 	)
 	(wire
 		(pts
-			(xy 181.61 113.03) (xy 185.42 113.03)
+			(xy 181.61 113.03) (xy 195.58 113.03)
 		)
 		(stroke
 			(width 0)
@@ -2379,7 +2369,7 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 223.52 113.03 90)
+		(at 208.28 113.03 90)
 		(mirror x)
 		(unit 1)
 		(body_style 1)
@@ -2391,7 +2381,7 @@
 		(fields_autoplaced yes)
 		(uuid "10e8f9f5-162a-4825-a578-1a3de034ed92")
 		(property "Reference" "#PWR083"
-			(at 229.87 113.03 0)
+			(at 214.63 113.03 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2402,7 +2392,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 227.33 113.0299 90)
+			(at 212.09 113.0299 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -2413,7 +2403,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 223.52 113.03 0)
+			(at 208.28 113.03 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2424,7 +2414,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 223.52 113.03 0)
+			(at 208.28 113.03 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2435,7 +2425,7 @@
 			)
 		)
 		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 223.52 113.03 0)
+			(at 208.28 113.03 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2538,7 +2528,7 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 217.17 119.38 0)
+		(at 201.93 119.38 0)
 		(mirror y)
 		(unit 1)
 		(body_style 1)
@@ -2550,7 +2540,7 @@
 		(fields_autoplaced yes)
 		(uuid "1a0c27b5-1269-4b76-a19d-459819d7a5a7")
 		(property "Reference" "#PWR085"
-			(at 217.17 125.73 0)
+			(at 201.93 125.73 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2561,7 +2551,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 217.17 124.46 0)
+			(at 201.93 124.46 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -2571,7 +2561,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 217.17 119.38 0)
+			(at 201.93 119.38 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2582,7 +2572,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 217.17 119.38 0)
+			(at 201.93 119.38 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2593,7 +2583,7 @@
 			)
 		)
 		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 217.17 119.38 0)
+			(at 201.93 119.38 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2885,7 +2875,7 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 217.17 106.68 0)
+		(at 201.93 106.68 0)
 		(mirror x)
 		(unit 1)
 		(body_style 1)
@@ -2897,7 +2887,7 @@
 		(fields_autoplaced yes)
 		(uuid "3e72db7f-b0c5-4e07-a778-737af3c806f1")
 		(property "Reference" "#PWR084"
-			(at 217.17 100.33 0)
+			(at 201.93 100.33 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2908,7 +2898,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 217.17 101.6 0)
+			(at 201.93 101.6 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -2918,7 +2908,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 217.17 106.68 0)
+			(at 201.93 106.68 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2929,7 +2919,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 217.17 106.68 0)
+			(at 201.93 106.68 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2940,7 +2930,7 @@
 			)
 		)
 		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 217.17 106.68 0)
+			(at 201.93 106.68 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4259,7 +4249,7 @@
 	)
 	(symbol
 		(lib_id "easyeda:CONMHF4-SMD-G-T")
-		(at 217.17 113.03 270)
+		(at 201.93 113.03 270)
 		(mirror x)
 		(unit 1)
 		(body_style 1)
@@ -4268,10 +4258,9 @@
 		(on_board yes)
 		(in_pos_files yes)
 		(dnp no)
-		(fields_autoplaced yes)
 		(uuid "b85f7dcb-650d-405a-b7ff-68719bfb0223")
 		(property "Reference" "CN3"
-			(at 201.93 107.5846 90)
+			(at 215.138 104.14 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -4281,7 +4270,7 @@
 			)
 		)
 		(property "Value" "CONMHF4-SMD-G-T"
-			(at 201.93 110.1246 90)
+			(at 215.138 106.68 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -4291,7 +4280,7 @@
 			)
 		)
 		(property "Footprint" "easyeda:IPEX-SMD_4P-L1.8-W1.7-LS2.0-1"
-			(at 203.2 113.03 0)
+			(at 187.96 113.03 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4302,7 +4291,7 @@
 			)
 		)
 		(property "Datasheet" "https://www.lcsc.com/datasheet/C18221168.pdf"
-			(at 200.66 113.03 0)
+			(at 185.42 113.03 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4313,7 +4302,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 217.17 113.03 0)
+			(at 201.93 113.03 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4324,7 +4313,7 @@
 			)
 		)
 		(property "Manufacturer" "TE Connectivity(泰科电子)"
-			(at 198.12 113.03 0)
+			(at 182.88 113.03 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4335,7 +4324,7 @@
 			)
 		)
 		(property "MPN" "CONMHF4-SMD-G-T"
-			(at 195.58 113.03 0)
+			(at 180.34 113.03 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4346,7 +4335,7 @@
 			)
 		)
 		(property "LCSC Part" "C18221168"
-			(at 193.04 113.03 0)
+			(at 177.8 113.03 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)

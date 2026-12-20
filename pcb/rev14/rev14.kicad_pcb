@@ -37455,17 +37455,6 @@
 		(layer "Edge.Cuts")
 		(uuid "fbbf6a95-58dd-4a39-b223-08f92c033eca")
 	)
-	(gr_rect
-		(start 171 113.11)
-		(end 181.53 122.85)
-		(stroke
-			(width 0.05)
-			(type default)
-		)
-		(fill no)
-		(layer "Edge.Cuts")
-		(uuid "411fb226-216c-436f-a544-367b9f009284")
-	)
 	(gr_line
 		(start 171 122.85)
 		(end 166 117.85)

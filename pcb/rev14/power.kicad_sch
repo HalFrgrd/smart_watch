@@ -5904,6 +5904,54 @@
 			)
 		)
 	)
+	(global_label "SDA_1V8"
+		(shape input)
+		(at 116.84 130.81 180)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "3ef4bb80-4f4c-4010-9687-227e5b10382e")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 105.8115 130.81 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+	)
+	(global_label "1V8"
+		(shape input)
+		(at 242.57 80.01 0)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "4a05aa88-f661-4332-99db-2a1fb53cbb6b")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 249.0628 80.01 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+	)
 	(global_label "SW2"
 		(shape input)
 		(at 67.31 123.19 180)
@@ -5953,7 +6001,7 @@
 		)
 	)
 	(global_label "1V8_LDSW_1"
-		(shape output)
+		(shape input)
 		(at 201.93 107.95 0)
 		(fields_autoplaced yes)
 		(effects
@@ -6024,31 +6072,7 @@
 			)
 		)
 	)
-	(global_label "SDA_3V0"
-		(shape input)
-		(at 116.84 130.81 180)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "6186fbef-fa5d-4fa2-8da7-6e931f036aa6")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 105.8115 130.81 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-	)
-	(global_label "SCL_3V0"
+	(global_label "SCL_1V8"
 		(shape input)
 		(at 116.84 128.27 180)
 		(fields_autoplaced yes)
@@ -6058,7 +6082,7 @@
 			)
 			(justify right)
 		)
-		(uuid "6738d867-ca47-4513-935b-cdc98550552e")
+		(uuid "5a71ea39-1b2a-477e-bb43-d0bb07bf42fc")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 105.872 128.27 0)
 			(hide yes)
@@ -6121,7 +6145,7 @@
 		)
 	)
 	(global_label "3V0_LDSW_2"
-		(shape output)
+		(shape input)
 		(at 175.26 110.49 0)
 		(fields_autoplaced yes)
 		(effects
@@ -6165,30 +6189,6 @@
 					(size 1.27 1.27)
 				)
 				(justify right)
-			)
-		)
-	)
-	(global_label "3V0"
-		(shape input)
-		(at 242.57 80.01 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "9f1b0e4a-a1a7-4b40-8dd5-22760bc9ad10")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 249.0628 80.01 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
 			)
 		)
 	)

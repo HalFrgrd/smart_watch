@@ -1032,6 +1032,12 @@
 		(color 0 0 0 0)
 		(uuid "1d899084-bf58-4413-947b-c8cf80fbe563")
 	)
+	(junction
+		(at 116.84 82.55)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "9b205d04-a4a3-4177-a98b-d8a97b5890db")
+	)
 	(wire
 		(pts
 			(xy 148.59 82.55) (xy 172.72 82.55)
@@ -1074,13 +1080,13 @@
 	)
 	(wire
 		(pts
-			(xy 116.84 82.55) (xy 116.84 78.74)
+			(xy 116.84 78.74) (xy 116.84 82.55)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "636dea5f-b38e-4cdd-a865-e5ba1dbd6bb3")
+		(uuid "7a5adf10-be86-477b-bb91-3819c927ecb4")
 	)
 	(wire
 		(pts
@@ -1091,6 +1097,16 @@
 			(type default)
 		)
 		(uuid "96e98d2b-f22d-4e44-9135-fc1402ffee13")
+	)
+	(wire
+		(pts
+			(xy 116.84 82.55) (xy 114.3 82.55)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "e434f531-7626-457e-a7c9-c97eff1b4f48")
 	)
 	(global_label "1V8_LDO_1"
 		(shape input)
@@ -1238,7 +1254,7 @@
 	)
 	(global_label "PSRAM_CS"
 		(shape input)
-		(at 116.84 82.55 180)
+		(at 114.3 82.55 180)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -1248,7 +1264,7 @@
 		)
 		(uuid "6828fe67-2008-4e5c-9381-2059bb7c7153")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 104.1182 82.55 0)
+			(at 101.5782 82.55 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)

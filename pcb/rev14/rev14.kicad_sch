@@ -5,6 +5,26 @@
 	(uuid "aad9c93f-a924-4404-a213-5eba7c6bc3fb")
 	(paper "A4")
 	(lib_symbols)
+	(text "TODO: what useful testpoints am I missing\n"
+		(exclude_from_sim no)
+		(at 43.942 34.036 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "33062046-c64c-4249-b42e-8be91c80b2b0")
+	)
+	(text "TODO: how to tune the antennas\n"
+		(exclude_from_sim no)
+		(at 36.068 23.622 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "e65e4968-cad5-4ecf-9bff-9c2ac76a70c4")
+	)
 	(sheet
 		(at 19.685 82.55)
 		(size 35.56 36.83)
@@ -277,52 +297,6 @@
 			(project "rev14"
 				(path "/aad9c93f-a924-4404-a213-5eba7c6bc3fb"
 					(page "12")
-				)
-			)
-		)
-	)
-	(sheet
-		(at 19.685 45.085)
-		(size 16.51 25.4)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(stroke
-			(width 0.1524)
-			(type solid)
-		)
-		(fill
-			(color 0 0 0 0)
-		)
-		(uuid "8c1de374-fcea-4464-abcf-0fcda06e5a1d")
-		(property "Sheetname" "usb"
-			(at 19.685 44.3734 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left bottom)
-			)
-		)
-		(property "Sheetfile" "usb.kicad_sch"
-			(at 19.685 71.0696 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left top)
-			)
-		)
-		(instances
-			(project "rev14"
-				(path "/aad9c93f-a924-4404-a213-5eba7c6bc3fb"
-					(page "4")
 				)
 			)
 		)

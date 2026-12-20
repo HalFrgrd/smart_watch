@@ -707,7 +707,7 @@
         "uuid": "aad9c93f-a924-4404-a213-5eba7c6bc3fb"
       }
     ],
-    "used_designators": "#PWR1-110,BT1,C1-38,CN1,Card1,D1-3,FPC1,J1-7,JP1-2,L1-2,LED1-2,Q1,R1-16,SW1-11,U1-12",
+    "used_designators": "#PWR1-110,BT1,C1-55,CN1-3,Card1,D1-3,FB1,FPC1-2,J1-7,JP1-2,L1-4,LED1-2,Q1,R1-19,SW1-11,TP1-6,U1-14,X1-2",
     "variants": []
   },
   "sheets": [
@@ -732,6 +732,10 @@
       "power"
     ],
     [
+      "611722f0-161c-49c3-9cd0-25574148b833",
+      "motor"
+    ],
+    [
       "a415719e-7709-4af0-bf4a-d551df4afc5b",
       "peripherals"
     ],
@@ -746,6 +750,14 @@
     [
       "b8c3450b-63fa-4eaf-bfbb-96d44b20efba",
       "micro_sd"
+    ],
+    [
+      "caeacc4e-27d3-4d58-a1d3-d422d7a4d0f9",
+      "memory"
+    ],
+    [
+      "8b286436-7531-4e6f-bc14-fc2aa5e0ec57",
+      "sensors"
     ]
   ],
   "text_variables": {},

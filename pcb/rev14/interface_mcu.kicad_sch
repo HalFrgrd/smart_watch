@@ -2345,6 +2345,246 @@
 			)
 			(embedded_fonts no)
 		)
+		(symbol "easyeda:CM8V-T1A-32.768KHZ-7PF-20PPM-TA-QC"
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(in_pos_files yes)
+			(duplicate_pin_numbers_are_jumpers no)
+			(property "Reference" "X"
+				(at 0 5.08 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Value" "CM8V-T1A-32.768KHZ-7PF-20PPM-TA-QC"
+				(at 0 -5.08 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" "easyeda:CRYSTAL-SMD_L2.0-W1.2"
+				(at 0 -7.62 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Datasheet" "https://www.lcsc.com/datasheet/C5136974.pdf"
+				(at 0 -10.16 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Description" ""
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Manufacturer" "Micro Crystal(瑞士微晶)"
+				(at 0 -12.7 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "MPN" "CM8V-T1A-32.768KHZ-7PF-20PPM-TA-QC"
+				(at 0 -15.24 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "LCSC Part" "C5136974"
+				(at 0 -17.78 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(symbol "CM8V-T1A-32.768KHZ-7PF-20PPM-TA-QC_0_1"
+				(polyline
+					(pts
+						(xy -2.54 0) (xy -1.52 0)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy -1.27 -1.02) (xy -1.27 1.02)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy -1.27 -1.78) (xy -1.27 1.78)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy -0.76 -1.78) (xy -0.76 1.78) (xy 0.76 1.78) (xy 0.76 -1.78)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 0.76 1.78) (xy 0.76 -1.78) (xy -0.76 -1.78) (xy -0.76 1.78) (xy 0.76 1.78)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type background)
+					)
+				)
+				(polyline
+					(pts
+						(xy 0.76 -1.78) (xy -0.76 -1.78)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 1.27 -1.02) (xy 1.27 1.02)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 1.27 -1.78) (xy 1.27 1.78)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 2.54 0) (xy 1.52 0)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(pin input line
+					(at -5.08 0 0)
+					(length 2.54)
+					(name "OSC1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin input line
+					(at 5.08 0 180)
+					(length 2.54)
+					(name "OSC2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
 		(symbol "easyeda:STM32L432KBU6"
 			(exclude_from_sim no)
 			(in_bom yes)
@@ -3395,7 +3635,7 @@
 		(uuid "f47e4a59-756f-4b1e-b64b-0cec5a7c73cf")
 	)
 	(junction
-		(at 154.94 81.28)
+		(at 157.48 67.31)
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "19517201-1fab-4230-ac4d-52070ff626c6")
@@ -3480,7 +3720,7 @@
 	)
 	(wire
 		(pts
-			(xy 154.94 81.28) (xy 163.83 81.28)
+			(xy 157.48 67.31) (xy 166.37 67.31)
 		)
 		(stroke
 			(width 0)
@@ -3490,7 +3730,7 @@
 	)
 	(wire
 		(pts
-			(xy 137.16 86.36) (xy 120.65 86.36)
+			(xy 110.49 97.79) (xy 173.99 97.79)
 		)
 		(stroke
 			(width 0)
@@ -3510,7 +3750,7 @@
 	)
 	(wire
 		(pts
-			(xy 163.83 81.28) (xy 163.83 90.17)
+			(xy 166.37 67.31) (xy 166.37 90.17)
 		)
 		(stroke
 			(width 0)
@@ -3540,16 +3780,6 @@
 	)
 	(wire
 		(pts
-			(xy 137.16 97.79) (xy 137.16 86.36)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "aaa65c4f-9605-4ccb-85fb-dfe6a16d7d04")
-	)
-	(wire
-		(pts
 			(xy 80.01 119.38) (xy 80.01 123.19)
 		)
 		(stroke
@@ -3567,16 +3797,6 @@
 			(type default)
 		)
 		(uuid "bbb90ebc-ff63-4fa6-b601-bd290b372e52")
-	)
-	(wire
-		(pts
-			(xy 173.99 97.79) (xy 137.16 97.79)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "c01adab6-74a5-4d17-afdd-2d500f8bee28")
 	)
 	(wire
 		(pts
@@ -3600,7 +3820,7 @@
 	)
 	(wire
 		(pts
-			(xy 163.83 90.17) (xy 173.99 90.17)
+			(xy 166.37 90.17) (xy 173.99 90.17)
 		)
 		(stroke
 			(width 0)
@@ -3610,7 +3830,7 @@
 	)
 	(wire
 		(pts
-			(xy 140.97 81.28) (xy 154.94 81.28)
+			(xy 143.51 67.31) (xy 157.48 67.31)
 		)
 		(stroke
 			(width 0)
@@ -3628,110 +3848,413 @@
 		)
 		(uuid "27ad4ec3-582f-4ec5-9acf-53f20ac18d97")
 	)
-	(label "STM32_SWDCLK"
-		(at 232.41 90.17 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "2e133fee-18e7-4244-bb52-dc5aa62057dc")
-	)
-	(label "STM32_SWDIO"
-		(at 232.41 92.71 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "6bf7b6d7-8ba4-43d0-9c72-cab67bb1d942")
-	)
-	(label "STM32_SWDCLK"
-		(at 46.99 92.71 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "78495f2e-ffba-4258-9c2b-f63504da2060")
-	)
-	(label "VBUS_3VSAFE"
-		(at 80.01 121.92 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "883fdddf-66a8-4c43-a4c9-0540beb37848")
-	)
-	(label "STM32_SWDIO"
-		(at 46.99 95.25 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "b500606e-333c-4521-838f-bf52b4c53702")
-	)
-	(hierarchical_label "SPI_A_CLK"
+	(global_label "NRF_SWDIO"
 		(shape input)
-		(at 209.55 69.85 90)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "084f5425-1475-446e-9a89-71539419ccce")
-	)
-	(hierarchical_label "SPI_A_MOSI"
-		(shape input)
-		(at 204.47 69.85 90)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "12c72128-981d-45bb-9af6-245095901a12")
-	)
-	(hierarchical_label "USB_D-"
-		(shape input)
-		(at 232.41 97.79 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "159ca930-203c-4802-8b3c-0e234e0be72b")
-	)
-	(hierarchical_label "STM32_INT"
-		(shape input)
-		(at 199.39 69.85 90)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "23abc009-2c08-4e92-845c-8a061b1c20df")
-	)
-	(hierarchical_label "SW_1"
-		(shape input)
-		(at 194.31 128.27 270)
+		(at 166.37 107.95 180)
+		(fields_autoplaced yes)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
 			(justify right)
 		)
-		(uuid "2c8cc97c-f5e1-4cf5-be9a-6d5b824c0a4a")
+		(uuid "00c21527-5dae-4f27-baac-53ecd37f7cf0")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 152.8619 107.95 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+	)
+	(global_label "STM32_INT"
+		(shape input)
+		(at 199.39 69.85 90)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "118826ef-c31c-40ca-a99c-adc55c92c64c")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 199.39 56.9468 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+	)
+	(global_label "SPI_A_CS_STM32"
+		(shape input)
+		(at 212.09 69.85 90)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "3455f29e-8876-459e-bf83-cd8b1ad6f0b9")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 212.09 51.2621 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+	)
+	(global_label "USB_D+"
+		(shape input)
+		(at 232.41 95.25 0)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "3ff2567d-452d-49cd-90b6-f68e10efb03d")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 243.0152 95.25 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+	)
+	(global_label "STM32_SWDIO"
+		(shape input)
+		(at 232.41 92.71 0)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "4fabd4f7-b4b5-4c32-a453-c3090d01c4e7")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 248.2765 92.71 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+	)
+	(global_label "STM32_SWDCLK"
+		(shape input)
+		(at 46.99 92.71 180)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "51f8cc30-130b-4d4f-8ddc-d868404e2be4")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 29.4907 92.71 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+	)
+	(global_label "NRF_SWDCLK"
+		(shape input)
+		(at 166.37 105.41 180)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "6a5cfddf-d839-49a2-8d82-509c270449e5")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 151.2291 105.41 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+	)
+	(global_label "SPI_A_MISO"
+		(shape input)
+		(at 207.01 69.85 90)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "6c4d000f-c426-43e5-8906-88efe89712a9")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 207.01 56.1605 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+	)
+	(global_label "NRF_nRESET"
+		(shape input)
+		(at 201.93 69.85 90)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "84da556b-f6d7-4287-b633-ff19385dc32f")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 201.93 55.314 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+	)
+	(global_label "VBUS_3VSAFE"
+		(shape input)
+		(at 80.01 121.92 180)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "869bdb0d-593f-44ab-b07f-eec916e276f3")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 64.3248 121.92 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+	)
+	(global_label "SPI_A_CLK"
+		(shape input)
+		(at 209.55 69.85 90)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "95f9f549-9c78-4b46-8de4-c8c906861eb8")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 209.55 57.1886 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+	)
+	(global_label "SW_1"
+		(shape input)
+		(at 194.31 128.27 270)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "9b22930a-eab7-4d17-b38e-d1fb0268e81f")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 194.31 136.0932 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+	)
+	(global_label "USB_D-"
+		(shape input)
+		(at 232.41 97.79 0)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "9b727990-6192-41a5-857a-21119b1b39f4")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 243.0152 97.79 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+	)
+	(global_label "STM32_SWDCLK"
+		(shape input)
+		(at 232.41 90.17 0)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "ad581270-c72d-419f-87dd-7f8dac91dfd8")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 249.9093 90.17 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+	)
+	(global_label "VBUS_PRESCENCE"
+		(shape input)
+		(at 76.2 111.76 180)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "ad965e24-3a66-48ea-8c7d-6881d37904d8")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 56.2816 111.76 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+	)
+	(global_label "SPI_A_MOSI"
+		(shape input)
+		(at 204.47 69.85 90)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "cae03f98-b64a-4b7b-b1ae-e5a95dcd975c")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 204.47 56.1605 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+	)
+	(global_label "STM32_SWDIO"
+		(shape input)
+		(at 46.99 95.25 180)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "d25b25d3-cc99-4fe4-af81-5cffa4f4b334")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 31.1235 95.25 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
 	)
 	(hierarchical_label "3V0"
 		(shape input)
@@ -3744,17 +4267,6 @@
 		)
 		(uuid "31728292-99b4-4048-a504-3c6f12a980d9")
 	)
-	(hierarchical_label "VBUS_PRESCENCE"
-		(shape input)
-		(at 76.2 111.76 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "33e4dece-b2bd-434c-88eb-564dd52663b9")
-	)
 	(hierarchical_label "3V0"
 		(shape input)
 		(at 129.54 100.33 180)
@@ -3765,17 +4277,6 @@
 			(justify right)
 		)
 		(uuid "430e5f31-1b90-4f05-b1ae-13d966c010c8")
-	)
-	(hierarchical_label "NRF_nRESET"
-		(shape input)
-		(at 201.93 69.85 90)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "4f43ff2c-9502-433c-a1a2-0f382d45b531")
 	)
 	(hierarchical_label "3V0"
 		(shape input)
@@ -3788,20 +4289,9 @@
 		)
 		(uuid "68d35c1d-2e1a-4597-bd16-bdf4375b440d")
 	)
-	(hierarchical_label "NRF_SWDIO"
-		(shape input)
-		(at 166.37 107.95 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "848385b0-6cf6-4c88-990a-eca203375140")
-	)
 	(hierarchical_label "3V0"
 		(shape input)
-		(at 140.97 81.28 180)
+		(at 143.51 67.31 180)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -3810,53 +4300,9 @@
 		)
 		(uuid "b66e550d-9719-47ad-9804-c752620f1a27")
 	)
-	(hierarchical_label "SPI_A_CS_STM32"
-		(shape input)
-		(at 212.09 69.85 90)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "cbed8f80-6eec-4ead-a793-dc41c561688c")
-	)
-	(hierarchical_label "NRF_SWDCLK"
-		(shape input)
-		(at 166.37 105.41 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "cd1ed11a-09ee-41d9-a9cc-08846d7b9454")
-	)
-	(hierarchical_label "USB_D+"
-		(shape input)
-		(at 232.41 95.25 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "e1dee484-e863-4083-a6ad-8baedb96460a")
-	)
-	(hierarchical_label "SPI_A_MISO"
-		(shape input)
-		(at 207.01 69.85 90)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "f89b86fd-0421-4ec8-b406-50a78b8d6ad0")
-	)
 	(symbol
 		(lib_id "power:GND")
-		(at 154.94 88.9 0)
+		(at 157.48 74.93 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -3867,7 +4313,7 @@
 		(fields_autoplaced yes)
 		(uuid "11569d63-454b-472b-9dc4-2bf1dcec65d6")
 		(property "Reference" "#PWR027"
-			(at 154.94 95.25 0)
+			(at 157.48 81.28 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3878,7 +4324,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 154.94 93.98 0)
+			(at 157.48 80.01 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -3888,7 +4334,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 154.94 88.9 0)
+			(at 157.48 74.93 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3899,7 +4345,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 154.94 88.9 0)
+			(at 157.48 74.93 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3910,7 +4356,7 @@
 			)
 		)
 		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 154.94 88.9 0)
+			(at 157.48 74.93 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4280,7 +4726,7 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 120.65 93.98 0)
+		(at 110.49 105.41 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -4291,7 +4737,7 @@
 		(fields_autoplaced yes)
 		(uuid "1d6c6e3e-8b1b-4188-9cb5-fc9f634f7fb6")
 		(property "Reference" "#PWR031"
-			(at 120.65 100.33 0)
+			(at 110.49 111.76 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4302,7 +4748,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 120.65 99.06 0)
+			(at 110.49 110.49 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -4312,7 +4758,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 120.65 93.98 0)
+			(at 110.49 105.41 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4323,7 +4769,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 120.65 93.98 0)
+			(at 110.49 105.41 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4334,7 +4780,7 @@
 			)
 		)
 		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 120.65 93.98 0)
+			(at 110.49 105.41 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5866,7 +6312,7 @@
 	)
 	(symbol
 		(lib_id "PCM_JLCPCB-Capacitors:0402,100nF")
-		(at 120.65 90.17 0)
+		(at 110.49 101.6 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -5877,7 +6323,7 @@
 		(fields_autoplaced yes)
 		(uuid "7ee4407f-aa8f-4b9f-9b52-ecdd854e9092")
 		(property "Reference" "C13"
-			(at 123.19 87.6299 0)
+			(at 113.03 99.0599 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -5888,7 +6334,7 @@
 			)
 		)
 		(property "Value" "100nF"
-			(at 123.19 90.17 0)
+			(at 113.03 101.6 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -5899,7 +6345,7 @@
 			)
 		)
 		(property "Footprint" "PCM_JLCPCB:C_0402"
-			(at 118.872 90.17 90)
+			(at 108.712 101.6 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5910,7 +6356,7 @@
 			)
 		)
 		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_Samsung-Electro-Mechanics-CL05B104KO5NNNC_C1525.pdf"
-			(at 120.65 90.17 0)
+			(at 110.49 101.6 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5921,7 +6367,7 @@
 			)
 		)
 		(property "Description" "16V 100nF X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
-			(at 120.65 90.17 0)
+			(at 110.49 101.6 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5932,7 +6378,7 @@
 			)
 		)
 		(property "LCSC" "C1525"
-			(at 120.65 90.17 0)
+			(at 110.49 101.6 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5943,7 +6389,7 @@
 			)
 		)
 		(property "Stock" "20208285"
-			(at 120.65 90.17 0)
+			(at 110.49 101.6 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5954,7 +6400,7 @@
 			)
 		)
 		(property "Price" "0.004USD"
-			(at 120.65 90.17 0)
+			(at 110.49 101.6 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5965,7 +6411,7 @@
 			)
 		)
 		(property "Process" "SMT"
-			(at 120.65 90.17 0)
+			(at 110.49 101.6 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5976,7 +6422,7 @@
 			)
 		)
 		(property "Minimum Qty" "20"
-			(at 120.65 90.17 0)
+			(at 110.49 101.6 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5987,7 +6433,7 @@
 			)
 		)
 		(property "Attrition Qty" "10"
-			(at 120.65 90.17 0)
+			(at 110.49 101.6 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5998,7 +6444,7 @@
 			)
 		)
 		(property "Class" "Basic Component"
-			(at 120.65 90.17 0)
+			(at 110.49 101.6 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6009,7 +6455,7 @@
 			)
 		)
 		(property "Category" "Capacitors,Multilayer Ceramic Capacitors MLCC - SMD/SMT"
-			(at 120.65 90.17 0)
+			(at 110.49 101.6 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6020,7 +6466,7 @@
 			)
 		)
 		(property "Manufacturer" "Samsung Electro-Mechanics"
-			(at 120.65 90.17 0)
+			(at 110.49 101.6 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6031,7 +6477,7 @@
 			)
 		)
 		(property "Part" "CL05B104KO5NNNC"
-			(at 120.65 90.17 0)
+			(at 110.49 101.6 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6042,7 +6488,7 @@
 			)
 		)
 		(property "Voltage Rated" "16V"
-			(at 123.19 92.71 0)
+			(at 113.03 104.14 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -6053,7 +6499,7 @@
 			)
 		)
 		(property "Tolerance" "±10%"
-			(at 120.65 90.17 0)
+			(at 110.49 101.6 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6064,7 +6510,7 @@
 			)
 		)
 		(property "Capacitance" "100nF"
-			(at 120.65 90.17 0)
+			(at 110.49 101.6 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6075,7 +6521,7 @@
 			)
 		)
 		(property "Temperature Coefficient" "X7R"
-			(at 120.65 90.17 0)
+			(at 110.49 101.6 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6415,8 +6861,121 @@
 		)
 	)
 	(symbol
+		(lib_id "easyeda:CM8V-T1A-32.768KHZ-7PF-20PPM-TA-QC")
+		(at 107.95 83.82 180)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "9b4022f5-b2b0-4bef-95e8-5ce4fe6b29ae")
+		(property "Reference" "X2"
+			(at 107.95 77.47 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "CM8V-T1A-32.768KHZ-7PF-20PPM-TA-QC"
+			(at 107.95 80.01 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "easyeda:CRYSTAL-SMD_L2.0-W1.2"
+			(at 107.95 76.2 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "https://www.lcsc.com/datasheet/C5136974.pdf"
+			(at 107.95 73.66 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" ""
+			(at 107.95 83.82 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Manufacturer" "Micro Crystal(瑞士微晶)"
+			(at 107.95 71.12 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "CM8V-T1A-32.768KHZ-7PF-20PPM-TA-QC"
+			(at 107.95 68.58 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC Part" "C5136974"
+			(at 107.95 66.04 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "2"
+			(uuid "f8c488f6-860d-43fc-b04e-a0e92cfa90fc")
+		)
+		(pin "1"
+			(uuid "5cc29677-cd1d-442d-8a19-e48adceb3120")
+		)
+		(instances
+			(project "rev14"
+				(path "/aad9c93f-a924-4404-a213-5eba7c6bc3fb/734b55ee-074d-48df-9ee7-4523200450f7"
+					(reference "X2")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
 		(lib_id "PCM_JLCPCB-Capacitors:0402,100nF")
-		(at 154.94 85.09 0)
+		(at 157.48 71.12 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -6427,7 +6986,7 @@
 		(fields_autoplaced yes)
 		(uuid "a2bdeab0-24b7-411d-ba45-45457744cbdf")
 		(property "Reference" "C10"
-			(at 157.48 82.5499 0)
+			(at 160.02 68.5799 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -6438,7 +6997,7 @@
 			)
 		)
 		(property "Value" "100nF"
-			(at 157.48 85.09 0)
+			(at 160.02 71.12 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -6449,7 +7008,7 @@
 			)
 		)
 		(property "Footprint" "PCM_JLCPCB:C_0402"
-			(at 153.162 85.09 90)
+			(at 155.702 71.12 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6460,7 +7019,7 @@
 			)
 		)
 		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_Samsung-Electro-Mechanics-CL05B104KO5NNNC_C1525.pdf"
-			(at 154.94 85.09 0)
+			(at 157.48 71.12 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6471,7 +7030,7 @@
 			)
 		)
 		(property "Description" "16V 100nF X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
-			(at 154.94 85.09 0)
+			(at 157.48 71.12 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6482,7 +7041,7 @@
 			)
 		)
 		(property "LCSC" "C1525"
-			(at 154.94 85.09 0)
+			(at 157.48 71.12 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6493,7 +7052,7 @@
 			)
 		)
 		(property "Stock" "20208285"
-			(at 154.94 85.09 0)
+			(at 157.48 71.12 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6504,7 +7063,7 @@
 			)
 		)
 		(property "Price" "0.004USD"
-			(at 154.94 85.09 0)
+			(at 157.48 71.12 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6515,7 +7074,7 @@
 			)
 		)
 		(property "Process" "SMT"
-			(at 154.94 85.09 0)
+			(at 157.48 71.12 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6526,7 +7085,7 @@
 			)
 		)
 		(property "Minimum Qty" "20"
-			(at 154.94 85.09 0)
+			(at 157.48 71.12 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6537,7 +7096,7 @@
 			)
 		)
 		(property "Attrition Qty" "10"
-			(at 154.94 85.09 0)
+			(at 157.48 71.12 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6548,7 +7107,7 @@
 			)
 		)
 		(property "Class" "Basic Component"
-			(at 154.94 85.09 0)
+			(at 157.48 71.12 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6559,7 +7118,7 @@
 			)
 		)
 		(property "Category" "Capacitors,Multilayer Ceramic Capacitors MLCC - SMD/SMT"
-			(at 154.94 85.09 0)
+			(at 157.48 71.12 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6570,7 +7129,7 @@
 			)
 		)
 		(property "Manufacturer" "Samsung Electro-Mechanics"
-			(at 154.94 85.09 0)
+			(at 157.48 71.12 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6581,7 +7140,7 @@
 			)
 		)
 		(property "Part" "CL05B104KO5NNNC"
-			(at 154.94 85.09 0)
+			(at 157.48 71.12 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6592,7 +7151,7 @@
 			)
 		)
 		(property "Voltage Rated" "16V"
-			(at 157.48 87.63 0)
+			(at 160.02 73.66 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -6603,7 +7162,7 @@
 			)
 		)
 		(property "Tolerance" "±10%"
-			(at 154.94 85.09 0)
+			(at 157.48 71.12 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6614,7 +7173,7 @@
 			)
 		)
 		(property "Capacitance" "100nF"
-			(at 154.94 85.09 0)
+			(at 157.48 71.12 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6625,7 +7184,7 @@
 			)
 		)
 		(property "Temperature Coefficient" "X7R"
-			(at 154.94 85.09 0)
+			(at 157.48 71.12 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)

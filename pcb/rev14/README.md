@@ -20,6 +20,7 @@ I think if I opted for the simple setup, then I can still use the +18dBm BLE tra
 - A compact USON-8 would be good.
 - Something with low quiescent current since I'm not sure I could actually use this.
 - Need to match up the voltage requirements with the GPIO bank that can be used.
+- It probably won't always be in use so I can put it on a 1v8 npm1300 switch.
 
 ### crystals
 Not sure yet.
@@ -76,6 +77,7 @@ Inductors will probs be 0805.
 ## RTC
 Maybe a good idea so that we can keep time between firmware resets.
 RV-3032-C7-32.768KHZ-2.5PPM-TA-QA can be powered directly off of VBAT and uses 160nA.
+Or another option is to provide the stm32 with a 32khz crystal so that it keeps track of the time during flashes / crashes of the main MCU.
 
 ## Antenna tuning
 IPEX MHF4 probably the best to use so I can tune it in place.

@@ -28,3 +28,7 @@ fp-info-cache
 build/
 build*/
 jlcpcb/
+
+# KiCad MCP Pro generated reports, exports & local state
+output/
+.kicad-mcp/

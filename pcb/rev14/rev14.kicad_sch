@@ -164,52 +164,6 @@
 		)
 	)
 	(sheet
-		(at 249.555 129.54)
-		(size 29.845 29.845)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(stroke
-			(width 0.1524)
-			(type solid)
-		)
-		(fill
-			(color 0 0 0 0)
-		)
-		(uuid "611722f0-161c-49c3-9cd0-25574148b833")
-		(property "Sheetname" "motor"
-			(at 249.555 128.8284 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left bottom)
-			)
-		)
-		(property "Sheetfile" "motor.kicad_sch"
-			(at 249.555 159.9696 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left top)
-			)
-		)
-		(instances
-			(project "rev14"
-				(path "/aad9c93f-a924-4404-a213-5eba7c6bc3fb"
-					(page "6")
-				)
-			)
-		)
-	)
-	(sheet
 		(at 140.97 17.145)
 		(size 33.02 27.305)
 		(exclude_from_sim no)

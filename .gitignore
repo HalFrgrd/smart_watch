@@ -6,6 +6,7 @@
 build/
 build*/
 test_application/
+.DS_store
 
 # Zephyr / nRF Connect SDK external workspace modules
 firmware/.west/

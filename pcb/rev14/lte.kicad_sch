@@ -6997,7 +6997,7 @@
 			)
 		)
 	)
-	(global_label "3V0"
+	(global_label "1V8"
 		(shape input)
 		(at 270.51 39.37 0)
 		(fields_autoplaced yes)
@@ -7021,7 +7021,7 @@
 			)
 		)
 	)
-	(global_label "NRF91_SWDCLK"
+	(global_label "NRF91_SWDCLK_1V8"
 		(shape input)
 		(at 195.58 66.04 180)
 		(fields_autoplaced yes)
@@ -7033,7 +7033,7 @@
 		)
 		(uuid "3ee3701a-d553-4b96-afc4-ed80b70f27ee")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 178.0201 66.04 0)
+			(at 173.5449 66.04 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7213,7 +7213,7 @@
 			)
 		)
 	)
-	(global_label "NRF91_SWDIO"
+	(global_label "NRF91_SWDIO_1V8"
 		(shape input)
 		(at 195.58 68.58 180)
 		(fields_autoplaced yes)
@@ -7225,7 +7225,7 @@
 		)
 		(uuid "ab051bff-e42a-4685-8a5f-b555a5756131")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 179.6529 68.58 0)
+			(at 175.1777 68.58 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)

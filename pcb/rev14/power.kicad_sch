@@ -8399,7 +8399,7 @@
 				)
 			)
 		)
-		(property "Footprint" "PCM_JLCPCB:R_0201"
+		(property "Footprint" "Resistor_SMD:R_0201_0603Metric"
 			(at 243.84 108.458 90)
 			(hide yes)
 			(show_name no)
@@ -10005,7 +10005,7 @@
 				)
 			)
 		)
-		(property "Footprint" "PCM_JLCPCB:R_0201"
+		(property "Footprint" "Resistor_SMD:R_0201_0603Metric"
 			(at 167.132 224.79 90)
 			(hide yes)
 			(show_name no)
@@ -10272,7 +10272,7 @@
 				)
 			)
 		)
-		(property "Footprint" "PCM_JLCPCB:R_0201"
+		(property "Footprint" "Resistor_SMD:R_0201_0603Metric"
 			(at 243.84 110.998 90)
 			(hide yes)
 			(show_name no)
@@ -10933,7 +10933,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "PCM_JLCPCB:C_0201"
+		(property "Footprint" "Capacitor_SMD:C_0201_0603Metric"
 			(at 309.372 100.33 90)
 			(hide yes)
 			(show_name no)
@@ -11245,7 +11245,7 @@
 				)
 			)
 		)
-		(property "Footprint" "PCM_JLCPCB:R_0201"
+		(property "Footprint" "Resistor_SMD:R_0201_0603Metric"
 			(at 140.462 231.14 90)
 			(hide yes)
 			(show_name no)
@@ -11513,7 +11513,7 @@
 				)
 			)
 		)
-		(property "Footprint" "PCM_JLCPCB:R_0201"
+		(property "Footprint" "Resistor_SMD:R_0201_0603Metric"
 			(at 167.132 214.63 90)
 			(hide yes)
 			(show_name no)

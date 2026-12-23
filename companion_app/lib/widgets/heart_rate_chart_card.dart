@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../services/hssf_store.dart';
 import '../theme/app_theme.dart';
+import 'interactive_time_series_chart.dart';
 import 'telemetry_series_chart_card.dart';
 
 /// Minimum valid wall-clock UTC epoch (ms) for HSSF samples (~Nov 2023).
@@ -447,348 +448,451 @@ class HeartRateChartCard extends StatelessWidget {
 
     final firstMs = series.avgSpots.firstWhere((s) => s.isNotNull()).x;
     final lastMs = series.avgSpots.lastWhere((s) => s.isNotNull()).x;
-    final double minX;
-    final double maxX;
+    final double dataMinX;
+    final double dataMaxX;
     if (lastMs > firstMs) {
-      minX = firstMs;
-      maxX = lastMs;
+      dataMinX = firstMs;
+      dataMaxX = lastMs;
     } else {
-      minX = firstMs - 30000.0;
-      maxX = firstMs + 30000.0;
+      dataMinX = firstMs - 30000.0;
+      dataMaxX = firstMs + 30000.0;
     }
-    final xInterval = pickCleanTimeIntervalMs(
-      maxX - minX,
-      allowSubMinute: true,
-      maxTicks: 5.5,
-    );
-
-    final rawMin = series.minBpm.toDouble();
-    final rawMax = series.maxBpm.toDouble();
-    final ySpan = math.max(10.0, rawMax - rawMin);
-    final minY = math.max(0.0, rawMin - ySpan * 0.15);
-    final maxY = rawMax + ySpan * 0.28;
-    final yRange = maxY - minY;
-    final yInterval = pickCleanYInterval(yRange, minStep: 5.0);
 
     final bool multiSessionView =
         activeSession == null && windowSessions.length > 1;
-    final String leftMeta;
+    final String fullLeftMeta;
     if (activeSession != null) {
-      leftMeta =
+      fullLeftMeta =
           '${formatHrDuration(activeSession.activeDuration)} · ${series.validCount} samples';
     } else if (windowSessions.length == 1) {
       final only = windowSessions.first;
-      leftMeta =
+      fullLeftMeta =
           '${formatHrDuration(only.activeDuration)} · ${series.validCount} samples';
     } else {
-      leftMeta =
+      fullLeftMeta =
           '${windowSessions.length} workouts · ${series.validCount} samples';
     }
 
-    return SettingsGroupCard(
-      padding: const EdgeInsets.all(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.favorite,
-                      size: 17,
-                      color: _hrColor,
-                    ),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        activeSession != null
-                            ? 'Heart Rate · #${activeSession.sessionId}'
-                            : 'Heart Rate (bpm)',
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w600,
-                          color: WatchTheme.textPrimary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'Avg ${series.avgBpm.round()} bpm',
-                style: WatchTheme.monoValue(
-                  fontSize: 17.5,
-                  color: _hrColor,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Flexible(
-                child: Text(
-                  leftMeta,
-                  overflow: TextOverflow.ellipsis,
-                  style: WatchTheme.monoMicro(
-                    fontSize: 13,
-                    color: WatchTheme.textMuted,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'Min ${series.minBpm}  •  Max ${series.maxBpm} bpm',
-                style: WatchTheme.monoMicro(
-                  fontSize: 13,
-                  color: WatchTheme.textMuted,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          if (windowSessions.length > 1)
-            _buildSessionSelector(windowSessions, activeSession?.key, now)
-          else
-            _buildSingleSessionPill(windowSessions.first, now),
-          if (series.hasRangeBand) ...[
-            const SizedBox(height: 8),
-            _buildLegendRow(),
-          ],
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 185,
-            child: LineChart(
-              duration: Duration.zero,
-              LineChartData(
-                clipData: const FlClipData.horizontal(),
-                minX: minX,
-                maxX: maxX,
-                minY: minY,
-                maxY: maxY,
-                lineTouchData: LineTouchData(
-                  getTouchLineEnd: (barData, spotIndex) {
-                    final spot = barData.spots[spotIndex];
-                    return spot.isNull() ? minY : spot.y;
-                  },
-                  getTouchLineStart: (barData, spotIndex) {
-                    final spot = barData.spots[spotIndex];
-                    return spot.isNull()
-                        ? minY
-                        : spot.y + (26.0 / 159.0) * yRange;
-                  },
-                  getTouchedSpotIndicator: (barData, spotIndexes) => spotIndexes
-                      .map(
-                        (_) => TouchedSpotIndicatorData(
-                          const FlLine(
-                            color: _hrColor,
-                            strokeWidth: 2,
-                          ),
-                          FlDotData(
-                            show: true,
-                            getDotPainter: (spot, percent, bar, idx) =>
-                                FlDotCirclePainter(
-                              radius: 5,
-                              color: _hrColor,
-                              strokeWidth: 1.5,
-                              strokeColor: Colors.white,
-                            ),
-                          ),
-                        ),
-                      )
-                      .toList(),
-                  touchTooltipData: LineTouchTooltipData(
-                    getTooltipColor: (_) => Colors.white,
-                    tooltipBorder: const BorderSide(
-                      color: WatchTheme.border,
-                      width: 1,
-                    ),
-                    tooltipRoundedRadius: 8,
-                    tooltipPadding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    tooltipMargin: 24,
-                    fitInsideHorizontally: true,
-                    fitInsideVertically: false,
-                    getTooltipItems: (touchedSpots) => touchedSpots.map((s) {
-                      final sample = (s.spotIndex >= 0 &&
-                              s.spotIndex < series.spotSamples.length)
-                          ? series.spotSamples[s.spotIndex]
-                          : null;
-                      final dt = sample?.dateTime ??
-                          DateTime.fromMillisecondsSinceEpoch(s.x.round());
-                      final timeStr = DateFormat('HH:mm:ss').format(dt);
-                      final avgInt = sample?.avgBpm ?? s.y.round();
-                      final loInt = sample != null && sample.minBpm > 0
-                          ? math.min(sample.minBpm, sample.avgBpm)
-                          : avgInt;
-                      final hiInt = sample != null && sample.maxBpm > 0
-                          ? math.max(sample.maxBpm, sample.avgBpm)
-                          : avgInt;
-                      final hasSpread = hiInt > loInt;
-                      final sessionSuffix =
-                          multiSessionView && sample != null
-                              ? ' · #${sample.sessionId}'
-                              : '';
+    const double leftReservedSize = 42.0;
+    const double chartHeight = 185.0;
+    const double plotHeight = chartHeight - 26.0;
 
-                      return LineTooltipItem(
-                        '$avgInt bpm\n',
-                        const TextStyle(
-                          color: _hrColor,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13.5,
-                        ),
-                        children: [
-                          if (hasSpread)
-                            TextSpan(
-                              text: '$loInt–$hiInt bpm\n',
-                              style: const TextStyle(
-                                color: WatchTheme.textPrimary,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 11.5,
-                              ),
-                            ),
-                          TextSpan(
-                            text: '$timeStr$sessionSuffix',
-                            style: const TextStyle(
-                              color: WatchTheme.textMuted,
-                              fontWeight: FontWeight.w500,
-                              fontSize: 11.5,
-                            ),
-                          ),
-                        ],
-                      );
-                    }).toList(),
-                  ),
-                ),
-                gridData: FlGridData(
-                  show: true,
-                  drawHorizontalLine: true,
-                  drawVerticalLine: true,
-                  horizontalInterval: yInterval,
-                  verticalInterval: xInterval,
-                  getDrawingHorizontalLine: (_) => const FlLine(
-                    color: WatchTheme.gridLine,
-                    strokeWidth: 1,
-                  ),
-                  getDrawingVerticalLine: (_) => const FlLine(
-                    color: WatchTheme.gridLine,
-                    strokeWidth: 1,
-                  ),
-                ),
-                titlesData: FlTitlesData(
-                  topTitles: const AxisTitles(
-                    sideTitles: SideTitles(showTitles: false),
-                  ),
-                  rightTitles: const AxisTitles(
-                    sideTitles: SideTitles(showTitles: false),
-                  ),
-                  leftTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 42,
-                      interval: yInterval,
-                      minIncluded: false,
-                      maxIncluded: false,
-                      getTitlesWidget: (val, meta) {
-                        return Text(
-                          val.toStringAsFixed(0),
-                          style: WatchTheme.monoMicro(fontSize: 11.5),
-                        );
-                      },
+    ({
+      int count,
+      double avgBpm,
+      int minBpm,
+      int maxBpm,
+      double boundMinY,
+      double boundMaxY,
+    }) computeVisibleStats(TimeChartViewport viewport) {
+      if (!viewport.isZoomed) {
+        return (
+          count: series.validCount,
+          avgBpm: series.avgBpm,
+          minBpm: series.minBpm,
+          maxBpm: series.maxBpm,
+          boundMinY: series.minBpm.toDouble(),
+          boundMaxY: series.maxBpm.toDouble(),
+        );
+      }
+
+      const eps = 1e-3;
+      int weightedSum = 0;
+      int totalWeight = 0;
+      int visMin = 999;
+      int visMax = 0;
+      int count = 0;
+
+      for (final s in series.spotSamples) {
+        if (s == null) continue;
+        final x = s.dateTime.millisecondsSinceEpoch.toDouble();
+        if (x < viewport.viewMinX - eps || x > viewport.viewMaxX + eps) {
+          continue;
+        }
+        count++;
+        final w = s.samples > 0 ? s.samples : 1;
+        weightedSum += s.avgBpm * w;
+        totalWeight += w;
+        final lo = s.minBpm > 0 ? math.min(s.minBpm, s.avgBpm) : s.avgBpm;
+        final hi = s.maxBpm > 0 ? math.max(s.maxBpm, s.avgBpm) : s.avgBpm;
+        if (lo < visMin) visMin = lo;
+        if (hi > visMax) visMax = hi;
+      }
+
+      final minLineBounds = computeVisibleYBounds(
+        series.minSpots,
+        viewMinX: viewport.viewMinX,
+        viewMaxX: viewport.viewMaxX,
+      );
+      final maxLineBounds = computeVisibleYBounds(
+        series.maxSpots,
+        viewMinX: viewport.viewMinX,
+        viewMaxX: viewport.viewMaxX,
+      );
+
+      double boundMinY = series.minBpm.toDouble();
+      double boundMaxY = series.maxBpm.toDouble();
+      if (minLineBounds != null && maxLineBounds != null) {
+        boundMinY = math.min(minLineBounds.minY, maxLineBounds.minY);
+        boundMaxY = math.max(minLineBounds.maxY, maxLineBounds.maxY);
+      } else if (count > 0) {
+        boundMinY = visMin.toDouble();
+        boundMaxY = visMax.toDouble();
+      }
+
+      return (
+        count: count,
+        avgBpm: totalWeight > 0 ? weightedSum / totalWeight : 0.0,
+        minBpm: count > 0 ? visMin : series.minBpm,
+        maxBpm: count > 0 ? visMax : series.maxBpm,
+        boundMinY: boundMinY,
+        boundMaxY: boundMaxY,
+      );
+    }
+
+    return InteractiveTimeSeriesViewport(
+      dataMinX: dataMinX,
+      dataMaxX: dataMaxX,
+      scrubSpots: series.avgSpots,
+      leftReservedSize: leftReservedSize,
+      chartHeight: chartHeight,
+      zoomEnabled: series.validCount >= 2 && lastMs > firstMs,
+      resetKey: (spanLabel, activeSession?.key),
+      accentColor: _hrColor,
+      chartDataBuilder: (context, viewport, activeSpotIndex) {
+        final spanMs = viewport.viewSpan;
+        final xInterval = pickCleanTimeIntervalMs(
+          spanMs,
+          allowSubMinute: true,
+          maxTicks: spanMs < 5 * 60 * 1000.0 ? 4.5 : 5.2,
+        );
+
+        final vis = computeVisibleStats(viewport);
+        final ySpan = math.max(10.0, vis.boundMaxY - vis.boundMinY);
+        final minY = math.max(0.0, vis.boundMinY - ySpan * 0.15);
+        final maxY = vis.boundMaxY + ySpan * 0.28;
+        final yRange = maxY - minY;
+        final yInterval = pickCleanYInterval(yRange, minStep: 5.0);
+
+        final minBar = LineChartBarData(
+          show: false,
+          spots: series.minSpots,
+          isCurved: false,
+          barWidth: 0,
+          dotData: const FlDotData(show: false),
+          belowBarData: BarAreaData(show: false),
+        );
+        final maxBar = LineChartBarData(
+          show: false,
+          spots: series.maxSpots,
+          isCurved: false,
+          barWidth: 0,
+          dotData: const FlDotData(show: false),
+          belowBarData: BarAreaData(show: false),
+        );
+        final avgBar = LineChartBarData(
+          spots: series.avgSpots,
+          showingIndicators:
+              activeSpotIndex != null ? [activeSpotIndex] : const [],
+          isCurved: false,
+          color: _hrColor,
+          barWidth: 2.2,
+          isStrokeCapRound: true,
+          dotData: FlDotData(
+            show: series.isolatedSpotXs.isNotEmpty,
+            checkToShowDot: (spot, _) => series.isolatedSpotXs.contains(spot.x),
+            getDotPainter: (spot, percent, bar, idx) => FlDotCirclePainter(
+              radius: 3.2,
+              color: _hrColor,
+              strokeWidth: 1,
+              strokeColor: Colors.white,
+            ),
+          ),
+          belowBarData: BarAreaData(show: false),
+        );
+
+        return LineChartData(
+          clipData: const FlClipData.horizontal(),
+          minX: viewport.viewMinX,
+          maxX: viewport.viewMaxX,
+          minY: minY,
+          maxY: maxY,
+          showingTooltipIndicators: activeSpotIndex != null
+              ? [
+                  ShowingTooltipIndicators([
+                    LineBarSpot(avgBar, 2, series.avgSpots[activeSpotIndex]),
+                  ]),
+                ]
+              : const [],
+          lineTouchData: LineTouchData(
+            enabled: true,
+            handleBuiltInTouches: false,
+            getTouchLineEnd: (barData, spotIndex) {
+              final spot = barData.spots[spotIndex];
+              return spot.isNull() ? minY : spot.y;
+            },
+            getTouchLineStart: (barData, spotIndex) {
+              final spot = barData.spots[spotIndex];
+              return spot.isNull()
+                  ? minY
+                  : spot.y + (26.0 / plotHeight) * yRange;
+            },
+            getTouchedSpotIndicator: (barData, spotIndexes) => spotIndexes
+                .map(
+                  (_) => TouchedSpotIndicatorData(
+                    const FlLine(
+                      color: _hrColor,
+                      strokeWidth: 2,
                     ),
-                  ),
-                  bottomTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 26,
-                      interval: xInterval,
-                      minIncluded: false,
-                      maxIncluded: false,
-                      getTitlesWidget: (val, meta) {
-                        final dt = DateTime.fromMillisecondsSinceEpoch(
-                          val.round(),
-                        );
-                        final fmt = (xInterval >= 86400000.0)
-                            ? DateFormat('MM/dd')
-                            : (xInterval < 60000.0)
-                                ? DateFormat('HH:mm:ss')
-                                : DateFormat('HH:mm');
-                        return SideTitleWidget(
-                          axisSide: meta.axisSide,
-                          space: 6,
-                          child: Text(
-                            fmt.format(dt),
-                            style: WatchTheme.monoMicro(fontSize: 11.5),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-                borderData: FlBorderData(
-                  show: true,
-                  border: Border.all(color: WatchTheme.border, width: 1),
-                ),
-                betweenBarsData: series.hasRangeBand
-                    ? [
-                        BetweenBarsData(
-                          fromIndex: 0,
-                          toIndex: 1,
-                          color: _hrColor.withValues(alpha: 0.16),
-                        ),
-                      ]
-                    : const [],
-                lineBarsData: [
-                  LineChartBarData(
-                    show: false,
-                    spots: series.minSpots,
-                    isCurved: false,
-                    barWidth: 0,
-                    dotData: const FlDotData(show: false),
-                    belowBarData: BarAreaData(show: false),
-                  ),
-                  LineChartBarData(
-                    show: false,
-                    spots: series.maxSpots,
-                    isCurved: false,
-                    barWidth: 0,
-                    dotData: const FlDotData(show: false),
-                    belowBarData: BarAreaData(show: false),
-                  ),
-                  LineChartBarData(
-                    spots: series.avgSpots,
-                    isCurved: false,
-                    color: _hrColor,
-                    barWidth: 2.2,
-                    isStrokeCapRound: true,
-                    dotData: FlDotData(
-                      show: series.isolatedSpotXs.isNotEmpty,
-                      checkToShowDot: (spot, _) =>
-                          series.isolatedSpotXs.contains(spot.x),
+                    FlDotData(
+                      show: true,
                       getDotPainter: (spot, percent, bar, idx) =>
                           FlDotCirclePainter(
-                        radius: 3.2,
+                        radius: 5,
                         color: _hrColor,
-                        strokeWidth: 1,
+                        strokeWidth: 1.5,
                         strokeColor: Colors.white,
                       ),
                     ),
-                    belowBarData: BarAreaData(show: false),
                   ),
-                ],
+                )
+                .toList(),
+            touchTooltipData: LineTouchTooltipData(
+              getTooltipColor: (_) => Colors.white,
+              tooltipBorder: const BorderSide(
+                color: WatchTheme.border,
+                width: 1,
+              ),
+              tooltipRoundedRadius: 8,
+              tooltipPadding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 6,
+              ),
+              tooltipMargin: 24,
+              fitInsideHorizontally: true,
+              fitInsideVertically: false,
+              getTooltipItems: (touchedSpots) => touchedSpots.map((s) {
+                final sample = (s.spotIndex >= 0 &&
+                        s.spotIndex < series.spotSamples.length)
+                    ? series.spotSamples[s.spotIndex]
+                    : null;
+                final dt = sample?.dateTime ??
+                    DateTime.fromMillisecondsSinceEpoch(s.x.round());
+                final dateTimeStr =
+                    formatChartTooltipDateTime(dt, includeSeconds: true);
+                final avgInt = sample?.avgBpm ?? s.y.round();
+                final loInt = sample != null && sample.minBpm > 0
+                    ? math.min(sample.minBpm, sample.avgBpm)
+                    : avgInt;
+                final hiInt = sample != null && sample.maxBpm > 0
+                    ? math.max(sample.maxBpm, sample.avgBpm)
+                    : avgInt;
+                final hasSpread = hiInt > loInt;
+                final sessionSuffix = multiSessionView && sample != null
+                    ? ' · #${sample.sessionId}'
+                    : '';
+
+                return LineTooltipItem(
+                  '$avgInt bpm\n',
+                  const TextStyle(
+                    color: _hrColor,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13.5,
+                    fontFeatures: WatchTheme.tabular,
+                  ),
+                  children: [
+                    if (hasSpread)
+                      TextSpan(
+                        text: '$loInt–$hiInt bpm\n',
+                        style: const TextStyle(
+                          color: WatchTheme.textPrimary,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 11.5,
+                          fontFeatures: WatchTheme.tabular,
+                        ),
+                      ),
+                    TextSpan(
+                      text: '$dateTimeStr$sessionSuffix',
+                      style: const TextStyle(
+                        color: WatchTheme.textMuted,
+                        fontWeight: FontWeight.w500,
+                        fontSize: 11.5,
+                        fontFeatures: WatchTheme.tabular,
+                      ),
+                    ),
+                  ],
+                );
+              }).toList(),
+            ),
+          ),
+          gridData: FlGridData(
+            show: true,
+            drawHorizontalLine: true,
+            drawVerticalLine: true,
+            horizontalInterval: yInterval,
+            verticalInterval: xInterval,
+            getDrawingHorizontalLine: (_) => const FlLine(
+              color: WatchTheme.gridLine,
+              strokeWidth: 1,
+            ),
+            getDrawingVerticalLine: (_) => const FlLine(
+              color: WatchTheme.gridLine,
+              strokeWidth: 1,
+            ),
+          ),
+          titlesData: FlTitlesData(
+            topTitles: const AxisTitles(
+              sideTitles: SideTitles(showTitles: false),
+            ),
+            rightTitles: const AxisTitles(
+              sideTitles: SideTitles(showTitles: false),
+            ),
+            leftTitles: AxisTitles(
+              sideTitles: SideTitles(
+                showTitles: true,
+                reservedSize: leftReservedSize,
+                interval: yInterval,
+                minIncluded: false,
+                maxIncluded: false,
+                getTitlesWidget: (val, meta) {
+                  return Text(
+                    val.toStringAsFixed(0),
+                    style: WatchTheme.monoMicro(fontSize: 11.5),
+                  );
+                },
+              ),
+            ),
+            bottomTitles: AxisTitles(
+              sideTitles: SideTitles(
+                showTitles: true,
+                reservedSize: 26,
+                interval: xInterval,
+                minIncluded: false,
+                maxIncluded: false,
+                getTitlesWidget: (val, meta) {
+                  final dt = DateTime.fromMillisecondsSinceEpoch(val.round());
+                  return SideTitleWidget(
+                    axisSide: meta.axisSide,
+                    space: 6,
+                    child: Text(
+                      formatChartXAxisTick(dt, xIntervalMs: xInterval),
+                      style: WatchTheme.monoMicro(fontSize: 11.5),
+                    ),
+                  );
+                },
               ),
             ),
           ),
-        ],
-      ),
+          borderData: FlBorderData(
+            show: true,
+            border: Border.all(color: WatchTheme.border, width: 1),
+          ),
+          betweenBarsData: series.hasRangeBand
+              ? [
+                  BetweenBarsData(
+                    fromIndex: 0,
+                    toIndex: 1,
+                    color: _hrColor.withValues(alpha: 0.16),
+                  ),
+                ]
+              : const [],
+          lineBarsData: [minBar, maxBar, avgBar],
+        );
+      },
+      layoutBuilder: (context, viewport, activeSpotIndex, resetZoom, chart) {
+        final vis = computeVisibleStats(viewport);
+        final avgLabel = (viewport.isZoomed && vis.count == 0)
+            ? 'Avg -- bpm'
+            : 'Avg ${vis.avgBpm.round()} bpm';
+        final leftMeta = viewport.isZoomed
+            ? '${vis.count} in view'
+            : fullLeftMeta;
+        final minMaxLabel = (viewport.isZoomed && vis.count == 0)
+            ? 'Min --  •  Max -- bpm'
+            : 'Min ${vis.minBpm}  •  Max ${vis.maxBpm} bpm';
+
+        return SettingsGroupCard(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.favorite,
+                          size: 17,
+                          color: _hrColor,
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            activeSession != null
+                                ? 'Heart Rate · #${activeSession.sessionId}'
+                                : 'Heart Rate (bpm)',
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w600,
+                              color: WatchTheme.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    avgLabel,
+                    style: WatchTheme.monoValue(
+                      fontSize: 17.5,
+                      color: _hrColor,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: Text(
+                      leftMeta,
+                      overflow: TextOverflow.ellipsis,
+                      style: WatchTheme.monoMicro(
+                        fontSize: 13,
+                        color: WatchTheme.textMuted,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    minMaxLabel,
+                    style: WatchTheme.monoMicro(
+                      fontSize: 13,
+                      color: WatchTheme.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              if (windowSessions.length > 1)
+                _buildSessionSelector(windowSessions, activeSession?.key, now)
+              else
+                _buildSingleSessionPill(windowSessions.first, now),
+              if (series.hasRangeBand) ...[
+                const SizedBox(height: 8),
+                _buildLegendRow(),
+              ],
+              const SizedBox(height: 12),
+              chart,
+            ],
+          ),
+        );
+      },
     );
   }
 

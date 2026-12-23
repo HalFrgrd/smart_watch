@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +7,7 @@ import '../models/hasio_models.dart';
 import '../services/hasio_ble_service.dart';
 import '../services/hasio_weather_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/clock_error_chart.dart';
 import 'connection_settings_screen.dart';
 import 'notification_history_screen.dart';
 import 'notification_settings_screen.dart';
@@ -260,24 +260,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     (minutes: 0, label: 'Never'),
   ];
 
-  String _formatClockOffsetVal(double errSec, {double? uncertaintyMs}) {
-    final absMs = errSec.abs() * 1000.0;
-    final sign = errSec > 0.00005 ? '+' : (errSec < -0.00005 ? '-' : '');
-    if (absMs < 1000.0) {
-      final uncSuffix = uncertaintyMs != null
-          ? ' ±${uncertaintyMs.toStringAsFixed(1)}'
-          : '';
-      return '$sign${absMs.toStringAsFixed(1)}$uncSuffix ms';
-    }
-    final uncSecSuffix = uncertaintyMs != null
-        ? ' ±${uncertaintyMs.toStringAsFixed(1)} ms'
-        : '';
-    if (errSec.abs() < 10.0) {
-      return '$sign${errSec.abs().toStringAsFixed(2)} s$uncSecSuffix';
-    }
-    return '$sign${errSec.abs().toStringAsFixed(1)} s$uncSecSuffix';
-  }
-
   Widget _buildClockCtsSyncCard(
     BuildContext context,
     HasioLiveTelemetry? live,
@@ -296,7 +278,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     String errStr = '--';
     Color errColor = WatchTheme.textPrimary;
     if (displayErrSec != null) {
-      errStr = _formatClockOffsetVal(displayErrSec, uncertaintyMs: uncMs);
+      errStr = formatClockOffsetVal(displayErrSec, uncertaintyMs: uncMs);
       if (displayErrSec.abs() > 0.5) {
         errColor = WatchTheme.alertRed;
       } else if (displayErrSec.abs() <= 0.015) {
@@ -414,7 +396,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           if (ble.clockErrorHistory.length >= 2)
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
-              child: _buildInlineClockErrorChart(context),
+              child: ClockErrorChart(points: ble.clockErrorHistory),
             )
           else
             Padding(
@@ -1184,274 +1166,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ],
       ),
     );
-  }
-
-  double _pickClockErrTimeIntervalMs(double spanMs) {
-    final spanSec = spanMs / 1000.0;
-    const stepsSec = <int>[
-      10,
-      15,
-      30,
-      60,
-      120,
-      300,
-      600,
-      900,
-      1800,
-      3600,
-      7200,
-      14400,
-      21600,
-      43200,
-    ];
-    for (final s in stepsSec) {
-      if ((spanSec / s) <= 4.5) {
-        return s * 1000.0;
-      }
-    }
-    return 43200 * 1000.0;
-  }
-
-  /// Signed logarithmic transform (piecewise linear inside ±1 ms, exact log10 decades outside):
-  ///   0 -> 0 ms, ±1 -> ±1 ms, ±2 -> ±10 ms, ±3 -> ±100 ms, ±4 -> ±1 s, ±5 -> ±10 s
-  double _clockErrSecToLogY(double errSec) {
-    final ms = errSec * 1000.0;
-    if (ms.abs() <= 1.0) {
-      return ms;
-    }
-    final log10Val = math.log(ms.abs()) / math.ln10;
-    return ms.sign * (1.0 + log10Val);
-  }
-
-  String _formatLogYTick(double logY) {
-    final k = logY.round();
-    if ((logY - k).abs() > 0.08) return '';
-    if (k == 0) return '0';
-    final sign = k > 0 ? '+' : '-';
-    return switch (k.abs()) {
-      1 => '${sign}1ms',
-      2 => '${sign}10ms',
-      3 => '${sign}100ms',
-      4 => '${sign}1s',
-      5 => '${sign}10s',
-      6 => '${sign}100s',
-      _ => '$sign${math.pow(10, k.abs() - 1)}ms',
-    };
-  }
-
-  Widget _buildInlineClockErrorChart(BuildContext context) {
-    final pts = ble.clockErrorHistory;
-    final firstMs = pts.first.timestamp.millisecondsSinceEpoch.toDouble();
-    final lastMs = pts.last.timestamp.millisecondsSinceEpoch.toDouble();
-    final minX = firstMs;
-    final maxX = (lastMs > firstMs) ? lastMs : (firstMs + 60000.0);
-    final spanMs = maxX - minX;
-    final xInterval = _pickClockErrTimeIntervalMs(spanMs);
-
-    double maxAbsLogY = 2.0; // Always show at least ±10 ms decade on log scale
-    for (final p in pts) {
-      final ly = _clockErrSecToLogY(p.errorSec).abs();
-      if (ly > maxAbsLogY) maxAbsLogY = ly;
-    }
-
-    final topDecade = (maxAbsLogY.ceil()).clamp(2, 6).toDouble();
-    final minY = -topDecade - 0.25;
-    final maxY = topDecade + 0.25;
-    const double yInterval = 1.0;
-    final showSecondsOnX = spanMs < 5 * 60 * 1000.0;
-    final syncPts = pts.where((p) => p.committed == true).toList();
-
-    return SizedBox(
-      height: 164,
-      child: Padding(
-        padding: const EdgeInsets.only(right: 12, top: 4, bottom: 4),
-        child: LineChart(
-              duration: Duration.zero,
-              LineChartData(
-                clipData: const FlClipData.horizontal(),
-                minX: minX,
-                maxX: maxX,
-                minY: minY,
-                maxY: maxY,
-                extraLinesData: ExtraLinesData(
-                  horizontalLines: [
-                    HorizontalLine(
-                      y: 0,
-                      color: WatchTheme.textDim.withValues(alpha: 0.45),
-                      strokeWidth: 1,
-                      dashArray: [4, 4],
-                    ),
-                  ],
-                  verticalLines: [
-                    for (final sp in syncPts)
-                      VerticalLine(
-                        x: sp.timestamp.millisecondsSinceEpoch.toDouble(),
-                        color: WatchTheme.accentAmber.withValues(alpha: 0.8),
-                        strokeWidth: 1.4,
-                        dashArray: [3, 3],
-                      ),
-                  ],
-                ),
-                lineTouchData: LineTouchData(
-                  getTouchLineEnd: (barData, spotIndex) =>
-                      barData.spots[spotIndex].y,
-                  getTouchLineStart: (barData, spotIndex) =>
-                      barData.spots[spotIndex].y + (26.0 / 126.0) * (maxY - minY),
-                  getTouchedSpotIndicator: (barData, spotIndexes) => spotIndexes
-                      .map(
-                        (index) => TouchedSpotIndicatorData(
-                          const FlLine(
-                            color: WatchTheme.plotBlue,
-                            strokeWidth: 2,
-                          ),
-                          FlDotData(
-                            show: true,
-                            getDotPainter: (spot, percent, bar, idx) =>
-                                FlDotCirclePainter(
-                              radius: 5,
-                              color: WatchTheme.plotBlue,
-                              strokeWidth: 1.5,
-                              strokeColor: Colors.white,
-                            ),
-                          ),
-                        ),
-                      )
-                      .toList(),
-                  touchTooltipData: LineTouchTooltipData(
-                    getTooltipColor: (_) => Colors.white,
-                    tooltipBorder: const BorderSide(
-                      color: WatchTheme.border,
-                      width: 1,
-                    ),
-                    tooltipRoundedRadius: 8,
-                    tooltipPadding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    tooltipMargin: 24,
-                    fitInsideHorizontally: true,
-                    fitInsideVertically: false,
-                    getTooltipItems: (touchedSpots) => touchedSpots.map((s) {
-                      final idx = s.spotIndex.clamp(0, pts.length - 1);
-                      final pt = pts[idx];
-                      final dt = DateTime.fromMillisecondsSinceEpoch(
-                        s.x.round(),
-                      );
-                      final timeStr = DateFormat('HH:mm:ss').format(dt);
-                      final rttSuffix = pt.rttMs != null
-                          ? ' · RTT ${pt.rttMs!.toStringAsFixed(1)}ms'
-                          : '';
-                      final syncSuffix = pt.committed == true ? ' · SYNC' : '';
-                      return LineTooltipItem(
-                        '${_formatClockOffsetVal(pt.errorSec, uncertaintyMs: pt.uncertaintyMs)}\n',
-                        const TextStyle(
-                          color: WatchTheme.plotBlue,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13.5,
-                        ),
-                        children: [
-                          TextSpan(
-                            text: '$timeStr$rttSuffix$syncSuffix',
-                            style: const TextStyle(
-                              color: WatchTheme.textMuted,
-                              fontWeight: FontWeight.w500,
-                              fontSize: 11.5,
-                            ),
-                          ),
-                        ],
-                      );
-                    }).toList(),
-                  ),
-                ),
-                gridData: FlGridData(
-                  show: true,
-                  drawHorizontalLine: true,
-                  drawVerticalLine: true,
-                  horizontalInterval: yInterval,
-                  verticalInterval: xInterval,
-                  getDrawingHorizontalLine: (_) => const FlLine(
-                    color: WatchTheme.gridLine,
-                    strokeWidth: 1,
-                  ),
-                  getDrawingVerticalLine: (_) => const FlLine(
-                    color: WatchTheme.gridLine,
-                    strokeWidth: 1,
-                  ),
-                ),
-                titlesData: FlTitlesData(
-                  topTitles: const AxisTitles(
-                    sideTitles: SideTitles(showTitles: false),
-                  ),
-                  rightTitles: const AxisTitles(
-                    sideTitles: SideTitles(showTitles: false),
-                  ),
-                  leftTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 52,
-                      interval: yInterval,
-                      minIncluded: false,
-                      maxIncluded: false,
-                      getTitlesWidget: (val, meta) {
-                        final label = _formatLogYTick(val);
-                        if (label.isEmpty) return const SizedBox.shrink();
-                        return Text(
-                          label,
-                          style: WatchTheme.monoMicro(fontSize: 11.5),
-                        );
-                      },
-                    ),
-                  ),
-                  bottomTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 26,
-                      interval: xInterval,
-                      minIncluded: false,
-                      maxIncluded: false,
-                      getTitlesWidget: (val, meta) {
-                        final dt = DateTime.fromMillisecondsSinceEpoch(
-                          val.round(),
-                        );
-                        final fmt = showSecondsOnX
-                            ? DateFormat('HH:mm:ss')
-                            : DateFormat('HH:mm');
-                        return SideTitleWidget(
-                          axisSide: meta.axisSide,
-                          space: 6,
-                          child: Text(
-                            fmt.format(dt),
-                            style: WatchTheme.monoMicro(fontSize: 11.5),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-                borderData: FlBorderData(
-                  show: true,
-                  border: Border.all(color: WatchTheme.border, width: 1),
-                ),
-                lineBarsData: [
-                  LineChartBarData(
-                    spots: [
-                      for (final p in pts)
-                        FlSpot(
-                          p.timestamp.millisecondsSinceEpoch.toDouble(),
-                          _clockErrSecToLogY(p.errorSec),
-                        ),
-                    ],
-                    isCurved: false,
-                    color: WatchTheme.plotBlue,
-                    barWidth: 2.2,
-                    dotData: FlDotData(show: pts.length <= 24),
-                    belowBarData: BarAreaData(show: false),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
   }
 
   Widget _buildInlineRssiChart(BuildContext context) {

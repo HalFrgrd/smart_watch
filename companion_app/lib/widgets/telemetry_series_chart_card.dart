@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import '../theme/app_theme.dart';
+import 'interactive_time_series_chart.dart';
 
 /// Picks a human-friendly X-axis time grid interval (in ms) for [spanMs].
 double pickCleanTimeIntervalMs(
@@ -27,6 +27,11 @@ double pickCleanTimeIntervalMs(
     21600,
     43200,
     86400,
+    172800,
+    259200,
+    604800,
+    1209600,
+    2592000,
   ];
   final minStepSec = allowSubMinute ? 5 : 60;
   final spanSec = spanMs / 1000.0;
@@ -36,7 +41,7 @@ double pickCleanTimeIntervalMs(
       return step * 1000.0;
     }
   }
-  return 86400 * 1000.0;
+  return stepsSec.last * 1000.0;
 }
 
 /// Picks a human-friendly Y-axis grid interval for [yRange].
@@ -82,6 +87,7 @@ class TelemetrySeriesChartCard<T> extends StatelessWidget {
   final int decimals;
   final int? sampleCount;
   final bool clampMinZero;
+  final Object? resetKey;
 
   const TelemetrySeriesChartCard({
     super.key,
@@ -93,7 +99,12 @@ class TelemetrySeriesChartCard<T> extends StatelessWidget {
     required this.decimals,
     this.sampleCount,
     this.clampMinZero = false,
+    this.resetKey,
   });
+
+  static const double _leftReservedSize = 50.0;
+  static const double _chartHeight = 165.0;
+  static const double _plotHeight = _chartHeight - 26.0;
 
   @override
   Widget build(BuildContext context) {
@@ -101,254 +112,311 @@ class TelemetrySeriesChartCard<T> extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    double rawMin = double.infinity;
-    double rawMax = double.negativeInfinity;
+    double fullRawMin = double.infinity;
+    double fullRawMax = double.negativeInfinity;
     final spots = <FlSpot>[];
 
     for (int i = 0; i < items.length; i++) {
       final dt = timeSelector(items[i]);
       final v = valueSelector(items[i]);
-      if (v < rawMin) rawMin = v;
-      if (v > rawMax) rawMax = v;
+      if (v < fullRawMin) fullRawMin = v;
+      if (v > fullRawMax) fullRawMax = v;
       spots.add(FlSpot(dt.millisecondsSinceEpoch.toDouble(), v));
     }
 
     final firstMs = spots.first.x;
     final lastMs = spots.last.x;
-    final minX = firstMs;
-    final maxX = (lastMs > firstMs) ? lastMs : (firstMs + 60000.0);
-    final xInterval = pickCleanTimeIntervalMs(maxX - minX);
-
-    double minY = rawMin;
-    double maxY = rawMax;
-    final ySpan = (maxY - minY) < 1.0 ? 2.0 : (maxY - minY);
-    minY -= ySpan * 0.12;
-    maxY += ySpan * 0.28;
-    if (clampMinZero) {
-      minY = math.max(0.0, minY);
-      if (decimals == 0 && (maxY - minY) < 4.0) {
-        maxY = minY + 4.0;
-      }
-    }
-
-    final yRange = maxY - minY;
-    final yInterval = pickCleanYInterval(
-      yRange,
-      minStep: decimals == 0 ? 1.0 : 0.1,
-    );
+    final dataMinX = firstMs;
+    final dataMaxX = (lastMs > firstMs) ? lastMs : (firstMs + 60000.0);
     final latestVal = spots.last.y;
     final displaySampleCount = sampleCount ?? spots.length;
+
     String fmtVal(double v) => unit.isEmpty
         ? v.toStringAsFixed(decimals)
         : '${v.toStringAsFixed(decimals)} $unit';
 
-    return SettingsGroupCard(
-      padding: const EdgeInsets.all(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w600,
-                    color: WatchTheme.textPrimary,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                fmtVal(latestVal),
-                style: WatchTheme.monoValue(
-                  fontSize: 17.5,
-                  color: WatchTheme.plotBlue,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                '$displaySampleCount samples',
-                style: WatchTheme.monoMicro(
-                  fontSize: 13,
-                  color: WatchTheme.textMuted,
-                ),
-              ),
-              Text(
-                'Min ${fmtVal(rawMin)}  •  Max ${fmtVal(rawMax)}',
-                style: WatchTheme.monoMicro(
-                  fontSize: 13,
-                  color: WatchTheme.textMuted,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          SizedBox(
-            height: 165,
-            child: LineChart(
-              duration: Duration.zero,
-              LineChartData(
-                clipData: const FlClipData.horizontal(),
-                minX: minX,
-                maxX: maxX,
-                minY: minY,
-                maxY: maxY,
-                lineTouchData: LineTouchData(
-                  getTouchLineEnd: (barData, spotIndex) =>
-                      barData.spots[spotIndex].y,
-                  getTouchLineStart: (barData, spotIndex) =>
-                      barData.spots[spotIndex].y + (26.0 / 139.0) * yRange,
-                  getTouchedSpotIndicator: (barData, spotIndexes) => spotIndexes
-                      .map(
-                        (index) => TouchedSpotIndicatorData(
-                          const FlLine(
-                            color: WatchTheme.plotBlue,
-                            strokeWidth: 2,
-                          ),
-                          FlDotData(
-                            show: true,
-                            getDotPainter: (spot, percent, bar, idx) =>
-                                FlDotCirclePainter(
-                              radius: 5,
-                              color: WatchTheme.plotBlue,
-                              strokeWidth: 1.5,
-                              strokeColor: Colors.white,
-                            ),
-                          ),
-                        ),
-                      )
-                      .toList(),
-                  touchTooltipData: LineTouchTooltipData(
-                    getTooltipColor: (_) => Colors.white,
-                    tooltipBorder: const BorderSide(
-                      color: WatchTheme.border,
-                      width: 1,
+    ({double minY, double maxY, double yInterval}) computeYAxis(
+      double rawMin,
+      double rawMax,
+    ) {
+      double minY = rawMin;
+      double maxY = rawMax;
+      final ySpan = (maxY - minY) < 1.0 ? 2.0 : (maxY - minY);
+      minY -= ySpan * 0.12;
+      maxY += ySpan * 0.28;
+      if (clampMinZero) {
+        minY = math.max(0.0, minY);
+        if (decimals == 0 && (maxY - minY) < 4.0) {
+          maxY = minY + 4.0;
+        }
+      }
+      final yRange = maxY - minY;
+      final yInterval = pickCleanYInterval(
+        yRange,
+        minStep: decimals == 0 ? 1.0 : 0.1,
+      );
+      return (minY: minY, maxY: maxY, yInterval: yInterval);
+    }
+
+    return InteractiveTimeSeriesViewport(
+      dataMinX: dataMinX,
+      dataMaxX: dataMaxX,
+      scrubSpots: spots,
+      leftReservedSize: _leftReservedSize,
+      chartHeight: _chartHeight,
+      zoomEnabled: spots.length >= 2 && lastMs > firstMs,
+      resetKey: resetKey,
+      accentColor: WatchTheme.plotBlue,
+      chartDataBuilder: (context, viewport, activeSpotIndex) {
+        final spanMs = viewport.viewSpan;
+        final xInterval = pickCleanTimeIntervalMs(
+          spanMs,
+          allowSubMinute: true,
+          maxTicks: spanMs < 5 * 60 * 1000.0 ? 4.5 : 5.2,
+        );
+
+        final visBounds = viewport.isZoomed
+            ? computeVisibleYBounds(
+                spots,
+                viewMinX: viewport.viewMinX,
+                viewMaxX: viewport.viewMaxX,
+              )
+            : null;
+        final yAxis = computeYAxis(
+          visBounds?.minY ?? fullRawMin,
+          visBounds?.maxY ?? fullRawMax,
+        );
+        final yRange = yAxis.maxY - yAxis.minY;
+
+        final primaryBar = LineChartBarData(
+          spots: spots,
+          showingIndicators:
+              activeSpotIndex != null ? [activeSpotIndex] : const [],
+          isCurved: false,
+          color: WatchTheme.plotBlue,
+          barWidth: 2.2,
+          dotData: const FlDotData(show: false),
+          belowBarData: BarAreaData(show: false),
+        );
+
+        return LineChartData(
+          clipData: const FlClipData.horizontal(),
+          minX: viewport.viewMinX,
+          maxX: viewport.viewMaxX,
+          minY: yAxis.minY,
+          maxY: yAxis.maxY,
+          showingTooltipIndicators: activeSpotIndex != null
+              ? [
+                  ShowingTooltipIndicators([
+                    LineBarSpot(primaryBar, 0, spots[activeSpotIndex]),
+                  ]),
+                ]
+              : const [],
+          lineTouchData: LineTouchData(
+            enabled: true,
+            handleBuiltInTouches: false,
+            getTouchLineEnd: (barData, spotIndex) => barData.spots[spotIndex].y,
+            getTouchLineStart: (barData, spotIndex) =>
+                barData.spots[spotIndex].y + (26.0 / _plotHeight) * yRange,
+            getTouchedSpotIndicator: (barData, spotIndexes) => spotIndexes
+                .map(
+                  (_) => TouchedSpotIndicatorData(
+                    const FlLine(
+                      color: WatchTheme.plotBlue,
+                      strokeWidth: 2,
                     ),
-                    tooltipRoundedRadius: 8,
-                    tooltipPadding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    tooltipMargin: 24,
-                    fitInsideHorizontally: true,
-                    fitInsideVertically: false,
-                    getTooltipItems: (touchedSpots) => touchedSpots.map((s) {
-                      final dt = DateTime.fromMillisecondsSinceEpoch(
-                        s.x.round(),
-                      );
-                      final timeStr = DateFormat('HH:mm').format(dt);
-                      return LineTooltipItem(
-                        '${fmtVal(s.y)}\n',
-                        const TextStyle(
-                          color: WatchTheme.plotBlue,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13.5,
-                        ),
-                        children: [
-                          TextSpan(
-                            text: timeStr,
-                            style: const TextStyle(
-                              color: WatchTheme.textMuted,
-                              fontWeight: FontWeight.w500,
-                              fontSize: 11.5,
-                            ),
-                          ),
-                        ],
-                      );
-                    }).toList(),
-                  ),
-                ),
-                gridData: FlGridData(
-                  show: true,
-                  drawHorizontalLine: true,
-                  drawVerticalLine: true,
-                  horizontalInterval: yInterval,
-                  verticalInterval: xInterval,
-                  getDrawingHorizontalLine: (_) => const FlLine(
-                    color: WatchTheme.gridLine,
-                    strokeWidth: 1,
-                  ),
-                  getDrawingVerticalLine: (_) => const FlLine(
-                    color: WatchTheme.gridLine,
-                    strokeWidth: 1,
-                  ),
-                ),
-                titlesData: FlTitlesData(
-                  topTitles: const AxisTitles(
-                    sideTitles: SideTitles(showTitles: false),
-                  ),
-                  rightTitles: const AxisTitles(
-                    sideTitles: SideTitles(showTitles: false),
-                  ),
-                  leftTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 50,
-                      interval: yInterval,
-                      minIncluded: false,
-                      maxIncluded: false,
-                      getTitlesWidget: (val, meta) {
-                        return Text(
-                          val.toStringAsFixed(decimals),
-                          style: WatchTheme.monoMicro(fontSize: 11.5),
-                        );
-                      },
+                    FlDotData(
+                      show: true,
+                      getDotPainter: (spot, percent, bar, idx) =>
+                          FlDotCirclePainter(
+                        radius: 5,
+                        color: WatchTheme.plotBlue,
+                        strokeWidth: 1.5,
+                        strokeColor: Colors.white,
+                      ),
                     ),
                   ),
-                  bottomTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 26,
-                      interval: xInterval,
-                      minIncluded: false,
-                      maxIncluded: false,
-                      getTitlesWidget: (val, meta) {
-                        final dt = DateTime.fromMillisecondsSinceEpoch(
-                          val.round(),
-                        );
-                        final fmt = (xInterval >= 86400000.0)
-                            ? DateFormat('MM/dd')
-                            : DateFormat('HH:mm');
-                        return SideTitleWidget(
-                          axisSide: meta.axisSide,
-                          space: 6,
-                          child: Text(
-                            fmt.format(dt),
-                            style: WatchTheme.monoMicro(fontSize: 11.5),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-                borderData: FlBorderData(
-                  show: true,
-                  border: Border.all(color: WatchTheme.border, width: 1),
-                ),
-                lineBarsData: [
-                  LineChartBarData(
-                    spots: spots,
-                    isCurved: false,
+                )
+                .toList(),
+            touchTooltipData: LineTouchTooltipData(
+              getTooltipColor: (_) => Colors.white,
+              tooltipBorder: const BorderSide(
+                color: WatchTheme.border,
+                width: 1,
+              ),
+              tooltipRoundedRadius: 8,
+              tooltipPadding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 6,
+              ),
+              tooltipMargin: 24,
+              fitInsideHorizontally: true,
+              fitInsideVertically: false,
+              getTooltipItems: (touchedSpots) => touchedSpots.map((s) {
+                final dt = DateTime.fromMillisecondsSinceEpoch(s.x.round());
+                final dateTimeStr =
+                    formatChartTooltipDateTime(dt, includeSeconds: true);
+                return LineTooltipItem(
+                  '${fmtVal(s.y)}\n',
+                  const TextStyle(
                     color: WatchTheme.plotBlue,
-                    barWidth: 2.2,
-                    dotData: const FlDotData(show: false),
-                    belowBarData: BarAreaData(show: false),
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13.5,
+                    fontFeatures: WatchTheme.tabular,
                   ),
-                ],
+                  children: [
+                    TextSpan(
+                      text: dateTimeStr,
+                      style: const TextStyle(
+                        color: WatchTheme.textMuted,
+                        fontWeight: FontWeight.w500,
+                        fontSize: 11.5,
+                        fontFeatures: WatchTheme.tabular,
+                      ),
+                    ),
+                  ],
+                );
+              }).toList(),
+            ),
+          ),
+          gridData: FlGridData(
+            show: true,
+            drawHorizontalLine: true,
+            drawVerticalLine: true,
+            horizontalInterval: yAxis.yInterval,
+            verticalInterval: xInterval,
+            getDrawingHorizontalLine: (_) => const FlLine(
+              color: WatchTheme.gridLine,
+              strokeWidth: 1,
+            ),
+            getDrawingVerticalLine: (_) => const FlLine(
+              color: WatchTheme.gridLine,
+              strokeWidth: 1,
+            ),
+          ),
+          titlesData: FlTitlesData(
+            topTitles: const AxisTitles(
+              sideTitles: SideTitles(showTitles: false),
+            ),
+            rightTitles: const AxisTitles(
+              sideTitles: SideTitles(showTitles: false),
+            ),
+            leftTitles: AxisTitles(
+              sideTitles: SideTitles(
+                showTitles: true,
+                reservedSize: _leftReservedSize,
+                interval: yAxis.yInterval,
+                minIncluded: false,
+                maxIncluded: false,
+                getTitlesWidget: (val, meta) {
+                  return Text(
+                    val.toStringAsFixed(decimals),
+                    style: WatchTheme.monoMicro(fontSize: 11.5),
+                  );
+                },
+              ),
+            ),
+            bottomTitles: AxisTitles(
+              sideTitles: SideTitles(
+                showTitles: true,
+                reservedSize: 26,
+                interval: xInterval,
+                minIncluded: false,
+                maxIncluded: false,
+                getTitlesWidget: (val, meta) {
+                  final dt = DateTime.fromMillisecondsSinceEpoch(val.round());
+                  return SideTitleWidget(
+                    axisSide: meta.axisSide,
+                    space: 6,
+                    child: Text(
+                      formatChartXAxisTick(dt, xIntervalMs: xInterval),
+                      style: WatchTheme.monoMicro(fontSize: 11.5),
+                    ),
+                  );
+                },
               ),
             ),
           ),
-        ],
-      ),
+          borderData: FlBorderData(
+            show: true,
+            border: Border.all(color: WatchTheme.border, width: 1),
+          ),
+          lineBarsData: [primaryBar],
+        );
+      },
+      layoutBuilder: (context, viewport, activeSpotIndex, resetZoom, chart) {
+        final visBounds = viewport.isZoomed
+            ? computeVisibleYBounds(
+                spots,
+                viewMinX: viewport.viewMinX,
+                viewMaxX: viewport.viewMaxX,
+              )
+            : null;
+        final metaCount = viewport.isZoomed
+            ? '${visBounds?.visibleCount ?? 0} in view'
+            : '$displaySampleCount samples';
+        final metaMinMax = (viewport.isZoomed &&
+                visBounds != null &&
+                visBounds.sampleMinY != null &&
+                visBounds.sampleMaxY != null)
+            ? 'Min ${fmtVal(visBounds.sampleMinY!)}  •  Max ${fmtVal(visBounds.sampleMaxY!)}'
+            : 'Min ${fmtVal(fullRawMin)}  •  Max ${fmtVal(fullRawMax)}';
+
+        return SettingsGroupCard(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w600,
+                        color: WatchTheme.textPrimary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    fmtVal(latestVal),
+                    style: WatchTheme.monoValue(
+                      fontSize: 17.5,
+                      color: WatchTheme.plotBlue,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    metaCount,
+                    style: WatchTheme.monoMicro(
+                      fontSize: 13,
+                      color: WatchTheme.textMuted,
+                    ),
+                  ),
+                  Text(
+                    metaMinMax,
+                    style: WatchTheme.monoMicro(
+                      fontSize: 13,
+                      color: WatchTheme.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              chart,
+            ],
+          ),
+        );
+      },
     );
   }
 }

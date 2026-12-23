@@ -114,6 +114,7 @@ How do I drive it:
 
 # Front, beneath acrylic display
 Light sensor, gesture sensor.
+RBG led?
 Capacitive sensing? I can use Qvar from the main board's LIS2DUXS12.
 
 

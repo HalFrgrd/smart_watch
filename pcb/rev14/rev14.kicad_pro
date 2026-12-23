@@ -707,7 +707,7 @@
         "uuid": "aad9c93f-a924-4404-a213-5eba7c6bc3fb"
       }
     ],
-    "used_designators": "#PWR1-162,BT1,C1-94,CN1-4,Card1,D1-4,FB1,FPC1-2,HEALTH_PCB_CONN1,J1-7,JP1-3,L1-7,LED1-2,Q1,R1-32,SIDE_PCB_LEFT1,SW1-11,TP1-8,U1-15,USB1,X1-2",
+    "used_designators": "#PWR1-162,BT1,C1-94,CN1-4,Card1,D1-4,FB1,FPC1-2,HEALTH_PCB_CONN1,J1-7,JP1-3,L1-7,LED1-2,Q1,R1-34,SIDE_PCB_LEFT1,SW1-11,TP1-8,U1-15,USB1,X1-2",
     "variants": []
   },
   "sheets": [

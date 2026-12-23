@@ -3464,7 +3464,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "PCM_JLCPCB:C_0402"
+		(property "Footprint" "PCM_JLCPCB:C_0201"
 			(at 140.462 78.74 90)
 			(hide yes)
 			(show_name no)
@@ -3475,7 +3475,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_Samsung-Electro-Mechanics-CL05B104KO5NNNC_C1525.pdf"
+		(property "Datasheet" ""
 			(at 142.24 78.74 0)
 			(hide yes)
 			(show_name no)
@@ -3486,7 +3486,7 @@
 				)
 			)
 		)
-		(property "Description" "16V 100nF X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
+		(property "Description" "100nF 16V X5R ±10% 0201 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
 			(at 142.24 78.74 0)
 			(hide yes)
 			(show_name no)
@@ -3497,7 +3497,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C1525"
+		(property "LCSC" "C2903663"
 			(at 142.24 78.74 0)
 			(hide yes)
 			(show_name no)
@@ -3563,7 +3563,7 @@
 				)
 			)
 		)
-		(property "Class" "Basic Component"
+		(property "Class" "Extended Component"
 			(at 142.24 78.74 0)
 			(hide yes)
 			(show_name no)
@@ -3585,7 +3585,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "Samsung Electro-Mechanics"
+		(property "Manufacturer" "CCTC"
 			(at 142.24 78.74 0)
 			(hide yes)
 			(show_name no)
@@ -3596,7 +3596,7 @@
 				)
 			)
 		)
-		(property "Part" "CL05B104KO5NNNC"
+		(property "Part" "TCC0201X5R104K160ZT"
 			(at 142.24 78.74 0)
 			(hide yes)
 			(show_name no)
@@ -3640,7 +3640,7 @@
 				)
 			)
 		)
-		(property "Temperature Coefficient" "X7R"
+		(property "Temperature Coefficient" "X5R"
 			(at 142.24 78.74 0)
 			(hide yes)
 			(show_name no)
@@ -3995,7 +3995,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "PCM_JLCPCB:C_0402"
+		(property "Footprint" "PCM_JLCPCB:C_0201"
 			(at 116.332 39.37 90)
 			(hide yes)
 			(show_name no)
@@ -4006,7 +4006,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_FH--Guangdong-Fenghua-Advanced-Tech-0402CG101J500NT_C1546.pdf"
+		(property "Datasheet" ""
 			(at 118.11 39.37 0)
 			(hide yes)
 			(show_name no)
@@ -4017,7 +4017,7 @@
 				)
 			)
 		)
-		(property "Description" "50V 100pF C0G ±5% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
+		(property "Description" "100pF 50V NP0 ±5% 0201 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
 			(at 118.11 39.37 0)
 			(hide yes)
 			(show_name no)
@@ -4028,7 +4028,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C1546"
+		(property "LCSC" "C272870"
 			(at 118.11 39.37 0)
 			(hide yes)
 			(show_name no)
@@ -4094,7 +4094,7 @@
 				)
 			)
 		)
-		(property "Class" "Basic Component"
+		(property "Class" "Extended Component"
 			(at 118.11 39.37 0)
 			(hide yes)
 			(show_name no)
@@ -4116,7 +4116,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "FH(Guangdong Fenghua Advanced Tech)"
+		(property "Manufacturer" "YAGEO"
 			(at 118.11 39.37 0)
 			(hide yes)
 			(show_name no)
@@ -4127,7 +4127,7 @@
 				)
 			)
 		)
-		(property "Part" "0402CG101J500NT"
+		(property "Part" "CC0201JRNPO9BN101"
 			(at 118.11 39.37 0)
 			(hide yes)
 			(show_name no)
@@ -4171,7 +4171,7 @@
 				)
 			)
 		)
-		(property "Temperature Coefficient" "C0G"
+		(property "Temperature Coefficient" "NP0"
 			(at 118.11 39.37 0)
 			(hide yes)
 			(show_name no)
@@ -4231,7 +4231,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "PCM_JLCPCB:C_0402"
+		(property "Footprint" "PCM_JLCPCB:C_0201"
 			(at 116.332 55.88 90)
 			(hide yes)
 			(show_name no)
@@ -4242,7 +4242,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_FH--Guangdong-Fenghua-Advanced-Tech-0402CG101J500NT_C1546.pdf"
+		(property "Datasheet" ""
 			(at 118.11 55.88 0)
 			(hide yes)
 			(show_name no)
@@ -4253,7 +4253,7 @@
 				)
 			)
 		)
-		(property "Description" "50V 100pF C0G ±5% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
+		(property "Description" "100pF 50V NP0 ±5% 0201 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
 			(at 118.11 55.88 0)
 			(hide yes)
 			(show_name no)
@@ -4264,7 +4264,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C1546"
+		(property "LCSC" "C272870"
 			(at 118.11 55.88 0)
 			(hide yes)
 			(show_name no)
@@ -4330,7 +4330,7 @@
 				)
 			)
 		)
-		(property "Class" "Basic Component"
+		(property "Class" "Extended Component"
 			(at 118.11 55.88 0)
 			(hide yes)
 			(show_name no)
@@ -4352,7 +4352,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "FH(Guangdong Fenghua Advanced Tech)"
+		(property "Manufacturer" "YAGEO"
 			(at 118.11 55.88 0)
 			(hide yes)
 			(show_name no)
@@ -4363,7 +4363,7 @@
 				)
 			)
 		)
-		(property "Part" "0402CG101J500NT"
+		(property "Part" "CC0201JRNPO9BN101"
 			(at 118.11 55.88 0)
 			(hide yes)
 			(show_name no)
@@ -4407,7 +4407,7 @@
 				)
 			)
 		)
-		(property "Temperature Coefficient" "C0G"
+		(property "Temperature Coefficient" "NP0"
 			(at 118.11 55.88 0)
 			(hide yes)
 			(show_name no)
@@ -4690,7 +4690,7 @@
 				)
 			)
 		)
-		(property "Value" "510Ω"
+		(property "Value" "470Ω"
 			(at 125.73 35.56 90)
 			(show_name no)
 			(do_not_autoplace yes)
@@ -4700,7 +4700,7 @@
 				)
 			)
 		)
-		(property "Footprint" "PCM_JLCPCB:R_0402"
+		(property "Footprint" "PCM_JLCPCB:R_0201"
 			(at 125.73 37.338 90)
 			(hide yes)
 			(show_name no)
@@ -4711,7 +4711,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2205311900_UNI-ROYAL-Uniroyal-Elec-0402WGF5100TCE_C25123.pdf"
+		(property "Datasheet" ""
 			(at 125.73 35.56 0)
 			(hide yes)
 			(show_name no)
@@ -4722,7 +4722,7 @@
 				)
 			)
 		)
-		(property "Description" "62.5mW Thick Film Resistors 50V ±100ppm/°C ±1% 510Ω 0402 Chip Resistor - Surface Mount ROHS"
+		(property "Description" "470Ω 25V 50mW ±1% 0201 Chip Resistor - Surface Mount ROHS"
 			(at 125.73 35.56 0)
 			(hide yes)
 			(show_name no)
@@ -4733,7 +4733,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C25123"
+		(property "LCSC" "C473464"
 			(at 125.73 35.56 0)
 			(hide yes)
 			(show_name no)
@@ -4799,7 +4799,7 @@
 				)
 			)
 		)
-		(property "Class" "Basic Component"
+		(property "Class" "Extended Component"
 			(at 125.73 35.56 0)
 			(hide yes)
 			(show_name no)
@@ -4832,7 +4832,7 @@
 				)
 			)
 		)
-		(property "Part" "0402WGF5100TCE"
+		(property "Part" "0201WMF4700TEE"
 			(at 125.73 35.56 0)
 			(hide yes)
 			(show_name no)
@@ -4843,7 +4843,7 @@
 				)
 			)
 		)
-		(property "Resistance" "510Ω"
+		(property "Resistance" "470Ω"
 			(at 125.73 35.56 0)
 			(hide yes)
 			(show_name no)
@@ -4854,7 +4854,7 @@
 				)
 			)
 		)
-		(property "Power(Watts)" "62.5mW"
+		(property "Power(Watts)" "50mW"
 			(at 125.73 35.56 0)
 			(hide yes)
 			(show_name no)
@@ -5126,7 +5126,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "PCM_JLCPCB:C_0402"
+		(property "Footprint" "PCM_JLCPCB:C_0603"
 			(at 116.332 81.28 90)
 			(hide yes)
 			(show_name no)
@@ -5137,7 +5137,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2208231630_Samsung-Electro-Mechanics-CL05A106MQ5NUNC_C15525.pdf"
+		(property "Datasheet" ""
 			(at 118.11 81.28 0)
 			(hide yes)
 			(show_name no)
@@ -5148,7 +5148,7 @@
 				)
 			)
 		)
-		(property "Description" "6.3V 10uF X5R ±20% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
+		(property "Description" "10uF 16V X5R ±20% 0603 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
 			(at 118.11 81.28 0)
 			(hide yes)
 			(show_name no)
@@ -5159,7 +5159,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C15525"
+		(property "LCSC" "C52037858"
 			(at 118.11 81.28 0)
 			(hide yes)
 			(show_name no)
@@ -5225,7 +5225,7 @@
 				)
 			)
 		)
-		(property "Class" "Basic Component"
+		(property "Class" "Extended Component"
 			(at 118.11 81.28 0)
 			(hide yes)
 			(show_name no)
@@ -5247,7 +5247,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "Samsung Electro-Mechanics"
+		(property "Manufacturer" "HRE"
 			(at 118.11 81.28 0)
 			(hide yes)
 			(show_name no)
@@ -5258,7 +5258,7 @@
 				)
 			)
 		)
-		(property "Part" "CL05A106MQ5NUNC"
+		(property "Part" "CSA0603X5R106M160JT"
 			(at 118.11 81.28 0)
 			(hide yes)
 			(show_name no)
@@ -5269,7 +5269,7 @@
 				)
 			)
 		)
-		(property "Voltage Rated" "6.3V"
+		(property "Voltage Rated" "16V"
 			(at 120.65 83.82 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5846,7 +5846,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "PCM_JLCPCB:C_0402"
+		(property "Footprint" "PCM_JLCPCB:C_0201"
 			(at 233.172 140.97 90)
 			(hide yes)
 			(show_name no)
@@ -5857,7 +5857,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_Samsung-Electro-Mechanics-CL05B104KO5NNNC_C1525.pdf"
+		(property "Datasheet" ""
 			(at 234.95 140.97 0)
 			(hide yes)
 			(show_name no)
@@ -5868,7 +5868,7 @@
 				)
 			)
 		)
-		(property "Description" "16V 100nF X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
+		(property "Description" "100nF 16V X5R ±10% 0201 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
 			(at 234.95 140.97 0)
 			(hide yes)
 			(show_name no)
@@ -5879,7 +5879,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C1525"
+		(property "LCSC" "C2903663"
 			(at 234.95 140.97 0)
 			(hide yes)
 			(show_name no)
@@ -5945,7 +5945,7 @@
 				)
 			)
 		)
-		(property "Class" "Basic Component"
+		(property "Class" "Extended Component"
 			(at 234.95 140.97 0)
 			(hide yes)
 			(show_name no)
@@ -5967,7 +5967,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "Samsung Electro-Mechanics"
+		(property "Manufacturer" "CCTC"
 			(at 234.95 140.97 0)
 			(hide yes)
 			(show_name no)
@@ -5978,7 +5978,7 @@
 				)
 			)
 		)
-		(property "Part" "CL05B104KO5NNNC"
+		(property "Part" "TCC0201X5R104K160ZT"
 			(at 234.95 140.97 0)
 			(hide yes)
 			(show_name no)
@@ -6022,7 +6022,7 @@
 				)
 			)
 		)
-		(property "Temperature Coefficient" "X7R"
+		(property "Temperature Coefficient" "X5R"
 			(at 234.95 140.97 0)
 			(hide yes)
 			(show_name no)
@@ -6070,7 +6070,7 @@
 				)
 			)
 		)
-		(property "Value" "510Ω"
+		(property "Value" "470Ω"
 			(at 125.73 52.07 90)
 			(show_name no)
 			(do_not_autoplace yes)
@@ -6080,7 +6080,7 @@
 				)
 			)
 		)
-		(property "Footprint" "PCM_JLCPCB:R_0402"
+		(property "Footprint" "PCM_JLCPCB:R_0201"
 			(at 125.73 53.848 90)
 			(hide yes)
 			(show_name no)
@@ -6091,7 +6091,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2205311900_UNI-ROYAL-Uniroyal-Elec-0402WGF5100TCE_C25123.pdf"
+		(property "Datasheet" ""
 			(at 125.73 52.07 0)
 			(hide yes)
 			(show_name no)
@@ -6102,7 +6102,7 @@
 				)
 			)
 		)
-		(property "Description" "62.5mW Thick Film Resistors 50V ±100ppm/°C ±1% 510Ω 0402 Chip Resistor - Surface Mount ROHS"
+		(property "Description" "470Ω 25V 50mW ±1% 0201 Chip Resistor - Surface Mount ROHS"
 			(at 125.73 52.07 0)
 			(hide yes)
 			(show_name no)
@@ -6113,7 +6113,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C25123"
+		(property "LCSC" "C473464"
 			(at 125.73 52.07 0)
 			(hide yes)
 			(show_name no)
@@ -6179,7 +6179,7 @@
 				)
 			)
 		)
-		(property "Class" "Basic Component"
+		(property "Class" "Extended Component"
 			(at 125.73 52.07 0)
 			(hide yes)
 			(show_name no)
@@ -6212,7 +6212,7 @@
 				)
 			)
 		)
-		(property "Part" "0402WGF5100TCE"
+		(property "Part" "0201WMF4700TEE"
 			(at 125.73 52.07 0)
 			(hide yes)
 			(show_name no)
@@ -6223,7 +6223,7 @@
 				)
 			)
 		)
-		(property "Resistance" "510Ω"
+		(property "Resistance" "470Ω"
 			(at 125.73 52.07 0)
 			(hide yes)
 			(show_name no)
@@ -6234,7 +6234,7 @@
 				)
 			)
 		)
-		(property "Power(Watts)" "62.5mW"
+		(property "Power(Watts)" "50mW"
 			(at 125.73 52.07 0)
 			(hide yes)
 			(show_name no)
@@ -6741,7 +6741,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "PCM_JLCPCB:C_0402"
+		(property "Footprint" "PCM_JLCPCB:C_0201"
 			(at 259.842 43.18 90)
 			(hide yes)
 			(show_name no)
@@ -6752,7 +6752,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_Samsung-Electro-Mechanics-CL05B104KO5NNNC_C1525.pdf"
+		(property "Datasheet" ""
 			(at 261.62 43.18 0)
 			(hide yes)
 			(show_name no)
@@ -6763,7 +6763,7 @@
 				)
 			)
 		)
-		(property "Description" "16V 100nF X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
+		(property "Description" "100nF 16V X5R ±10% 0201 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
 			(at 261.62 43.18 0)
 			(hide yes)
 			(show_name no)
@@ -6774,7 +6774,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C1525"
+		(property "LCSC" "C2903663"
 			(at 261.62 43.18 0)
 			(hide yes)
 			(show_name no)
@@ -6840,7 +6840,7 @@
 				)
 			)
 		)
-		(property "Class" "Basic Component"
+		(property "Class" "Extended Component"
 			(at 261.62 43.18 0)
 			(hide yes)
 			(show_name no)
@@ -6862,7 +6862,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "Samsung Electro-Mechanics"
+		(property "Manufacturer" "CCTC"
 			(at 261.62 43.18 0)
 			(hide yes)
 			(show_name no)
@@ -6873,7 +6873,7 @@
 				)
 			)
 		)
-		(property "Part" "CL05B104KO5NNNC"
+		(property "Part" "TCC0201X5R104K160ZT"
 			(at 261.62 43.18 0)
 			(hide yes)
 			(show_name no)
@@ -6917,7 +6917,7 @@
 				)
 			)
 		)
-		(property "Temperature Coefficient" "X7R"
+		(property "Temperature Coefficient" "X5R"
 			(at 261.62 43.18 0)
 			(hide yes)
 			(show_name no)
@@ -7055,7 +7055,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "PCM_JLCPCB:C_0402"
+		(property "Footprint" "PCM_JLCPCB:C_0201"
 			(at 106.172 81.28 90)
 			(hide yes)
 			(show_name no)
@@ -7066,7 +7066,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_Samsung-Electro-Mechanics-CL05B104KO5NNNC_C1525.pdf"
+		(property "Datasheet" ""
 			(at 107.95 81.28 0)
 			(hide yes)
 			(show_name no)
@@ -7077,7 +7077,7 @@
 				)
 			)
 		)
-		(property "Description" "16V 100nF X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
+		(property "Description" "100nF 16V X5R ±10% 0201 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
 			(at 107.95 81.28 0)
 			(hide yes)
 			(show_name no)
@@ -7088,7 +7088,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C1525"
+		(property "LCSC" "C2903663"
 			(at 107.95 81.28 0)
 			(hide yes)
 			(show_name no)
@@ -7154,7 +7154,7 @@
 				)
 			)
 		)
-		(property "Class" "Basic Component"
+		(property "Class" "Extended Component"
 			(at 107.95 81.28 0)
 			(hide yes)
 			(show_name no)
@@ -7176,7 +7176,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "Samsung Electro-Mechanics"
+		(property "Manufacturer" "CCTC"
 			(at 107.95 81.28 0)
 			(hide yes)
 			(show_name no)
@@ -7187,7 +7187,7 @@
 				)
 			)
 		)
-		(property "Part" "CL05B104KO5NNNC"
+		(property "Part" "TCC0201X5R104K160ZT"
 			(at 107.95 81.28 0)
 			(hide yes)
 			(show_name no)
@@ -7231,7 +7231,7 @@
 				)
 			)
 		)
-		(property "Temperature Coefficient" "X7R"
+		(property "Temperature Coefficient" "X5R"
 			(at 107.95 81.28 0)
 			(hide yes)
 			(show_name no)
@@ -7370,7 +7370,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "PCM_JLCPCB:C_0402"
+		(property "Footprint" "PCM_JLCPCB:C_0201"
 			(at 233.172 100.33 90)
 			(hide yes)
 			(show_name no)
@@ -7381,7 +7381,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_Samsung-Electro-Mechanics-CL05B104KO5NNNC_C1525.pdf"
+		(property "Datasheet" ""
 			(at 234.95 100.33 0)
 			(hide yes)
 			(show_name no)
@@ -7392,7 +7392,7 @@
 				)
 			)
 		)
-		(property "Description" "16V 100nF X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
+		(property "Description" "100nF 16V X5R ±10% 0201 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
 			(at 234.95 100.33 0)
 			(hide yes)
 			(show_name no)
@@ -7403,7 +7403,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C1525"
+		(property "LCSC" "C2903663"
 			(at 234.95 100.33 0)
 			(hide yes)
 			(show_name no)
@@ -7469,7 +7469,7 @@
 				)
 			)
 		)
-		(property "Class" "Basic Component"
+		(property "Class" "Extended Component"
 			(at 234.95 100.33 0)
 			(hide yes)
 			(show_name no)
@@ -7491,7 +7491,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "Samsung Electro-Mechanics"
+		(property "Manufacturer" "CCTC"
 			(at 234.95 100.33 0)
 			(hide yes)
 			(show_name no)
@@ -7502,7 +7502,7 @@
 				)
 			)
 		)
-		(property "Part" "CL05B104KO5NNNC"
+		(property "Part" "TCC0201X5R104K160ZT"
 			(at 234.95 100.33 0)
 			(hide yes)
 			(show_name no)
@@ -7546,7 +7546,7 @@
 				)
 			)
 		)
-		(property "Temperature Coefficient" "X7R"
+		(property "Temperature Coefficient" "X5R"
 			(at 234.95 100.33 0)
 			(hide yes)
 			(show_name no)

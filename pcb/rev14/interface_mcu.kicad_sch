@@ -6534,7 +6534,7 @@
 				)
 			)
 		)
-		(property "Footprint" "PCM_JLCPCB:R_0402"
+		(property "Footprint" "PCM_JLCPCB:R_0201"
 			(at 45.212 165.1 90)
 			(hide yes)
 			(show_name no)
@@ -6545,7 +6545,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2206010100_UNI-ROYAL-Uniroyal-Elec-0402WGF1003TCE_C25741.pdf"
+		(property "Datasheet" ""
 			(at 46.99 165.1 0)
 			(hide yes)
 			(show_name no)
@@ -6556,7 +6556,7 @@
 				)
 			)
 		)
-		(property "Description" "62.5mW Thick Film Resistors 50V ±100ppm/°C ±1% 100kΩ 0402 Chip Resistor - Surface Mount ROHS"
+		(property "Description" "100kΩ 25V 50mW ±1% 0201 Chip Resistor - Surface Mount ROHS"
 			(at 46.99 165.1 0)
 			(hide yes)
 			(show_name no)
@@ -6567,7 +6567,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C25741"
+		(property "LCSC" "C270364"
 			(at 46.99 165.1 0)
 			(hide yes)
 			(show_name no)
@@ -6633,7 +6633,7 @@
 				)
 			)
 		)
-		(property "Class" "Basic Component"
+		(property "Class" "Extended Component"
 			(at 46.99 165.1 0)
 			(hide yes)
 			(show_name no)
@@ -6666,7 +6666,7 @@
 				)
 			)
 		)
-		(property "Part" "0402WGF1003TCE"
+		(property "Part" "0201WMF1003TEE"
 			(at 46.99 165.1 0)
 			(hide yes)
 			(show_name no)
@@ -6688,7 +6688,7 @@
 				)
 			)
 		)
-		(property "Power(Watts)" "62.5mW"
+		(property "Power(Watts)" "50mW"
 			(at 46.99 165.1 0)
 			(hide yes)
 			(show_name no)
@@ -6878,7 +6878,7 @@
 				)
 			)
 		)
-		(property "Footprint" "PCM_JLCPCB:R_0402"
+		(property "Footprint" "PCM_JLCPCB:R_0201"
 			(at 228.6 107.188 90)
 			(hide yes)
 			(show_name no)
@@ -6889,7 +6889,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2205311900_UNI-ROYAL-Uniroyal-Elec-0402WGF4700TCE_C25117.pdf"
+		(property "Datasheet" ""
 			(at 228.6 105.41 0)
 			(hide yes)
 			(show_name no)
@@ -6900,7 +6900,7 @@
 				)
 			)
 		)
-		(property "Description" "62.5mW Thick Film Resistors 50V ±100ppm/°C ±1% 470Ω 0402 Chip Resistor - Surface Mount ROHS"
+		(property "Description" "470Ω 25V 50mW ±1% 0201 Chip Resistor - Surface Mount ROHS"
 			(at 228.6 105.41 0)
 			(hide yes)
 			(show_name no)
@@ -6911,7 +6911,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C25117"
+		(property "LCSC" "C473464"
 			(at 228.6 105.41 0)
 			(hide yes)
 			(show_name no)
@@ -6977,7 +6977,7 @@
 				)
 			)
 		)
-		(property "Class" "Basic Component"
+		(property "Class" "Extended Component"
 			(at 228.6 105.41 0)
 			(hide yes)
 			(show_name no)
@@ -7010,7 +7010,7 @@
 				)
 			)
 		)
-		(property "Part" "0402WGF4700TCE"
+		(property "Part" "0201WMF4700TEE"
 			(at 228.6 105.41 0)
 			(hide yes)
 			(show_name no)
@@ -7032,7 +7032,7 @@
 				)
 			)
 		)
-		(property "Power(Watts)" "62.5mW"
+		(property "Power(Watts)" "50mW"
 			(at 228.6 105.41 0)
 			(hide yes)
 			(show_name no)
@@ -7377,7 +7377,7 @@
 				)
 			)
 		)
-		(property "Footprint" "PCM_JLCPCB:R_0402"
+		(property "Footprint" "PCM_JLCPCB:R_0201"
 			(at 228.6 109.728 90)
 			(hide yes)
 			(show_name no)
@@ -7388,7 +7388,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2205311900_UNI-ROYAL-Uniroyal-Elec-0402WGF4700TCE_C25117.pdf"
+		(property "Datasheet" ""
 			(at 228.6 107.95 0)
 			(hide yes)
 			(show_name no)
@@ -7399,7 +7399,7 @@
 				)
 			)
 		)
-		(property "Description" "62.5mW Thick Film Resistors 50V ±100ppm/°C ±1% 470Ω 0402 Chip Resistor - Surface Mount ROHS"
+		(property "Description" "470Ω 25V 50mW ±1% 0201 Chip Resistor - Surface Mount ROHS"
 			(at 228.6 107.95 0)
 			(hide yes)
 			(show_name no)
@@ -7410,7 +7410,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C25117"
+		(property "LCSC" "C473464"
 			(at 228.6 107.95 0)
 			(hide yes)
 			(show_name no)
@@ -7476,7 +7476,7 @@
 				)
 			)
 		)
-		(property "Class" "Basic Component"
+		(property "Class" "Extended Component"
 			(at 228.6 107.95 0)
 			(hide yes)
 			(show_name no)
@@ -7509,7 +7509,7 @@
 				)
 			)
 		)
-		(property "Part" "0402WGF4700TCE"
+		(property "Part" "0201WMF4700TEE"
 			(at 228.6 107.95 0)
 			(hide yes)
 			(show_name no)
@@ -7531,7 +7531,7 @@
 				)
 			)
 		)
-		(property "Power(Watts)" "62.5mW"
+		(property "Power(Watts)" "50mW"
 			(at 228.6 107.95 0)
 			(hide yes)
 			(show_name no)
@@ -7634,7 +7634,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "10kΩ"
+		(property "Value" "100kΩ"
 			(at 255.27 66.04 90)
 			(show_name no)
 			(do_not_autoplace yes)
@@ -7644,7 +7644,7 @@
 				)
 			)
 		)
-		(property "Footprint" "PCM_JLCPCB:R_0402"
+		(property "Footprint" "PCM_JLCPCB:R_0201"
 			(at 253.492 66.04 90)
 			(hide yes)
 			(show_name no)
@@ -7655,7 +7655,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2411221126_UNI-ROYAL-Uniroyal-Elec-0402WGF1002TCE_C25744.pdf"
+		(property "Datasheet" ""
 			(at 255.27 66.04 0)
 			(hide yes)
 			(show_name no)
@@ -7666,7 +7666,7 @@
 				)
 			)
 		)
-		(property "Description" "62.5mW Thick Film Resistors 50V ±100ppm/°C ±1% 10kΩ 0402 Chip Resistor - Surface Mount ROHS"
+		(property "Description" "100kΩ 25V 50mW ±1% 0201 Chip Resistor - Surface Mount ROHS"
 			(at 255.27 66.04 0)
 			(hide yes)
 			(show_name no)
@@ -7677,7 +7677,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C25744"
+		(property "LCSC" "C270364"
 			(at 255.27 66.04 0)
 			(hide yes)
 			(show_name no)
@@ -7743,7 +7743,7 @@
 				)
 			)
 		)
-		(property "Class" "Basic Component"
+		(property "Class" "Extended Component"
 			(at 255.27 66.04 0)
 			(hide yes)
 			(show_name no)
@@ -7776,7 +7776,7 @@
 				)
 			)
 		)
-		(property "Part" "0402WGF1002TCE"
+		(property "Part" "0201WMF1003TEE"
 			(at 255.27 66.04 0)
 			(hide yes)
 			(show_name no)
@@ -7787,7 +7787,7 @@
 				)
 			)
 		)
-		(property "Resistance" "10kΩ"
+		(property "Resistance" "100kΩ"
 			(at 255.27 66.04 0)
 			(hide yes)
 			(show_name no)
@@ -7798,7 +7798,7 @@
 				)
 			)
 		)
-		(property "Power(Watts)" "62.5mW"
+		(property "Power(Watts)" "50mW"
 			(at 255.27 66.04 0)
 			(hide yes)
 			(show_name no)
@@ -7979,7 +7979,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "150kΩ"
+		(property "Value" "100kΩ"
 			(at 46.99 176.53 90)
 			(show_name no)
 			(do_not_autoplace yes)
@@ -7989,7 +7989,7 @@
 				)
 			)
 		)
-		(property "Footprint" "PCM_JLCPCB:R_0402"
+		(property "Footprint" "PCM_JLCPCB:R_0201"
 			(at 45.212 176.53 90)
 			(hide yes)
 			(show_name no)
@@ -8000,7 +8000,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2206010100_UNI-ROYAL-Uniroyal-Elec-0402WGF1503TCE_C25755.pdf"
+		(property "Datasheet" ""
 			(at 46.99 176.53 0)
 			(hide yes)
 			(show_name no)
@@ -8011,7 +8011,7 @@
 				)
 			)
 		)
-		(property "Description" "62.5mW Thick Film Resistors 50V ±100ppm/°C ±1% 150kΩ 0402 Chip Resistor - Surface Mount ROHS"
+		(property "Description" "100kΩ 25V 50mW ±1% 0201 Chip Resistor - Surface Mount ROHS"
 			(at 46.99 176.53 0)
 			(hide yes)
 			(show_name no)
@@ -8022,7 +8022,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C25755"
+		(property "LCSC" "C270364"
 			(at 46.99 176.53 0)
 			(hide yes)
 			(show_name no)
@@ -8088,7 +8088,7 @@
 				)
 			)
 		)
-		(property "Class" "Preferred Component"
+		(property "Class" "Extended Component"
 			(at 46.99 176.53 0)
 			(hide yes)
 			(show_name no)
@@ -8121,7 +8121,7 @@
 				)
 			)
 		)
-		(property "Part" "0402WGF1503TCE"
+		(property "Part" "0201WMF1003TEE"
 			(at 46.99 176.53 0)
 			(hide yes)
 			(show_name no)
@@ -8132,7 +8132,7 @@
 				)
 			)
 		)
-		(property "Resistance" "150kΩ"
+		(property "Resistance" "100kΩ"
 			(at 46.99 176.53 0)
 			(hide yes)
 			(show_name no)
@@ -8143,7 +8143,7 @@
 				)
 			)
 		)
-		(property "Power(Watts)" "62.5mW"
+		(property "Power(Watts)" "50mW"
 			(at 46.99 176.53 0)
 			(hide yes)
 			(show_name no)
@@ -8256,7 +8256,7 @@
 				)
 			)
 		)
-		(property "Footprint" "PCM_JLCPCB:R_0402"
+		(property "Footprint" "PCM_JLCPCB:R_0201"
 			(at 293.37 189.738 90)
 			(hide yes)
 			(show_name no)
@@ -8267,7 +8267,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2205311900_UNI-ROYAL-Uniroyal-Elec-0402WGF4700TCE_C25117.pdf"
+		(property "Datasheet" ""
 			(at 293.37 187.96 0)
 			(hide yes)
 			(show_name no)
@@ -8278,7 +8278,7 @@
 				)
 			)
 		)
-		(property "Description" "62.5mW Thick Film Resistors 50V ±100ppm/°C ±1% 470Ω 0402 Chip Resistor - Surface Mount ROHS"
+		(property "Description" "470Ω 25V 50mW ±1% 0201 Chip Resistor - Surface Mount ROHS"
 			(at 293.37 187.96 0)
 			(hide yes)
 			(show_name no)
@@ -8289,7 +8289,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C25117"
+		(property "LCSC" "C473464"
 			(at 293.37 187.96 0)
 			(hide yes)
 			(show_name no)
@@ -8355,7 +8355,7 @@
 				)
 			)
 		)
-		(property "Class" "Basic Component"
+		(property "Class" "Extended Component"
 			(at 293.37 187.96 0)
 			(hide yes)
 			(show_name no)
@@ -8388,7 +8388,7 @@
 				)
 			)
 		)
-		(property "Part" "0402WGF4700TCE"
+		(property "Part" "0201WMF4700TEE"
 			(at 293.37 187.96 0)
 			(hide yes)
 			(show_name no)
@@ -8410,7 +8410,7 @@
 				)
 			)
 		)
-		(property "Power(Watts)" "62.5mW"
+		(property "Power(Watts)" "50mW"
 			(at 293.37 187.96 0)
 			(hide yes)
 			(show_name no)
@@ -8514,7 +8514,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "510kΩ"
+		(property "Value" "100kΩ"
 			(at 358.14 186.69 90)
 			(show_name no)
 			(do_not_autoplace yes)
@@ -8524,7 +8524,7 @@
 				)
 			)
 		)
-		(property "Footprint" "PCM_JLCPCB:R_0402"
+		(property "Footprint" "PCM_JLCPCB:R_0201"
 			(at 356.362 186.69 90)
 			(hide yes)
 			(show_name no)
@@ -8535,7 +8535,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2206010216_UNI-ROYAL-Uniroyal-Elec-0402WGF5103TCE_C11616.pdf"
+		(property "Datasheet" ""
 			(at 358.14 186.69 0)
 			(hide yes)
 			(show_name no)
@@ -8546,7 +8546,7 @@
 				)
 			)
 		)
-		(property "Description" "62.5mW Thick Film Resistors 50V ±100ppm/°C ±1% 510kΩ 0402 Chip Resistor - Surface Mount ROHS"
+		(property "Description" "100kΩ 25V 50mW ±1% 0201 Chip Resistor - Surface Mount ROHS"
 			(at 358.14 186.69 0)
 			(hide yes)
 			(show_name no)
@@ -8557,7 +8557,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C11616"
+		(property "LCSC" "C270364"
 			(at 358.14 186.69 0)
 			(hide yes)
 			(show_name no)
@@ -8623,7 +8623,7 @@
 				)
 			)
 		)
-		(property "Class" "Preferred Component"
+		(property "Class" "Extended Component"
 			(at 358.14 186.69 0)
 			(hide yes)
 			(show_name no)
@@ -8656,7 +8656,7 @@
 				)
 			)
 		)
-		(property "Part" "0402WGF5103TCE"
+		(property "Part" "0201WMF1003TEE"
 			(at 358.14 186.69 0)
 			(hide yes)
 			(show_name no)
@@ -8667,7 +8667,7 @@
 				)
 			)
 		)
-		(property "Resistance" "510kΩ"
+		(property "Resistance" "100kΩ"
 			(at 358.14 186.69 0)
 			(hide yes)
 			(show_name no)
@@ -8678,7 +8678,7 @@
 				)
 			)
 		)
-		(property "Power(Watts)" "62.5mW"
+		(property "Power(Watts)" "50mW"
 			(at 358.14 186.69 0)
 			(hide yes)
 			(show_name no)
@@ -9234,7 +9234,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "PCM_JLCPCB:C_0402"
+		(property "Footprint" "PCM_JLCPCB:C_0201"
 			(at 153.162 101.6 90)
 			(hide yes)
 			(show_name no)
@@ -9245,7 +9245,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_Samsung-Electro-Mechanics-CL05B104KO5NNNC_C1525.pdf"
+		(property "Datasheet" ""
 			(at 154.94 101.6 0)
 			(hide yes)
 			(show_name no)
@@ -9256,7 +9256,7 @@
 				)
 			)
 		)
-		(property "Description" "16V 100nF X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
+		(property "Description" "100nF 16V X5R ±10% 0201 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
 			(at 154.94 101.6 0)
 			(hide yes)
 			(show_name no)
@@ -9267,7 +9267,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C1525"
+		(property "LCSC" "C2903663"
 			(at 154.94 101.6 0)
 			(hide yes)
 			(show_name no)
@@ -9333,7 +9333,7 @@
 				)
 			)
 		)
-		(property "Class" "Basic Component"
+		(property "Class" "Extended Component"
 			(at 154.94 101.6 0)
 			(hide yes)
 			(show_name no)
@@ -9355,7 +9355,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "Samsung Electro-Mechanics"
+		(property "Manufacturer" "CCTC"
 			(at 154.94 101.6 0)
 			(hide yes)
 			(show_name no)
@@ -9366,7 +9366,7 @@
 				)
 			)
 		)
-		(property "Part" "CL05B104KO5NNNC"
+		(property "Part" "TCC0201X5R104K160ZT"
 			(at 154.94 101.6 0)
 			(hide yes)
 			(show_name no)
@@ -9410,7 +9410,7 @@
 				)
 			)
 		)
-		(property "Temperature Coefficient" "X7R"
+		(property "Temperature Coefficient" "X5R"
 			(at 154.94 101.6 0)
 			(hide yes)
 			(show_name no)
@@ -10039,7 +10039,7 @@
 				(justify right)
 			)
 		)
-		(property "Value" "CL05C6R8CB5NNNC"
+		(property "Value" "6.8pF"
 			(at 200.152 87.63 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10050,7 +10050,7 @@
 				(justify right)
 			)
 		)
-		(property "Footprint" "easyeda:C0402"
+		(property "Footprint" "PCM_JLCPCB:C_0201"
 			(at 205.74 86.36 0)
 			(hide yes)
 			(show_name no)
@@ -10061,7 +10061,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://lcsc.com/product-detail/Others_Samsung-Electro-Mechanics_CL05C6R8CB5NNNC_Samsung-Electro-Mechanics-CL05C6R8CB5NNNC_C318598.html"
+		(property "Datasheet" ""
 			(at 208.28 86.36 0)
 			(hide yes)
 			(show_name no)
@@ -10072,7 +10072,7 @@
 				)
 			)
 		)
-		(property "Description" ""
+		(property "Description" "6.8pF 25V NP0 0201 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
 			(at 198.12 86.36 0)
 			(hide yes)
 			(show_name no)
@@ -10083,7 +10083,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "SAMSUNG(三星)"
+		(property "Manufacturer" "YAGEO"
 			(at 210.82 86.36 0)
 			(hide yes)
 			(show_name no)
@@ -10094,7 +10094,7 @@
 				)
 			)
 		)
-		(property "MPN" "CL05C6R8CB5NNNC"
+		(property "MPN" "CQ0201CRNPO8BN6R8"
 			(at 213.36 86.36 0)
 			(hide yes)
 			(show_name no)
@@ -10105,8 +10105,30 @@
 				)
 			)
 		)
-		(property "LCSC Part" "C318598"
+		(property "LCSC Part" "C2194498"
 			(at 215.9 86.36 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C2194498"
+			(at 198.12 86.36 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Part" "CQ0201CRNPO8BN6R8"
+			(at 198.12 86.36 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10153,7 +10175,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "10kΩ"
+		(property "Value" "100kΩ"
 			(at 248.92 45.72 90)
 			(show_name no)
 			(do_not_autoplace yes)
@@ -10163,7 +10185,7 @@
 				)
 			)
 		)
-		(property "Footprint" "PCM_JLCPCB:R_0402"
+		(property "Footprint" "PCM_JLCPCB:R_0201"
 			(at 247.142 45.72 90)
 			(hide yes)
 			(show_name no)
@@ -10174,7 +10196,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2411221126_UNI-ROYAL-Uniroyal-Elec-0402WGF1002TCE_C25744.pdf"
+		(property "Datasheet" ""
 			(at 248.92 45.72 0)
 			(hide yes)
 			(show_name no)
@@ -10185,7 +10207,7 @@
 				)
 			)
 		)
-		(property "Description" "62.5mW Thick Film Resistors 50V ±100ppm/°C ±1% 10kΩ 0402 Chip Resistor - Surface Mount ROHS"
+		(property "Description" "100kΩ 25V 50mW ±1% 0201 Chip Resistor - Surface Mount ROHS"
 			(at 248.92 45.72 0)
 			(hide yes)
 			(show_name no)
@@ -10196,7 +10218,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C25744"
+		(property "LCSC" "C270364"
 			(at 248.92 45.72 0)
 			(hide yes)
 			(show_name no)
@@ -10262,7 +10284,7 @@
 				)
 			)
 		)
-		(property "Class" "Basic Component"
+		(property "Class" "Extended Component"
 			(at 248.92 45.72 0)
 			(hide yes)
 			(show_name no)
@@ -10295,7 +10317,7 @@
 				)
 			)
 		)
-		(property "Part" "0402WGF1002TCE"
+		(property "Part" "0201WMF1003TEE"
 			(at 248.92 45.72 0)
 			(hide yes)
 			(show_name no)
@@ -10306,7 +10328,7 @@
 				)
 			)
 		)
-		(property "Resistance" "10kΩ"
+		(property "Resistance" "100kΩ"
 			(at 248.92 45.72 0)
 			(hide yes)
 			(show_name no)
@@ -10317,7 +10339,7 @@
 				)
 			)
 		)
-		(property "Power(Watts)" "62.5mW"
+		(property "Power(Watts)" "50mW"
 			(at 248.92 45.72 0)
 			(hide yes)
 			(show_name no)
@@ -10432,7 +10454,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "PCM_JLCPCB:C_0402"
+		(property "Footprint" "PCM_JLCPCB:C_0201"
 			(at 333.502 189.23 90)
 			(hide yes)
 			(show_name no)
@@ -10443,7 +10465,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_Samsung-Electro-Mechanics-CL05B104KO5NNNC_C1525.pdf"
+		(property "Datasheet" ""
 			(at 335.28 189.23 0)
 			(hide yes)
 			(show_name no)
@@ -10454,7 +10476,7 @@
 				)
 			)
 		)
-		(property "Description" "16V 100nF X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
+		(property "Description" "100nF 16V X5R ±10% 0201 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
 			(at 335.28 189.23 0)
 			(hide yes)
 			(show_name no)
@@ -10465,7 +10487,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C1525"
+		(property "LCSC" "C2903663"
 			(at 335.28 189.23 0)
 			(hide yes)
 			(show_name no)
@@ -10531,7 +10553,7 @@
 				)
 			)
 		)
-		(property "Class" "Basic Component"
+		(property "Class" "Extended Component"
 			(at 335.28 189.23 0)
 			(hide yes)
 			(show_name no)
@@ -10553,7 +10575,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "Samsung Electro-Mechanics"
+		(property "Manufacturer" "CCTC"
 			(at 335.28 189.23 0)
 			(hide yes)
 			(show_name no)
@@ -10564,7 +10586,7 @@
 				)
 			)
 		)
-		(property "Part" "CL05B104KO5NNNC"
+		(property "Part" "TCC0201X5R104K160ZT"
 			(at 335.28 189.23 0)
 			(hide yes)
 			(show_name no)
@@ -10608,7 +10630,7 @@
 				)
 			)
 		)
-		(property "Temperature Coefficient" "X7R"
+		(property "Temperature Coefficient" "X5R"
 			(at 335.28 189.23 0)
 			(hide yes)
 			(show_name no)
@@ -10668,7 +10690,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "PCM_JLCPCB:C_0402"
+		(property "Footprint" "PCM_JLCPCB:C_0201"
 			(at 324.612 191.77 90)
 			(hide yes)
 			(show_name no)
@@ -10679,7 +10701,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_Samsung-Electro-Mechanics-CL05B104KO5NNNC_C1525.pdf"
+		(property "Datasheet" ""
 			(at 326.39 191.77 0)
 			(hide yes)
 			(show_name no)
@@ -10690,7 +10712,7 @@
 				)
 			)
 		)
-		(property "Description" "16V 100nF X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
+		(property "Description" "100nF 16V X5R ±10% 0201 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
 			(at 326.39 191.77 0)
 			(hide yes)
 			(show_name no)
@@ -10701,7 +10723,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C1525"
+		(property "LCSC" "C2903663"
 			(at 326.39 191.77 0)
 			(hide yes)
 			(show_name no)
@@ -10767,7 +10789,7 @@
 				)
 			)
 		)
-		(property "Class" "Basic Component"
+		(property "Class" "Extended Component"
 			(at 326.39 191.77 0)
 			(hide yes)
 			(show_name no)
@@ -10789,7 +10811,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "Samsung Electro-Mechanics"
+		(property "Manufacturer" "CCTC"
 			(at 326.39 191.77 0)
 			(hide yes)
 			(show_name no)
@@ -10800,7 +10822,7 @@
 				)
 			)
 		)
-		(property "Part" "CL05B104KO5NNNC"
+		(property "Part" "TCC0201X5R104K160ZT"
 			(at 326.39 191.77 0)
 			(hide yes)
 			(show_name no)
@@ -10844,7 +10866,7 @@
 				)
 			)
 		)
-		(property "Temperature Coefficient" "X7R"
+		(property "Temperature Coefficient" "X5R"
 			(at 326.39 191.77 0)
 			(hide yes)
 			(show_name no)
@@ -11041,7 +11063,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "PCM_JLCPCB:C_0402"
+		(property "Footprint" "PCM_JLCPCB:C_0201"
 			(at 214.122 71.12 90)
 			(hide yes)
 			(show_name no)
@@ -11052,7 +11074,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_Samsung-Electro-Mechanics-CL05B104KO5NNNC_C1525.pdf"
+		(property "Datasheet" ""
 			(at 215.9 71.12 0)
 			(hide yes)
 			(show_name no)
@@ -11063,7 +11085,7 @@
 				)
 			)
 		)
-		(property "Description" "16V 100nF X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
+		(property "Description" "100nF 16V X5R ±10% 0201 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
 			(at 215.9 71.12 0)
 			(hide yes)
 			(show_name no)
@@ -11074,7 +11096,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C1525"
+		(property "LCSC" "C2903663"
 			(at 215.9 71.12 0)
 			(hide yes)
 			(show_name no)
@@ -11140,7 +11162,7 @@
 				)
 			)
 		)
-		(property "Class" "Basic Component"
+		(property "Class" "Extended Component"
 			(at 215.9 71.12 0)
 			(hide yes)
 			(show_name no)
@@ -11162,7 +11184,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "Samsung Electro-Mechanics"
+		(property "Manufacturer" "CCTC"
 			(at 215.9 71.12 0)
 			(hide yes)
 			(show_name no)
@@ -11173,7 +11195,7 @@
 				)
 			)
 		)
-		(property "Part" "CL05B104KO5NNNC"
+		(property "Part" "TCC0201X5R104K160ZT"
 			(at 215.9 71.12 0)
 			(hide yes)
 			(show_name no)
@@ -11217,7 +11239,7 @@
 				)
 			)
 		)
-		(property "Temperature Coefficient" "X7R"
+		(property "Temperature Coefficient" "X5R"
 			(at 215.9 71.12 0)
 			(hide yes)
 			(show_name no)
@@ -11277,7 +11299,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "PCM_JLCPCB:C_0402"
+		(property "Footprint" "PCM_JLCPCB:C_0201"
 			(at 174.752 104.14 90)
 			(hide yes)
 			(show_name no)
@@ -11288,7 +11310,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_Samsung-Electro-Mechanics-CL05B104KO5NNNC_C1525.pdf"
+		(property "Datasheet" ""
 			(at 176.53 104.14 0)
 			(hide yes)
 			(show_name no)
@@ -11299,7 +11321,7 @@
 				)
 			)
 		)
-		(property "Description" "16V 100nF X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
+		(property "Description" "100nF 16V X5R ±10% 0201 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
 			(at 176.53 104.14 0)
 			(hide yes)
 			(show_name no)
@@ -11310,7 +11332,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C1525"
+		(property "LCSC" "C2903663"
 			(at 176.53 104.14 0)
 			(hide yes)
 			(show_name no)
@@ -11376,7 +11398,7 @@
 				)
 			)
 		)
-		(property "Class" "Basic Component"
+		(property "Class" "Extended Component"
 			(at 176.53 104.14 0)
 			(hide yes)
 			(show_name no)
@@ -11398,7 +11420,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "Samsung Electro-Mechanics"
+		(property "Manufacturer" "CCTC"
 			(at 176.53 104.14 0)
 			(hide yes)
 			(show_name no)
@@ -11409,7 +11431,7 @@
 				)
 			)
 		)
-		(property "Part" "CL05B104KO5NNNC"
+		(property "Part" "TCC0201X5R104K160ZT"
 			(at 176.53 104.14 0)
 			(hide yes)
 			(show_name no)
@@ -11453,7 +11475,7 @@
 				)
 			)
 		)
-		(property "Temperature Coefficient" "X7R"
+		(property "Temperature Coefficient" "X5R"
 			(at 176.53 104.14 0)
 			(hide yes)
 			(show_name no)
@@ -11668,7 +11690,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "PCM_JLCPCB:C_0402"
+		(property "Footprint" "PCM_JLCPCB:C_0201"
 			(at 291.592 111.76 90)
 			(hide yes)
 			(show_name no)
@@ -11679,7 +11701,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_Samsung-Electro-Mechanics-CL05B104KO5NNNC_C1525.pdf"
+		(property "Datasheet" ""
 			(at 293.37 111.76 0)
 			(hide yes)
 			(show_name no)
@@ -11690,7 +11712,7 @@
 				)
 			)
 		)
-		(property "Description" "16V 100nF X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
+		(property "Description" "100nF 16V X5R ±10% 0201 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
 			(at 293.37 111.76 0)
 			(hide yes)
 			(show_name no)
@@ -11701,7 +11723,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C1525"
+		(property "LCSC" "C2903663"
 			(at 293.37 111.76 0)
 			(hide yes)
 			(show_name no)
@@ -11767,7 +11789,7 @@
 				)
 			)
 		)
-		(property "Class" "Basic Component"
+		(property "Class" "Extended Component"
 			(at 293.37 111.76 0)
 			(hide yes)
 			(show_name no)
@@ -11789,7 +11811,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "Samsung Electro-Mechanics"
+		(property "Manufacturer" "CCTC"
 			(at 293.37 111.76 0)
 			(hide yes)
 			(show_name no)
@@ -11800,7 +11822,7 @@
 				)
 			)
 		)
-		(property "Part" "CL05B104KO5NNNC"
+		(property "Part" "TCC0201X5R104K160ZT"
 			(at 293.37 111.76 0)
 			(hide yes)
 			(show_name no)
@@ -11844,7 +11866,7 @@
 				)
 			)
 		)
-		(property "Temperature Coefficient" "X7R"
+		(property "Temperature Coefficient" "X5R"
 			(at 293.37 111.76 0)
 			(hide yes)
 			(show_name no)
@@ -11902,7 +11924,7 @@
 				)
 			)
 		)
-		(property "Footprint" "PCM_JLCPCB:R_0402"
+		(property "Footprint" "PCM_JLCPCB:R_0201"
 			(at 293.37 187.198 90)
 			(hide yes)
 			(show_name no)
@@ -11913,7 +11935,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2205311900_UNI-ROYAL-Uniroyal-Elec-0402WGF4700TCE_C25117.pdf"
+		(property "Datasheet" ""
 			(at 293.37 185.42 0)
 			(hide yes)
 			(show_name no)
@@ -11924,7 +11946,7 @@
 				)
 			)
 		)
-		(property "Description" "62.5mW Thick Film Resistors 50V ±100ppm/°C ±1% 470Ω 0402 Chip Resistor - Surface Mount ROHS"
+		(property "Description" "470Ω 25V 50mW ±1% 0201 Chip Resistor - Surface Mount ROHS"
 			(at 293.37 185.42 0)
 			(hide yes)
 			(show_name no)
@@ -11935,7 +11957,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C25117"
+		(property "LCSC" "C473464"
 			(at 293.37 185.42 0)
 			(hide yes)
 			(show_name no)
@@ -12001,7 +12023,7 @@
 				)
 			)
 		)
-		(property "Class" "Basic Component"
+		(property "Class" "Extended Component"
 			(at 293.37 185.42 0)
 			(hide yes)
 			(show_name no)
@@ -12034,7 +12056,7 @@
 				)
 			)
 		)
-		(property "Part" "0402WGF4700TCE"
+		(property "Part" "0201WMF4700TEE"
 			(at 293.37 185.42 0)
 			(hide yes)
 			(show_name no)
@@ -12056,7 +12078,7 @@
 				)
 			)
 		)
-		(property "Power(Watts)" "62.5mW"
+		(property "Power(Watts)" "50mW"
 			(at 293.37 185.42 0)
 			(hide yes)
 			(show_name no)
@@ -12951,7 +12973,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "510kΩ"
+		(property "Value" "100kΩ"
 			(at 261.62 181.61 90)
 			(show_name no)
 			(do_not_autoplace yes)
@@ -12961,7 +12983,7 @@
 				)
 			)
 		)
-		(property "Footprint" "PCM_JLCPCB:R_0402"
+		(property "Footprint" "PCM_JLCPCB:R_0201"
 			(at 259.842 181.61 90)
 			(hide yes)
 			(show_name no)
@@ -12972,7 +12994,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2206010216_UNI-ROYAL-Uniroyal-Elec-0402WGF5103TCE_C11616.pdf"
+		(property "Datasheet" ""
 			(at 261.62 181.61 0)
 			(hide yes)
 			(show_name no)
@@ -12983,7 +13005,7 @@
 				)
 			)
 		)
-		(property "Description" "62.5mW Thick Film Resistors 50V ±100ppm/°C ±1% 510kΩ 0402 Chip Resistor - Surface Mount ROHS"
+		(property "Description" "100kΩ 25V 50mW ±1% 0201 Chip Resistor - Surface Mount ROHS"
 			(at 261.62 181.61 0)
 			(hide yes)
 			(show_name no)
@@ -12994,7 +13016,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C11616"
+		(property "LCSC" "C270364"
 			(at 261.62 181.61 0)
 			(hide yes)
 			(show_name no)
@@ -13060,7 +13082,7 @@
 				)
 			)
 		)
-		(property "Class" "Preferred Component"
+		(property "Class" "Extended Component"
 			(at 261.62 181.61 0)
 			(hide yes)
 			(show_name no)
@@ -13093,7 +13115,7 @@
 				)
 			)
 		)
-		(property "Part" "0402WGF5103TCE"
+		(property "Part" "0201WMF1003TEE"
 			(at 261.62 181.61 0)
 			(hide yes)
 			(show_name no)
@@ -13104,7 +13126,7 @@
 				)
 			)
 		)
-		(property "Resistance" "510kΩ"
+		(property "Resistance" "100kΩ"
 			(at 261.62 181.61 0)
 			(hide yes)
 			(show_name no)
@@ -13115,7 +13137,7 @@
 				)
 			)
 		)
-		(property "Power(Watts)" "62.5mW"
+		(property "Power(Watts)" "50mW"
 			(at 261.62 181.61 0)
 			(hide yes)
 			(show_name no)
@@ -13218,7 +13240,7 @@
 				(justify right)
 			)
 		)
-		(property "Value" "CL05C6R8CB5NNNC"
+		(property "Value" "6.8pF"
 			(at 166.37 87.376 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -13229,7 +13251,7 @@
 				(justify right)
 			)
 		)
-		(property "Footprint" "easyeda:C0402"
+		(property "Footprint" "PCM_JLCPCB:C_0201"
 			(at 195.58 86.36 0)
 			(hide yes)
 			(show_name no)
@@ -13240,7 +13262,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://lcsc.com/product-detail/Others_Samsung-Electro-Mechanics_CL05C6R8CB5NNNC_Samsung-Electro-Mechanics-CL05C6R8CB5NNNC_C318598.html"
+		(property "Datasheet" ""
 			(at 198.12 86.36 0)
 			(hide yes)
 			(show_name no)
@@ -13251,7 +13273,7 @@
 				)
 			)
 		)
-		(property "Description" ""
+		(property "Description" "6.8pF 25V NP0 0201 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
 			(at 187.96 86.36 0)
 			(hide yes)
 			(show_name no)
@@ -13262,7 +13284,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "SAMSUNG(三星)"
+		(property "Manufacturer" "YAGEO"
 			(at 200.66 86.36 0)
 			(hide yes)
 			(show_name no)
@@ -13273,7 +13295,7 @@
 				)
 			)
 		)
-		(property "MPN" "CL05C6R8CB5NNNC"
+		(property "MPN" "CQ0201CRNPO8BN6R8"
 			(at 203.2 86.36 0)
 			(hide yes)
 			(show_name no)
@@ -13284,8 +13306,30 @@
 				)
 			)
 		)
-		(property "LCSC Part" "C318598"
+		(property "LCSC Part" "C2194498"
 			(at 205.74 86.36 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C2194498"
+			(at 187.96 86.36 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Part" "CQ0201CRNPO8BN6R8"
+			(at 187.96 86.36 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)

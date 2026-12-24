@@ -82,9 +82,9 @@ void flash_log_refresh_stats(void);
 size_t flash_log_load_recent_env(int16_t *temp_x10_out, uint8_t *rh_out,
 				 uint8_t *soc_out, size_t max_samples);
 
-/* Parses up to `max_entries` most recent saved sports workouts (newest first) from the last `max_files` HSSF segments */
-size_t flash_log_load_recent_sports(struct sports_history_entry *out,
-				    size_t max_entries, size_t max_files);
+/* Loads/saves compact recent sports workout cache (`/lfs/sports_hist.bin`, newest first) */
+size_t flash_log_load_sports_history(struct sports_history_entry *out, size_t max_entries);
+int flash_log_save_sports_history(const struct sports_history_entry *entries, size_t count);
 
 /*
  * Flushes buffered HSSF records and computes the segment index & byte offset to stream

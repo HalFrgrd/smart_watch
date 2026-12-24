@@ -61,6 +61,17 @@ static uint16_t hr_bucket_min;
 static uint16_t hr_bucket_max;
 static uint8_t hr_bucket_samples;
 
+/* Fixed-RAM dyadic bucket compressor: streams arbitrary-length workouts into 29..58 points */
+struct sports_hr_sampler {
+	uint32_t bucket_sum[SPORTS_GRAPH_MAX_PTS];
+	uint16_t bucket_weight[SPORTS_GRAPH_MAX_PTS];
+	uint32_t cur_sum;
+	uint16_t cur_weight;
+	uint16_t cur_recs;
+	uint16_t stride;
+	uint8_t  filled;
+};
+
 /* Live session running summary + waveform (captured into RAM history on SAVE) */
 static uint32_t sess_hr_weighted_sum;
 static uint32_t sess_hr_samples;
@@ -72,11 +83,12 @@ static struct sports_hr_sampler live_sampler;
 static struct sports_history_entry history[SPORTS_HISTORY_MAX];
 static size_t history_count;
 static struct sports_history_entry boot_load_buf[SPORTS_HISTORY_MAX];
+static struct sports_history_entry save_snap_buf[SPORTS_HISTORY_MAX];
 
 /* =========================================================================
- * Shared Dyadic HR Waveform Compressor (Arbitrary Length -> 29..58 Points)
+ * Dyadic HR Waveform Compressor (Arbitrary Length -> 29..58 Points)
  * ========================================================================= */
-void sports_hr_sampler_reset(struct sports_hr_sampler *s)
+static void sports_hr_sampler_reset(struct sports_hr_sampler *s)
 {
 	if (s == NULL) {
 		return;
@@ -111,7 +123,7 @@ static void sampler_compact(struct sports_hr_sampler *s)
 	}
 }
 
-void sports_hr_sampler_push(struct sports_hr_sampler *s, uint8_t avg_bpm, uint8_t samples)
+static void sports_hr_sampler_push(struct sports_hr_sampler *s, uint8_t avg_bpm, uint8_t samples)
 {
 	if (s == NULL || avg_bpm == 0U) {
 		return;
@@ -149,8 +161,8 @@ void sports_hr_sampler_push(struct sports_hr_sampler *s, uint8_t avg_bpm, uint8_
 	}
 }
 
-void sports_hr_sampler_finish(const struct sports_hr_sampler *s,
-			      uint8_t *points_out, uint8_t *count_out)
+static void sports_hr_sampler_finish(const struct sports_hr_sampler *s,
+				     uint8_t *points_out, uint8_t *count_out)
 {
 	if (count_out != NULL) {
 		*count_out = 0U;
@@ -309,13 +321,12 @@ int sports_mgr_init(void)
 
 void sports_mgr_on_flash_log_ready(void)
 {
-	size_t loaded = flash_log_load_recent_sports(boot_load_buf, SPORTS_HISTORY_MAX, 5U);
-
-	if (loaded == 0U) {
-		return;
-	}
+	size_t loaded = flash_log_load_sports_history(boot_load_buf, SPORTS_HISTORY_MAX);
+	bool need_resave = false;
+	size_t resave_cnt = 0U;
 
 	SPORTS_LOCK();
+	bool had_live = (history_count > 0U);
 	uint32_t max_sid = 0U;
 
 	for (size_t i = 0U; i < loaded; i++) {
@@ -341,7 +352,17 @@ void sports_mgr_on_flash_log_ready(void)
 	if (max_sid >= next_session_id && max_sid < UINT32_MAX) {
 		next_session_id = max_sid + 1U;
 	}
+	if (had_live) {
+		/* Persist any workout saved before /lfs finished mounting */
+		resave_cnt = history_count;
+		memcpy(boot_load_buf, history, resave_cnt * sizeof(history[0]));
+		need_resave = true;
+	}
 	SPORTS_UNLOCK();
+
+	if (need_resave) {
+		(void)flash_log_save_sports_history(boot_load_buf, resave_cnt);
+	}
 }
 
 void sports_mgr_start(void)
@@ -484,6 +505,12 @@ void sports_mgr_end_save(void)
 	}
 	history_prepend_locked(&saved);
 
+	size_t save_cnt = history_count;
+
+	if (save_cnt > 0U) {
+		memcpy(save_snap_buf, history, save_cnt * sizeof(history[0]));
+	}
+
 	cur_state = SPORTS_SESSION_IDLE;
 	cur_session_id = 0U;
 	cur_start_utc_sec = 0LL;
@@ -498,6 +525,7 @@ void sports_mgr_end_save(void)
 
 	emit_hr_window(&partial);
 	(void)flash_log_append_sports_event(sid, "END");
+	(void)flash_log_save_sports_history(save_snap_buf, save_cnt);
 	SPORTS_LOG("[SPORTS] Session #%u END (saved, active=%us)\n",
 		   (unsigned int)sid, (unsigned int)total_s);
 }

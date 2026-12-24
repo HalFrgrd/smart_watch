@@ -39,20 +39,9 @@ struct sports_history_entry {
 	uint8_t  hr_points[SPORTS_GRAPH_MAX_PTS]; /* Chronological HR waveform (BPM) */
 };
 
-/* Fixed-RAM dyadic bucket compressor: streams arbitrary-length workouts into 29..58 points */
-struct sports_hr_sampler {
-	uint32_t bucket_sum[SPORTS_GRAPH_MAX_PTS];
-	uint16_t bucket_weight[SPORTS_GRAPH_MAX_PTS];
-	uint32_t cur_sum;
-	uint16_t cur_weight;
-	uint16_t cur_recs;
-	uint16_t stride;
-	uint8_t  filled;
-};
-
 int sports_mgr_init(void);
 
-/* Loads recent saved workouts from the last 5 HSSF files once /lfs is mounted */
+/* Loads recent saved workouts from `/lfs/sports_hist.bin` once /lfs is mounted */
 void sports_mgr_on_flash_log_ready(void);
 
 void sports_mgr_start(void);
@@ -79,11 +68,5 @@ const char *sports_mgr_state_str(enum sports_session_state state);
 /* Recent saved session history accessors (index 0 = newest) */
 size_t sports_mgr_get_history_count(void);
 bool sports_mgr_get_history_at(size_t idx, struct sports_history_entry *out);
-
-/* Shared HR waveform downsampler helpers (used by both live sports_mgr and flash_log parser) */
-void sports_hr_sampler_reset(struct sports_hr_sampler *s);
-void sports_hr_sampler_push(struct sports_hr_sampler *s, uint8_t avg_bpm, uint8_t samples);
-void sports_hr_sampler_finish(const struct sports_hr_sampler *s,
-			      uint8_t *points_out, uint8_t *count_out);
 
 #endif /* SMARTWATCH_MANAGERS_SPORTS_MGR_H_ */

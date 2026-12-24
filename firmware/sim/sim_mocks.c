@@ -1842,16 +1842,13 @@ static void sim_build_sports_session(struct sports_history_entry *out,
 		return;
 	}
 
-	struct sports_hr_sampler sampler;
-	uint32_t recs = (dur_sec >= 5U) ? (dur_sec / 5U) : 1U;
+	const uint8_t npts = 48U;
 	uint32_t sum = 0U;
-	uint32_t total_samp = 0U;
 	uint8_t mn = 255U;
 	uint8_t mx = 0U;
 
-	sports_hr_sampler_reset(&sampler);
-	for (uint32_t i = 0U; i < recs; i++) {
-		float f = (recs > 1U) ? ((float)i / (float)(recs - 1U)) : 0.0f;
+	for (uint8_t i = 0U; i < npts; i++) {
+		float f = (float)i / (float)(npts - 1U);
 		float bpm_f = 140.0f;
 
 		if (profile == 0) {
@@ -1881,28 +1878,25 @@ static void sim_build_sports_session(struct sports_history_entry *out,
 
 		uint8_t bpm = (uint8_t)CLAMP((int)lroundf(bpm_f), 50, 210);
 
+		out->hr_points[i] = bpm;
 		if (bpm < mn) {
 			mn = bpm;
 		}
 		if (bpm > mx) {
 			mx = bpm;
 		}
-		sum += (uint32_t)bpm * 5U;
-		total_samp += 5U;
-		sports_hr_sampler_push(&sampler, bpm, 5U);
+		sum += bpm;
 	}
 
-	out->avg_bpm = (uint8_t)CLAMP((sum + total_samp / 2U) / total_samp, 1U, 255U);
+	out->hr_point_count = npts;
+	out->avg_bpm = (uint8_t)CLAMP((sum + npts / 2U) / npts, 1U, 255U);
 	out->min_bpm = mn;
 	out->max_bpm = mx;
-	out->hr_samples = (total_samp > UINT16_MAX) ? UINT16_MAX : (uint16_t)total_samp;
-	sports_hr_sampler_finish(&sampler, out->hr_points, &out->hr_point_count);
+	out->hr_samples = (dur_sec > UINT16_MAX) ? UINT16_MAX : (uint16_t)dur_sec;
 }
 
-size_t flash_log_load_recent_sports(struct sports_history_entry *out,
-				    size_t max_entries, size_t max_files)
+size_t flash_log_load_sports_history(struct sports_history_entry *out, size_t max_entries)
 {
-	(void)max_files;
 	if (out == NULL || max_entries == 0U) {
 		return 0U;
 	}
@@ -1930,4 +1924,12 @@ size_t flash_log_load_recent_sports(struct sports_history_entry *out,
 					 demos[i].dur_sec, demos[i].profile);
 	}
 	return n;
+}
+
+int flash_log_save_sports_history(const struct sports_history_entry *entries, size_t count)
+{
+	(void)entries;
+	printf("[SIM][LFS] Saved %u recent sports session(s) to /lfs/sports_hist.bin\n",
+	       (unsigned int)count);
+	return 0;
 }

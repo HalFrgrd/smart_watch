@@ -1227,357 +1227,133 @@ size_t flash_log_load_recent_env(int16_t *temp_x10_out, uint8_t *rh_out,
 }
 
 /* =========================================================================
- * Recent Sports Workout History Loader (Scans Last N HSSF Segments)
+ * Compact Recent Sports Workout Cache (`/lfs/sports_hist.bin`)
  * ========================================================================= */
-struct sports_parse_state {
-	bool                     active;
-	bool                     running;
-	uint16_t                 boot_id;
-	uint32_t                 session_id;
-	int64_t                  start_rel_ts_ms;
-	int64_t                  start_utc_sec;
-	int64_t                  run_seg_start_ts;
-	int64_t                  last_ts;
-	int64_t                  accum_active_ms;
-	uint32_t                 hr_bpm_weighted;
-	uint32_t                 hr_samples;
-	uint8_t                  min_bpm;
-	uint8_t                  max_bpm;
-	struct sports_hr_sampler sampler;
+#define SPORTS_HIST_PATH    LFS_MOUNT_POINT "/sports_hist.bin"
+#define SPORTS_HIST_TMP     LFS_MOUNT_POINT "/sports_hist.tmp"
+#define SPORTS_HIST_MAGIC   0x53504831U /* "SPH1" */
+#define SPORTS_HIST_VERSION 1U
+
+struct sports_hist_file {
+	uint32_t                    magic;
+	uint16_t                    version;
+	uint16_t                    count;
+	uint32_t                    crc32;
+	uint32_t                    reserved;
+	struct sports_history_entry entries[SPORTS_HISTORY_MAX];
 };
 
-/* Static scratch protected by `flog_mutex` to keep `flog_init` thread stack shallow */
-static struct sports_parse_state sp_parse;
-static struct sports_history_entry sp_commit_tmp;
-static uint16_t sp_entry_boot[SPORTS_HISTORY_MAX];
-static int64_t sp_entry_rel_ts[SPORTS_HISTORY_MAX];
+/* Static scratch protected by `flog_mutex` to keep caller stacks shallow */
+static struct sports_hist_file sp_hist_file;
 
-static void sp_parse_begin_locked(uint16_t boot_id, uint32_t session_id,
-				  const struct hssf_record *rec)
+static uint32_t sports_hist_file_crc(const struct sports_hist_file *f)
 {
-	memset(&sp_parse, 0, sizeof(sp_parse));
-	sp_parse.active = true;
-	sp_parse.running = true;
-	sp_parse.boot_id = boot_id;
-	sp_parse.session_id = session_id;
-	sp_parse.start_rel_ts_ms = rec->ts;
-	sp_parse.start_utc_sec = (rec->has_utc && rec->utc_ts >= 1700000000000LL)
-					 ? (rec->utc_ts / 1000LL)
-					 : 0LL;
-	sp_parse.run_seg_start_ts = rec->ts;
-	sp_parse.last_ts = rec->ts;
-	sports_hr_sampler_reset(&sp_parse.sampler);
+	uint32_t crc = 0U;
+
+	crc = hssf__crc32_update(crc, &f->magic, sizeof(f->magic));
+	crc = hssf__crc32_update(crc, &f->version, sizeof(f->version));
+	crc = hssf__crc32_update(crc, &f->count, sizeof(f->count));
+	crc = hssf__crc32_update(crc, f->entries, sizeof(f->entries));
+	return crc;
 }
 
-static void sp_parse_commit_locked(struct sports_history_entry *out, size_t max_entries,
-				   size_t *found_cnt, bool clean_end)
+size_t flash_log_load_sports_history(struct sports_history_entry *out, size_t max_entries)
 {
-	if (!sp_parse.active) {
-		return;
-	}
-	if (!clean_end && sp_parse.running && sp_parse.last_ts > sp_parse.run_seg_start_ts) {
-		sp_parse.accum_active_ms += (sp_parse.last_ts - sp_parse.run_seg_start_ts);
-	}
-
-	uint32_t dur_s = (sp_parse.accum_active_ms > 0LL)
-				 ? (uint32_t)(sp_parse.accum_active_ms / 1000LL)
-				 : 0U;
-
-	sp_parse.active = false;
-	sp_parse.running = false;
-
-	if (!clean_end && dur_s < 5U && sp_parse.hr_samples == 0U) {
-		return;
-	}
-
-	memset(&sp_commit_tmp, 0, sizeof(sp_commit_tmp));
-	sp_commit_tmp.session_id = sp_parse.session_id;
-	sp_commit_tmp.start_utc_sec = sp_parse.start_utc_sec;
-	sp_commit_tmp.duration_sec = dur_s;
-	if (sp_parse.hr_samples > 0U) {
-		uint32_t avg = (sp_parse.hr_bpm_weighted + (sp_parse.hr_samples / 2U)) /
-			       sp_parse.hr_samples;
-
-		sp_commit_tmp.avg_bpm = (uint8_t)CLAMP(avg, 1U, 255U);
-		sp_commit_tmp.min_bpm = (sp_parse.min_bpm > 0U)
-						? sp_parse.min_bpm
-						: sp_commit_tmp.avg_bpm;
-		sp_commit_tmp.max_bpm = (sp_parse.max_bpm > 0U)
-						? sp_parse.max_bpm
-						: sp_commit_tmp.avg_bpm;
-		sp_commit_tmp.hr_samples = (sp_parse.hr_samples > UINT16_MAX)
-						   ? UINT16_MAX
-						   : (uint16_t)sp_parse.hr_samples;
-		sports_hr_sampler_finish(&sp_parse.sampler, sp_commit_tmp.hr_points,
-					 &sp_commit_tmp.hr_point_count);
-	}
-
-	size_t cap = (max_entries < SPORTS_HISTORY_MAX) ? max_entries : SPORTS_HISTORY_MAX;
-	size_t cnt = *found_cnt;
-
-	/* Deduplicate by session_id (move updated session to index 0) */
-	for (size_t i = 0U; i < cnt; i++) {
-		if (out[i].session_id == sp_commit_tmp.session_id &&
-		    sp_commit_tmp.session_id != 0U) {
-			if (i > 0U) {
-				memmove(&out[1], &out[0], i * sizeof(out[0]));
-				memmove(&sp_entry_boot[1], &sp_entry_boot[0],
-					i * sizeof(sp_entry_boot[0]));
-				memmove(&sp_entry_rel_ts[1], &sp_entry_rel_ts[0],
-					i * sizeof(sp_entry_rel_ts[0]));
-			}
-			out[0] = sp_commit_tmp;
-			sp_entry_boot[0] = sp_parse.boot_id;
-			sp_entry_rel_ts[0] = sp_parse.start_rel_ts_ms;
-			return;
-		}
-	}
-
-	size_t keep = (cnt < cap) ? cnt : (cap - 1U);
-
-	if (keep > 0U) {
-		memmove(&out[1], &out[0], keep * sizeof(out[0]));
-		memmove(&sp_entry_boot[1], &sp_entry_boot[0], keep * sizeof(sp_entry_boot[0]));
-		memmove(&sp_entry_rel_ts[1], &sp_entry_rel_ts[0],
-			keep * sizeof(sp_entry_rel_ts[0]));
-	}
-	out[0] = sp_commit_tmp;
-	sp_entry_boot[0] = sp_parse.boot_id;
-	sp_entry_rel_ts[0] = sp_parse.start_rel_ts_ms;
-	if (cnt < cap) {
-		*found_cnt = cnt + 1U;
-	}
-}
-
-size_t flash_log_load_recent_sports(struct sports_history_entry *out,
-				    size_t max_entries, size_t max_files)
-{
-	if (!flog_ready || out == NULL || max_entries == 0U || max_files == 0U) {
+	if (!flog_ready || out == NULL || max_entries == 0U) {
 		return 0U;
 	}
 
+	size_t loaded = 0U;
+
 	ext_flash_burst_begin();
 	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
-	invalidate_read_cache_locked();
 
-	/* Pick up to `max_files` most recent non-empty segments (do not let empty boot stub displace one) */
-	size_t start_seg = seg_count;
-	size_t counted = 0U;
+	struct fs_file_t f;
 
-	while (start_seg > 0U && counted < max_files) {
-		start_seg--;
-		bool is_cur_empty = (active_writer_open &&
-				     segs[start_seg].boot_id == cur_boot_id &&
-				     segs[start_seg].file_seq == active_file_seq &&
-				     active_writer.record_count <= 1U);
-		if (!is_cur_empty && segs[start_seg].size > 0U) {
-			counted++;
-		}
-	}
+	fs_file_t_init(&f);
+	if (fs_open(&f, SPORTS_HIST_PATH, FS_O_READ) == 0) {
+		ssize_t n = fs_read(&f, &sp_hist_file, sizeof(sp_hist_file));
 
-	memset(&sp_parse, 0, sizeof(sp_parse));
-	memset(sp_entry_boot, 0, sizeof(sp_entry_boot));
-	memset(sp_entry_rel_ts, 0, sizeof(sp_entry_rel_ts));
-
-	size_t found_cnt = 0U;
-	size_t files_scanned = 0U;
-	uint8_t rec_buf[64];
-
-	for (size_t i = start_seg; i < seg_count; i++) {
-		bool is_cur_empty = (active_writer_open &&
-				     segs[i].boot_id == cur_boot_id &&
-				     segs[i].file_seq == active_file_seq &&
-				     active_writer.record_count <= 1U);
-		if (is_cur_empty || segs[i].size == 0U) {
-			continue;
-		}
-
-		/* Reboot boundary: finalize any session left open without END */
-		if (sp_parse.active && segs[i].boot_id != sp_parse.boot_id) {
-			sp_parse_commit_locked(out, max_entries, &found_cnt, false);
-		}
-
-		char path[36];
-
-		format_hssf_path(segs[i].boot_id, segs[i].file_seq, path, sizeof(path));
-		struct lfs_buffered_reader br = { 0 };
-
-		fs_file_t_init(&br.file);
-		if (fs_open(&br.file, path, FS_O_READ) != 0) {
-			continue;
-		}
-
-		struct hssf_reader r;
-
-		if (hssf_reader_open(&r, lfs_buffered_read_cb, &br,
-				     segs[i].size, io_scratch, sizeof(io_scratch)) == HSSF_OK) {
-			files_scanned++;
-
-			/* Fast-skip older segments that predate sports record definitions */
-			if (r.payload_len[HSSF_REC_SPORTS_EVENT] > 0U ||
-			    r.payload_len[HSSF_REC_SPORTS_HR] > 0U) {
-				struct hssf_record rec;
-
-				while (hssf_reader_next(&r, &rec, rec_buf,
-							sizeof(rec_buf)) == HSSF_OK) {
-					if (rec.id == HSSF_REC_TIME_SYNC && r.has_utc) {
-						if (sp_parse.active &&
-						    sp_parse.start_utc_sec == 0LL &&
-						    sp_parse.boot_id == segs[i].boot_id) {
-							int64_t est_ms = sp_parse.start_rel_ts_ms +
-									 r.utc_offset;
-
-							if (est_ms >= 1700000000000LL) {
-								sp_parse.start_utc_sec =
-									est_ms / 1000LL;
-							}
-						}
-						for (size_t k = 0U; k < found_cnt; k++) {
-							if (out[k].start_utc_sec == 0LL &&
-							    sp_entry_boot[k] == segs[i].boot_id) {
-								int64_t est_ms =
-									sp_entry_rel_ts[k] +
-									r.utc_offset;
-
-								if (est_ms >= 1700000000000LL) {
-									out[k].start_utc_sec =
-										est_ms / 1000LL;
-								}
-							}
-						}
-					} else if (rec.id == HSSF_REC_SPORTS_EVENT &&
-						   rec.len >=
-							   sizeof(struct hssf_rec_sports_event)) {
-						struct hssf_rec_sports_event ev;
-						char ev_str[9] = { 0 };
-
-						memcpy(&ev, rec.payload, sizeof(ev));
-						memcpy(ev_str, ev.event, 8);
-
-						if (strcmp(ev_str, "START") == 0) {
-							if (sp_parse.active) {
-								sp_parse_commit_locked(
-									out, max_entries,
-									&found_cnt, false);
-							}
-							sp_parse_begin_locked(segs[i].boot_id,
-									      ev.session_id, &rec);
-						} else if (strcmp(ev_str, "PAUSE") == 0) {
-							if (sp_parse.active &&
-							    sp_parse.session_id == ev.session_id) {
-								if (sp_parse.running &&
-								    rec.ts >
-									    sp_parse.run_seg_start_ts) {
-									sp_parse.accum_active_ms +=
-										(rec.ts -
-										 sp_parse.run_seg_start_ts);
-								}
-								sp_parse.running = false;
-								sp_parse.last_ts = rec.ts;
-							}
-						} else if (strcmp(ev_str, "RESUME") == 0) {
-							if (sp_parse.active &&
-							    sp_parse.session_id == ev.session_id) {
-								if (!sp_parse.running) {
-									sp_parse.run_seg_start_ts =
-										rec.ts;
-									sp_parse.running = true;
-								}
-								sp_parse.last_ts = rec.ts;
-							}
-						} else if (strcmp(ev_str, "END") == 0) {
-							if (sp_parse.active &&
-							    sp_parse.session_id == ev.session_id) {
-								if (sp_parse.running &&
-								    rec.ts >
-									    sp_parse.run_seg_start_ts) {
-									sp_parse.accum_active_ms +=
-										(rec.ts -
-										 sp_parse.run_seg_start_ts);
-								}
-								sp_parse.running = false;
-								sp_parse.last_ts = rec.ts;
-								sp_parse_commit_locked(
-									out, max_entries,
-									&found_cnt, true);
-							}
-						} else if (strcmp(ev_str, "DISCARD") == 0) {
-							if (sp_parse.active &&
-							    sp_parse.session_id == ev.session_id) {
-								sp_parse.active = false;
-								sp_parse.running = false;
-							}
-						}
-					} else if (rec.id == HSSF_REC_SPORTS_HR &&
-						   rec.len >= sizeof(struct hssf_rec_sports_hr)) {
-						struct hssf_rec_sports_hr hr;
-
-						memcpy(&hr, rec.payload, sizeof(hr));
-						if (hr.session_id == 0U) {
-							continue;
-						}
-						if (sp_parse.active &&
-						    sp_parse.session_id != hr.session_id) {
-							sp_parse_commit_locked(
-								out, max_entries,
-								&found_cnt, false);
-						}
-						if (!sp_parse.active) {
-							/* Session began prior to the scanned file window */
-							sp_parse_begin_locked(segs[i].boot_id,
-									      hr.session_id, &rec);
-						}
-						if (rec.ts > sp_parse.last_ts) {
-							sp_parse.last_ts = rec.ts;
-						}
-						if (sp_parse.start_utc_sec == 0LL && rec.has_utc) {
-							int64_t est_ms = sp_parse.start_rel_ts_ms +
-									 r.utc_offset;
-
-							if (est_ms >= 1700000000000LL) {
-								sp_parse.start_utc_sec =
-									est_ms / 1000LL;
-							}
-						}
-						if (hr.avg_bpm > 0U) {
-							uint32_t w = (hr.samples > 0U)
-									     ? (uint32_t)hr.samples
-									     : 1U;
-
-							sp_parse.hr_bpm_weighted +=
-								(uint32_t)hr.avg_bpm * w;
-							sp_parse.hr_samples += w;
-							if (hr.min_bpm > 0U &&
-							    (sp_parse.min_bpm == 0U ||
-							     hr.min_bpm < sp_parse.min_bpm)) {
-								sp_parse.min_bpm = hr.min_bpm;
-							}
-							if (hr.max_bpm > sp_parse.max_bpm) {
-								sp_parse.max_bpm = hr.max_bpm;
-							}
-							sports_hr_sampler_push(&sp_parse.sampler,
-									       hr.avg_bpm,
-									       hr.samples);
-						}
-					}
-				}
+		(void)fs_close(&f);
+		if (n == (ssize_t)sizeof(sp_hist_file) &&
+		    sp_hist_file.magic == SPORTS_HIST_MAGIC &&
+		    sp_hist_file.version == SPORTS_HIST_VERSION &&
+		    sp_hist_file.count <= SPORTS_HISTORY_MAX &&
+		    sp_hist_file.crc32 == sports_hist_file_crc(&sp_hist_file)) {
+			loaded = (sp_hist_file.count < max_entries)
+					 ? (size_t)sp_hist_file.count
+					 : max_entries;
+			if (loaded > 0U) {
+				memcpy(out, sp_hist_file.entries, loaded * sizeof(out[0]));
 			}
+		} else {
+			printk("[FLOG] Ignoring invalid/stale %s (n=%d)\n",
+			       SPORTS_HIST_PATH, (int)n);
 		}
-		(void)fs_close(&br.file);
 	}
 
-	/* Commit an unclosed workout at end of scan (e.g. battery death mid-session) */
-	if (sp_parse.active) {
-		sp_parse_commit_locked(out, max_entries, &found_cnt, false);
-	}
-
-	invalidate_read_cache_locked();
 	(void)k_mutex_unlock(&flog_mutex);
 	ext_flash_burst_end();
 
-	printk("[FLOG] Loaded %u recent sports session(s) from %u HSSF file(s)\n",
-	       (unsigned int)found_cnt, (unsigned int)files_scanned);
-	return found_cnt;
+	if (loaded > 0U) {
+		printk("[FLOG] Loaded %u recent sports session(s) from %s\n",
+		       (unsigned int)loaded, SPORTS_HIST_PATH);
+	}
+	return loaded;
+}
+
+int flash_log_save_sports_history(const struct sports_history_entry *entries, size_t count)
+{
+	if (!flog_ready) {
+		return -ENODEV;
+	}
+	if (count > 0U && entries == NULL) {
+		return -EINVAL;
+	}
+
+	size_t take = (count <= SPORTS_HISTORY_MAX) ? count : SPORTS_HISTORY_MAX;
+
+	ext_flash_burst_begin();
+	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
+
+	memset(&sp_hist_file, 0, sizeof(sp_hist_file));
+	sp_hist_file.magic = SPORTS_HIST_MAGIC;
+	sp_hist_file.version = SPORTS_HIST_VERSION;
+	sp_hist_file.count = (uint16_t)take;
+	if (take > 0U) {
+		memcpy(sp_hist_file.entries, entries, take * sizeof(entries[0]));
+	}
+	sp_hist_file.crc32 = sports_hist_file_crc(&sp_hist_file);
+
+	(void)fs_unlink(SPORTS_HIST_TMP);
+
+	struct fs_file_t f;
+
+	fs_file_t_init(&f);
+	int rc = fs_open(&f, SPORTS_HIST_TMP, FS_O_CREATE | FS_O_WRITE);
+
+	if (rc == 0) {
+		ssize_t wr = fs_write(&f, &sp_hist_file, sizeof(sp_hist_file));
+		int cl = fs_close(&f);
+
+		if (wr != (ssize_t)sizeof(sp_hist_file) || cl < 0) {
+			(void)fs_unlink(SPORTS_HIST_TMP);
+			rc = -EIO;
+		} else {
+			rc = fs_rename(SPORTS_HIST_TMP, SPORTS_HIST_PATH);
+			if (rc < 0) {
+				(void)fs_unlink(SPORTS_HIST_TMP);
+			}
+		}
+	}
+
+	(void)k_mutex_unlock(&flog_mutex);
+	ext_flash_burst_end();
+
+	if (rc < 0) {
+		printk("[FLOG][ERR] Failed to save %s (%d)\n", SPORTS_HIST_PATH, rc);
+	}
+	return rc;
 }
 
 /* =========================================================================

@@ -659,9 +659,8 @@ static void render_history_list(bool selecting)
 		const char *msg = "NO SESSIONS";
 		uint16_t mw = ui_text_width_compact2x(msg);
 
-		ui_draw_text_compact2x((uint16_t)((LPM_WIDTH - mw) / 2U), 74U,
+		ui_draw_text_compact2x((uint16_t)((LPM_WIDTH - mw) / 2U), 84U,
 				       msg, LPM_BLACK, LPM_WHITE);
-		ui_draw_text_centered(96U, "LAST 5 LOGS", LPM_BLUE, LPM_WHITE, 1U);
 		return;
 	}
 

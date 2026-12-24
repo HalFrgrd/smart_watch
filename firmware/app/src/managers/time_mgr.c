@@ -265,6 +265,21 @@ void time_mgr_get_now_precise(struct watch_time_msg *out, uint8_t *tenth_out)
 	out->minute_boundary = false;
 }
 
+void time_mgr_utc_sec_to_local(int64_t utc_sec, struct watch_time_msg *out)
+{
+	if (out == NULL) {
+		return;
+	}
+
+	(void)k_mutex_lock(&time_mutex, K_FOREVER);
+	int64_t local_s = utc_sec + (int64_t)local_offset_min_locked() * 60LL;
+
+	(void)k_mutex_unlock(&time_mutex);
+
+	epoch_sec_to_calendar(local_s, out);
+	out->minute_boundary = false;
+}
+
 void time_mgr_trigger_subsec_10s(void)
 {
 	(void)k_mutex_lock(&time_mutex, K_FOREVER);

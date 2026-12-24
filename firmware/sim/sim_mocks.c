@@ -846,6 +846,25 @@ void time_mgr_get_now_precise(struct watch_time_msg *out, uint8_t *tenth_out)
 	}
 }
 
+void time_mgr_utc_sec_to_local(int64_t utc_sec, struct watch_time_msg *out)
+{
+	if (out == NULL) {
+		return;
+	}
+	time_t t = (time_t)(utc_sec + (int64_t)sim_tz_min * 60LL);
+	struct tm lt;
+
+	gmtime_r(&t, &lt);
+	out->year = (uint16_t)(lt.tm_year + 1900);
+	out->month = (uint8_t)(lt.tm_mon + 1);
+	out->mday = (uint8_t)lt.tm_mday;
+	out->wday = (uint8_t)lt.tm_wday;
+	out->hour = (uint8_t)lt.tm_hour;
+	out->min = (uint8_t)lt.tm_min;
+	out->sec = (uint8_t)lt.tm_sec;
+	out->minute_boundary = false;
+}
+
 void time_mgr_trigger_subsec_10s(void)
 {
 	sim_subsec_until_ms = k_uptime_get() + 10000LL;
@@ -1641,6 +1660,7 @@ void sim_mocks_init(void)
 {
 	ensure_boot_ts();
 	(void)sports_mgr_init();
+	sports_mgr_on_flash_log_ready();
 	(void)hr_mgr_init();
 	struct watch_time_msg tm;
 
@@ -1806,4 +1826,108 @@ int flash_log_append_sports_hr(uint32_t session_id, uint8_t avg_bpm,
 	       (unsigned int)session_id, (unsigned int)avg_bpm,
 	       (unsigned int)min_bpm, (unsigned int)max_bpm, (unsigned int)samples);
 	return 0;
+}
+
+static void sim_build_sports_session(struct sports_history_entry *out,
+				     uint32_t sid, int64_t start_utc_sec,
+				     uint32_t dur_sec, int profile)
+{
+	memset(out, 0, sizeof(*out));
+	out->session_id = sid;
+	out->start_utc_sec = start_utc_sec;
+	out->duration_sec = dur_sec;
+
+	if (profile < 0) {
+		/* No-HR workout */
+		return;
+	}
+
+	struct sports_hr_sampler sampler;
+	uint32_t recs = (dur_sec >= 5U) ? (dur_sec / 5U) : 1U;
+	uint32_t sum = 0U;
+	uint32_t total_samp = 0U;
+	uint8_t mn = 255U;
+	uint8_t mx = 0U;
+
+	sports_hr_sampler_reset(&sampler);
+	for (uint32_t i = 0U; i < recs; i++) {
+		float f = (recs > 1U) ? ((float)i / (float)(recs - 1U)) : 0.0f;
+		float bpm_f = 140.0f;
+
+		if (profile == 0) {
+			/* Tempo run: warmup -> cruise -> final kick -> cooldown */
+			if (f < 0.16f) {
+				bpm_f = 118.0f + (f / 0.16f) * 34.0f;
+			} else if (f < 0.78f) {
+				bpm_f = 154.0f + 7.0f * sinf((f - 0.16f) * 14.0f) +
+					6.0f * ((f - 0.16f) / 0.62f);
+			} else if (f < 0.90f) {
+				bpm_f = 164.0f + ((f - 0.78f) / 0.12f) * 12.0f;
+			} else {
+				bpm_f = 176.0f - ((f - 0.90f) / 0.10f) * 40.0f;
+			}
+		} else if (profile == 1) {
+			/* HIIT intervals: 6 crisp peaks between 126 and 184 BPM */
+			float wave = sinf(f * 6.0f * 6.2831853f - 1.2f);
+
+			bpm_f = 152.0f + 26.0f * wave + 6.0f * f;
+		} else if (profile == 2) {
+			/* Steady long run with gradual cardiac drift */
+			bpm_f = 136.0f + 20.0f * f + 3.5f * sinf(f * 18.0f);
+		} else {
+			/* Easy recovery jog */
+			bpm_f = 124.0f + 14.0f * sinf(f * 3.1415926f) + 3.0f * cosf(f * 12.0f);
+		}
+
+		uint8_t bpm = (uint8_t)CLAMP((int)lroundf(bpm_f), 50, 210);
+
+		if (bpm < mn) {
+			mn = bpm;
+		}
+		if (bpm > mx) {
+			mx = bpm;
+		}
+		sum += (uint32_t)bpm * 5U;
+		total_samp += 5U;
+		sports_hr_sampler_push(&sampler, bpm, 5U);
+	}
+
+	out->avg_bpm = (uint8_t)CLAMP((sum + total_samp / 2U) / total_samp, 1U, 255U);
+	out->min_bpm = mn;
+	out->max_bpm = mx;
+	out->hr_samples = (total_samp > UINT16_MAX) ? UINT16_MAX : (uint16_t)total_samp;
+	sports_hr_sampler_finish(&sampler, out->hr_points, &out->hr_point_count);
+}
+
+size_t flash_log_load_recent_sports(struct sports_history_entry *out,
+				    size_t max_entries, size_t max_files)
+{
+	(void)max_files;
+	if (out == NULL || max_entries == 0U) {
+		return 0U;
+	}
+
+	int64_t now_s = time_mgr_get_utc_epoch_ms() / 1000LL;
+	/* Fixed clean daytime offsets before now so dates & times look realistic */
+	const struct {
+		uint32_t sid;
+		int64_t  ago_sec;
+		uint32_t dur_sec;
+		int      profile;
+	} demos[] = {
+		{ 14U,   10800LL, 2535U,  0 }, /* 42:15 Tempo Run, 3h ago */
+		{ 13U,   97200LL, 1120U,  1 }, /* 18:40 HIIT Intervals, yesterday */
+		{ 12U,  262800LL, 3860U,  2 }, /* 1:04:20 Long Run, 3 days ago */
+		{ 11U,  439200LL, 1490U,  3 }, /* 24:50 Easy Jog, 5 days ago */
+		{ 10U,  612000LL,  910U, -1 }, /* 15:10 Strength (No HR), 7 days ago */
+	};
+
+	size_t n = (ARRAY_SIZE(demos) < max_entries) ? ARRAY_SIZE(demos) : max_entries;
+
+	for (size_t i = 0U; i < n; i++) {
+		sim_build_sports_session(&out[i], demos[i].sid,
+					 now_s - demos[i].ago_sec,
+					 demos[i].dur_sec, demos[i].profile);
+	}
+	return n;
 }

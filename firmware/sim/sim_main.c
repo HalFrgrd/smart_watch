@@ -249,8 +249,78 @@ static int run_headless_snap(const char *out_dir)
 
 		if (strcmp(cur_app->name, "Sports") == 0 &&
 		    cur_app->on_input != NULL && cur_app->on_render != NULL) {
-			/* 1. Press SW_2 on disconnected dashboard -> quick-connect saved HR spinner */
+			size_t sports_idx = cur_app_idx;
+			size_t init_hist_cnt = sports_mgr_get_history_count();
+
+			/* 0. Recent Sessions flow: left button -> browse -> SW_1 select -> SW_1 inspect -> SW_4 -> SW_4 */
+			dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
+			cur_app->on_render(current_pwr_state());
+			snprintf(path, sizeof(path), "%s/03_sports_history.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
+				printf("[SIM] Saved %s\n", path);
+			}
+
+			/* Toggle back to dashboard with SW_2, then back to Recent Sessions with SW_2 */
 			dispatch_button(WATCH_BTN_SW2_TOP_LEFT, WATCH_INPUT_SHORT_PRESS);
+			dispatch_button(WATCH_BTN_SW2_TOP_LEFT, WATCH_INPUT_SHORT_PRESS);
+
+			/* Press SW_1 -> enter session selection mode */
+			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			cur_app->on_render(current_pwr_state());
+			snprintf(path, sizeof(path), "%s/03_sports_history_select.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
+				printf("[SIM] Saved %s\n", path);
+			}
+
+			/* Press SW_1 -> inspect session #0 (Tempo Run) */
+			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			cur_app->on_render(current_pwr_state());
+			snprintf(path, sizeof(path), "%s/03_sports_history_detail.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
+				printf("[SIM] Saved %s\n", path);
+			}
+
+			/* Press SW_4 -> exit inspection to selection mode, scroll down to HIIT, inspect */
+			dispatch_button(WATCH_BTN_SW4_BOTTOM_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			if (cur_app_idx != sports_idx) {
+				fprintf(stderr, "[SIM][ERR] SW_4 from inspection left Sports app\n");
+				return 1;
+			}
+			dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
+			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			cur_app->on_render(current_pwr_state());
+			snprintf(path, sizeof(path), "%s/03_sports_history_detail_hiit.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
+				printf("[SIM] Saved %s\n", path);
+			}
+
+			/* Press SW_4 -> back to selection, scroll down 3x to row 4 (No HR), snap scroll + detail */
+			dispatch_button(WATCH_BTN_SW4_BOTTOM_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
+			dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
+			dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
+			cur_app->on_render(current_pwr_state());
+			snprintf(path, sizeof(path), "%s/03_sports_history_select_scroll.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
+				printf("[SIM] Saved %s\n", path);
+			}
+			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			cur_app->on_render(current_pwr_state());
+			snprintf(path, sizeof(path), "%s/03_sports_history_detail_nohr.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
+				printf("[SIM] Saved %s\n", path);
+			}
+
+			/* Press SW_4 (exit inspection -> select) then SW_4 again (exit select -> dashboard) */
+			dispatch_button(WATCH_BTN_SW4_BOTTOM_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			dispatch_button(WATCH_BTN_SW4_BOTTOM_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			if (cur_app_idx != sports_idx) {
+				fprintf(stderr, "[SIM][ERR] SW_4 from selection should return to Sports dashboard\n");
+				return 1;
+			}
+
+			/* 1. Hold SW_3 on disconnected dashboard -> quick-connect saved HR spinner */
+			dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_LONG_PRESS);
 			cur_app->on_render(current_pwr_state());
 			snprintf(path, sizeof(path), "%s/03_sports_connecting_dash.bmp", out_dir);
 			if (sim_fb_save_bmp(path, 3, false) == 0) {
@@ -323,8 +393,6 @@ static int run_headless_snap(const char *out_dir)
 			}
 
 			/* Verify SW_4 closes Discard -> Pause menu -> paused dashboard (stays on Sports) */
-			size_t sports_idx = cur_app_idx;
-
 			dispatch_button(WATCH_BTN_SW4_BOTTOM_RIGHT, WATCH_INPUT_SHORT_PRESS);
 			dispatch_button(WATCH_BTN_SW4_BOTTOM_RIGHT, WATCH_INPUT_SHORT_PRESS);
 			if (cur_app_idx != sports_idx ||
@@ -339,6 +407,8 @@ static int run_headless_snap(const char *out_dir)
 				fprintf(stderr, "[SIM][ERR] SW_1 short press did not resume\n");
 				return 1;
 			}
+			sports_mgr_on_hr_sample(154U, true);
+			sports_mgr_on_hr_sample(158U, true);
 			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_LONG_PRESS);
 			/* Verify CLOSE closes popup while keeping session PAUSED */
 			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
@@ -353,6 +423,17 @@ static int run_headless_snap(const char *out_dir)
 			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
 			if (sports_mgr_get_state() != SPORTS_SESSION_IDLE) {
 				fprintf(stderr, "[SIM][ERR] SAVE did not end session\n");
+				return 1;
+			}
+			if (sports_mgr_get_history_count() != init_hist_cnt + 1U) {
+				fprintf(stderr, "[SIM][ERR] SAVE did not prepend live session to history\n");
+				return 1;
+			}
+			struct sports_history_entry newest;
+
+			if (!sports_mgr_get_history_at(0U, &newest) || newest.avg_bpm != 156U) {
+				fprintf(stderr, "[SIM][ERR] Saved live session stats mismatch (avg=%u)\n",
+					(unsigned int)newest.avg_bpm);
 				return 1;
 			}
 			sim_mocks_hr_force_disconnect();

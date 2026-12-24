@@ -22,6 +22,7 @@ enum watch_time_source {
 int time_mgr_init(void);
 void time_mgr_get_now(struct watch_time_msg *out);
 void time_mgr_get_now_precise(struct watch_time_msg *out, uint8_t *tenth_out);
+void time_mgr_utc_sec_to_local(int64_t utc_sec, struct watch_time_msg *out);
 void time_mgr_trigger_subsec_10s(void);
 void time_mgr_stop_subsec(void);
 bool time_mgr_is_subsec_active(void);

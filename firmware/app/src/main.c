@@ -359,6 +359,12 @@ static void handle_rtt_cmd(char *line)
 	}
 }
 
+static void on_flash_log_ready(void)
+{
+	sensor_mgr_on_flash_log_ready();
+	sports_mgr_on_flash_log_ready();
+}
+
 int main(void)
 {
 	printk("\n============================================================\n");
@@ -388,8 +394,8 @@ int main(void)
 	(void)app_mgr_start();
 	k_msleep(50); /* Allow ui_app thread to enter initial SMF state & screen */
 
-	/* 4. Mount /lfs & backfill 24h sensor history asynchronously on low-priority thread */
-	(void)flash_log_init_async(sensor_mgr_on_flash_log_ready);
+	/* 4. Mount /lfs & backfill 24h sensor + recent sports history asynchronously */
+	(void)flash_log_init_async(on_flash_log_ready);
 
 	/* 4. Play non-blocking ~10s Grieg 'Morning Mood' power-on melody (if SOUND=ON) */
 	feedback_mgr_play_morning_mood();

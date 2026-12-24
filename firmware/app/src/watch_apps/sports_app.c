@@ -11,13 +11,14 @@
  *   - Time of Day (HH:MM) & HR Sensor Battery %
  *
  * Controls:
- *   - SW_1 (Top-Right) short : Start / Pause / Continue (on dashboard), or Confirm popup item
- *                              (Start while HR disconnected opens HR connect / Start-No-HR popup)
+ *   - SW_1 (Top-Right) short : Start / Pause / Continue (on dashboard), Confirm popup item,
+ *                              Enter selection mode (on Recent Sessions), or Open inspection
  *   - SW_1 (Top-Right) hold  : Pause (if running) & open PAUSED menu (CLOSE / SAVE / DISCARD)
- *   - SW_2 (Top-Left)        : Quick-connect saved HR sensor (on dashboard), move up in popups
+ *   - SW_2 (Top-Left)        : Toggle Dashboard <-> Recent Sessions; scroll up in menus/list
  *                              (Hold 600ms -> global 5s backlight)
- *   - SW_3 (Bottom-Left)     : Quick-connect saved HR sensor (on dashboard), move down in popups
- *   - SW_4 (Bottom-Right)    : Closes active popup (DISCARD? -> PAUSED menu -> dashboard);
+ *   - SW_3 (Bottom-Left)     : Toggle Dashboard <-> Recent Sessions; scroll down in menus/list
+ *                              (Hold 600ms on dashboard -> quick-connect saved HR sensor)
+ *   - SW_4 (Bottom-Right)    : Closes active popup; exits Inspection -> Selection -> Dashboard;
  *                              otherwise cycles to next screen
  */
 
@@ -34,9 +35,17 @@
 #include "ui/gfx.h"
 #include "ui/status_bar.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <zephyr/kernel.h>
 #include <zephyr/sys/util.h>
+
+enum sports_view_mode {
+	SPORTS_VIEW_DASHBOARD      = 0,
+	SPORTS_VIEW_HISTORY_BROWSE = 1,
+	SPORTS_VIEW_HISTORY_SELECT = 2,
+	SPORTS_VIEW_HISTORY_DETAIL = 3,
+};
 
 enum sports_overlay_mode {
 	SPORTS_OVERLAY_NONE       = 0,
@@ -52,22 +61,56 @@ enum sports_pause_option {
 	PAUSE_OPT_COUNT   = 3,
 };
 
+#define HIST_VISIBLE_ROWS 4U
+#define HIST_ROW_Y0       23U
+#define HIST_ROW_PITCH    37U
+#define HIST_ROW_H        34U
+
 static struct watch_ble_msg sp_ble;
 static struct watch_power_msg sp_pwr;
 static struct watch_time_msg sp_time;
 static struct watch_hr_msg sp_hr;
+static enum sports_view_mode view_mode = SPORTS_VIEW_DASHBOARD;
 static enum sports_overlay_mode overlay_mode = SPORTS_OVERLAY_NONE;
 static uint8_t pause_cursor;
 static bool discard_yes;
 static uint8_t hr_connect_cursor;
+static uint8_t hist_cursor;
+static uint8_t hist_scroll_top;
+
+static void sync_hist_scroll(size_t count)
+{
+	if (count == 0U) {
+		hist_cursor = 0U;
+		hist_scroll_top = 0U;
+		return;
+	}
+	if (hist_cursor >= (uint8_t)count) {
+		hist_cursor = (uint8_t)(count - 1U);
+	}
+	if (hist_cursor < hist_scroll_top) {
+		hist_scroll_top = hist_cursor;
+	} else if (hist_cursor >= (uint8_t)(hist_scroll_top + HIST_VISIBLE_ROWS)) {
+		hist_scroll_top = (uint8_t)(hist_cursor - HIST_VISIBLE_ROWS + 1U);
+	}
+	if (count <= HIST_VISIBLE_ROWS) {
+		hist_scroll_top = 0U;
+	} else if ((size_t)hist_scroll_top + HIST_VISIBLE_ROWS > count) {
+		hist_scroll_top = (uint8_t)(count - HIST_VISIBLE_ROWS);
+	}
+}
 
 bool sports_app_needs_1hz_tick(void)
 {
-	return (sports_mgr_get_state() == SPORTS_SESSION_RUNNING);
+	return (view_mode == SPORTS_VIEW_DASHBOARD) &&
+	       (sports_mgr_get_state() == SPORTS_SESSION_RUNNING);
 }
 
 bool sports_app_needs_anim(void)
 {
+	if (view_mode != SPORTS_VIEW_DASHBOARD) {
+		return false;
+	}
 	struct watch_hr_msg h;
 
 	hr_mgr_get_snapshot(&h);
@@ -86,12 +129,14 @@ static void sports_on_enter(void)
 {
 	sports_refresh_snapshots();
 	/* Always land on the clean dashboard (even when paused -> shows CONT pill) */
+	view_mode = SPORTS_VIEW_DASHBOARD;
 	overlay_mode = SPORTS_OVERLAY_NONE;
 	power_mgr_request_immediate_publish();
 }
 
 static void sports_on_exit(void)
 {
+	view_mode = SPORTS_VIEW_DASHBOARD;
 	overlay_mode = SPORTS_OVERLAY_NONE;
 }
 
@@ -137,31 +182,110 @@ static bool sports_on_input(const struct watch_input_msg *input)
 		return false;
 	}
 
-	/* Long-hold SW_1 (Top-Right, 600 ms): pause if running & open PAUSED menu */
+	/* Long-hold controls on main dashboard (always preserve SW_2 long-hold 5s backlight) */
 	if (input->type == WATCH_INPUT_LONG_PRESS) {
-		if (input->button == WATCH_BTN_SW1_TOP_RIGHT &&
-		    overlay_mode == SPORTS_OVERLAY_NONE) {
-			enum sports_session_state st = sports_mgr_get_state();
+		if (view_mode == SPORTS_VIEW_DASHBOARD && overlay_mode == SPORTS_OVERLAY_NONE) {
+			if (input->button == WATCH_BTN_SW1_TOP_RIGHT) {
+				enum sports_session_state st = sports_mgr_get_state();
 
-			if (st == SPORTS_SESSION_RUNNING) {
-				sports_mgr_pause();
-				pause_cursor = (uint8_t)PAUSE_OPT_CLOSE;
-				overlay_mode = SPORTS_OVERLAY_PAUSE;
-				feedback_mgr_click();
-				return true;
-			}
-			if (st == SPORTS_SESSION_PAUSED) {
-				pause_cursor = (uint8_t)PAUSE_OPT_CLOSE;
-				overlay_mode = SPORTS_OVERLAY_PAUSE;
-				feedback_mgr_click();
-				return true;
+				if (st == SPORTS_SESSION_RUNNING) {
+					sports_mgr_pause();
+					pause_cursor = (uint8_t)PAUSE_OPT_CLOSE;
+					overlay_mode = SPORTS_OVERLAY_PAUSE;
+					feedback_mgr_click();
+					return true;
+				}
+				if (st == SPORTS_SESSION_PAUSED) {
+					pause_cursor = (uint8_t)PAUSE_OPT_CLOSE;
+					overlay_mode = SPORTS_OVERLAY_PAUSE;
+					feedback_mgr_click();
+					return true;
+				}
+			} else if (input->button == WATCH_BTN_SW3_BOTTOM_LEFT) {
+				hr_mgr_get_snapshot(&sp_hr);
+				if (sp_hr.state != WATCH_HR_STATE_CONNECTED &&
+				    sp_hr.state != WATCH_HR_STATE_CONNECTING &&
+				    hr_mgr_connect_saved() == 0) {
+					sports_refresh_snapshots();
+					feedback_mgr_click();
+					return true;
+				}
 			}
 		}
-		return false; /* Preserve global SW_2 long-hold 5s backlight */
+		return false;
 	}
 
 	if (input->type != WATCH_INPUT_SHORT_PRESS) {
 		return false; /* Ignore REPEAT so holding SW_1 never double-triggers */
+	}
+
+	/* Recent Sessions Inspection View */
+	if (view_mode == SPORTS_VIEW_HISTORY_DETAIL) {
+		if (input->button == WATCH_BTN_SW4_BOTTOM_RIGHT) {
+			view_mode = SPORTS_VIEW_HISTORY_SELECT;
+			feedback_mgr_click();
+			return true;
+		}
+		return true;
+	}
+
+	/* Recent Sessions List Selection Mode */
+	if (view_mode == SPORTS_VIEW_HISTORY_SELECT) {
+		if (input->button == WATCH_BTN_SW4_BOTTOM_RIGHT) {
+			/* Second bottom-right exits selection and returns to main Sports screen */
+			view_mode = SPORTS_VIEW_DASHBOARD;
+			feedback_mgr_click();
+			return true;
+		}
+		size_t count = sports_mgr_get_history_count();
+
+		if (count == 0U) {
+			view_mode = SPORTS_VIEW_HISTORY_BROWSE;
+			return true;
+		}
+		if (input->button == WATCH_BTN_SW2_TOP_LEFT) {
+			hist_cursor = (hist_cursor == 0U)
+				? (uint8_t)(count - 1U)
+				: (uint8_t)(hist_cursor - 1U);
+			sync_hist_scroll(count);
+			feedback_mgr_click();
+			return true;
+		}
+		if (input->button == WATCH_BTN_SW3_BOTTOM_LEFT) {
+			hist_cursor = (uint8_t)((hist_cursor + 1U) % count);
+			sync_hist_scroll(count);
+			feedback_mgr_click();
+			return true;
+		}
+		if (input->button == WATCH_BTN_SW1_TOP_RIGHT) {
+			sync_hist_scroll(count);
+			view_mode = SPORTS_VIEW_HISTORY_DETAIL;
+			feedback_mgr_click();
+			return true;
+		}
+		return true;
+	}
+
+	/* Recent Sessions Overview (Page-Browse Mode, matches Weather Stats <-> Radar) */
+	if (view_mode == SPORTS_VIEW_HISTORY_BROWSE) {
+		if (input->button == WATCH_BTN_SW2_TOP_LEFT ||
+		    input->button == WATCH_BTN_SW3_BOTTOM_LEFT) {
+			view_mode = SPORTS_VIEW_DASHBOARD;
+			feedback_mgr_click();
+			return true;
+		}
+		if (input->button == WATCH_BTN_SW1_TOP_RIGHT) {
+			size_t count = sports_mgr_get_history_count();
+
+			if (count > 0U) {
+				hist_cursor = 0U;
+				hist_scroll_top = 0U;
+				view_mode = SPORTS_VIEW_HISTORY_SELECT;
+				feedback_mgr_click();
+			}
+			return true;
+		}
+		return false; /* SW_4 cycles to next watch app */
 	}
 
 	/* 0. HR Connect Pre-Start Popup (Connecting / Retry / Start Without HR) */
@@ -328,17 +452,14 @@ static bool sports_on_input(const struct watch_input_msg *input)
 		return true;
 	}
 
-	/* SW_2 / SW_3 short press on dashboard: quick-connect saved HR sensor */
+	/* SW_2 / SW_3 short press on dashboard: switch to Recent Sessions sub-screen */
 	if (input->button == WATCH_BTN_SW2_TOP_LEFT ||
 	    input->button == WATCH_BTN_SW3_BOTTOM_LEFT) {
-		hr_mgr_get_snapshot(&sp_hr);
-		if (sp_hr.state != WATCH_HR_STATE_CONNECTED &&
-		    sp_hr.state != WATCH_HR_STATE_CONNECTING &&
-		    hr_mgr_connect_saved() == 0) {
-			sports_refresh_snapshots();
-			feedback_mgr_click();
-			return true;
-		}
+		hist_cursor = 0U;
+		hist_scroll_top = 0U;
+		view_mode = SPORTS_VIEW_HISTORY_BROWSE;
+		feedback_mgr_click();
+		return true;
 	}
 
 	return false;
@@ -393,6 +514,408 @@ static void draw_col_val_c2x(uint16_t col_x, uint16_t col_w, uint16_t y,
 	uint16_t x = (w < col_w) ? (uint16_t)(col_x + (col_w - w) / 2U) : col_x;
 
 	ui_draw_text_compact2x(x, y, str, fg, LPM_WHITE);
+}
+
+static void draw_mini_heart(uint16_t x, uint16_t y, uint8_t color)
+{
+	/* Crisp 7x6 pixel heart glyph */
+	static const uint8_t rows[6] = {
+		0x36U, /* .##.##. */
+		0x7FU, /* ####### */
+		0x7FU, /* ####### */
+		0x3EU, /* .#####. */
+		0x1CU, /* ..###.. */
+		0x08U, /* ...#... */
+	};
+
+	for (uint16_t r = 0U; r < 6U; r++) {
+		uint8_t bits = rows[r];
+
+		for (uint16_t c = 0U; c < 7U; c++) {
+			if ((bits & (1U << (6U - c))) != 0U) {
+				lpm_fb_set_pixel((uint16_t)(x + c), (uint16_t)(y + r), color);
+			}
+		}
+	}
+}
+
+static void draw_subscreen_header(const char *title, const char *badge,
+				  uint8_t badge_bg, uint8_t badge_fg)
+{
+	gfx_fill_rect(0U, 0U, LPM_WIDTH, 18U, LPM_BLACK);
+	/* Inset +12 px from left edge to clear top-left case corner */
+	ui_draw_text(12U, 6U, title, LPM_WHITE, LPM_BLACK, 1U);
+
+	if (badge != NULL && badge[0] != '\0') {
+		uint16_t bw = (uint16_t)(ui_text_width(badge, 1U) + 8U);
+		uint16_t bx = (uint16_t)(LPM_WIDTH - bw - 4U);
+
+		gfx_fill_rect(bx, 3U, bw, 12U, badge_bg);
+		ui_draw_text((uint16_t)(bx + 4U), 6U, badge, badge_fg, badge_bg, 1U);
+	}
+}
+
+static void format_session_date_time(const struct sports_history_entry *e,
+				     char *out, size_t cap)
+{
+	if (e->start_utc_sec >= 1700000000LL) {
+		struct watch_time_msg tm;
+
+		time_mgr_utc_sec_to_local(e->start_utc_sec, &tm);
+		snprintf(out, cap, "%s %02u %02u:%02u",
+			 time_mgr_month_short(tm.month),
+			 (unsigned int)tm.mday,
+			 (unsigned int)tm.hour,
+			 (unsigned int)tm.min);
+	} else {
+		snprintf(out, cap, "SESSION #%u", (unsigned int)e->session_id);
+	}
+}
+
+static void format_axis_dur(uint32_t sec, uint32_t total_sec, char *out, size_t cap)
+{
+	if (total_sec < 60U) {
+		snprintf(out, cap, "%uS", (unsigned int)sec);
+	} else if (total_sec < 1200U) {
+		snprintf(out, cap, "%u:%02u",
+			 (unsigned int)(sec / 60U), (unsigned int)(sec % 60U));
+	} else if (sec < 3600U) {
+		snprintf(out, cap, "%uM", (unsigned int)((sec + 30U) / 60U));
+	} else {
+		uint32_t mins = (sec + 30U) / 60U;
+
+		snprintf(out, cap, "%uH%02u",
+			 (unsigned int)(mins / 60U), (unsigned int)(mins % 60U));
+	}
+}
+
+static void snap_hr_axis_bounds(uint8_t raw_min, uint8_t raw_max, int *lo_out, int *hi_out)
+{
+	int step = 10;
+	const int min_span = 20;
+	const int bound_lo = 40;
+	const int bound_hi = 220;
+
+	int lo = (int)floorf((float)raw_min / (float)step) * step;
+	int hi = (int)ceilf((float)raw_max / (float)step) * step;
+
+	if ((hi - lo) > (step * 8)) {
+		step *= 2;
+		lo = (int)floorf((float)raw_min / (float)step) * step;
+		hi = (int)ceilf((float)raw_max / (float)step) * step;
+	}
+	if ((hi - lo) < min_span) {
+		int mid = (lo + hi) / 2;
+
+		lo = mid - (min_span / 2);
+		lo = (lo / step) * step;
+		hi = lo + min_span;
+	}
+	if ((((hi - lo) / step) & 1) != 0) {
+		hi += step;
+	}
+
+	int span = hi - lo;
+
+	if (hi > bound_hi) {
+		hi = bound_hi;
+		lo = hi - span;
+	}
+	if (lo < bound_lo) {
+		lo = bound_lo;
+		hi = lo + span;
+		if (hi > bound_hi) {
+			hi = bound_hi;
+		}
+	}
+
+	*lo_out = lo;
+	*hi_out = hi;
+}
+
+static void render_history_list(bool selecting)
+{
+	size_t count = sports_mgr_get_history_count();
+
+	sync_hist_scroll(count);
+	gfx_clear(LPM_WHITE);
+
+	char badge[12] = { 0 };
+
+	if (selecting && count > 0U) {
+		snprintf(badge, sizeof(badge), "%u/%u",
+			 (unsigned int)(hist_cursor + 1U), (unsigned int)count);
+		draw_subscreen_header("SESSIONS", badge, LPM_YELLOW, LPM_BLACK);
+		gfx_draw_scrollbar(2U, 22U, 148U, hist_cursor, (uint16_t)count);
+	} else {
+		if (count > 0U) {
+			snprintf(badge, sizeof(badge), "%u", (unsigned int)count);
+		}
+		draw_subscreen_header("SESSIONS", badge, LPM_CYAN, LPM_BLACK);
+		gfx_draw_scrollbar(2U, 22U, 148U, 1U, 2U);
+	}
+
+	if (count == 0U) {
+		const char *msg = "NO SESSIONS";
+		uint16_t mw = ui_text_width_compact2x(msg);
+
+		ui_draw_text_compact2x((uint16_t)((LPM_WIDTH - mw) / 2U), 74U,
+				       msg, LPM_BLACK, LPM_WHITE);
+		ui_draw_text_centered(96U, "LAST 5 LOGS", LPM_BLUE, LPM_WHITE, 1U);
+		return;
+	}
+
+	for (uint8_t slot = 0U; slot < HIST_VISIBLE_ROWS; slot++) {
+		size_t idx = (size_t)hist_scroll_top + (size_t)slot;
+
+		if (idx >= count) {
+			break;
+		}
+
+		struct sports_history_entry e;
+
+		if (!sports_mgr_get_history_at(idx, &e)) {
+			break;
+		}
+
+		uint16_t ry = (uint16_t)(HIST_ROW_Y0 + (uint16_t)slot * HIST_ROW_PITCH);
+		bool sel = (selecting && idx == (size_t)hist_cursor);
+		bool next_sel = (selecting && (idx + 1U) == (size_t)hist_cursor);
+
+		uint8_t bg = sel ? LPM_BLACK : LPM_WHITE;
+		uint8_t date_col = sel ? LPM_YELLOW : LPM_BLUE;
+		uint8_t max_col = sel ? LPM_CYAN : LPM_BLACK;
+		uint8_t dur_col = sel ? LPM_WHITE : LPM_BLACK;
+		uint8_t bpm_col = sel ? LPM_WHITE : LPM_BLACK;
+
+		if (sel) {
+			gfx_fill_chamfer_box(9U, ry, 164U, HIST_ROW_H, LPM_BLACK, LPM_BLACK);
+			gfx_fill_rect(13U, (uint16_t)(ry + 6U), 3U, 22U, LPM_YELLOW);
+		} else if ((slot + 1U) < HIST_VISIBLE_ROWS && (idx + 1U) < count && !next_sel) {
+			gfx_draw_hline(12U, (uint16_t)(ry + HIST_ROW_H + 1U), 158U, LPM_BLACK);
+		}
+
+		char dt_buf[20];
+		char max_buf[12];
+		char dur_buf[16];
+		char bpm_buf[8];
+
+		format_session_date_time(&e, dt_buf, sizeof(dt_buf));
+		format_duration_str(e.duration_sec, dur_buf, sizeof(dur_buf));
+
+		if (e.max_bpm > 0U) {
+			snprintf(max_buf, sizeof(max_buf), "MAX %u", (unsigned int)e.max_bpm);
+		} else {
+			snprintf(max_buf, sizeof(max_buf), "NO HR");
+			max_col = sel ? LPM_YELLOW : LPM_RED;
+		}
+
+		if (e.avg_bpm > 0U) {
+			snprintf(bpm_buf, sizeof(bpm_buf), "%u", (unsigned int)e.avg_bpm);
+		} else {
+			snprintf(bpm_buf, sizeof(bpm_buf), "--");
+		}
+
+		/* Top line: start date/time (left) + peak BPM (right) */
+		ui_draw_text(19U, (uint16_t)(ry + 4U), dt_buf, date_col, bg, 1U);
+		uint16_t mw = ui_text_width(max_buf, 1U);
+
+		ui_draw_text((uint16_t)(168U - mw), (uint16_t)(ry + 4U),
+			     max_buf, max_col, bg, 1U);
+
+		/* Bottom line: active duration (left) + heart & avg BPM (right) */
+		ui_draw_text_compact2x(19U, (uint16_t)(ry + 16U), dur_buf, dur_col, bg);
+
+		uint16_t bw = ui_text_width_compact2x(bpm_buf);
+		uint16_t bx = (uint16_t)(168U - bw);
+
+		ui_draw_text_compact2x(bx, (uint16_t)(ry + 16U), bpm_buf, bpm_col, bg);
+		if (e.avg_bpm > 0U && bx >= 10U) {
+			draw_mini_heart((uint16_t)(bx - 10U), (uint16_t)(ry + 20U), LPM_RED);
+		}
+	}
+}
+
+static void render_history_detail(void)
+{
+	struct sports_history_entry e;
+
+	if (!sports_mgr_get_history_at((size_t)hist_cursor, &e)) {
+		view_mode = SPORTS_VIEW_HISTORY_BROWSE;
+		render_history_list(false);
+		return;
+	}
+
+	gfx_clear(LPM_WHITE);
+
+	/* 1. Black Header: session date/time + yellow active duration pill */
+	char dt_buf[20];
+	char dur_buf[16];
+
+	format_session_date_time(&e, dt_buf, sizeof(dt_buf));
+	format_duration_str(e.duration_sec, dur_buf, sizeof(dur_buf));
+	draw_subscreen_header(dt_buf, dur_buf, LPM_YELLOW, LPM_BLACK);
+
+	/* 2. Compact Heart Rate Graph (`x = 23..171`, `y = 23..101`, `w = 149`, `h = 79`) */
+	const uint16_t gx = 23U;
+	const uint16_t gy = 23U;
+	const uint16_t gw = 149U;
+	const uint16_t gh = 79U;
+
+	gfx_draw_rect(gx, gy, gw, gh, 1U, LPM_BLACK);
+
+	if (e.hr_point_count == 0U) {
+		uint16_t ndw = ui_text_width("NO HR DATA", 1U);
+
+		ui_draw_text((uint16_t)(gx + (gw - ndw) / 2U),
+			     (uint16_t)(gy + gh / 2U - 3U),
+			     "NO HR DATA", LPM_BLACK, LPM_WHITE, 1U);
+	} else {
+		uint16_t mid_y = (uint16_t)(gy + gh / 2U);
+
+		for (uint16_t dx = (uint16_t)(gx + 3U); dx < (uint16_t)(gx + gw - 2U); dx += 4U) {
+			lpm_fb_set_pixel(dx, mid_y, LPM_BLACK);
+		}
+
+		uint8_t p_min = e.hr_points[0];
+		uint8_t p_max = e.hr_points[0];
+
+		for (uint8_t i = 1U; i < e.hr_point_count; i++) {
+			if (e.hr_points[i] < p_min) {
+				p_min = e.hr_points[i];
+			}
+			if (e.hr_points[i] > p_max) {
+				p_max = e.hr_points[i];
+			}
+		}
+
+		int y_lo = 60;
+		int y_hi = 180;
+
+		snap_hr_axis_bounds(p_min, p_max, &y_lo, &y_hi);
+
+		/* Y-axis BPM ticks (top / mid / bottom) */
+		int y_vals[3] = { y_hi, (y_lo + y_hi) / 2, y_lo };
+		uint16_t y_pos[3] = {
+			gy,
+			(uint16_t)(gy + gh / 2U - 3U),
+			(uint16_t)(gy + gh - 7U),
+		};
+
+		for (int i = 0; i < 3; i++) {
+			char ybuf[8];
+
+			snprintf(ybuf, sizeof(ybuf), "%d", y_vals[i]);
+			uint16_t lw = ui_text_width(ybuf, 1U);
+			uint16_t lx = (gx > (uint16_t)(lw + 2U))
+				? (uint16_t)(gx - lw - 2U)
+				: 1U;
+
+			ui_draw_text(lx, y_pos[i], ybuf, LPM_BLACK, LPM_WHITE, 1U);
+		}
+
+		int plot_x0 = (int)gx + 3;
+		int plot_w  = (int)gw - 8;
+		int plot_y0 = (int)gy + 3;
+		int plot_h  = (int)gh - 8;
+		float lo = (float)y_lo;
+		float hi = (float)((y_hi > y_lo) ? y_hi : (y_lo + 1));
+
+		if (e.hr_point_count == 1U) {
+			float norm = CLAMP(((float)e.hr_points[0] - lo) / (hi - lo), 0.0f, 1.0f);
+			int py = plot_y0 + plot_h - (int)lroundf(norm * (float)plot_h);
+
+			lpm_fb_draw_line_thick((int16_t)plot_x0, (int16_t)py,
+					       (int16_t)(plot_x0 + plot_w), (int16_t)py, LPM_RED);
+		} else {
+			int prev_px = plot_x0;
+			int prev_py = plot_y0 + plot_h / 2;
+
+			for (uint8_t i = 0U; i < e.hr_point_count; i++) {
+				float norm = CLAMP(((float)e.hr_points[i] - lo) / (hi - lo),
+						   0.0f, 1.0f);
+				int px = plot_x0 +
+					 (int)(((uint32_t)i * (uint32_t)plot_w +
+						(uint32_t)(e.hr_point_count - 1U) / 2U) /
+					       (uint32_t)(e.hr_point_count - 1U));
+				int py = plot_y0 + plot_h - (int)lroundf(norm * (float)plot_h);
+
+				if (i > 0U) {
+					lpm_fb_draw_line_thick((int16_t)prev_px, (int16_t)prev_py,
+							       (int16_t)px, (int16_t)py, LPM_RED);
+				}
+				prev_px = px;
+				prev_py = py;
+			}
+		}
+	}
+
+	/* 3. X-axis Elapsed Time Labels (`y = 104`) */
+	uint16_t xly = (uint16_t)(gy + gh + 2U);
+	char mid_lbl[10];
+	char end_lbl[10];
+
+	format_axis_dur(e.duration_sec / 2U, e.duration_sec, mid_lbl, sizeof(mid_lbl));
+	format_axis_dur(e.duration_sec, e.duration_sec, end_lbl, sizeof(end_lbl));
+	ui_draw_text(gx, xly, "0", LPM_BLACK, LPM_WHITE, 1U);
+	uint16_t mw = ui_text_width(mid_lbl, 1U);
+
+	ui_draw_text((uint16_t)(gx + (gw - mw) / 2U), xly, mid_lbl, LPM_BLACK, LPM_WHITE, 1U);
+	uint16_t ew = ui_text_width(end_lbl, 1U);
+
+	ui_draw_text((uint16_t)(gx + gw - ew), xly, end_lbl, LPM_BLACK, LPM_WHITE, 1U);
+
+	/* 4. 3-Column HR Stats Strip (`y = 115..150`): AVG | MIN | MAX */
+	gfx_fill_rect(6U, 115U, 164U, 2U, LPM_BLACK);
+	gfx_draw_vline(59U, 121U, 28U, LPM_BLACK);
+	gfx_draw_vline(116U, 121U, 28U, LPM_BLACK);
+
+	char avg_buf[8];
+	char min_buf[8];
+	char max_buf[8];
+
+	if (e.avg_bpm > 0U) {
+		snprintf(avg_buf, sizeof(avg_buf), "%u", (unsigned int)e.avg_bpm);
+		snprintf(min_buf, sizeof(min_buf), "%u", (unsigned int)e.min_bpm);
+		snprintf(max_buf, sizeof(max_buf), "%u", (unsigned int)e.max_bpm);
+	} else {
+		snprintf(avg_buf, sizeof(avg_buf), "--");
+		snprintf(min_buf, sizeof(min_buf), "--");
+		snprintf(max_buf, sizeof(max_buf), "--");
+	}
+
+	draw_col_label_1x(6U,   52U, 121U, "AVG", LPM_RED);
+	draw_col_label_1x(60U,  55U, 121U, "MIN", LPM_BLUE);
+	draw_col_label_1x(117U, 53U, 121U, "MAX", LPM_RED);
+
+	draw_col_val_c2x(6U,   52U, 133U, avg_buf, LPM_BLACK);
+	draw_col_val_c2x(60U,  55U, 133U, min_buf, LPM_BLACK);
+	draw_col_val_c2x(117U, 53U, 133U, max_buf, (e.max_bpm > 0U) ? LPM_RED : LPM_BLACK);
+
+	/* 5. Bottom Metadata Line (`y = 154..168`): Time Range + Session ID */
+	gfx_fill_rect(6U, 154U, 164U, 1U, LPM_BLACK);
+
+	char left_meta[20];
+	char right_meta[12];
+
+	if (e.start_utc_sec >= 1700000000LL) {
+		struct watch_time_msg t0;
+		struct watch_time_msg t1;
+
+		time_mgr_utc_sec_to_local(e.start_utc_sec, &t0);
+		time_mgr_utc_sec_to_local(e.start_utc_sec + (int64_t)e.duration_sec, &t1);
+		snprintf(left_meta, sizeof(left_meta), "%02u:%02u-%02u:%02u",
+			 (unsigned int)t0.hour, (unsigned int)t0.min,
+			 (unsigned int)t1.hour, (unsigned int)t1.min);
+	} else {
+		snprintf(left_meta, sizeof(left_meta), "DUR %s", dur_buf);
+	}
+	snprintf(right_meta, sizeof(right_meta), "#%u", (unsigned int)e.session_id);
+
+	ui_draw_text(8U, 160U, left_meta, LPM_BLUE, LPM_WHITE, 1U);
+	uint16_t rmw = ui_text_width(right_meta, 1U);
+
+	ui_draw_text((uint16_t)(168U - rmw), 160U, right_meta, LPM_BLACK, LPM_WHITE, 1U);
 }
 
 static void render_pause_popup(uint32_t elapsed_sec)
@@ -619,6 +1142,19 @@ static void render_hr_connect_popup(void)
 static void sports_on_render(enum watch_power_state pwr_state)
 {
 	ARG_UNUSED(pwr_state);
+
+	if (view_mode == SPORTS_VIEW_HISTORY_BROWSE) {
+		render_history_list(false);
+		return;
+	}
+	if (view_mode == SPORTS_VIEW_HISTORY_SELECT) {
+		render_history_list(true);
+		return;
+	}
+	if (view_mode == SPORTS_VIEW_HISTORY_DETAIL) {
+		render_history_detail();
+		return;
+	}
 
 	sports_refresh_snapshots();
 

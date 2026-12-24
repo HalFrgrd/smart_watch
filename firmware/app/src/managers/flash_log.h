@@ -51,6 +51,8 @@ struct flash_log_seg_info {
 	uint32_t size;
 };
 
+struct sports_history_entry;
+
 int flash_log_init(void);
 int flash_log_init_async(void (*on_ready_cb)(void));
 
@@ -79,6 +81,10 @@ void flash_log_refresh_stats(void);
 /* Reloads up to `max_samples` most recent valid Temp/RH/SoC points (oldest..newest) from `/lfs` */
 size_t flash_log_load_recent_env(int16_t *temp_x10_out, uint8_t *rh_out,
 				 uint8_t *soc_out, size_t max_samples);
+
+/* Parses up to `max_entries` most recent saved sports workouts (newest first) from the last `max_files` HSSF segments */
+size_t flash_log_load_recent_sports(struct sports_history_entry *out,
+				    size_t max_entries, size_t max_files);
 
 /*
  * Flushes buffered HSSF records and computes the segment index & byte offset to stream

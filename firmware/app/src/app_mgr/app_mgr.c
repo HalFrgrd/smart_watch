@@ -70,6 +70,7 @@ static bool last_notif_on;
 static bool last_quiet_on;
 static bool last_weather_anim_on;
 static bool last_settings_anim_on;
+static bool last_sports_anim_on;
 static bool last_hr_connected;
 static bool last_hr_heart_on;
 static uint8_t last_chg_step;
@@ -350,8 +351,10 @@ static uint32_t current_anim_period_us(void)
 	}
 
 	if (!notif_popup_is_active() &&
-	    (weather_app_needs_anim() || settings_app_needs_anim())) {
-		uint32_t spin_us = 125000U; /* 8 FPS weather/radar & HR scanner spinner */
+	    (weather_app_needs_anim() || settings_app_needs_anim() ||
+	     (active_app != NULL && strcmp(active_app->name, "Sports") == 0 &&
+	      sports_app_needs_anim()))) {
+		uint32_t spin_us = 125000U; /* 8 FPS weather/radar, HR scanner & Sports spinner */
 
 		if (period_us == 0U || spin_us < period_us) {
 			period_us = spin_us;
@@ -406,6 +409,7 @@ static void render_and_flush_now(void)
 	last_quiet_on = feedback_mgr_is_quiet_hours_active();
 	last_weather_anim_on = weather_app_needs_anim();
 	last_settings_anim_on = settings_app_needs_anim();
+	last_sports_anim_on = sports_app_needs_anim();
 	{
 		struct watch_hr_msg hr_snap;
 
@@ -570,6 +574,7 @@ static void ui_app_thread_entry(void *p1, void *p2, void *p3)
 		    feedback_mgr_is_quiet_hours_active() != last_quiet_on ||
 		    weather_app_needs_anim() != last_weather_anim_on ||
 		    settings_app_needs_anim() != last_settings_anim_on ||
+		    sports_app_needs_anim() != last_sports_anim_on ||
 		    hr_conn_now != last_hr_connected ||
 		    hr_heart_now != last_hr_heart_on ||
 		    (smf_obj.charging && chg_step_now != last_chg_step)) {

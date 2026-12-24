@@ -12,9 +12,11 @@
  *
  * Controls:
  *   - SW_1 (Top-Right) short : Start / Pause / Continue (on dashboard), or Confirm popup item
+ *                              (Start while HR disconnected opens HR connect / Start-No-HR popup)
  *   - SW_1 (Top-Right) hold  : Pause (if running) & open PAUSED menu (CLOSE / SAVE / DISCARD)
- *   - SW_2 (Top-Left)        : Move up in popups (Hold 600ms -> global 5s backlight)
- *   - SW_3 (Bottom-Left)     : Move down in popups
+ *   - SW_2 (Top-Left)        : Quick-connect saved HR sensor (on dashboard), move up in popups
+ *                              (Hold 600ms -> global 5s backlight)
+ *   - SW_3 (Bottom-Left)     : Quick-connect saved HR sensor (on dashboard), move down in popups
  *   - SW_4 (Bottom-Right)    : Closes active popup (DISCARD? -> PAUSED menu -> dashboard);
  *                              otherwise cycles to next screen
  */
@@ -33,12 +35,14 @@
 #include "ui/status_bar.h"
 
 #include <stdio.h>
+#include <zephyr/kernel.h>
 #include <zephyr/sys/util.h>
 
 enum sports_overlay_mode {
-	SPORTS_OVERLAY_NONE    = 0,
-	SPORTS_OVERLAY_PAUSE   = 1,
-	SPORTS_OVERLAY_DISCARD = 2,
+	SPORTS_OVERLAY_NONE       = 0,
+	SPORTS_OVERLAY_PAUSE      = 1,
+	SPORTS_OVERLAY_DISCARD    = 2,
+	SPORTS_OVERLAY_HR_CONNECT = 3,
 };
 
 enum sports_pause_option {
@@ -55,10 +59,19 @@ static struct watch_hr_msg sp_hr;
 static enum sports_overlay_mode overlay_mode = SPORTS_OVERLAY_NONE;
 static uint8_t pause_cursor;
 static bool discard_yes;
+static uint8_t hr_connect_cursor;
 
 bool sports_app_needs_1hz_tick(void)
 {
 	return (sports_mgr_get_state() == SPORTS_SESSION_RUNNING);
+}
+
+bool sports_app_needs_anim(void)
+{
+	struct watch_hr_msg h;
+
+	hr_mgr_get_snapshot(&h);
+	return (h.state == WATCH_HR_STATE_CONNECTING);
 }
 
 static void sports_refresh_snapshots(void)
@@ -94,9 +107,25 @@ static bool sports_on_event(const struct watch_app_event *evt)
 	case WATCH_EVT_TIME:
 		sp_time = evt->data->time;
 		return true;
-	case WATCH_EVT_HR:
+	case WATCH_EVT_HR: {
+		enum watch_hr_state prev_st = sp_hr.state;
+
 		sp_hr = evt->data->hr;
+		if (overlay_mode == SPORTS_OVERLAY_HR_CONNECT) {
+			if (sp_hr.state == WATCH_HR_STATE_CONNECTED &&
+			    sports_mgr_get_state() == SPORTS_SESSION_IDLE) {
+				/* HR sensor connected -> automatically start the workout! */
+				overlay_mode = SPORTS_OVERLAY_NONE;
+				sports_mgr_start();
+				feedback_mgr_chirp();
+			} else if (prev_st == WATCH_HR_STATE_CONNECTING &&
+				   sp_hr.state != WATCH_HR_STATE_CONNECTING) {
+				/* Timed out -> default selection to RETRY */
+				hr_connect_cursor = 0U;
+			}
+		}
 		return true;
+	}
 	default:
 		return false;
 	}
@@ -133,6 +162,68 @@ static bool sports_on_input(const struct watch_input_msg *input)
 
 	if (input->type != WATCH_INPUT_SHORT_PRESS) {
 		return false; /* Ignore REPEAT so holding SW_1 never double-triggers */
+	}
+
+	/* 0. HR Connect Pre-Start Popup (Connecting / Retry / Start Without HR) */
+	if (overlay_mode == SPORTS_OVERLAY_HR_CONNECT) {
+		hr_mgr_get_snapshot(&sp_hr);
+		bool has_saved = hr_mgr_has_saved_sensor(NULL, 0U);
+		bool connecting = (sp_hr.state == WATCH_HR_STATE_CONNECTING);
+
+		if (input->button == WATCH_BTN_SW4_BOTTOM_RIGHT) {
+			feedback_mgr_click();
+			overlay_mode = SPORTS_OVERLAY_NONE;
+			return true;
+		}
+
+		if (connecting) {
+			if (input->button == WATCH_BTN_SW1_TOP_RIGHT) {
+				/* Single highlighted action while connecting: START NO HR */
+				hr_mgr_disconnect();
+				overlay_mode = SPORTS_OVERLAY_NONE;
+				sports_mgr_start();
+				feedback_mgr_chirp();
+				return true;
+			}
+			return true;
+		}
+
+		if (input->button == WATCH_BTN_SW2_TOP_LEFT ||
+		    input->button == WATCH_BTN_SW3_BOTTOM_LEFT) {
+			feedback_mgr_click();
+			hr_connect_cursor = (hr_connect_cursor == 0U) ? 1U : 0U;
+			return true;
+		}
+
+		if (input->button == WATCH_BTN_SW1_TOP_RIGHT) {
+			if (has_saved) {
+				if (hr_connect_cursor == 0U) {
+					/* RETRY connecting to saved HR sensor */
+					(void)hr_mgr_connect_saved();
+					sports_refresh_snapshots();
+					feedback_mgr_click();
+				} else {
+					/* START NO HR */
+					hr_mgr_disconnect();
+					overlay_mode = SPORTS_OVERLAY_NONE;
+					sports_mgr_start();
+					feedback_mgr_chirp();
+				}
+			} else {
+				if (hr_connect_cursor == 0U) {
+					/* START NO HR */
+					overlay_mode = SPORTS_OVERLAY_NONE;
+					sports_mgr_start();
+					feedback_mgr_chirp();
+				} else {
+					/* CANCEL */
+					overlay_mode = SPORTS_OVERLAY_NONE;
+					feedback_mgr_click();
+				}
+			}
+			return true;
+		}
+		return true;
 	}
 
 	/* 1. Discard Confirmation Popup (`YES` / `NO`) */
@@ -212,8 +303,21 @@ static bool sports_on_input(const struct watch_input_msg *input)
 		enum sports_session_state st = sports_mgr_get_state();
 
 		if (st == SPORTS_SESSION_IDLE) {
-			sports_mgr_start();
-			feedback_mgr_chirp();
+			hr_mgr_get_snapshot(&sp_hr);
+			if (sp_hr.state == WATCH_HR_STATE_CONNECTED) {
+				sports_mgr_start();
+				feedback_mgr_chirp();
+			} else {
+				/* Attempt saved HR connect with option to start without HR */
+				hr_connect_cursor = 0U;
+				overlay_mode = SPORTS_OVERLAY_HR_CONNECT;
+				if (hr_mgr_has_saved_sensor(NULL, 0U) &&
+				    sp_hr.state != WATCH_HR_STATE_CONNECTING) {
+					(void)hr_mgr_connect_saved();
+				}
+				sports_refresh_snapshots();
+				feedback_mgr_click();
+			}
 		} else if (st == SPORTS_SESSION_RUNNING) {
 			sports_mgr_pause();
 			feedback_mgr_click();
@@ -222,6 +326,19 @@ static bool sports_on_input(const struct watch_input_msg *input)
 			feedback_mgr_chirp();
 		}
 		return true;
+	}
+
+	/* SW_2 / SW_3 short press on dashboard: quick-connect saved HR sensor */
+	if (input->button == WATCH_BTN_SW2_TOP_LEFT ||
+	    input->button == WATCH_BTN_SW3_BOTTOM_LEFT) {
+		hr_mgr_get_snapshot(&sp_hr);
+		if (sp_hr.state != WATCH_HR_STATE_CONNECTED &&
+		    sp_hr.state != WATCH_HR_STATE_CONNECTING &&
+		    hr_mgr_connect_saved() == 0) {
+			sports_refresh_snapshots();
+			feedback_mgr_click();
+			return true;
+		}
 	}
 
 	return false;
@@ -381,6 +498,124 @@ static void render_discard_popup(void)
 			       (uint16_t)(no_y + 6U), "NO", no_fg, no_bg);
 }
 
+static void draw_connect_spinner(int16_t cx, int16_t cy, bool large,
+				 uint8_t active_col, uint8_t trail_col, uint8_t dim_col)
+{
+	static const int8_t off_md[8][2] = {
+		{  0, -9 }, {  6, -6 }, {  9,  0 }, {  6,  6 },
+		{  0,  9 }, { -6,  6 }, { -9,  0 }, { -6, -6 },
+	};
+	static const int8_t off_lg[8][2] = {
+		{   0, -12 }, {   8,  -8 }, {  12,   0 }, {   8,   8 },
+		{   0,  12 }, {  -8,   8 }, { -12,   0 }, {  -8,  -8 },
+	};
+	uint8_t head = (uint8_t)((k_uptime_get() / 125LL) & 7U);
+
+	for (uint8_t i = 0U; i < 8U; i++) {
+		uint8_t age = (uint8_t)((head + 8U - i) & 7U);
+		int16_t px = (int16_t)(cx + (large ? off_lg[i][0] : off_md[i][0]));
+		int16_t py = (int16_t)(cy + (large ? off_lg[i][1] : off_md[i][1]));
+		uint8_t col = (age == 0U) ? active_col :
+			      (age <= 2U) ? trail_col :
+					    dim_col;
+		uint16_t sz = (age == 0U) ? 4U : (age <= 2U) ? 3U : 2U;
+		int16_t ox = (int16_t)(px - (int16_t)(sz / 2U));
+		int16_t oy = (int16_t)(py - (int16_t)(sz / 2U));
+
+		if (ox >= 0 && oy >= 0 && ox < (int16_t)LPM_WIDTH && oy < (int16_t)LPM_HEIGHT) {
+			gfx_fill_rect((uint16_t)ox, (uint16_t)oy, sz, sz, col);
+		}
+	}
+}
+
+static void draw_popup_option(uint16_t x, uint16_t y, uint16_t w, uint16_t h,
+			      const char *label, bool selected, uint8_t bar_col)
+{
+	uint8_t bg = selected ? LPM_BLACK : LPM_WHITE;
+	uint8_t fg = selected ? LPM_WHITE : LPM_BLACK;
+	uint16_t tw = ui_text_width_compact2x(label);
+	uint16_t tx = (tw < w) ? (uint16_t)(x + (w - tw) / 2U) : x;
+
+	gfx_fill_chamfer_box(x, y, w, h, bg, LPM_BLACK);
+	if (selected) {
+		gfx_fill_rect((uint16_t)(x + 4U), (uint16_t)(y + 6U), 3U, 14U, bar_col);
+	}
+	ui_draw_text_compact2x(tx, (uint16_t)(y + 6U), label, fg, bg);
+}
+
+static void render_hr_connect_popup(void)
+{
+	const uint16_t px = 12U;
+	const uint16_t py = 27U;
+	const uint16_t pw = 152U;
+	const uint16_t ph = 140U;
+
+	gfx_fill_rect((uint16_t)(px + 3U), (uint16_t)(py + 3U), pw, ph, LPM_BLACK);
+	gfx_fill_rect(px, py, pw, ph, LPM_WHITE);
+	gfx_draw_rect(px, py, pw, ph, 2U, LPM_BLACK);
+
+	/* Black header bar */
+	gfx_fill_rect((uint16_t)(px + 2U), (uint16_t)(py + 2U),
+		      (uint16_t)(pw - 4U), 24U, LPM_BLACK);
+
+	char saved_name[HR_DEVICE_NAME_CAP];
+	bool has_saved = hr_mgr_has_saved_sensor(saved_name, sizeof(saved_name));
+	bool connecting = (sp_hr.state == WATCH_HR_STATE_CONNECTING);
+
+	const char *hdr = connecting ? "CONNECTING HR" :
+			  has_saved  ? "HR NOT FOUND"  :
+				       "NO HR SENSOR";
+	uint16_t hw = ui_text_width(hdr, 1U);
+
+	ui_draw_text((uint16_t)(px + (pw - hw) / 2U), (uint16_t)(py + 10U),
+		     hdr, LPM_YELLOW, LPM_BLACK, 1U);
+
+	const uint16_t opt_x = (uint16_t)(px + 10U);
+	const uint16_t opt_w = (uint16_t)(pw - 20U);
+	const uint16_t opt_h = 26U;
+
+	if (connecting) {
+		draw_connect_spinner(88, 82, true, LPM_BLUE, LPM_CYAN, LPM_BLACK);
+		if (has_saved) {
+			char clip[23];
+
+			snprintf(clip, sizeof(clip), "%.22s", saved_name);
+			uint16_t nw = ui_text_width(clip, 1U);
+
+			ui_draw_text((uint16_t)(px + (pw - nw) / 2U), 108U,
+				     clip, LPM_BLACK, LPM_WHITE, 1U);
+		}
+		draw_popup_option(opt_x, 131U, opt_w, opt_h, "START NO HR", true, LPM_YELLOW);
+		return;
+	}
+
+	if (has_saved) {
+		char clip[23];
+
+		snprintf(clip, sizeof(clip), "%.22s", saved_name);
+		uint16_t nw = ui_text_width(clip, 1U);
+
+		ui_draw_text((uint16_t)(px + (pw - nw) / 2U), 64U,
+			     clip, LPM_BLUE, LPM_WHITE, 1U);
+
+		draw_popup_option(opt_x, 86U,  opt_w, opt_h, "RETRY",
+				  (hr_connect_cursor == 0U), LPM_YELLOW);
+		draw_popup_option(opt_x, 120U, opt_w, opt_h, "START NO HR",
+				  (hr_connect_cursor == 1U), LPM_YELLOW);
+	} else {
+		const char *hint = "PAIR IN SETTINGS";
+		uint16_t hint_w = ui_text_width(hint, 1U);
+
+		ui_draw_text((uint16_t)(px + (pw - hint_w) / 2U), 64U,
+			     hint, LPM_BLUE, LPM_WHITE, 1U);
+
+		draw_popup_option(opt_x, 86U,  opt_w, opt_h, "START NO HR",
+				  (hr_connect_cursor == 0U), LPM_YELLOW);
+		draw_popup_option(opt_x, 120U, opt_w, opt_h, "CANCEL",
+				  (hr_connect_cursor == 1U), LPM_YELLOW);
+	}
+}
+
 static void sports_on_render(enum watch_power_state pwr_state)
 {
 	ARG_UNUSED(pwr_state);
@@ -390,8 +625,17 @@ static void sports_on_render(enum watch_power_state pwr_state)
 	struct sports_session_snapshot sess;
 
 	sports_mgr_get_snapshot(&sess);
-	if (sess.state == SPORTS_SESSION_IDLE && overlay_mode != SPORTS_OVERLAY_NONE) {
+	if (sess.state == SPORTS_SESSION_IDLE &&
+	    (overlay_mode == SPORTS_OVERLAY_PAUSE || overlay_mode == SPORTS_OVERLAY_DISCARD)) {
 		overlay_mode = SPORTS_OVERLAY_NONE;
+	}
+	if (overlay_mode == SPORTS_OVERLAY_HR_CONNECT &&
+	    sp_hr.state == WATCH_HR_STATE_CONNECTED &&
+	    sess.state == SPORTS_SESSION_IDLE) {
+		overlay_mode = SPORTS_OVERLAY_NONE;
+		sports_mgr_start();
+		feedback_mgr_chirp();
+		sports_mgr_get_snapshot(&sess);
 	}
 
 	gfx_clear(LPM_WHITE);
@@ -399,24 +643,40 @@ static void sports_on_render(enum watch_power_state pwr_state)
 	/* 1. Top Status Bar (`y = 0..23`) with live BPM-flashing heart when connected */
 	ui_draw_status_bar(&sp_ble, &sp_pwr);
 
-	/* 2. Hero Heart Rate (`y = 31..80`, `x = 5..102`): 50 px blocky numerals */
-	bool hr_valid = (sp_hr.state == WATCH_HR_STATE_CONNECTED && sp_hr.bpm > 0U);
-	char bpm_str[8];
-
-	if (hr_valid) {
-		snprintf(bpm_str, sizeof(bpm_str), "%u", (unsigned int)sp_hr.bpm);
-	} else {
-		snprintf(bpm_str, sizeof(bpm_str), "--");
-	}
-
+	/* 2. Hero Heart Rate (`y = 31..80`, `x = 5..102`): 50 px numerals or connecting spinner */
 	const uint16_t hr_slot_x = 5U;
 	const uint16_t hr_slot_w = 98U; /* Exact width of 3 big digits (30+4+30+4+30) */
-	uint16_t num_w = ui_big_num_width(bpm_str);
-	uint16_t hr_x0 = (num_w < hr_slot_w)
-		? (uint16_t)(hr_slot_x + (hr_slot_w - num_w) / 2U)
-		: hr_slot_x;
 
-	ui_draw_big_num(hr_x0, 31U, bpm_str, hr_valid ? LPM_BLACK : LPM_RED);
+	if (sp_hr.state == WATCH_HR_STATE_CONNECTING) {
+		draw_connect_spinner(54, 46, false, LPM_BLUE, LPM_CYAN, LPM_BLACK);
+		uint16_t cw = ui_text_width_compact2x("CONN");
+
+		ui_draw_text_compact2x((uint16_t)(hr_slot_x + (hr_slot_w - cw) / 2U), 65U,
+				       "CONN", LPM_BLUE, LPM_WHITE);
+	} else {
+		bool hr_valid = (sp_hr.state == WATCH_HR_STATE_CONNECTED && sp_hr.bpm > 0U);
+		char bpm_str[8];
+
+		if (hr_valid) {
+			snprintf(bpm_str, sizeof(bpm_str), "%u", (unsigned int)sp_hr.bpm);
+		} else {
+			snprintf(bpm_str, sizeof(bpm_str), "--");
+		}
+
+		uint16_t num_w = ui_big_num_width(bpm_str);
+		uint16_t hr_x0 = (num_w < hr_slot_w)
+			? (uint16_t)(hr_slot_x + (hr_slot_w - num_w) / 2U)
+			: hr_slot_x;
+
+		ui_draw_big_num(hr_x0, 31U, bpm_str, hr_valid ? LPM_BLACK : LPM_RED);
+
+		if (!hr_valid && hr_mgr_is_reconnecting()) {
+			uint16_t rw = ui_text_width("RETRYING", 1U);
+
+			ui_draw_text((uint16_t)(hr_slot_x + (hr_slot_w - rw) / 2U), 68U,
+				     "RETRYING", LPM_BLUE, LPM_WHITE, 1U);
+		}
+	}
 
 	/* 3. Large Action Pill (`x = 109..170, y = 31..80`) filling the right side */
 	if (overlay_mode == SPORTS_OVERLAY_NONE) {
@@ -486,11 +746,13 @@ static void sports_on_render(enum watch_power_state pwr_state)
 	draw_col_val_c2x(6U,  80U, 152U, tod_buf,    LPM_BLACK);
 	draw_col_val_c2x(90U, 80U, 152U, hr_bat_buf, hr_bat_col);
 
-	/* 6. Modal Overlays (Pause Popup OR Discard Confirmation Popup) */
+	/* 6. Modal Overlays (Pause Popup / Discard Confirmation / HR Connect Pre-Start) */
 	if (overlay_mode == SPORTS_OVERLAY_PAUSE) {
 		render_pause_popup(sess.elapsed_sec);
 	} else if (overlay_mode == SPORTS_OVERLAY_DISCARD) {
 		render_discard_popup();
+	} else if (overlay_mode == SPORTS_OVERLAY_HR_CONNECT) {
+		render_hr_connect_popup();
 	}
 }
 

@@ -27,13 +27,26 @@
 #include <zephyr/sys/util.h>
 #include <zephyr/zbus/zbus.h>
 
-#define HR_SENSOR_SETTINGS_KEY "sw/hr_sensor"
-#define HR_SCAN_TIMEOUT_MS     30000U
-#define HR_CONN_TIMEOUT_MS     15000U
-#define HR_STALE_TIMEOUT_MS     6000U
-#define HR_BAS_POLL_PERIOD_MS  300000U /* 5 min fallback if BAS notify unsupported */
-#define HR_RECONN_DELAY_MS     15000U
-#define HR_RECONN_MAX_ATTEMPTS 3U
+#define HR_SENSOR_SETTINGS_KEY     "sw/hr_sensor"
+#define HR_SCAN_TIMEOUT_MS         30000U
+#define HR_CONN_TIMEOUT_MS         12000U   /* 12 s active initiate window per attempt */
+#define HR_STALE_TIMEOUT_MS        8000U    /* 8 s without HRS notify -> clear live BPM */
+#define HR_BAS_POLL_PERIOD_MS      300000U  /* 5 min fallback if BAS notify unsupported */
+#define HR_RECONN_INITIAL_DELAY_MS 2000U    /* Fast 2 s first retry after unexpected drop */
+#define HR_RECONN_RETRY_DELAY_MS   5000U    /* 5 s delay between subsequent retry attempts */
+#define HR_RECONN_IDLE_WINDOW_MS   180000LL /* Retry up to 3 min after dropout when idle */
+
+/*
+ * Hardened Central HR Connection Parameters:
+ *   - Interval : 30..60 ms (24..48 x 1.25 ms) — responsive discovery & 1 Hz HRS
+ *   - Latency  : 0 (peripheral wakes every interval; does NOT govern dropout timeout)
+ *   - Timeout  : 10.0 s (1000 x 10 ms) — tolerates ~166..333 missed RF events before drop
+ */
+#define HR_CONN_INT_MIN_1P25MS     24U
+#define HR_CONN_INT_MAX_1P25MS     48U
+#define HR_CONN_LATENCY            0U
+#define HR_CONN_TIMEOUT_10MS       1000U
+#define HR_CONN_MIN_TIMEOUT_10MS   800U     /* Reject peer param updates with < 8 s timeout */
 
 struct persisted_hr_sensor {
 	bt_addr_le_t addr;
@@ -58,7 +71,9 @@ static struct bt_conn *hr_conn;
 static enum watch_hr_state hr_state = WATCH_HR_STATE_DISCONNECTED;
 static bool hr_scan_active;
 static bool hr_user_disconnecting;
-static uint8_t hr_reconn_attempts;
+static bool hr_reconn_active;
+static int64_t hr_reconn_deadline_ms;
+static uint32_t hr_reconn_attempts;
 
 static uint16_t cur_bpm;
 static uint8_t cur_batt_pct = WATCH_HR_BATT_UNKNOWN;
@@ -782,6 +797,20 @@ static bool is_central_hr_conn(struct bt_conn *conn)
 	return false;
 }
 
+static bool should_continue_reconn_locked(int64_t now_ms)
+{
+	if (hr_user_disconnecting || !hr_reconn_active || !has_target ||
+	    !ble_mgr_is_controller_enabled()) {
+		return false;
+	}
+	if (sports_mgr_is_active()) {
+		/* Never give up reconnecting while a sports workout is active */
+		return true;
+	}
+	/* Outside a workout, keep retrying for up to 3 minutes after link loss */
+	return (now_ms < hr_reconn_deadline_ms);
+}
+
 static void on_hr_bt_connected(struct bt_conn *conn, uint8_t err)
 {
 	if (!is_central_hr_conn(conn)) {
@@ -793,6 +822,8 @@ static void on_hr_bt_connected(struct bt_conn *conn, uint8_t err)
 	if (err != 0U) {
 		printk("[HR][ERR] Central connect failed (0x%02x)\n", err);
 		bool schedule_reconn = false;
+		uint32_t delay_ms = HR_RECONN_RETRY_DELAY_MS;
+		int64_t now_ms = k_uptime_get();
 
 		(void)k_mutex_lock(&hr_mutex, K_FOREVER);
 		if (hr_conn != NULL) {
@@ -803,20 +834,36 @@ static void on_hr_bt_connected(struct bt_conn *conn, uint8_t err)
 		cur_bpm = 0U;
 		cur_batt_pct = WATCH_HR_BATT_UNKNOWN;
 		beat_period_ms = 0U;
-		if (!hr_user_disconnecting && sports_mgr_is_active() &&
-		    has_target && hr_reconn_attempts < HR_RECONN_MAX_ATTEMPTS) {
+		if (should_continue_reconn_locked(now_ms)) {
 			schedule_reconn = true;
+			delay_ms = (hr_reconn_attempts == 0U)
+				? HR_RECONN_INITIAL_DELAY_MS
+				: HR_RECONN_RETRY_DELAY_MS;
+		} else {
+			hr_reconn_active = false;
+			hr_reconn_deadline_ms = 0LL;
 		}
 		publish_hr_locked();
 		(void)k_mutex_unlock(&hr_mutex);
 
 		if (schedule_reconn) {
-			(void)k_work_reschedule(&hr_reconn_work, K_MSEC(HR_RECONN_DELAY_MS));
+			(void)k_work_reschedule(&hr_reconn_work, K_MSEC(delay_ms));
 		}
 		return;
 	}
 
-	printk("[HR] Connected to %s\n", target_name[0] ? target_name : "HR Sensor");
+	struct bt_conn_info info;
+
+	if (bt_conn_get_info(conn, &info) == 0) {
+		printk("[HR] Connected to %s (int=%u.%02u ms, lat=%u, to=%u ms)\n",
+		       target_name[0] ? target_name : "HR Sensor",
+		       (unsigned int)(info.le.interval_us / 1000U),
+		       (unsigned int)((info.le.interval_us % 1000U) / 10U),
+		       (unsigned int)info.le.latency,
+		       (unsigned int)info.le.timeout * 10U);
+	} else {
+		printk("[HR] Connected to %s\n", target_name[0] ? target_name : "HR Sensor");
+	}
 
 	(void)k_mutex_lock(&hr_mutex, K_FOREVER);
 	if (hr_conn == NULL) {
@@ -824,6 +871,8 @@ static void on_hr_bt_connected(struct bt_conn *conn, uint8_t err)
 	}
 	hr_state = WATCH_HR_STATE_CONNECTED;
 	hr_user_disconnecting = false;
+	hr_reconn_active = false;
+	hr_reconn_deadline_ms = 0LL;
 	hr_reconn_attempts = 0U;
 	cur_bpm = 0U;
 	cur_batt_pct = WATCH_HR_BATT_UNKNOWN;
@@ -852,6 +901,8 @@ static void on_hr_bt_disconnected(struct bt_conn *conn, uint8_t reason)
 	(void)k_work_cancel_delayable(&hr_bas_poll_work);
 
 	bool schedule_reconn = false;
+	bool in_workout = false;
+	int64_t now_ms = k_uptime_get();
 
 	(void)k_mutex_lock(&hr_mutex, K_FOREVER);
 	bool was_user = hr_user_disconnecting;
@@ -870,25 +921,71 @@ static void on_hr_bt_disconnected(struct bt_conn *conn, uint8_t reason)
 	cur_rssi_dbm = -127;
 	beat_period_ms = 0U;
 
-	/* Bounded auto-reconnect only on unexpected dropout during an active sports session */
-	if (!was_user && sports_mgr_is_active() && has_target &&
-	    ble_mgr_is_controller_enabled() && hr_reconn_attempts < HR_RECONN_MAX_ATTEMPTS) {
+	/*
+	 * Unexpected link drop:
+	 *   - Active workout : retry continuously without attempt cap
+	 *   - Idle (no workout): retry repeatedly for up to 3 minutes
+	 */
+	if (!was_user && has_target && ble_mgr_is_controller_enabled()) {
+		hr_reconn_active = true;
+		hr_reconn_deadline_ms = now_ms + HR_RECONN_IDLE_WINDOW_MS;
+		hr_reconn_attempts = 0U;
 		schedule_reconn = true;
+		in_workout = sports_mgr_is_active();
+	} else {
+		hr_reconn_active = false;
+		hr_reconn_deadline_ms = 0LL;
 	}
 	publish_hr_locked();
 	(void)k_mutex_unlock(&hr_mutex);
 
-	printk("[HR] Disconnected (reason=0x%02x, reconn=%u)\n",
-	       reason, schedule_reconn ? 1U : 0U);
+	printk("[HR] Disconnected (reason=0x%02x, reconn=%u, workout=%u)\n",
+	       reason, schedule_reconn ? 1U : 0U, in_workout ? 1U : 0U);
 
 	if (schedule_reconn) {
-		(void)k_work_reschedule(&hr_reconn_work, K_MSEC(HR_RECONN_DELAY_MS));
+		(void)k_work_reschedule(&hr_reconn_work, K_MSEC(HR_RECONN_INITIAL_DELAY_MS));
 	}
+}
+
+static bool on_hr_le_param_req(struct bt_conn *conn, struct bt_le_conn_param *param)
+{
+	if (!is_central_hr_conn(conn) || param == NULL) {
+		return true;
+	}
+
+	/*
+	 * Reject peer requests that would shrink supervision timeout below 8 s
+	 * or introduce excessive peripheral latency, preserving our hardened 10 s timeout.
+	 */
+	if (param->timeout < HR_CONN_MIN_TIMEOUT_10MS || param->latency > 4U) {
+		printk("[HR] Rejecting weak peer conn params (int=%u..%u lat=%u to=%u ms)\n",
+		       (unsigned int)param->interval_min,
+		       (unsigned int)param->interval_max,
+		       (unsigned int)param->latency,
+		       (unsigned int)param->timeout * 10U);
+		return false;
+	}
+	return true;
+}
+
+static void on_hr_le_param_updated(struct bt_conn *conn, uint16_t interval,
+				   uint16_t latency, uint16_t timeout)
+{
+	if (!is_central_hr_conn(conn)) {
+		return;
+	}
+	printk("[HR] Conn params updated: int=%u.%02u ms, lat=%u, to=%u ms\n",
+	       (unsigned int)((interval * 125U) / 100U),
+	       (unsigned int)((interval * 125U) % 100U),
+	       (unsigned int)latency,
+	       (unsigned int)timeout * 10U);
 }
 
 BT_CONN_CB_DEFINE(hr_bt_conn_cbs) = {
 	.connected = on_hr_bt_connected,
 	.disconnected = on_hr_bt_disconnected,
+	.le_param_req = on_hr_le_param_req,
+	.le_param_updated = on_hr_le_param_updated,
 };
 
 static int start_connect_addr(const bt_addr_le_t *addr, const char *name, int8_t rssi)
@@ -930,8 +1027,10 @@ static int start_connect_addr(const bt_addr_le_t *addr, const char *name, int8_t
 	publish_hr_locked();
 	(void)k_mutex_unlock(&hr_mutex);
 
-	/* 30..50 ms interval, 0 latency, 4s supervision timeout for crisp discovery & 1 Hz HRS */
-	struct bt_le_conn_param conn_param = BT_LE_CONN_PARAM_INIT(24U, 40U, 0U, 400U);
+	/* Hardened 30..60 ms interval, 0 latency, 10 s supervision timeout for reliable HRS */
+	struct bt_le_conn_param conn_param = BT_LE_CONN_PARAM_INIT(
+		HR_CONN_INT_MIN_1P25MS, HR_CONN_INT_MAX_1P25MS,
+		HR_CONN_LATENCY, HR_CONN_TIMEOUT_10MS);
 	struct bt_conn *new_conn = NULL;
 	int err = bt_conn_le_create(addr, BT_CONN_LE_CREATE_CONN, &conn_param, &new_conn);
 
@@ -1024,28 +1123,70 @@ static void hr_reconn_work_fn(struct k_work *work)
 {
 	ARG_UNUSED(work);
 
-	if (!sports_mgr_is_active() || !ble_mgr_is_controller_enabled()) {
+	if (!ble_mgr_is_controller_enabled()) {
+		(void)k_mutex_lock(&hr_mutex, K_FOREVER);
+		hr_reconn_active = false;
+		hr_reconn_deadline_ms = 0LL;
+		(void)k_mutex_unlock(&hr_mutex);
 		return;
 	}
 
 	bt_addr_le_t addr_copy;
 	char name_copy[HR_DEVICE_NAME_CAP];
+	uint32_t attempt = 0U;
+	bool in_workout = false;
+	int64_t now_ms = k_uptime_get();
+	int64_t rem_s = 0LL;
 
 	(void)k_mutex_lock(&hr_mutex, K_FOREVER);
-	if (hr_state != WATCH_HR_STATE_DISCONNECTED || !has_target ||
-	    hr_reconn_attempts >= HR_RECONN_MAX_ATTEMPTS) {
+	if (hr_state != WATCH_HR_STATE_DISCONNECTED) {
 		(void)k_mutex_unlock(&hr_mutex);
 		return;
 	}
+	if (!should_continue_reconn_locked(now_ms)) {
+		hr_reconn_active = false;
+		hr_reconn_deadline_ms = 0LL;
+		publish_hr_locked();
+		(void)k_mutex_unlock(&hr_mutex);
+		printk("[HR] Auto-reconnect window ended\n");
+		return;
+	}
 	hr_reconn_attempts++;
+	attempt = hr_reconn_attempts;
+	in_workout = sports_mgr_is_active();
+	if (hr_reconn_deadline_ms > now_ms) {
+		rem_s = (hr_reconn_deadline_ms - now_ms) / 1000LL;
+	}
 	addr_copy = target_addr;
 	snprintf(name_copy, sizeof(name_copy), "%s", target_name);
-	uint8_t attempt = hr_reconn_attempts;
 	(void)k_mutex_unlock(&hr_mutex);
 
-	printk("[HR] Dropout reconnect attempt %u/%u -> %s\n",
-	       (unsigned int)attempt, (unsigned int)HR_RECONN_MAX_ATTEMPTS, name_copy);
-	(void)start_connect_addr(&addr_copy, name_copy, -127);
+	if (in_workout) {
+		printk("[HR] Workout reconnect attempt #%u -> %s\n",
+		       (unsigned int)attempt, name_copy);
+	} else {
+		printk("[HR] Reconnect attempt #%u (%llds left) -> %s\n",
+		       (unsigned int)attempt, (long long)rem_s, name_copy);
+	}
+
+	int err = start_connect_addr(&addr_copy, name_copy, -127);
+
+	if (err != 0) {
+		bool retry_again = false;
+
+		(void)k_mutex_lock(&hr_mutex, K_FOREVER);
+		retry_again = should_continue_reconn_locked(k_uptime_get());
+		if (!retry_again) {
+			hr_reconn_active = false;
+			hr_reconn_deadline_ms = 0LL;
+		}
+		(void)k_mutex_unlock(&hr_mutex);
+
+		if (retry_again) {
+			(void)k_work_reschedule(&hr_reconn_work,
+						K_MSEC(HR_RECONN_RETRY_DELAY_MS));
+		}
+	}
 }
 
 /* =========================================================================
@@ -1087,6 +1228,8 @@ int hr_mgr_start_scan(void)
 		(void)k_mutex_unlock(&hr_mutex);
 		return -EBUSY;
 	}
+	hr_reconn_active = false;
+	hr_reconn_deadline_ms = 0LL;
 	if (hr_scan_active) {
 		(void)k_mutex_unlock(&hr_mutex);
 		(void)k_work_reschedule(&hr_scan_timeout_work, K_MSEC(HR_SCAN_TIMEOUT_MS));
@@ -1177,13 +1320,73 @@ int hr_mgr_connect_index(size_t idx)
 		(void)k_mutex_unlock(&hr_mutex);
 		return -EINVAL;
 	}
+	hr_reconn_active = false;
+	hr_reconn_deadline_ms = 0LL;
+	hr_reconn_attempts = 0U;
 	addr.type = scan_list[idx].addr_type;
 	memcpy(addr.a.val, scan_list[idx].addr_val, 6);
 	snprintf(name, sizeof(name), "%s", scan_list[idx].name);
 	rssi = scan_list[idx].rssi_dbm;
 	(void)k_mutex_unlock(&hr_mutex);
 
-	return start_connect_addr(&addr, name, rssi);
+	int err = start_connect_addr(&addr, name, rssi);
+
+	if (err == 0 && sports_mgr_is_active()) {
+		(void)k_mutex_lock(&hr_mutex, K_FOREVER);
+		if (hr_state == WATCH_HR_STATE_CONNECTING) {
+			hr_reconn_active = true;
+			hr_reconn_deadline_ms = k_uptime_get() + HR_RECONN_IDLE_WINDOW_MS;
+		}
+		(void)k_mutex_unlock(&hr_mutex);
+	}
+	return err;
+}
+
+int hr_mgr_connect_saved(void)
+{
+	bt_addr_le_t addr;
+	char name[HR_DEVICE_NAME_CAP];
+
+	(void)k_mutex_lock(&hr_mutex, K_FOREVER);
+	if (hr_state == WATCH_HR_STATE_CONNECTED || hr_state == WATCH_HR_STATE_CONNECTING) {
+		(void)k_mutex_unlock(&hr_mutex);
+		return 0;
+	}
+	if (has_target) {
+		addr = target_addr;
+		snprintf(name, sizeof(name), "%s", target_name);
+	} else if (saved_sensor.valid != 0U) {
+		addr = saved_sensor.addr;
+		snprintf(name, sizeof(name), "%s",
+			 (saved_sensor.name[0] != '\0') ? saved_sensor.name : "HR SENSOR");
+	} else {
+		(void)k_mutex_unlock(&hr_mutex);
+		return -ENOENT;
+	}
+	hr_reconn_active = false;
+	hr_reconn_deadline_ms = 0LL;
+	hr_reconn_attempts = 0U;
+	(void)k_mutex_unlock(&hr_mutex);
+
+	int err = start_connect_addr(&addr, name, -127);
+
+	if (err == 0 && sports_mgr_is_active()) {
+		(void)k_mutex_lock(&hr_mutex, K_FOREVER);
+		if (hr_state == WATCH_HR_STATE_CONNECTING) {
+			hr_reconn_active = true;
+			hr_reconn_deadline_ms = k_uptime_get() + HR_RECONN_IDLE_WINDOW_MS;
+		}
+		(void)k_mutex_unlock(&hr_mutex);
+	}
+	return err;
+}
+
+bool hr_mgr_is_reconnecting(void)
+{
+	(void)k_mutex_lock(&hr_mutex, K_FOREVER);
+	bool active = hr_reconn_active && (hr_state == WATCH_HR_STATE_DISCONNECTED);
+	(void)k_mutex_unlock(&hr_mutex);
+	return active;
 }
 
 void hr_mgr_disconnect(void)
@@ -1196,8 +1399,15 @@ void hr_mgr_disconnect(void)
 
 	(void)k_mutex_lock(&hr_mutex, K_FOREVER);
 	struct bt_conn *conn = (hr_conn != NULL) ? bt_conn_ref(hr_conn) : NULL;
+	bool was_reconn = hr_reconn_active;
 
 	hr_user_disconnecting = true;
+	hr_reconn_active = false;
+	hr_reconn_deadline_ms = 0LL;
+	hr_reconn_attempts = 0U;
+	if (conn == NULL && was_reconn) {
+		publish_hr_locked();
+	}
 	(void)k_mutex_unlock(&hr_mutex);
 
 	if (conn != NULL) {
@@ -1235,6 +1445,9 @@ void hr_mgr_on_ble_disabling(void)
 
 	hr_scan_active = false;
 	hr_user_disconnecting = true;
+	hr_reconn_active = false;
+	hr_reconn_deadline_ms = 0LL;
+	hr_reconn_attempts = 0U;
 	hr_conn = NULL;
 	hr_state = WATCH_HR_STATE_DISCONNECTED;
 	disc_stage = HR_DISC_NONE;

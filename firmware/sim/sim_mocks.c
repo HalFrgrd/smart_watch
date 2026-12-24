@@ -394,7 +394,8 @@ static struct watch_hr_msg sim_hr = {
 static struct hr_scan_device sim_hr_scan[HR_SCAN_MAX_DEVICES];
 static size_t sim_hr_scan_count;
 static char sim_hr_conn_name[HR_DEVICE_NAME_CAP] = "Polar H9 4A7B1C2D";
-static bool sim_hr_has_saved;
+static bool sim_hr_has_saved = true;
+static bool sim_hr_reconnecting;
 static int64_t sim_hr_scan_start_ms;
 static int64_t sim_hr_conn_start_ms;
 static int64_t sim_hr_last_sample_ms;
@@ -483,6 +484,7 @@ int hr_mgr_connect_index(size_t idx)
 	}
 	(void)ble_mgr_ensure_enabled_for_central();
 	snprintf(sim_hr_conn_name, sizeof(sim_hr_conn_name), "%s", sim_hr_scan[idx].name);
+	sim_hr_reconnecting = false;
 	sim_hr.state = WATCH_HR_STATE_CONNECTING;
 	sim_hr.rssi_dbm = sim_hr_scan[idx].rssi_dbm;
 	sim_hr_conn_start_ms = k_uptime_get();
@@ -490,8 +492,32 @@ int hr_mgr_connect_index(size_t idx)
 	return 0;
 }
 
+int hr_mgr_connect_saved(void)
+{
+	if (sim_hr.state == WATCH_HR_STATE_CONNECTED ||
+	    sim_hr.state == WATCH_HR_STATE_CONNECTING) {
+		return 0;
+	}
+	if (!sim_hr_has_saved) {
+		return -1;
+	}
+	(void)ble_mgr_ensure_enabled_for_central();
+	sim_hr_reconnecting = false;
+	sim_hr.state = WATCH_HR_STATE_CONNECTING;
+	sim_hr.rssi_dbm = -62;
+	sim_hr_conn_start_ms = k_uptime_get();
+	emit_hr();
+	return 0;
+}
+
+bool hr_mgr_is_reconnecting(void)
+{
+	return sim_hr_reconnecting && (sim_hr.state == WATCH_HR_STATE_DISCONNECTED);
+}
+
 void hr_mgr_disconnect(void)
 {
+	sim_hr_reconnecting = false;
 	sim_hr.state = WATCH_HR_STATE_DISCONNECTED;
 	sim_hr.bpm = 0U;
 	sim_hr.batt_pct = WATCH_HR_BATT_UNKNOWN;
@@ -1688,7 +1714,7 @@ void sim_mocks_tick(void)
 			hr_mgr_stop_scan();
 		}
 	} else if (sim_hr.state == WATCH_HR_STATE_CONNECTING) {
-		if ((now_ms - sim_hr_conn_start_ms) >= 450LL) {
+		if ((now_ms - sim_hr_conn_start_ms) >= 900LL) {
 			uint16_t bpm = (sim_hr_manual_bpm > 0)
 				? (uint16_t)sim_hr_manual_bpm
 				: (sports_mgr_is_active() ? 148U : 72U);

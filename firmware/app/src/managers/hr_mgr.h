@@ -33,9 +33,13 @@ int hr_mgr_start_scan(void);
 void hr_mgr_stop_scan(void);
 bool hr_mgr_is_scanning(void);
 
-/* Connect to an entry from `hr_mgr_get_scan_list()`, or disconnect active HR link */
+/* Connect to an entry from `hr_mgr_get_scan_list()`, reconnect last saved sensor, or disconnect */
 int hr_mgr_connect_index(size_t idx);
+int hr_mgr_connect_saved(void);
 void hr_mgr_disconnect(void);
+
+/* True while hr_mgr is actively retrying a dropped HR link in the background */
+bool hr_mgr_is_reconnecting(void);
 
 /* Called by ble_mgr immediately prior to bt_disable() */
 void hr_mgr_on_ble_disabling(void);

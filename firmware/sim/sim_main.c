@@ -249,7 +249,41 @@ static int run_headless_snap(const char *out_dir)
 
 		if (strcmp(cur_app->name, "Sports") == 0 &&
 		    cur_app->on_input != NULL && cur_app->on_render != NULL) {
-			/* Connect Polar H9 (154 BPM, 87% battery), start session, snap running */
+			/* 1. Press SW_2 on disconnected dashboard -> quick-connect saved HR spinner */
+			dispatch_button(WATCH_BTN_SW2_TOP_LEFT, WATCH_INPUT_SHORT_PRESS);
+			cur_app->on_render(current_pwr_state());
+			snprintf(path, sizeof(path), "%s/03_sports_connecting_dash.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
+				printf("[SIM] Saved %s\n", path);
+			}
+			sim_mocks_hr_force_disconnect();
+
+			/* 2. Press START (SW_1) while HR disconnected -> CONNECTING HR popup */
+			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			cur_app->on_render(current_pwr_state());
+			snprintf(path, sizeof(path), "%s/03_sports_hr_connect.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
+				printf("[SIM] Saved %s\n", path);
+			}
+
+			/* 3. Simulate connect timeout -> HR NOT FOUND (RETRY / START NO HR) */
+			sim_mocks_hr_force_disconnect();
+			cur_app->on_render(current_pwr_state());
+			snprintf(path, sizeof(path), "%s/03_sports_hr_not_found.bmp", out_dir);
+			if (sim_fb_save_bmp(path, 3, false) == 0) {
+				printf("[SIM] Saved %s\n", path);
+			}
+
+			/* Select START NO HR (down + SW_1) -> starts workout without HR */
+			dispatch_button(WATCH_BTN_SW3_BOTTOM_LEFT, WATCH_INPUT_SHORT_PRESS);
+			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
+			if (sports_mgr_get_state() != SPORTS_SESSION_RUNNING) {
+				fprintf(stderr, "[SIM][ERR] START NO HR did not start session\n");
+				return 1;
+			}
+			sports_mgr_end_discard();
+
+			/* 4. Connect Polar H9 (154 BPM, 87% battery), start session, snap running */
 			sim_mocks_hr_force_connect_demo(154U, 87U);
 			dispatch_button(WATCH_BTN_SW1_TOP_RIGHT, WATCH_INPUT_SHORT_PRESS);
 			cur_app->on_render(current_pwr_state());
@@ -810,7 +844,9 @@ int main(int argc, char **argv)
 		    media_app_needs_anim() && (target_tick_ms == 0U || target_tick_ms > 42U)) {
 			target_tick_ms = 42U;
 		}
-		if ((weather_app_needs_anim() || settings_app_needs_anim()) &&
+		if ((weather_app_needs_anim() || settings_app_needs_anim() ||
+		     (cur_app != NULL && strcmp(cur_app->name, "Sports") == 0 &&
+		      sports_app_needs_anim())) &&
 		    (target_tick_ms == 0U || target_tick_ms > 125U)) {
 			target_tick_ms = 125U;
 		}

@@ -170,7 +170,8 @@ object HasioWeatherAlarmScheduler {
                 }
             }
         } else {
-            Log.i(TAG, "Alarm $slotKey fired while Flutter UI inactive; will catch up on reconnect/open.")
+            Log.i(TAG, "Alarm $slotKey fired while Flutter engine inactive; starting background service.")
+            HasioCompanionService.startIfPermitted(context)
         }
     }
 }
@@ -200,9 +201,12 @@ class HasioWeatherAlarmReceiver : BroadcastReceiver() {
                 HasioWeatherAlarmScheduler.dispatchAlarmToFlutter(context, slotKey, slotHour)
             }
             Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_MY_PACKAGE_REPLACED -> {
+                HasioWeatherAlarmScheduler.scheduleNext(context)
+                HasioCompanionService.startIfPermitted(context)
+            }
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
-            Intent.ACTION_MY_PACKAGE_REPLACED,
             AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> {
                 HasioWeatherAlarmScheduler.scheduleNext(context)
             }

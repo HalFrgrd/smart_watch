@@ -23,6 +23,7 @@ class _ConnectionSettingsScreenState extends State<ConnectionSettingsScreen> {
   @override
   void initState() {
     super.initState();
+    unawaited(ble.refreshBatteryOptimizationStatus());
     _uptimeTicker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
@@ -80,7 +81,7 @@ class _ConnectionSettingsScreenState extends State<ConnectionSettingsScreen> {
               ),
               SizedBox(height: 2),
               Text(
-                'How many consecutive connection events the watch is allowed to skip when it has no data to send. A latency of 14 lets the watch sleep through 14 out of 15 intervals while idle (~0.7–0.9 s wakeup period).',
+                'How many consecutive connection events the watch is allowed to skip when it has no data to send. A latency of 9 lets the watch sleep through 9 out of 10 intervals while idle (~0.45–0.6 s wakeup period).',
                 style: TextStyle(fontSize: 13.5, color: WatchTheme.textMuted),
               ),
               SizedBox(height: 12),
@@ -90,7 +91,7 @@ class _ConnectionSettingsScreenState extends State<ConnectionSettingsScreen> {
               ),
               SizedBox(height: 2),
               Text(
-                'Fast Gear (USB Docked) requests 15–30 ms with latency 0 for maximum speed while charging. Low-Power Gear (Battery) switches to 45–60 ms with latency 14 and a 6 s timeout to extend battery life.',
+                'Fast Gear (USB Docked) requests 15–30 ms with latency 0 for maximum speed while charging. Low-Power Gear (Battery) switches to 45–60 ms with latency 9 and a 10 s supervision timeout for reliable battery life.',
                 style: TextStyle(fontSize: 13.5, color: WatchTheme.textMuted),
               ),
             ],
@@ -430,10 +431,47 @@ class _ConnectionSettingsScreenState extends State<ConnectionSettingsScreen> {
                       ),
                       title: const Text('Auto-reconnect in background'),
                       subtitle: const Text(
-                        'Connect automatically when watch is in range',
+                        'Keep watch linked via background service when app is closed',
                       ),
                       value: ble.autoReconnect,
                       onChanged: ble.setAutoReconnect,
+                    ),
+                    const Divider(indent: 18, endIndent: 18),
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 2,
+                      ),
+                      leading: Icon(
+                        ble.ignoringBatteryOptimizations
+                            ? Icons.battery_saver_outlined
+                            : Icons.battery_alert_outlined,
+                        color: ble.ignoringBatteryOptimizations
+                            ? WatchTheme.statusGreen
+                            : WatchTheme.accentAmber,
+                      ),
+                      title: const Text('Background Battery'),
+                      subtitle: Text(
+                        ble.ignoringBatteryOptimizations
+                            ? 'Unrestricted · Android will not freeze watch BLE'
+                            : 'Optimized · Tap to allow unrestricted background BLE',
+                      ),
+                      trailing: ble.ignoringBatteryOptimizations
+                          ? const Icon(
+                              Icons.check_circle_outline,
+                              size: 20,
+                              color: WatchTheme.statusGreen,
+                            )
+                          : const Icon(
+                              Icons.open_in_new,
+                              size: 18,
+                              color: WatchTheme.textMuted,
+                            ),
+                      onTap: ble.ignoringBatteryOptimizations
+                          ? null
+                          : () async {
+                              await ble.requestIgnoreBatteryOptimizations();
+                            },
                     ),
                     const Divider(indent: 18, endIndent: 18),
                     Padding(

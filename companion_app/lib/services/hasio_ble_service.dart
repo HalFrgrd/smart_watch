@@ -97,10 +97,12 @@ class HasioBleService extends ChangeNotifier {
   BluetoothCharacteristic? _hasioTimeSyncChar;
 
   StreamSubscription<List<ScanResult>>? _scanSub;
+  StreamSubscription<BluetoothAdapterState>? _adapterStateSub;
   StreamSubscription<BluetoothConnectionState>? _connSub;
   StreamSubscription<BluetoothBondState>? _bondSub;
   StreamSubscription<List<int>>? _logSub;
   StreamSubscription<List<int>>? _tsyncSub;
+  BluetoothAdapterState? _lastAdapterState;
 
   BluetoothBondState _bondState = BluetoothBondState.none;
   HasioLiveTelemetry? _live;
@@ -125,9 +127,14 @@ class HasioBleService extends ChangeNotifier {
   Timer? _periodicSyncTimer;
   Timer? _rssiPollTimer;
   Timer? _foregroundTelemTimer;
+  Timer? _autoConnectWatchdogTimer;
+  DateTime? _autoConnectArmedAt;
   Timer? _debugLogSaveTimer;
-  bool _appForegrounded = true;
+  bool _initialized = false;
+  bool _appForegrounded = false;
   bool _telemReadInFlight = false;
+  bool _resumeKickInFlight = false;
+  bool _ignoringBatteryOptimizations = true;
   HasioTune _selectedFindTune = HasioTune.maxLoud4k;
   int _lastSentArtHash = 0;
   int _artTxGeneration = 0;
@@ -152,6 +159,7 @@ class HasioBleService extends ChangeNotifier {
       _hsmState == HasioBleHsmState.discDirectConnecting ||
       _hsmState == HasioBleHsmState.discAutoConnectArmed;
   bool get autoReconnect => _autoReconnect;
+  bool get ignoringBatteryOptimizations => _ignoringBatteryOptimizations;
   bool get forwardPhoneNotifs => _forwardPhoneNotifs;
   bool get notifListenerGranted => _notifListenerGranted;
   BluetoothBondState get bondState => _bondState;
@@ -376,6 +384,7 @@ class HasioBleService extends ChangeNotifier {
 
     _notifChannel.setMethodCallHandler(_onNativeNotifCall);
     await refreshNotifListenerStatus();
+    await refreshBatteryOptimizationStatus();
 
     String? hssfDirPath;
     if (defaultTargetPlatform == TargetPlatform.android) {
@@ -497,10 +506,50 @@ class HasioBleService extends ChangeNotifier {
       flushImmediate: true,
     );
 
+    await _adapterStateSub?.cancel();
+    _adapterStateSub = FlutterBluePlus.adapterState.listen(_onAdapterStateChanged);
+    _initialized = true;
+
+    unawaited(_syncBackgroundService());
+
     if (_autoReconnect) {
       unawaited(startScanOrAutoConnect());
     } else {
       unawaited(_attachIfAlreadyConnectedInOs());
+    }
+  }
+
+  void _onAdapterStateChanged(BluetoothAdapterState state) {
+    final prev = _lastAdapterState;
+    _lastAdapterState = state;
+    if (prev == state) return;
+
+    if (state == BluetoothAdapterState.off ||
+        state == BluetoothAdapterState.turningOff) {
+      _log('BLE', 'Bluetooth adapter state -> ${state.name}; clearing active link');
+      if (_hsmState != HasioBleHsmState.discIdle) {
+        _transitionTo(
+          HasioBleHsmState.discIdle,
+          reason: 'Bluetooth adapter ${state.name}',
+        );
+      }
+      return;
+    }
+
+    if (state == BluetoothAdapterState.on &&
+        (prev == BluetoothAdapterState.off ||
+            prev == BluetoothAdapterState.turningOff ||
+            prev == BluetoothAdapterState.turningOn)) {
+      _log('BLE', 'Bluetooth adapter turned ON; resuming watch connection...');
+      if (_autoReconnect && !isConnected) {
+        Future<void>.delayed(const Duration(milliseconds: 600), () async {
+          if (_lastAdapterState == BluetoothAdapterState.on &&
+              _autoReconnect &&
+              !isConnected) {
+            await startScanOrAutoConnect();
+          }
+        });
+      }
     }
   }
 
@@ -748,12 +797,58 @@ class HasioBleService extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> refreshBatteryOptimizationStatus() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      final ok = await _notifChannel.invokeMethod<bool>(
+        'isIgnoringBatteryOptimizations',
+      );
+      final next = ok ?? true;
+      if (_ignoringBatteryOptimizations != next) {
+        _ignoringBatteryOptimizations = next;
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> requestIgnoreBatteryOptimizations() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _notifChannel.invokeMethod('requestIgnoreBatteryOptimizations');
+    } catch (e) {
+      _log('ERR', 'Could not open battery optimization settings: $e');
+    }
+  }
+
+  Future<void> _syncBackgroundService() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    final keepAlive = _autoReconnect || isConnected;
+    final statusText = switch (_hsmState) {
+      HasioBleHsmState.connReady => 'Connected',
+      HasioBleHsmState.connBonding ||
+      HasioBleHsmState.connGattSetup ||
+      HasioBleHsmState.connInitialTimeSync => 'Connecting to watch...',
+      HasioBleHsmState.discScanning ||
+      HasioBleHsmState.discDirectConnecting ||
+      HasioBleHsmState.discAutoConnectArmed => 'Reconnecting to watch...',
+      HasioBleHsmState.discIdle => 'Disconnected',
+    };
+    try {
+      await _notifChannel.invokeMethod('syncBackgroundService', {
+        'keepAlive': keepAlive,
+        'title': 'Hasio Watch',
+        'text': statusText,
+      });
+    } catch (_) {}
+  }
+
   Future<void> setAutoReconnect(bool value) async {
     _autoReconnect = value;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_prefKeyAutoReconnect, value);
     _log('BLE', 'Auto-Reconnect set to ${value ? "ENABLED" : "DISABLED"}');
     notifyListeners();
+    unawaited(_syncBackgroundService());
 
     if (value && _hsmState == HasioBleHsmState.discIdle) {
       await startScanOrAutoConnect();
@@ -767,6 +862,7 @@ class HasioBleService extends ChangeNotifier {
       final scanGranted = await Permission.bluetoothScan.isGranted;
       final connGranted = await Permission.bluetoothConnect.isGranted;
       if (scanGranted && connGranted) {
+        unawaited(_syncBackgroundService());
         return true;
       }
       try {
@@ -777,6 +873,8 @@ class HasioBleService extends ChangeNotifier {
         final ok = statuses.values.every((s) => s.isGranted || s.isLimited);
         if (!ok) {
           _log('ERR', 'Bluetooth scan/connect permissions denied on Android.');
+        } else {
+          unawaited(_syncBackgroundService());
         }
         return ok;
       } catch (e) {
@@ -803,12 +901,19 @@ class HasioBleService extends ChangeNotifier {
     if (prev.isConnectedSuperState && !next.isConnectedSuperState) {
       _exitConnectedSuperState();
     }
+    if (prev == HasioBleHsmState.discAutoConnectArmed &&
+        next != HasioBleHsmState.discAutoConnectArmed) {
+      _autoConnectWatchdogTimer?.cancel();
+      _autoConnectWatchdogTimer = null;
+      _autoConnectArmedAt = null;
+    }
     _hsmState = next;
     _log(
       'BLE',
       'HSM: ${prev.name} -> ${next.name} ($reason) [epoch=$epoch, bond=${_bondState.name}]',
     );
     notifyListeners();
+    unawaited(_syncBackgroundService());
     return epoch;
   }
 
@@ -1094,6 +1199,9 @@ class HasioBleService extends ChangeNotifier {
       return;
     }
 
+    _autoConnectArmedAt = DateTime.now();
+    _armAutoConnectWatchdog(device, epoch);
+
     // Crucial fix for FlutterBluePlusPlugin.java: if autoConnect is already enabled for
     // this device, Android's BluetoothGatt instance is already open in mAutoConnected.
     // Calling connect(autoConnect: true) again would allocate & leak a duplicate BluetoothGatt.
@@ -1128,6 +1236,65 @@ class HasioBleService extends ChangeNotifier {
         );
       });
     }
+  }
+
+  void _armAutoConnectWatchdog(BluetoothDevice device, int epoch) {
+    _autoConnectWatchdogTimer?.cancel();
+    _autoConnectWatchdogTimer = Timer.periodic(const Duration(minutes: 5), (_) async {
+      if (epoch != _stateEpoch ||
+          _hsmState != HasioBleHsmState.discAutoConnectArmed ||
+          !_autoReconnect) {
+        _autoConnectWatchdogTimer?.cancel();
+        _autoConnectWatchdogTimer = null;
+        return;
+      }
+      if (_lastAdapterState == BluetoothAdapterState.off) return;
+
+      // 1. Check if Android OS already reconnected silently without delivering callback.
+      try {
+        final sysDevs = await FlutterBluePlus.systemDevices([
+          Guid(HasioUuids.hasioService),
+          Guid(HasioUuids.basService),
+        ]).timeout(
+          const Duration(seconds: 3),
+          onTimeout: () => <BluetoothDevice>[],
+        );
+        if (epoch != _stateEpoch) return;
+        for (final d in sysDevs) {
+          if (d.remoteId.str == device.remoteId.str ||
+              HasioUuids.matchesWatchName(d.platformName)) {
+            await _enterDirectConnecting(
+              d,
+              reason: 'watchdog: watch already connected in Android OS',
+            );
+            return;
+          }
+        }
+      } catch (_) {}
+
+      if (epoch != _stateEpoch) return;
+
+      // 2. If Android dropped or wedged the background autoConnect handle, cleanly re-arm it.
+      final armedAge = _autoConnectArmedAt != null
+          ? DateTime.now().difference(_autoConnectArmedAt!)
+          : Duration.zero;
+      if (!device.isAutoConnectEnabled || armedAge >= const Duration(minutes: 10)) {
+        _log(
+          'BLE',
+          'Watchdog refreshing OS autoConnect handle for ${device.remoteId.str} '
+          '(isAutoConnect=${device.isAutoConnectEnabled}, age=${armedAge.inMinutes}m)',
+        );
+        try {
+          await device.disconnect();
+        } catch (_) {}
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        if (epoch != _stateEpoch || !_autoReconnect) return;
+        await _enterAutoConnectArmed(
+          device,
+          reason: 'watchdog refreshed OS autoConnect handle',
+        );
+      }
+    });
   }
 
   void _onEvOsConnected(BluetoothDevice device) {
@@ -1414,6 +1581,91 @@ class HasioBleService extends ChangeNotifier {
     if (_appForegrounded == foregrounded) return;
     _appForegrounded = foregrounded;
     _syncForegroundTimers(readSnapshotNow: foregrounded);
+    if (foregrounded) {
+      unawaited(refreshBatteryOptimizationStatus());
+      if (_initialized &&
+          _autoReconnect &&
+          _lastAdapterState != BluetoothAdapterState.off) {
+        if (_hsmState == HasioBleHsmState.discIdle) {
+          unawaited(startScanOrAutoConnect());
+        } else if (_hsmState == HasioBleHsmState.discAutoConnectArmed) {
+          unawaited(_kickActiveReconnectOnResume());
+        }
+      }
+    }
+  }
+
+  /// When the user opens the app while parked in passive `discAutoConnectArmed`,
+  /// check OS connected devices and run a short active scan so the watch reconnects
+  /// immediately rather than waiting on low-duty-cycle background `autoConnect`.
+  Future<void> _kickActiveReconnectOnResume() async {
+    if (_resumeKickInFlight ||
+        _hsmState != HasioBleHsmState.discAutoConnectArmed ||
+        !_autoReconnect) {
+      return;
+    }
+    _resumeKickInFlight = true;
+    final epoch = _stateEpoch;
+    try {
+      final sysDevs = await FlutterBluePlus.systemDevices([
+        Guid(HasioUuids.hasioService),
+        Guid(HasioUuids.basService),
+      ]).timeout(
+        const Duration(seconds: 2),
+        onTimeout: () => <BluetoothDevice>[],
+      );
+      if (epoch != _stateEpoch) return;
+      for (final d in sysDevs) {
+        if (HasioUuids.matchesWatchName(d.platformName) ||
+            (_savedDeviceId != null && d.remoteId.str == _savedDeviceId)) {
+          await _enterDirectConnecting(
+            d,
+            reason: 'app resumed: watch already connected in OS',
+          );
+          return;
+        }
+      }
+
+      final target = _device;
+      if (target == null || !await _ensurePermissions()) return;
+      if (epoch != _stateEpoch) return;
+
+      BluetoothDevice? seenDev;
+      final sub = FlutterBluePlus.onScanResults.listen((results) {
+        if (seenDev != null || epoch != _stateEpoch) return;
+        for (final r in results) {
+          if (r.device.remoteId.str == target.remoteId.str ||
+              HasioUuids.matchesWatchName(r.advertisementData.advName) ||
+              HasioUuids.matchesWatchName(r.device.platformName)) {
+            seenDev = r.device;
+            unawaited(FlutterBluePlus.stopScan());
+            break;
+          }
+        }
+      });
+      try {
+        await FlutterBluePlus.startScan(timeout: const Duration(seconds: 6));
+        await FlutterBluePlus.isScanning.where((s) => !s).first;
+      } finally {
+        await sub.cancel();
+      }
+      if (seenDev != null &&
+          epoch == _stateEpoch &&
+          _hsmState == HasioBleHsmState.discAutoConnectArmed) {
+        try {
+          await target.disconnect();
+        } catch (_) {}
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        if (epoch != _stateEpoch) return;
+        await _enterDirectConnecting(
+          seenDev!,
+          reason: 'app resumed: watch advertising nearby; direct connect',
+        );
+      }
+    } catch (_) {
+    } finally {
+      _resumeKickInFlight = false;
+    }
   }
 
   void _syncForegroundTimers({required bool readSnapshotNow}) {

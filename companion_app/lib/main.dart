@@ -92,9 +92,7 @@ class _HasioCompanionAppState extends State<HasioCompanionApp>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     final initial = WidgetsBinding.instance.lifecycleState;
-    widget.ble.setAppForegrounded(
-      initial == null || initial == AppLifecycleState.resumed,
-    );
+    widget.ble.setAppForegrounded(initial == AppLifecycleState.resumed);
   }
 
   @override

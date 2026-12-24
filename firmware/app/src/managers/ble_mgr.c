@@ -1044,12 +1044,16 @@ static void update_conn_gear(struct bt_conn *conn, bool fast)
 		return;
 	}
 
-	/* USB_DOCKED: 15..30 ms, latency 0, 4 s timeout; Battery (Android): 45..60 ms, latency 14, 6 s timeout */
+	/*
+	 * USB_DOCKED: 15..30 ms, latency 0, 4 s timeout
+	 * Battery (Android): 45..60 ms, latency 9 (~0.45..0.6 s idle wake), 10 s timeout
+	 * (~16..22 missed wakeups tolerated before dropping vs 6 at latency 14 / 6 s)
+	 */
 	struct bt_le_conn_param param = {
 		.interval_min = fast ? 12U : 36U,
 		.interval_max = fast ? 24U : 48U,
-		.latency      = fast ? 0U  : 14U,
-		.timeout      = fast ? 400U : 600U,
+		.latency      = fast ? 0U  : 9U,
+		.timeout      = fast ? 400U : 1000U,
 	};
 
 	(void)bt_conn_le_param_update(conn, &param);
@@ -1057,11 +1061,11 @@ static void update_conn_gear(struct bt_conn *conn, bool fast)
 
 static int start_adv_with_gear(bool fast)
 {
-	/* USB_DOCKED: 100..150 ms fast discovery; Battery: 800..1200 ms ultra-low-power */
+	/* USB_DOCKED: 100..150 ms fast discovery; Battery: 500..750 ms low-power (Doze-friendly) */
 	struct bt_le_adv_param adv_param = BT_LE_ADV_PARAM_INIT(
 		BT_LE_ADV_OPT_CONN,
-		fast ? 0x00A0U : 0x0500U,
-		fast ? 0x00F0U : 0x0780U,
+		fast ? 0x00A0U : 0x0320U,
+		fast ? 0x00F0U : 0x04B0U,
 		NULL);
 
 	int err = bt_le_adv_start(&adv_param, ad_packets, ARRAY_SIZE(ad_packets), NULL, 0U);

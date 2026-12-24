@@ -62,6 +62,7 @@ class HasioNotificationService : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()
         seedActiveNotificationHashes()
+        HasioCompanionService.startIfPermitted(applicationContext)
         emitMediaUpdated()
     }
 
@@ -116,6 +117,8 @@ class HasioNotificationService : NotificationListenerService() {
         if (rawTitle.isEmpty() && rawBody.isEmpty()) return
 
         val pkg = sbn.packageName ?: ""
+        // Ignore our own persistent foreground service notification
+        if (pkg == packageName && sbn.id == HasioCompanionService.NOTIF_ID) return
         // Ignore Android system/Bluetooth/USB ongoing noise
         if (pkg == "android" || pkg == "com.android.systemui") return
 

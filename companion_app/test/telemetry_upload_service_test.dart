@@ -115,6 +115,8 @@ void main() {
     late Map<String, String> serverHashes;
     late List<Map<String, dynamic>> recordedRequests;
     late bool forceNextIncrementalConflict;
+    late int serverMinProtocolVersion;
+    late int serverProtocolVersion;
 
     const expectedToken =
         'alpha-bravo-charlie-delta-echo-foxtrot-golf-hotel';
@@ -128,6 +130,8 @@ void main() {
       serverHashes = {};
       recordedRequests = [];
       forceNextIncrementalConflict = false;
+      serverMinProtocolVersion = 1;
+      serverProtocolVersion = 1;
 
       server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       server.listen((req) async {
@@ -135,6 +139,36 @@ void main() {
         if (auth != 'Bearer $expectedToken') {
           req.response.statusCode = HttpStatus.unauthorized;
           req.response.write(jsonEncode({'error': 'unauthorized'}));
+          await req.response.close();
+          return;
+        }
+
+        // Mirror hdms_server bearer_auth_middleware protocol version check
+        final protoRaw = req.headers.value(
+          TelemetryUploadService.headerProtocolVersion,
+        );
+        final clientVer = int.tryParse(protoRaw?.trim() ?? '') ?? 0;
+        req.response.headers.set(
+          TelemetryUploadService.headerProtocolVersion,
+          serverProtocolVersion.toString(),
+        );
+        req.response.headers.set(
+          TelemetryUploadService.headerMinProtocolVersion,
+          serverMinProtocolVersion.toString(),
+        );
+        if (clientVer < serverMinProtocolVersion) {
+          req.response.statusCode = HttpStatus.upgradeRequired;
+          req.response.headers.contentType = ContentType.json;
+          req.response.write(
+            jsonEncode({
+              'error': 'protocol_mismatch',
+              'message': clientVer == 0
+                  ? 'Client is outdated and did not send a protocol version (server requires v$serverMinProtocolVersion).'
+                  : 'Client protocol v$clientVer is too old for this server (requires v$serverMinProtocolVersion).',
+              'expected': 'v$serverMinProtocolVersion',
+              'actual': 'v$clientVer',
+            }),
+          );
           await req.response.close();
           return;
         }
@@ -345,6 +379,34 @@ void main() {
       expect(recordedRequests[3]['offset'], isNull);
       expect(recordedRequests[3]['bodyLen'], 160);
       expect(svc.progressForSegment(seg3).state, HssfUploadSyncState.synced);
+    });
+
+    test('handles HTTP 426 protocol mismatch cleanly in testConnection and upload batch', () async {
+      serverMinProtocolVersion = 2;
+      serverProtocolVersion = 2;
+
+      final svc = TelemetryUploadService(secretStore: _MemorySecretStore());
+      await svc.init();
+      await svc.setServerUrl('http://127.0.0.1:${server.port}/');
+      await svc.setBearerToken(expectedToken);
+
+      final conn = await svc.testConnection();
+      expect(conn.ok, isFalse);
+      expect(conn.message, contains('426'));
+      expect(conn.message, contains('too old'));
+
+      final segFile1 = File('${tmpDir.path}/b00042_000.hssf');
+      final segFile2 = File('${tmpDir.path}/b00043_000.hssf');
+      await segFile1.writeAsBytes(Uint8List.fromList(List.generate(64, (i) => i)));
+      await segFile2.writeAsBytes(Uint8List.fromList(List.generate(64, (i) => i)));
+      final s1 = _makeSegment(file: segFile1, byteSize: 64, bootId: 42);
+      final s2 = _makeSegment(file: segFile2, byteSize: 64, bootId: 43);
+
+      final res = await svc.uploadPendingSegments([s1, s2], manual: true);
+      expect(res.segmentsUploaded, 0);
+      expect(res.failedSegments, 2);
+      expect(res.errorMessage, contains('426'));
+      expect(recordedRequests, isEmpty);
     });
   });
 }

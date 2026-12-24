@@ -158,6 +158,10 @@ class TelemetryUploadService extends ChangeNotifier {
   static const Duration _connectTimeout = Duration(seconds: 10);
   static const Duration _requestTimeout = Duration(seconds: 30);
 
+  static const int hdmsProtocolVersion = 1;
+  static const String headerProtocolVersion = 'x-hdms-protocol-version';
+  static const String headerMinProtocolVersion = 'x-hdms-min-protocol-version';
+
   final void Function(String category, String message)? onLog;
   final TelemetrySecretStore _secretStore;
   final DateTime Function() _now;
@@ -465,6 +469,27 @@ class TelemetryUploadService extends ChangeNotifier {
 
   String _authHeaderValue() => 'Bearer $_bearerToken';
 
+  void _applyHdmsHeaders(HttpClientRequest req) {
+    req.headers.set(HttpHeaders.authorizationHeader, _authHeaderValue());
+    req.headers.set(HttpHeaders.acceptHeader, 'application/json');
+    req.headers.set(headerProtocolVersion, hdmsProtocolVersion.toString());
+  }
+
+  static String _parseHttpErrorMessage(
+    int statusCode,
+    String body, {
+    String? fallback,
+  }) {
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map && decoded['message'] is String) {
+        final msg = (decoded['message'] as String).trim();
+        if (msg.isNotEmpty) return '$msg (HTTP $statusCode)';
+      }
+    } catch (_) {}
+    return fallback ?? 'Server returned HTTP $statusCode.';
+  }
+
   /// Verifies server reachability and Bearer authentication using `/v1/hssf/status`.
   Future<TelemetryConnectionTestResult> testConnection() async {
     if (_serverUrl.isEmpty) {
@@ -490,8 +515,7 @@ class TelemetryUploadService extends ChangeNotifier {
         },
       );
       final req = await client.getUrl(uri).timeout(_requestTimeout);
-      req.headers.set(HttpHeaders.authorizationHeader, _authHeaderValue());
-      req.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      _applyHdmsHeaders(req);
       final resp = await req.close().timeout(_requestTimeout);
       final body = await utf8.decodeStream(resp).timeout(_requestTimeout);
 
@@ -517,9 +541,20 @@ class TelemetryUploadService extends ChangeNotifier {
           message: 'Authentication failed (401). Check your 8-word token.',
         );
       }
+      if (resp.statusCode == HttpStatus.upgradeRequired) {
+        return TelemetryConnectionTestResult(
+          ok: false,
+          message: _parseHttpErrorMessage(
+            resp.statusCode,
+            body,
+            fallback:
+                'Protocol mismatch (HTTP 426). Update the companion app or HDMS server.',
+          ),
+        );
+      }
       return TelemetryConnectionTestResult(
         ok: false,
-        message: 'Server returned HTTP ${resp.statusCode}.',
+        message: _parseHttpErrorMessage(resp.statusCode, body),
       );
     } on TimeoutException {
       return const TelemetryConnectionTestResult(
@@ -655,6 +690,12 @@ class TelemetryUploadService extends ChangeNotifier {
             failedCount += (toProcess.length - i);
             break;
           }
+          if (st.protocolMismatch) {
+            firstError = st.error ??
+                'Protocol mismatch (HTTP 426). Update the companion app or HDMS server.';
+            failedCount += (toProcess.length - i);
+            break;
+          }
           if (st.error != null) {
             firstError ??= st.error;
             failedCount++;
@@ -737,6 +778,12 @@ class TelemetryUploadService extends ChangeNotifier {
           failedCount += (toProcess.length - i);
           break;
         }
+        if (outcome.protocolMismatch) {
+          firstError = outcome.error ??
+              'Protocol mismatch (HTTP 426). Update the companion app or HDMS server.';
+          failedCount += (toProcess.length - i);
+          break;
+        }
         if (!outcome.ok) {
           firstError ??= outcome.error ?? 'Upload failed';
           failedCount++;
@@ -805,17 +852,31 @@ class TelemetryUploadService extends ChangeNotifier {
         },
       );
       final req = await client.getUrl(uri).timeout(_requestTimeout);
-      req.headers.set(HttpHeaders.authorizationHeader, _authHeaderValue());
-      req.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      _applyHdmsHeaders(req);
       final resp = await req.close().timeout(_requestTimeout);
       final body = await utf8.decodeStream(resp).timeout(_requestTimeout);
 
       if (resp.statusCode == HttpStatus.unauthorized) {
         return const _RemoteStatusOutcome(unauthorized: true);
       }
+      if (resp.statusCode == HttpStatus.upgradeRequired) {
+        return _RemoteStatusOutcome(
+          protocolMismatch: true,
+          error: _parseHttpErrorMessage(
+            resp.statusCode,
+            body,
+            fallback:
+                'Protocol mismatch (HTTP 426). Update the companion app or HDMS server.',
+          ),
+        );
+      }
       if (resp.statusCode != HttpStatus.ok) {
         return _RemoteStatusOutcome(
-          error: 'Status check HTTP ${resp.statusCode}',
+          error: _parseHttpErrorMessage(
+            resp.statusCode,
+            body,
+            fallback: 'Status check HTTP ${resp.statusCode}',
+          ),
         );
       }
       final j = jsonDecode(body);
@@ -855,9 +916,8 @@ class TelemetryUploadService extends ChangeNotifier {
     try {
       final uri = Uri.parse('$_serverUrl/v1/hssf/upload');
       final req = await client.postUrl(uri).timeout(_requestTimeout);
-      req.headers.set(HttpHeaders.authorizationHeader, _authHeaderValue());
+      _applyHdmsHeaders(req);
       req.headers.set(HttpHeaders.contentTypeHeader, 'application/octet-stream');
-      req.headers.set(HttpHeaders.acceptHeader, 'application/json');
       if (offset != null) {
         req.headers.set('x-hssf-offset', offset.toString());
         if (baseHash != null) req.headers.set('x-hssf-base-hash', baseHash);
@@ -875,18 +935,28 @@ class TelemetryUploadService extends ChangeNotifier {
       if (resp.statusCode == HttpStatus.unauthorized) {
         return const _UploadCallOutcome(unauthorized: true);
       }
+      if (resp.statusCode == HttpStatus.upgradeRequired) {
+        return _UploadCallOutcome(
+          protocolMismatch: true,
+          error: _parseHttpErrorMessage(
+            resp.statusCode,
+            respText,
+            fallback:
+                'Protocol mismatch (HTTP 426). Update the companion app or HDMS server.',
+          ),
+        );
+      }
       if (resp.statusCode == HttpStatus.conflict) {
         return const _UploadCallOutcome(prefixMismatch: true);
       }
       if (resp.statusCode != HttpStatus.ok) {
-        String detail = 'HTTP ${resp.statusCode}';
-        try {
-          final errJson = jsonDecode(respText);
-          if (errJson is Map && errJson['message'] is String) {
-            detail = '$detail: ${errJson['message']}';
-          }
-        } catch (_) {}
-        return _UploadCallOutcome(error: detail);
+        return _UploadCallOutcome(
+          error: _parseHttpErrorMessage(
+            resp.statusCode,
+            respText,
+            fallback: 'HTTP ${resp.statusCode}',
+          ),
+        );
       }
 
       final j = jsonDecode(respText);
@@ -928,6 +998,7 @@ class _RemoteStatusOutcome {
   final String? blobHash;
   final bool dirtyStaged;
   final bool unauthorized;
+  final bool protocolMismatch;
   final bool isNetworkError;
   final String? error;
 
@@ -937,6 +1008,7 @@ class _RemoteStatusOutcome {
     this.blobHash,
     this.dirtyStaged = false,
     this.unauthorized = false,
+    this.protocolMismatch = false,
     this.isNetworkError = false,
     this.error,
   });
@@ -945,6 +1017,7 @@ class _RemoteStatusOutcome {
 class _UploadCallOutcome {
   final bool ok;
   final bool unauthorized;
+  final bool protocolMismatch;
   final bool prefixMismatch;
   final bool isNetworkError;
   final String? status;
@@ -956,6 +1029,7 @@ class _UploadCallOutcome {
   const _UploadCallOutcome({
     this.ok = false,
     this.unauthorized = false,
+    this.protocolMismatch = false,
     this.prefixMismatch = false,
     this.isNetworkError = false,
     this.status,

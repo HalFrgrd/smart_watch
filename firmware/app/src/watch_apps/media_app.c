@@ -378,18 +378,19 @@ static bool media_on_input(const struct watch_input_msg *in)
 
 static void draw_play_badge(uint16_t x, uint16_t y, bool playing)
 {
-	uint8_t bg = playing ? LPM_GREEN : LPM_YELLOW;
+	/* Show the action pressing SW_1 will perform: pause pill while playing, play pill while paused */
+	uint8_t bg = playing ? LPM_YELLOW : LPM_GREEN;
 
 	gfx_fill_chamfer_box(x, y, 18U, 15U, bg, LPM_BLACK);
 	if (playing) {
+		gfx_fill_rect((uint16_t)(x + 6U), (uint16_t)(y + 4U), 2U, 7U, LPM_BLACK);
+		gfx_fill_rect((uint16_t)(x + 10U), (uint16_t)(y + 4U), 2U, 7U, LPM_BLACK);
+	} else {
 		for (uint16_t dy = 0U; dy < 7U; dy++) {
 			uint16_t len = (dy <= 3U) ? (uint16_t)(dy + 1U) : (uint16_t)(7U - dy);
 
 			gfx_draw_hline((uint16_t)(x + 7U), (uint16_t)(y + 4U + dy), len, LPM_BLACK);
 		}
-	} else {
-		gfx_fill_rect((uint16_t)(x + 6U), (uint16_t)(y + 4U), 2U, 7U, LPM_BLACK);
-		gfx_fill_rect((uint16_t)(x + 10U), (uint16_t)(y + 4U), 2U, 7U, LPM_BLACK);
 	}
 }
 

@@ -1,7 +1,7 @@
-# Fast Native Linux SDL2 UI Simulator for SmartWatch rev13 (~0.2 s rebuild)
+# Fast Native Linux/macOS SDL2 UI Simulator for SmartWatch rev13 (~0.2 s rebuild)
 # Compiles the exact `app/src/ui/*.c` and `app/src/watch_apps/*.c` files unmodified!
 
-CC      := gcc
+CC      ?= cc
 TARGET  := watch_sim
 APP_SRC := ../app/src
 
@@ -44,4 +44,4 @@ snap: $(TARGET)
 	./$(TARGET) --snap out
 
 clean:
-	rm -rf $(TARGET) out snapshot.bmp
+	rm -rf $(TARGET) $(TARGET).dSYM out snapshot.bmp

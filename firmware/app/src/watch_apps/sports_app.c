@@ -6,7 +6,7 @@
  *
  * Displays:
  *   - Top Status Bar (with BPM-flashing heart icon when HR sensor connected)
- *   - Big Heart Rate (40 px blocky numerals + BPM)
+ *   - Big Heart Rate (50 px blocky numerals) & large START / PAUSE / CONT action pill
  *   - Big Active Activity Duration (MM:SS or H:MM:SS, pauses when paused)
  *   - Time of Day (HH:MM) & HR Sensor Battery %
  *
@@ -227,45 +227,22 @@ static bool sports_on_input(const struct watch_input_msg *input)
 	return false;
 }
 
-static void draw_sports_heart_icon(uint16_t x, uint16_t y, bool solid)
+static void draw_pill_play_icon(uint16_t x, uint16_t y, uint8_t color)
 {
-	static const char heart_solid[10][12] = {
-		".KKK...KKK.",
-		"KRRRK.KRRRK",
-		"KRRRRKRRRRK",
-		"KRRRRRRRRRK",
-		"KRRRRRRRRRK",
-		".KRRRRRRRK.",
-		"..KRRRRRK..",
-		"...KRRRK...",
-		"....KRK....",
-		".....K.....",
-	};
-	static const char heart_hollow[10][12] = {
-		".RRR...RRR.",
-		"R...R.R...R",
-		"R....R....R",
-		"R.........R",
-		"R.........R",
-		".R.......R.",
-		"..R.....R..",
-		"...R...R...",
-		"....R.R....",
-		".....R.....",
-	};
-	const char (*rows)[12] = solid ? heart_solid : heart_hollow;
+	/* Crisp 13x15 right-pointing play triangle */
+	for (uint16_t dy = 0U; dy < 15U; dy++) {
+		uint16_t d = (dy <= 7U) ? dy : (uint16_t)(14U - dy);
+		uint16_t len = (uint16_t)((d * 11U) / 7U + 2U);
 
-	for (uint16_t r = 0U; r < 10U; r++) {
-		for (uint16_t c = 0U; c < 11U; c++) {
-			char ch = rows[r][c];
-
-			if (ch == 'K') {
-				lpm_fb_set_pixel((uint16_t)(x + c), (uint16_t)(y + r), LPM_BLACK);
-			} else if (ch == 'R') {
-				lpm_fb_set_pixel((uint16_t)(x + c), (uint16_t)(y + r), LPM_RED);
-			}
-		}
+		gfx_draw_hline(x, (uint16_t)(y + dy), len, color);
 	}
+}
+
+static void draw_pill_pause_icon(uint16_t x, uint16_t y, uint8_t color)
+{
+	/* Crisp 14x15 double vertical pause bars (4px bars + 6px gap) */
+	gfx_fill_rect(x, y, 4U, 15U, color);
+	gfx_fill_rect((uint16_t)(x + 10U), y, 4U, 15U, color);
 }
 
 static void format_duration_str(uint32_t sec, char *out, size_t cap)
@@ -422,27 +399,7 @@ static void sports_on_render(enum watch_power_state pwr_state)
 	/* 1. Top Status Bar (`y = 0..23`) with live BPM-flashing heart when connected */
 	ui_draw_status_bar(&sp_ble, &sp_pwr);
 
-	/* 2. Top-Right Action Pill (`y = 26..40`) */
-	if (overlay_mode == SPORTS_OVERLAY_NONE) {
-		const char *act_lbl = "START";
-		uint8_t act_fill = LPM_GREEN;
-
-		if (sess.state == SPORTS_SESSION_RUNNING) {
-			act_lbl = "PAUSE";
-			act_fill = LPM_YELLOW;
-		} else if (sess.state == SPORTS_SESSION_PAUSED) {
-			act_lbl = "CONT";
-			act_fill = LPM_GREEN;
-		}
-
-		uint16_t act_w = (uint16_t)(ui_text_width(act_lbl, 1U) + 10U);
-		uint16_t act_x = (uint16_t)(168U - act_w);
-
-		gfx_fill_chamfer_box(act_x, 26U, act_w, 14U, act_fill, LPM_BLACK);
-		ui_draw_text((uint16_t)(act_x + 5U), 30U, act_lbl, LPM_BLACK, act_fill, 1U);
-	}
-
-	/* 3. Hero Heart Rate (`y = 31..81`): 50 px blocky numerals + Heart & BPM under action pill */
+	/* 2. Hero Heart Rate (`y = 31..80`, `x = 5..102`): 50 px blocky numerals */
 	bool hr_valid = (sp_hr.state == WATCH_HR_STATE_CONNECTED && sp_hr.bpm > 0U);
 	char bpm_str[8];
 
@@ -452,26 +409,46 @@ static void sports_on_render(enum watch_power_state pwr_state)
 		snprintf(bpm_str, sizeof(bpm_str), "--");
 	}
 
+	const uint16_t hr_slot_x = 5U;
+	const uint16_t hr_slot_w = 98U; /* Exact width of 3 big digits (30+4+30+4+30) */
 	uint16_t num_w = ui_big_num_width(bpm_str);
-	uint16_t unit_w = ui_text_width_compact2x("BPM"); /* 32 px */
-	uint16_t gap = 14U;
-	uint16_t total_hr_w = (uint16_t)(num_w + gap + unit_w);
-	uint16_t hr_x0 = (total_hr_w < LPM_WIDTH)
-		? (uint16_t)((LPM_WIDTH - total_hr_w) / 2U)
-		: 8U;
-
-	/* Keep digits cleanly clear of the top-right action pill (`x = 129..167, y = 26..39`) */
-	if ((uint16_t)(hr_x0 + num_w) > 120U) {
-		hr_x0 = (num_w < 120U) ? (uint16_t)(120U - num_w) : 8U;
-	}
+	uint16_t hr_x0 = (num_w < hr_slot_w)
+		? (uint16_t)(hr_slot_x + (hr_slot_w - num_w) / 2U)
+		: hr_slot_x;
 
 	ui_draw_big_num(hr_x0, 31U, bpm_str, hr_valid ? LPM_BLACK : LPM_RED);
 
-	uint16_t unit_x = (uint16_t)(hr_x0 + num_w + gap);
-	bool beat_solid = hr_valid ? hr_mgr_get_heart_flash_phase(NULL) : false;
+	/* 3. Large Action Pill (`x = 109..170, y = 31..80`) filling the right side */
+	if (overlay_mode == SPORTS_OVERLAY_NONE) {
+		const char *act_lbl = "START";
+		uint8_t act_fill = LPM_GREEN;
+		bool is_running = (sess.state == SPORTS_SESSION_RUNNING);
 
-	draw_sports_heart_icon((uint16_t)(unit_x + (unit_w - 11U) / 2U), 50U, beat_solid);
-	ui_draw_text_compact2x(unit_x, 67U, "BPM", LPM_RED, LPM_WHITE);
+		if (is_running) {
+			act_lbl = "PAUSE";
+			act_fill = LPM_YELLOW;
+		} else if (sess.state == SPORTS_SESSION_PAUSED) {
+			act_lbl = "CONT";
+			act_fill = LPM_GREEN;
+		}
+
+		const uint16_t act_x = 109U;
+		const uint16_t act_y = 31U;
+		const uint16_t act_w = 62U;
+		const uint16_t act_h = 50U;
+		uint16_t tw = ui_text_width_compact2x(act_lbl);
+		uint16_t tx = (tw < act_w) ? (uint16_t)(act_x + (act_w - tw) / 2U) : act_x;
+
+		gfx_fill_chamfer_box(act_x, act_y, act_w, act_h, act_fill, LPM_BLACK);
+		if (is_running) {
+			draw_pill_pause_icon((uint16_t)(act_x + 24U), (uint16_t)(act_y + 7U),
+					     LPM_BLACK);
+		} else {
+			draw_pill_play_icon((uint16_t)(act_x + 26U), (uint16_t)(act_y + 7U),
+					    LPM_BLACK);
+		}
+		ui_draw_text_compact2x(tx, (uint16_t)(act_y + 28U), act_lbl, LPM_BLACK, act_fill);
+	}
 
 	/* 4. Hero Active Duration (`y = 88..126`): label + bold scale=3 MM:SS / H:MM:SS */
 	gfx_fill_rect(8U, 88U, 160U, 1U, LPM_BLACK);

@@ -550,6 +550,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
           valueSelector: (r) => r.socPct.toDouble(),
           unit: '%',
           decimals: 0,
+          resetKey: _span,
         ),
         const SizedBox(height: 12),
         TelemetrySeriesChartCard<HssfPowerSample>(
@@ -559,6 +560,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
           valueSelector: (r) => r.vbatMv.toDouble(),
           unit: 'mV',
           decimals: 0,
+          resetKey: _span,
         ),
         const SizedBox(height: 12),
         TelemetrySeriesChartCard<HssfEnvSample>(
@@ -568,6 +570,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
           valueSelector: (r) => r.tempC,
           unit: '°C',
           decimals: 2,
+          resetKey: _span,
         ),
         const SizedBox(height: 12),
         TelemetrySeriesChartCard<HssfEnvSample>(
@@ -577,6 +580,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
           valueSelector: (r) => r.rhPct,
           unit: '%',
           decimals: 1,
+          resetKey: _span,
         ),
         const SizedBox(height: 12),
         TelemetrySeriesChartCard<({DateTime time, double cumulativeSteps})>(
@@ -588,6 +592,7 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
           decimals: 0,
           sampleCount: stepSampleCount,
           clampMinZero: true,
+          resetKey: _span,
         ),
         const SizedBox(height: 12),
         HeartRateChartCard(

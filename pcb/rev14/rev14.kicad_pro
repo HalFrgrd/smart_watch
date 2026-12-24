@@ -707,7 +707,7 @@
         "uuid": "aad9c93f-a924-4404-a213-5eba7c6bc3fb"
       }
     ],
-    "used_designators": "#PWR1-147,BT1,C1-90,CN1-4,Card1,D1-4,FB1,FPC1-2,J1-7,JP1-3,L1-7,LED1-2,Q1,R1-28,SW1-11,TP1-8,U1-14,USB1,X1-2",
+    "used_designators": "#PWR1-162,BT1,C1-94,CN1-4,Card1,D1-4,FB1,FPC1-2,HEALTH_PCB_CONN1,J1-7,JP1-3,L1-7,LED1-2,NT1-2,Q1,R1-34,SIDE_PCB_LEFT1,SW1-11,TP1-8,U1-15,USB1,X1-2",
     "variants": []
   },
   "sheets": [
@@ -728,10 +728,6 @@
       "power"
     ],
     [
-      "611722f0-161c-49c3-9cd0-25574148b833",
-      "motor"
-    ],
-    [
       "a415719e-7709-4af0-bf4a-d551df4afc5b",
       "peripherals"
     ],
@@ -742,10 +738,6 @@
     [
       "33e50ffa-35fb-4092-a92e-7e393ebe1ddc",
       "lte"
-    ],
-    [
-      "b8c3450b-63fa-4eaf-bfbb-96d44b20efba",
-      "micro_sd"
     ],
     [
       "8b286436-7531-4e6f-bc14-fc2aa5e0ec57",

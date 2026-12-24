@@ -22,6 +22,7 @@ firmware/build_stm32_dap/
 
 # Desktop UI simulator build & snapshot outputs
 firmware/sim/watch_sim
+firmware/sim/*.dSYM/
 firmware/sim/out/
 firmware/sim/*.bmp
 firmware/sim/*.o

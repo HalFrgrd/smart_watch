@@ -99,7 +99,6 @@ class HasioBleService extends ChangeNotifier {
   StreamSubscription<List<ScanResult>>? _scanSub;
   StreamSubscription<BluetoothConnectionState>? _connSub;
   StreamSubscription<BluetoothBondState>? _bondSub;
-  StreamSubscription<List<int>>? _telemSub;
   StreamSubscription<List<int>>? _logSub;
   StreamSubscription<List<int>>? _tsyncSub;
 
@@ -125,7 +124,10 @@ class HasioBleService extends ChangeNotifier {
   Timer? _syncSuccessTimer;
   Timer? _periodicSyncTimer;
   Timer? _rssiPollTimer;
+  Timer? _foregroundTelemTimer;
   Timer? _debugLogSaveTimer;
+  bool _appForegrounded = true;
+  bool _telemReadInFlight = false;
   HasioTune _selectedFindTune = HasioTune.maxLoud4k;
   int _lastSentArtHash = 0;
   int _artTxGeneration = 0;
@@ -143,6 +145,7 @@ class HasioBleService extends ChangeNotifier {
   bool _ctsSyncInFlight = false;
 
   HasioBleHsmState get hsmState => _hsmState;
+  bool get isAppForegrounded => _appForegrounded;
   bool get isConnected => _hsmState.isConnectedSuperState;
   bool get isConnecting =>
       _hsmState == HasioBleHsmState.discScanning ||
@@ -818,6 +821,9 @@ class HasioBleService extends ChangeNotifier {
     _autoSyncTimer = null;
     _rssiPollTimer?.cancel();
     _rssiPollTimer = null;
+    _foregroundTelemTimer?.cancel();
+    _foregroundTelemTimer = null;
+    _telemReadInFlight = false;
     _curRssiDbm = null;
     _timeSyncState = HasioTimeSyncState.idle;
     _ctsSyncInFlight = false;
@@ -825,8 +831,6 @@ class HasioBleService extends ChangeNotifier {
     _hasioCmdChar = null;
     _hasioLogChar = null;
     _hasioTimeSyncChar = null;
-    unawaited(_telemSub?.cancel() ?? Future<void>.value());
-    _telemSub = null;
     unawaited(_logSub?.cancel() ?? Future<void>.value());
     _logSub = null;
     unawaited(_tsyncSub?.cancel() ?? Future<void>.value());
@@ -1287,10 +1291,6 @@ class HasioBleService extends ChangeNotifier {
       }
 
       if (_hasioTelemChar != null) {
-        await _telemSub?.cancel();
-        _telemSub = _hasioTelemChar!.onValueReceived.listen(_onTelemetryBytes);
-        await _hasioTelemChar!.setNotifyValue(true);
-        if (epoch != _stateEpoch) return;
         final initBytes = await _hasioTelemChar!.read();
         if (epoch != _stateEpoch) return;
         _onTelemetryBytes(initBytes);
@@ -1316,7 +1316,7 @@ class HasioBleService extends ChangeNotifier {
 
       _log(
         'BLE',
-        'Subscribed to Hasio Telemetry, TimeSync (4F05), and LogStream (+${setupSw.elapsedMilliseconds}ms)',
+        'Read Hasio Telemetry (4F02); subscribed to TimeSync (4F05) and LogStream (+${setupSw.elapsedMilliseconds}ms)',
       );
       await _enterConnInitialTimeSync(
         device,
@@ -1402,9 +1402,32 @@ class HasioBleService extends ChangeNotifier {
       unawaited(onConnectedWeatherPush!());
     }
 
+    _syncForegroundTimers(readSnapshotNow: false);
+    _reschedulePeriodicSyncTimer();
+    _rescheduleClockTimers();
+  }
+
+  /// Updates foreground visibility from [WidgetsBindingObserver] so 1 Hz RSSI
+  /// polling and periodic on-demand 4F02 telemetry reads only run while the
+  /// companion app is open.
+  void setAppForegrounded(bool foregrounded) {
+    if (_appForegrounded == foregrounded) return;
+    _appForegrounded = foregrounded;
+    _syncForegroundTimers(readSnapshotNow: foregrounded);
+  }
+
+  void _syncForegroundTimers({required bool readSnapshotNow}) {
     _rssiPollTimer?.cancel();
+    _rssiPollTimer = null;
+    _foregroundTelemTimer?.cancel();
+    _foregroundTelemTimer = null;
+
+    if (!_appForegrounded || _hsmState != HasioBleHsmState.connReady) return;
+
     _rssiPollTimer = Timer.periodic(const Duration(seconds: 1), (_) async {
-      if (!isConnected || _device == null || timeSyncInFlight) return;
+      if (!_appForegrounded || !isConnected || _device == null || timeSyncInFlight) {
+        return;
+      }
       try {
         final rssi = await _device!.readRssi();
         if (rssi > -120 && rssi <= 20) {
@@ -1418,8 +1441,14 @@ class HasioBleService extends ChangeNotifier {
       } catch (_) {}
     });
 
-    _reschedulePeriodicSyncTimer();
-    _rescheduleClockTimers();
+    _foregroundTelemTimer = Timer.periodic(const Duration(seconds: 60), (_) {
+      if (!_appForegrounded || !isConnected || timeSyncInFlight) return;
+      unawaited(readTelemetrySnapshot());
+    });
+
+    if (readSnapshotNow) {
+      unawaited(readTelemetrySnapshot());
+    }
   }
 
   Future<void> cancelConnection() async {
@@ -2130,6 +2159,9 @@ class HasioBleService extends ChangeNotifier {
       _tsyncNotifyCtrl = null;
       notifyListeners();
     }
+    if (commit && _appForegrounded && _hsmState == HasioBleHsmState.connReady) {
+      unawaited(readTelemetrySnapshot());
+    }
   }
 
   // PRIVACY INVARIANT (FOR FUTURE AGENTS):
@@ -2160,10 +2192,12 @@ class HasioBleService extends ChangeNotifier {
 
   Future<void> triggerFindMyWatch() async {
     await sendHasioCommand('FIND:${_selectedFindTune.id}');
+    await readTelemetrySnapshot();
   }
 
   Future<void> stopFindMyWatch() async {
     await sendHasioCommand('STOP');
+    await readTelemetrySnapshot();
   }
 
   Future<void> triggerBacklight5s() async {
@@ -2652,8 +2686,21 @@ class HasioBleService extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> requestTelemetrySnapshot() async {
-    await sendHasioCommand('SNAP');
+  /// Reads a fresh JSON telemetry snapshot directly from 4F02 (on-demand GATT READ).
+  Future<void> readTelemetrySnapshot() async {
+    final char = _hasioTelemChar;
+    if (!isConnected || char == null || timeSyncInFlight || _telemReadInFlight) {
+      return;
+    }
+    _telemReadInFlight = true;
+    try {
+      final bytes = await char.read();
+      _onTelemetryBytes(bytes);
+    } catch (e) {
+      _log('ERR', 'Telemetry 4F02 read failed: $e');
+    } finally {
+      _telemReadInFlight = false;
+    }
   }
 
   /// Pushes compact `WEATHER:...` metadata and/or 176x176 4bpp `RAD` chunks to watch.

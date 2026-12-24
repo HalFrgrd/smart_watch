@@ -83,8 +83,30 @@ class HasioCompanionApp extends StatefulWidget {
   State<HasioCompanionApp> createState() => _HasioCompanionAppState();
 }
 
-class _HasioCompanionAppState extends State<HasioCompanionApp> {
+class _HasioCompanionAppState extends State<HasioCompanionApp>
+    with WidgetsBindingObserver {
   int _tabIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final initial = WidgetsBinding.instance.lifecycleState;
+    widget.ble.setAppForegrounded(
+      initial == null || initial == AppLifecycleState.resumed,
+    );
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    widget.ble.setAppForegrounded(state == AppLifecycleState.resumed);
+  }
 
   @override
   Widget build(BuildContext context) {

@@ -38,6 +38,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void initState() {
     super.initState();
     _clockTicker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!ble.isAppForegrounded) return;
       if (!ble.notifListenerGranted) {
         ble.refreshNotifListenerStatus();
       }
@@ -59,24 +60,28 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final live = ble.live;
     final discharge24h = ble.computeDischargeStats(const Duration(hours: 24));
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-      children: [
-        const SettingsSectionHeader('Bluetooth & Connection'),
-        _buildConnectionCard(context, live),
-        const SettingsSectionHeader('Time Sync'),
-        _buildClockCtsSyncCard(context, live),
-        const SettingsSectionHeader('Notifications'),
-        _buildNotificationsCard(context),
-        const SettingsSectionHeader('Weather'),
-        _buildWeatherCard(context),
-        const SettingsSectionHeader('Battery & Power'),
-        _buildBatteryPowerCard(context, live, discharge24h),
-        const SettingsSectionHeader('Sensors & Storage'),
-        _buildLiveSensorsCard(context, live),
-        const SettingsSectionHeader('Find My Watch'),
-        _buildTransducerCard(context, live),
-      ],
+    return RefreshIndicator(
+      onRefresh: ble.readTelemetrySnapshot,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+        children: [
+          const SettingsSectionHeader('Bluetooth & Connection'),
+          _buildConnectionCard(context, live),
+          const SettingsSectionHeader('Time Sync'),
+          _buildClockCtsSyncCard(context, live),
+          const SettingsSectionHeader('Notifications'),
+          _buildNotificationsCard(context),
+          const SettingsSectionHeader('Weather'),
+          _buildWeatherCard(context),
+          const SettingsSectionHeader('Battery & Power'),
+          _buildBatteryPowerCard(context, live, discharge24h),
+          const SettingsSectionHeader('Sensors & Storage'),
+          _buildLiveSensorsCard(context, live),
+          const SettingsSectionHeader('Find My Watch'),
+          _buildTransducerCard(context, live),
+        ],
+      ),
     );
   }
 

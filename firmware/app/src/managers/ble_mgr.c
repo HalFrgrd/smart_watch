@@ -121,7 +121,7 @@ static K_WORK_DELAYABLE_DEFINE(ble_rssi_work, ble_rssi_work_fn);
 /* =========================================================================
  * Hasio Companion GATT Service ("HASIO\x01REV13HALFR")
  *   Service UUID : 48415349-4F01-5245-5631-3348414C4652
- *   1. Live Telemetry (Read + Notify)          : 48415349-4F02-5245-5631-3348414C4652
+ *   1. Live Telemetry (Read)                   : 48415349-4F02-5245-5631-3348414C4652
  *   2. Hasio Command  (Write / WriteNR)        : 48415349-4F03-5245-5631-3348414C4652
  *   3. Log Sync Stream(Notify)                 : 48415349-4F04-5245-5631-3348414C4652
  *   4. Precision Time Sync (WriteNR + Notify)  : 48415349-4F05-5245-5631-3348414C4652
@@ -148,7 +148,6 @@ static struct bt_uuid_128 hasio_tsync_uuid = BT_UUID_INIT_128(HASIO_TSYNC_CHRC_U
 #define HSSF_WIRE_SEG_CHUNK  0x12U
 #define HSSF_WIRE_SYNC_DONE  0x13U
 
-static bool hasio_telem_notify_en;
 static bool hasio_log_notify_en;
 static bool hasio_tsync_notify_en;
 static bool log_sync_active;
@@ -263,11 +262,9 @@ static void tsync_schedule_pre_event_report_locked(void)
 	k_timer_start(&tsync_timer, K_USEC(wait_us), K_NO_WAIT);
 }
 
-static void hasio_telem_work_fn(struct k_work *work);
 static void hasio_log_sync_work_fn(struct k_work *work);
 static void refresh_conn_info_locked(struct bt_conn *conn);
 static bool read_conn_rssi_hci(struct bt_conn *conn, int8_t *rssi_out);
-static K_WORK_DELAYABLE_DEFINE(hasio_telem_work, hasio_telem_work_fn);
 static K_WORK_DELAYABLE_DEFINE(hasio_log_sync_work, hasio_log_sync_work_fn);
 
 static uint16_t clamp_snprintf_len(int n, size_t cap)
@@ -320,26 +317,16 @@ static int format_hasio_live_telemetry(char *buf, size_t cap)
 static ssize_t hasio_telem_read_cb(struct bt_conn *conn, const struct bt_gatt_attr *attr,
 				   void *buf, uint16_t len, uint16_t offset)
 {
+	if (offset == 0U && conn != NULL) {
+		(void)k_mutex_lock(&ble_mutex, K_FOREVER);
+		refresh_conn_info_locked(conn);
+		(void)k_mutex_unlock(&ble_mutex);
+	}
+
 	char json[220];
 	int n = format_hasio_live_telemetry(json, sizeof(json));
 
 	return bt_gatt_attr_read(conn, attr, buf, len, offset, json, (uint16_t)n);
-}
-
-static void hasio_telem_ccc_changed(const struct bt_gatt_attr *attr, uint16_t value)
-{
-	ARG_UNUSED(attr);
-	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
-	hasio_telem_notify_en = (value == BT_GATT_CCC_NOTIFY);
-	bool en = hasio_telem_notify_en;
-
-	(void)k_mutex_unlock(&ble_mutex);
-
-	if (en) {
-		(void)k_work_reschedule(&hasio_telem_work, K_MSEC(50));
-	} else {
-		(void)k_work_cancel_delayable(&hasio_telem_work);
-	}
 }
 
 static void hasio_log_ccc_changed(const struct bt_gatt_attr *attr, uint16_t value)
@@ -379,11 +366,9 @@ static ssize_t hasio_tsync_write_cb(struct bt_conn *conn, const struct bt_gatt_a
 BT_GATT_SERVICE_DEFINE(hasio_companion_svc,
 	BT_GATT_PRIMARY_SERVICE(&hasio_svc_uuid),
 	BT_GATT_CHARACTERISTIC(&hasio_telem_uuid.uuid,
-			       BT_GATT_CHRC_READ | BT_GATT_CHRC_NOTIFY,
+			       BT_GATT_CHRC_READ,
 			       BT_GATT_PERM_READ_AUTHEN,
 			       hasio_telem_read_cb, NULL, NULL),
-	BT_GATT_CCC(hasio_telem_ccc_changed,
-		    BT_GATT_PERM_READ_AUTHEN | BT_GATT_PERM_WRITE_AUTHEN),
 	BT_GATT_CHARACTERISTIC(&hasio_cmd_uuid.uuid,
 			       BT_GATT_CHRC_WRITE | BT_GATT_CHRC_WRITE_WITHOUT_RESP,
 			       BT_GATT_PERM_WRITE_AUTHEN,
@@ -403,9 +388,8 @@ BT_GATT_SERVICE_DEFINE(hasio_companion_svc,
 		    BT_GATT_PERM_READ_AUTHEN | BT_GATT_PERM_WRITE_AUTHEN),
 );
 
-#define HASIO_ATTR_TELEM (&hasio_companion_svc.attrs[1])
-#define HASIO_ATTR_LOG   (&hasio_companion_svc.attrs[6])
-#define HASIO_ATTR_TSYNC (&hasio_companion_svc.attrs[9])
+#define HASIO_ATTR_LOG   (&hasio_companion_svc.attrs[5])
+#define HASIO_ATTR_TSYNC (&hasio_companion_svc.attrs[8])
 
 static void tsync_timer_expiry_fn(struct k_timer *timer)
 {
@@ -687,59 +671,10 @@ static ssize_t hasio_tsync_write_cb(struct bt_conn *conn, const struct bt_gatt_a
 			sys_put_le64((uint64_t)new_utc_us, &ack[3]);
 			(void)bt_gatt_notify(conn, HASIO_ATTR_TSYNC, ack, sizeof(ack));
 		}
-		(void)k_work_reschedule(&hasio_telem_work, K_MSEC(35));
 		return len;
 	}
 
 	return len;
-}
-
-static void hasio_telem_work_fn(struct k_work *work)
-{
-	ARG_UNUSED(work);
-
-	if (tsync_is_quiet_window_active()) {
-		(void)k_work_reschedule(&hasio_telem_work, K_MSEC(120));
-		return;
-	}
-
-	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
-	struct bt_conn *conn = (active_conn != NULL) ? bt_conn_ref(active_conn) : NULL;
-	bool notify_en = hasio_telem_notify_en;
-
-	if (conn != NULL && notify_en) {
-		refresh_conn_info_locked(conn);
-	}
-	(void)k_mutex_unlock(&ble_mutex);
-
-	if (conn == NULL || !notify_en) {
-		if (conn != NULL) {
-			bt_conn_unref(conn);
-		}
-		return;
-	}
-
-	char json[220];
-	int n = format_hasio_live_telemetry(json, sizeof(json));
-
-	if (n > 0) {
-		(void)bt_gatt_notify(conn, HASIO_ATTR_TELEM, json, (uint16_t)n);
-	}
-	bt_conn_unref(conn);
-
-	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
-	bool still_en = hasio_telem_notify_en;
-	bool fast_poll = debug_fast_poll;
-
-	(void)k_mutex_unlock(&ble_mutex);
-
-	if (still_en) {
-		if (!fast_poll) {
-			/* Refresh cached RSSI once per minute alongside the 60s telemetry tick */
-			(void)k_work_reschedule(&ble_rssi_work, K_MSEC(50));
-		}
-		(void)k_work_reschedule(&hasio_telem_work, K_SECONDS(60));
-	}
 }
 
 static void hasio_log_sync_work_fn(struct k_work *work)
@@ -995,23 +930,19 @@ static ssize_t hasio_cmd_write_cb(struct bt_conn *conn, const struct bt_gatt_att
 		}
 		printk("[BLE][HASIO] Starting Find My Watch (tune=%u)\n", (unsigned int)tune);
 		feedback_mgr_start_find_my_watch(tune);
-		(void)k_work_reschedule(&hasio_telem_work, K_MSEC(20));
 	} else if (strcmp(cmd, "STOP") == 0) {
 		printk("[BLE][HASIO] Stopping Find My Watch / melody\n");
 		feedback_mgr_stop_find_my_watch();
-		(void)k_work_reschedule(&hasio_telem_work, K_MSEC(20));
 	} else if (strcmp(cmd, "NOTIF_CLEAR") == 0) {
 		printk("[BLE][HASIO] Dismissing ephemeral notification\n");
 		pairing_pin_popup_active = false;
 		notif_popup_dismiss();
 		(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
-		(void)k_work_reschedule(&hasio_telem_work, K_MSEC(20));
 	} else if (strncmp(cmd, "NOTIF:", 6) == 0) {
 		printk("[BLE][HASIO] Notification: %s\n", cmd + 6);
 		pairing_pin_popup_active = false;
 		notif_popup_show_wire(cmd + 6);
 		(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
-		(void)k_work_reschedule(&hasio_telem_work, K_MSEC(20));
 	} else if (strncmp(cmd, "QUIET:", 6) == 0) {
 		bool en = false;
 		uint16_t s_min = 22U * 60U;
@@ -1039,8 +970,6 @@ static ssize_t hasio_cmd_write_cb(struct bt_conn *conn, const struct bt_gatt_att
 		(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
 	} else if (strcmp(cmd, "LIGHT") == 0) {
 		feedback_mgr_trigger_backlight_5s();
-	} else if (strcmp(cmd, "SNAP") == 0) {
-		(void)k_work_reschedule(&hasio_telem_work, K_MSEC(10));
 	} else if (strcmp(cmd, "UNPAIR") == 0) {
 		printk("[BLE][SMP] Unpair requested by companion app; clearing bonds\n");
 		(void)bt_unpair(BT_ID_DEFAULT, NULL);
@@ -1763,7 +1692,6 @@ static enum smf_state_result st_connected_run(void *obj)
 static void st_connected_exit(void *obj)
 {
 	ARG_UNUSED(obj);
-	(void)k_work_cancel_delayable(&hasio_telem_work);
 	(void)k_work_cancel_delayable(&hasio_log_sync_work);
 	(void)k_work_cancel_delayable(&ble_disc_watchdog_work);
 	tsync_reset_locked();
@@ -1774,7 +1702,6 @@ static void st_connected_exit(void *obj)
 		bt_conn_unref(active_conn);
 		active_conn = NULL;
 	}
-	hasio_telem_notify_en = false;
 	hasio_log_notify_en = false;
 	hasio_tsync_notify_en = false;
 	log_sync_active = false;
@@ -1860,9 +1787,6 @@ static void st_conn_pairing_pin_exit(void *obj)
 static void st_conn_secured_entry(void *obj)
 {
 	ARG_UNUSED(obj);
-	if (hasio_telem_notify_en) {
-		(void)k_work_reschedule(&hasio_telem_work, K_MSEC(50));
-	}
 	if (hasio_log_notify_en && log_sync_active) {
 		(void)k_work_reschedule(&hasio_log_sync_work, K_MSEC(15));
 	}
@@ -1882,7 +1806,6 @@ static enum smf_state_result st_conn_secured_run(void *obj)
 static void st_conn_secured_exit(void *obj)
 {
 	ARG_UNUSED(obj);
-	(void)k_work_cancel_delayable(&hasio_telem_work);
 	(void)k_work_cancel_delayable(&hasio_log_sync_work);
 }
 

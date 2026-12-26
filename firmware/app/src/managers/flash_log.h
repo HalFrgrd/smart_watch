@@ -86,6 +86,10 @@ size_t flash_log_load_recent_env(int16_t *temp_x10_out, uint8_t *rh_out,
 size_t flash_log_load_sports_history(struct sports_history_entry *out, size_t max_entries);
 int flash_log_save_sports_history(const struct sports_history_entry *entries, size_t count);
 
+/* Loads/saves cached 1-bpp dithered moon bitmap (`/lfs/moon.bin`) */
+bool flash_log_load_moon_bitmap(uint8_t *bitmap_out, size_t bitmap_len, uint32_t *yyyymmdd_out);
+int flash_log_save_moon_bitmap(const uint8_t *bitmap, size_t bitmap_len, uint32_t yyyymmdd);
+
 /*
  * Flushes buffered HSSF records and computes the segment index & byte offset to stream
  * over BLE starting from `(from_boot_id, from_file_seq, from_offset)`.

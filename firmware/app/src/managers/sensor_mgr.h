@@ -83,6 +83,7 @@ int sensor_mgr_read_9dof_fast(struct imu_9dof_sample *out);
 void sensor_mgr_set_compass_fast_poll(bool enable);
 
 void sensor_mgr_poll_bmi_now(void);
+void sensor_mgr_set_night_suspend(bool suspend);
 void sensor_mgr_notify_date_changed(void);
 void sensor_mgr_log_partial_before_shutdown(void);
 void sensor_mgr_get_bmi_debug(struct sensor_bmi_debug_state *out);

@@ -1357,6 +1357,136 @@ int flash_log_save_sports_history(const struct sports_history_entry *entries, si
 }
 
 /* =========================================================================
+ * Cached Night Sleep Moon Phase 1-bpp Bitmap (`/lfs/moon.bin`)
+ * ========================================================================= */
+#define MOON_CACHE_PATH    LFS_MOUNT_POINT "/moon.bin"
+#define MOON_CACHE_TMP     LFS_MOUNT_POINT "/moon.tmp"
+#define MOON_CACHE_MAGIC   0x4D4F4E31U /* "MON1" */
+#define MOON_CACHE_VERSION 1U
+#define MOON_BITMAP_MAX_B  2592U       /* 144x144 @ 1 bpp */
+
+struct moon_cache_file {
+	uint32_t magic;
+	uint16_t version;
+	uint16_t bitmap_len;
+	uint32_t yyyymmdd;
+	uint32_t crc32;
+	uint8_t  bitmap[MOON_BITMAP_MAX_B];
+};
+
+static struct moon_cache_file moon_file_scratch;
+
+static uint32_t moon_cache_file_crc(const struct moon_cache_file *f)
+{
+	uint32_t crc = 0U;
+
+	crc = hssf__crc32_update(crc, &f->magic, sizeof(f->magic));
+	crc = hssf__crc32_update(crc, &f->version, sizeof(f->version));
+	crc = hssf__crc32_update(crc, &f->bitmap_len, sizeof(f->bitmap_len));
+	crc = hssf__crc32_update(crc, &f->yyyymmdd, sizeof(f->yyyymmdd));
+	crc = hssf__crc32_update(crc, f->bitmap, sizeof(f->bitmap));
+	return crc;
+}
+
+bool flash_log_load_moon_bitmap(uint8_t *bitmap_out, size_t bitmap_len, uint32_t *yyyymmdd_out)
+{
+	if (!flog_ready || bitmap_out == NULL || bitmap_len != MOON_BITMAP_MAX_B) {
+		return false;
+	}
+
+	bool loaded = false;
+
+	ext_flash_burst_begin();
+	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
+
+	struct fs_file_t f;
+
+	fs_file_t_init(&f);
+	if (fs_open(&f, MOON_CACHE_PATH, FS_O_READ) == 0) {
+		ssize_t n = fs_read(&f, &moon_file_scratch, sizeof(moon_file_scratch));
+
+		(void)fs_close(&f);
+		if (n == (ssize_t)sizeof(moon_file_scratch) &&
+		    moon_file_scratch.magic == MOON_CACHE_MAGIC &&
+		    moon_file_scratch.version == MOON_CACHE_VERSION &&
+		    moon_file_scratch.bitmap_len == MOON_BITMAP_MAX_B &&
+		    moon_file_scratch.crc32 == moon_cache_file_crc(&moon_file_scratch)) {
+			memcpy(bitmap_out, moon_file_scratch.bitmap, MOON_BITMAP_MAX_B);
+			if (yyyymmdd_out != NULL) {
+				*yyyymmdd_out = moon_file_scratch.yyyymmdd;
+			}
+			loaded = true;
+		} else {
+			printk("[FLOG] Ignoring invalid/stale %s (n=%d)\n",
+			       MOON_CACHE_PATH, (int)n);
+		}
+	}
+
+	(void)k_mutex_unlock(&flog_mutex);
+	ext_flash_burst_end();
+
+	if (loaded) {
+		printk("[FLOG] Loaded cached moon bitmap from %s (date=%u)\n",
+		       MOON_CACHE_PATH, (unsigned int)(yyyymmdd_out ? *yyyymmdd_out : 0U));
+	}
+	return loaded;
+}
+
+int flash_log_save_moon_bitmap(const uint8_t *bitmap, size_t bitmap_len, uint32_t yyyymmdd)
+{
+	if (!flog_ready) {
+		return -ENODEV;
+	}
+	if (bitmap == NULL || bitmap_len != MOON_BITMAP_MAX_B) {
+		return -EINVAL;
+	}
+
+	ext_flash_burst_begin();
+	(void)k_mutex_lock(&flog_mutex, K_FOREVER);
+
+	memset(&moon_file_scratch, 0, sizeof(moon_file_scratch));
+	moon_file_scratch.magic = MOON_CACHE_MAGIC;
+	moon_file_scratch.version = MOON_CACHE_VERSION;
+	moon_file_scratch.bitmap_len = (uint16_t)MOON_BITMAP_MAX_B;
+	moon_file_scratch.yyyymmdd = yyyymmdd;
+	memcpy(moon_file_scratch.bitmap, bitmap, MOON_BITMAP_MAX_B);
+	moon_file_scratch.crc32 = moon_cache_file_crc(&moon_file_scratch);
+
+	(void)fs_unlink(MOON_CACHE_TMP);
+
+	struct fs_file_t f;
+
+	fs_file_t_init(&f);
+	int rc = fs_open(&f, MOON_CACHE_TMP, FS_O_CREATE | FS_O_WRITE);
+
+	if (rc == 0) {
+		ssize_t wr = fs_write(&f, &moon_file_scratch, sizeof(moon_file_scratch));
+		int cl = fs_close(&f);
+
+		if (wr != (ssize_t)sizeof(moon_file_scratch) || cl < 0) {
+			(void)fs_unlink(MOON_CACHE_TMP);
+			rc = -EIO;
+		} else {
+			rc = fs_rename(MOON_CACHE_TMP, MOON_CACHE_PATH);
+			if (rc < 0) {
+				(void)fs_unlink(MOON_CACHE_TMP);
+			}
+		}
+	}
+
+	(void)k_mutex_unlock(&flog_mutex);
+	ext_flash_burst_end();
+
+	if (rc < 0) {
+		printk("[FLOG][ERR] Failed to save %s (%d)\n", MOON_CACHE_PATH, rc);
+	} else {
+		printk("[FLOG] Saved cached moon bitmap to %s (date=%u)\n",
+		       MOON_CACHE_PATH, (unsigned int)yyyymmdd);
+	}
+	return rc;
+}
+
+/* =========================================================================
  * BLE Binary Segment Sync Cursor & Sequential Block-Cached Reader
  * ========================================================================= */
 size_t flash_log_plan_sync(uint16_t from_boot_id, uint16_t from_file_seq,

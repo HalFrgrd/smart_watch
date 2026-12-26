@@ -18,6 +18,7 @@ struct ble_link_debug_state {
 	enum watch_ble_mode mode;
 	enum watch_ble_state state;
 	bool fast_gear;
+	bool night_gear;
 	int8_t tx_pwr_dbm;
 	int8_t cur_rssi_dbm;       /* -127 when disconnected */
 	int8_t min_rssi_dbm;

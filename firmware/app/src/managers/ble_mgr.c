@@ -18,6 +18,7 @@
 #include "managers/power_mgr.h"
 #include "managers/sensor_mgr.h"
 #include "managers/time_mgr.h"
+#include "ui/night_moon_view.h"
 #include "ui/notif_popup.h"
 #include "watch_apps/media_app.h"
 #include "watch_apps/weather_app.h"
@@ -54,13 +55,19 @@ static const struct bt_data ad_packets[] = {
 		sizeof(CONFIG_BT_DEVICE_NAME) - 1U),
 };
 
+enum ble_power_gear {
+	BLE_GEAR_BATTERY = 0, /* Normal battery: CI 45..60 ms, lat 9 (~0.5s), to 10s; adv 500..750 ms */
+	BLE_GEAR_FAST    = 1, /* USB_DOCKED:     CI 15..30 ms, lat 0,         to 4s;  adv 100..150 ms */
+	BLE_GEAR_NIGHT   = 2, /* NIGHT_SLEEP:    CI 100..150ms, lat 19 (~3s), to 18s; adv 1500..2000ms */
+};
+
 static K_MUTEX_DEFINE(ble_mutex);
 static struct bt_conn *active_conn;
 static bool controller_enabled;
 static bool bt_settings_loaded;
 static bool adv_running;
-static bool active_adv_fast;
-static bool want_fast_gear;
+static enum ble_power_gear active_adv_gear = BLE_GEAR_BATTERY;
+static enum ble_power_gear want_gear = BLE_GEAR_BATTERY;
 static int64_t adv_boost_until_ms;
 static uint8_t adv_retry_count;
 
@@ -693,7 +700,7 @@ static void hasio_log_sync_work_fn(struct k_work *work)
 	uint16_t req_boot = log_sync_req_boot;
 	uint16_t req_fseq = log_sync_req_fseq;
 	uint32_t req_off  = log_sync_req_offset;
-	bool fast_gear = want_fast_gear;
+	bool fast_gear = (want_gear == BLE_GEAR_FAST);
 
 	if (!can_sync) {
 		log_sync_active = false;
@@ -913,6 +920,14 @@ static ssize_t hasio_cmd_write_cb(struct bt_conn *conn, const struct bt_gatt_att
 		return len;
 	}
 
+	/* Binary night-sleep moon bitmap chunk: 'M','O','N', start_row, packed 18B/row 1bpp */
+	if (len >= (4U + NIGHT_MOON_ROW_BYTES) && memcmp(buf, "MON", 3) == 0) {
+		if (night_moon_view_handle_chunk((const uint8_t *)buf, len)) {
+			(void)zbus_chan_notify(&chan_time, K_NO_WAIT);
+		}
+		return len;
+	}
+
 	char cmd[244];
 	size_t cmd_len = len;
 
@@ -1016,63 +1031,85 @@ static void publish_ble_if_changed_locked(bool force)
 {
 	static enum watch_ble_mode last_pub_mode = WATCH_BLE_MODE_COUNT;
 	static enum watch_ble_state last_pub_state = (enum watch_ble_state)99;
-	static bool last_pub_gear;
+	static enum ble_power_gear last_pub_gear = (enum ble_power_gear)99;
 
 	if (!force &&
 	    target_mode == last_pub_mode &&
 	    cur_state == last_pub_state &&
-	    want_fast_gear == last_pub_gear) {
+	    want_gear == last_pub_gear) {
 		return;
 	}
 
 	last_pub_mode = target_mode;
 	last_pub_state = cur_state;
-	last_pub_gear = want_fast_gear;
+	last_pub_gear = want_gear;
 
 	struct watch_ble_msg msg = {
 		.mode = target_mode,
 		.state = cur_state,
-		.fast_gear = want_fast_gear,
+		.fast_gear = (want_gear == BLE_GEAR_FAST),
+		.night_gear = (want_gear == BLE_GEAR_NIGHT),
 	};
 
 	(void)zbus_chan_pub(&chan_ble, &msg, K_MSEC(20));
 }
 
-static void update_conn_gear(struct bt_conn *conn, bool fast)
+static void update_conn_gear(struct bt_conn *conn, enum ble_power_gear gear)
 {
 	if (conn == NULL) {
 		return;
 	}
 
 	/*
-	 * USB_DOCKED: 15..30 ms, latency 0, 4 s timeout
-	 * Battery (Android): 45..60 ms, latency 9 (~0.45..0.6 s idle wake), 10 s timeout
-	 * (~16..22 missed wakeups tolerated before dropping vs 6 at latency 14 / 6 s)
+	 * USB_DOCKED  : 15..30 ms,   latency 0,  4 s timeout
+	 * Battery     : 45..60 ms,   latency 9  (~0.45..0.6 s idle wake), 10 s timeout
+	 * Night Sleep : 100..150 ms, latency 19 (~2.0..3.0 s idle wake),  18 s timeout
 	 */
-	struct bt_le_conn_param param = {
-		.interval_min = fast ? 12U : 36U,
-		.interval_max = fast ? 24U : 48U,
-		.latency      = fast ? 0U  : 9U,
-		.timeout      = fast ? 400U : 1000U,
-	};
+	struct bt_le_conn_param param;
+
+	if (gear == BLE_GEAR_FAST) {
+		param.interval_min = 12U;
+		param.interval_max = 24U;
+		param.latency      = 0U;
+		param.timeout      = 400U;
+	} else if (gear == BLE_GEAR_NIGHT) {
+		param.interval_min = 80U;
+		param.interval_max = 120U;
+		param.latency      = 19U;
+		param.timeout      = 1800U;
+	} else {
+		param.interval_min = 36U;
+		param.interval_max = 48U;
+		param.latency      = 9U;
+		param.timeout      = 1000U;
+	}
 
 	(void)bt_conn_le_param_update(conn, &param);
 }
 
-static int start_adv_with_gear(bool fast)
+static int start_adv_with_gear(enum ble_power_gear gear)
 {
-	/* USB_DOCKED: 100..150 ms fast discovery; Battery: 500..750 ms low-power (Doze-friendly) */
+	/*
+	 * USB_DOCKED  : 100..150 ms fast discovery
+	 * Battery     : 500..750 ms low-power (Doze-friendly)
+	 * Night Sleep : 1500..2000 ms ultra-low-power overnight
+	 */
+	uint32_t int_min = (gear == BLE_GEAR_FAST)  ? 0x00A0U :
+			   (gear == BLE_GEAR_NIGHT) ? 0x0960U : 0x0320U;
+	uint32_t int_max = (gear == BLE_GEAR_FAST)  ? 0x00F0U :
+			   (gear == BLE_GEAR_NIGHT) ? 0x0C80U : 0x04B0U;
+
 	struct bt_le_adv_param adv_param = BT_LE_ADV_PARAM_INIT(
 		BT_LE_ADV_OPT_CONN,
-		fast ? 0x00A0U : 0x0320U,
-		fast ? 0x00F0U : 0x04B0U,
+		int_min,
+		int_max,
 		NULL);
 
 	int err = bt_le_adv_start(&adv_param, ad_packets, ARRAY_SIZE(ad_packets), NULL, 0U);
 
 	if (err == 0 || err == -EALREADY) {
 		adv_running = true;
-		active_adv_fast = fast;
+		active_adv_gear = gear;
 		return 0;
 	}
 	return err;
@@ -1357,15 +1394,15 @@ static void disable_controller_locked(void)
 static bool should_use_fast_adv_locked(void)
 {
 	int64_t now_ms = k_uptime_get();
-	bool boost_active = (!want_fast_gear && now_ms < adv_boost_until_ms);
+	bool boost_active = (want_gear == BLE_GEAR_BATTERY && now_ms < adv_boost_until_ms);
 
-	return want_fast_gear || boost_active;
+	return (want_gear == BLE_GEAR_FAST) || boost_active;
 }
 
 static void schedule_adv_boost_timer_if_needed_locked(void)
 {
 	int64_t now_ms = k_uptime_get();
-	bool boost_active = (!want_fast_gear && now_ms < adv_boost_until_ms);
+	bool boost_active = (want_gear == BLE_GEAR_BATTERY && now_ms < adv_boost_until_ms);
 
 	if (boost_active) {
 		int64_t rem_ms = (adv_boost_until_ms - now_ms) + 25LL;
@@ -1514,11 +1551,11 @@ static void st_adv_fast_entry(void *obj)
 		publish_ble_if_changed_locked(false);
 		return;
 	}
-	if (adv_running && !active_adv_fast) {
+	if (adv_running && active_adv_gear != BLE_GEAR_FAST) {
 		(void)bt_le_adv_stop();
 		adv_running = false;
 	}
-	int err = adv_running ? 0 : start_adv_with_gear(true);
+	int err = adv_running ? 0 : start_adv_with_gear(BLE_GEAR_FAST);
 
 	if (err == 0) {
 		adv_retry_count = 0U;
@@ -1568,11 +1605,14 @@ static void st_adv_slow_entry(void *obj)
 		publish_ble_if_changed_locked(false);
 		return;
 	}
-	if (adv_running && active_adv_fast) {
+	enum ble_power_gear slow_gear = (want_gear == BLE_GEAR_NIGHT)
+		? BLE_GEAR_NIGHT : BLE_GEAR_BATTERY;
+
+	if (adv_running && active_adv_gear != slow_gear) {
 		(void)bt_le_adv_stop();
 		adv_running = false;
 	}
-	int err = adv_running ? 0 : start_adv_with_gear(false);
+	int err = adv_running ? 0 : start_adv_with_gear(slow_gear);
 
 	if (err == 0) {
 		adv_retry_count = 0U;
@@ -1599,6 +1639,23 @@ static enum smf_state_result st_adv_slow_run(void *obj)
 	    s->evt.type != BLE_EVT_BT_CONNECT_ERR) {
 		if (should_use_fast_adv_locked()) {
 			smf_set_state(SMF_CTX(s), &ble_states[BLE_ST_ADV_FAST]);
+			return SMF_EVENT_HANDLED;
+		}
+		enum ble_power_gear slow_gear = (want_gear == BLE_GEAR_NIGHT)
+			? BLE_GEAR_NIGHT : BLE_GEAR_BATTERY;
+
+		if (s->evt.type == BLE_EVT_GEAR_CHANGED && active_adv_gear != slow_gear) {
+			if (adv_running) {
+				(void)bt_le_adv_stop();
+				adv_running = false;
+			}
+			int err = start_adv_with_gear(slow_gear);
+
+			if (err != 0) {
+				cur_state = WATCH_BLE_STATE_ON;
+				ble_sm_post_event(BLE_EVT_ADV_START_ERR, 0U);
+			}
+			publish_ble_if_changed_locked(false);
 			return SMF_EVENT_HANDLED;
 		}
 	}
@@ -1649,7 +1706,7 @@ static void st_connected_entry(void *obj)
 
 	if (active_conn != NULL) {
 		refresh_conn_info_locked(active_conn);
-		update_conn_gear(active_conn, want_fast_gear);
+		update_conn_gear(active_conn, want_gear);
 	}
 	publish_ble_if_changed_locked(false);
 
@@ -1675,7 +1732,7 @@ static enum smf_state_result st_connected_run(void *obj)
 		return SMF_EVENT_HANDLED;
 	}
 	if (s->evt.type == BLE_EVT_GEAR_CHANGED && active_conn != NULL) {
-		update_conn_gear(active_conn, want_fast_gear);
+		update_conn_gear(active_conn, want_gear);
 		publish_ble_if_changed_locked(false);
 		return SMF_EVENT_HANDLED;
 	}
@@ -2133,7 +2190,8 @@ void ble_mgr_get_snapshot(struct watch_ble_msg *out)
 	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
 	out->mode = target_mode;
 	out->state = cur_state;
-	out->fast_gear = want_fast_gear;
+	out->fast_gear = (want_gear == BLE_GEAR_FAST);
+	out->night_gear = (want_gear == BLE_GEAR_NIGHT);
 	(void)k_mutex_unlock(&ble_mutex);
 }
 
@@ -2189,7 +2247,8 @@ void ble_mgr_get_link_debug(uint16_t span_sec, struct ble_link_debug_state *out)
 	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
 	out->mode = target_mode;
 	out->state = cur_state;
-	out->fast_gear = want_fast_gear;
+	out->fast_gear = (want_gear == BLE_GEAR_FAST);
+	out->night_gear = (want_gear == BLE_GEAR_NIGHT);
 #if defined(CONFIG_BT_CTLR_TX_PWR_DBM)
 	out->tx_pwr_dbm = (int8_t)CONFIG_BT_CTLR_TX_PWR_DBM;
 #else
@@ -2278,16 +2337,18 @@ void ble_mgr_poll_rssi_now(void)
 
 void ble_mgr_set_power_state(enum watch_power_state pwr_state)
 {
-	bool fast = (pwr_state == WATCH_POWER_USB_DOCKED);
+	enum ble_power_gear gear = (pwr_state == WATCH_POWER_USB_DOCKED)  ? BLE_GEAR_FAST :
+				   (pwr_state == WATCH_POWER_NIGHT_SLEEP) ? BLE_GEAR_NIGHT :
+									    BLE_GEAR_BATTERY;
 
 	(void)k_mutex_lock(&ble_mutex, K_FOREVER);
-	bool changed = (want_fast_gear != fast);
+	bool changed = (want_gear != gear);
 
-	want_fast_gear = fast;
+	want_gear = gear;
 	(void)k_mutex_unlock(&ble_mutex);
 
 	if (changed) {
-		ble_sm_post_event(BLE_EVT_GEAR_CHANGED, fast ? 1U : 0U);
+		ble_sm_post_event(BLE_EVT_GEAR_CHANGED, (uint32_t)gear);
 	}
 }
 

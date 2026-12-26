@@ -488,6 +488,37 @@ int imu_mag_ll_enter_idle_low_power(void)
 	return 0;
 }
 
+int imu_mag_ll_enter_suspend(void)
+{
+	if (!device_is_ready(i2c_bus)) {
+		return -ENODEV;
+	}
+
+	(void)k_mutex_lock(&imu_bus_mutex, K_FOREVER);
+
+	/* Wake I2C config interface briefly if APS was active before updating power registers */
+	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_PWR_CONF, 0x00U);
+	k_busy_wait(500U);
+
+	if (mag_streaming && bmm_present) {
+		(void)aux_write_reg(0x4BU, 0x00U);
+	}
+	mag_streaming = false;
+
+	/*
+	 * BMI270 Suspend Mode (~3 uA): disable Accel, Gyro, Temp, and Aux I2C,
+	 * then re-enable adv_power_save=1 (config RAM & step counter retained).
+	 */
+	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, 0x6BU, saved_if_conf);
+	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_PWR_CTRL, 0x00U);
+	(void)i2c_reg_write_byte(i2c_bus, BMI270_I2C_ADDR, BMI2_REG_PWR_CONF, 0x01U);
+	k_busy_wait(500U);
+	aps_enabled = true;
+
+	(void)k_mutex_unlock(&imu_bus_mutex);
+	return 0;
+}
+
 int imu_mag_ll_read_9dof_screen(struct imu_9dof_sample *out)
 {
 	if (out == NULL || !device_is_ready(i2c_bus)) {

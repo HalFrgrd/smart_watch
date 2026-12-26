@@ -8,6 +8,7 @@
  *   - WATCHFACE_IDLE : Battery saver (Clock Face 1/min redraw, 0% idle CPU, low-power BLE/IMU)
  *   - ACTIVE         : Interactive user session on battery (auto-returns to IDLE on timeout)
  *   - USB_DOCKED     : VBUS=1 (unconstrained power, never times out, 4 Hz fuel gauge, fast BLE)
+ *   - NIGHT_SLEEP    : Quiet-hours battery sleep (Moon screen, BMI270 suspended, slow night BLE)
  *
  * Global Physical Controls (viewing watch face on B.Cu):
  *   - SW_4 (Bottom-Right) short press : Cycles registered watch_app screens
@@ -23,6 +24,7 @@
 #include "managers/power_mgr.h"
 #include "managers/sensor_mgr.h"
 #include "managers/sports_mgr.h"
+#include "ui/night_moon_view.h"
 #include "ui/notif_popup.h"
 #include "ui/status_bar.h"
 #include "watch_apps/media_app.h"
@@ -42,8 +44,9 @@
 #define MIN_60FPS_PERIOD_US  16667U
 #define MIN_30FPS_PERIOD_US  33333U
 #define MIN_24FPS_PERIOD_US  41667U
-#define CHG_ANIM_PERIOD_MS   333U
-#define CHG_ANIM_STEPS       6U
+#define CHG_ANIM_PERIOD_MS       333U
+#define CHG_ANIM_STEPS           6U
+#define NIGHT_WAKE_TIMEOUT_MS    60000U /* 1 min inactivity before returning to night moon */
 
 ZBUS_MSG_SUBSCRIBER_DEFINE(ui_evt_sub);
 
@@ -141,8 +144,34 @@ static void switch_to_app(size_t new_idx)
 }
 
 /* =========================================================================
- * SMF State Callbacks (`WATCHFACE_IDLE`, `ACTIVE`, `USB_DOCKED`)
+ * SMF State Callbacks (`WATCHFACE_IDLE`, `ACTIVE`, `USB_DOCKED`, `NIGHT_SLEEP`)
  * ========================================================================= */
+static bool is_sports_keep_awake(void)
+{
+	return (active_app != NULL &&
+		strcmp(active_app->name, "Sports") == 0 &&
+		sports_mgr_is_active());
+}
+
+static bool should_enter_night_sleep(const struct app_smf_obj *s)
+{
+	return !s->vbus_present &&
+	       feedback_mgr_is_quiet_hours_active() &&
+	       !sports_mgr_is_active() &&
+	       !notif_popup_is_active() &&
+	       !feedback_mgr_is_finding_watch();
+}
+
+static uint32_t active_inactivity_timeout_ms(const struct app_smf_obj *s)
+{
+	if (should_enter_night_sleep(s)) {
+		return NIGHT_WAKE_TIMEOUT_MS;
+	}
+	return (active_app != NULL && active_app->inactivity_timeout_ms > 0U)
+		? active_app->inactivity_timeout_ms
+		: 20000U;
+}
+
 static void idle_entry(void *o)
 {
 	struct app_smf_obj *s = (struct app_smf_obj *)o;
@@ -154,6 +183,7 @@ static void idle_entry(void *o)
 	} else {
 		needs_redraw = true;
 	}
+	sensor_mgr_set_night_suspend(false);
 	power_mgr_set_power_state(WATCH_POWER_WATCHFACE_IDLE);
 	ble_mgr_set_power_state(WATCH_POWER_WATCHFACE_IDLE);
 }
@@ -164,6 +194,8 @@ static enum smf_state_result idle_run(void *o)
 
 	if (s->vbus_present) {
 		smf_set_state(SMF_CTX(s), &pwr_states[WATCH_POWER_USB_DOCKED]);
+	} else if (should_enter_night_sleep(s)) {
+		smf_set_state(SMF_CTX(s), &pwr_states[WATCH_POWER_NIGHT_SLEEP]);
 	}
 	return SMF_EVENT_HANDLED;
 }
@@ -174,15 +206,9 @@ static void active_entry(void *o)
 
 	s->state_id = WATCH_POWER_ACTIVE;
 	s->last_activity_ms = k_uptime_get();
+	sensor_mgr_set_night_suspend(false);
 	power_mgr_set_power_state(WATCH_POWER_ACTIVE);
 	ble_mgr_set_power_state(WATCH_POWER_ACTIVE);
-}
-
-static bool is_sports_keep_awake(void)
-{
-	return (active_app != NULL &&
-		strcmp(active_app->name, "Sports") == 0 &&
-		sports_mgr_is_active());
 }
 
 static enum smf_state_result active_run(void *o)
@@ -199,12 +225,14 @@ static enum smf_state_result active_run(void *o)
 		return SMF_EVENT_HANDLED;
 	}
 
-	uint32_t timeout_ms = (active_app != NULL && active_app->inactivity_timeout_ms > 0U)
-		? active_app->inactivity_timeout_ms
-		: 20000U;
+	uint32_t timeout_ms = active_inactivity_timeout_ms(s);
 
 	if ((k_uptime_get() - s->last_activity_ms) >= (int64_t)timeout_ms) {
-		smf_set_state(SMF_CTX(s), &pwr_states[WATCH_POWER_WATCHFACE_IDLE]);
+		if (should_enter_night_sleep(s)) {
+			smf_set_state(SMF_CTX(s), &pwr_states[WATCH_POWER_NIGHT_SLEEP]);
+		} else {
+			smf_set_state(SMF_CTX(s), &pwr_states[WATCH_POWER_WATCHFACE_IDLE]);
+		}
 	}
 	return SMF_EVENT_HANDLED;
 }
@@ -215,6 +243,7 @@ static void usb_docked_entry(void *o)
 
 	s->state_id = WATCH_POWER_USB_DOCKED;
 	s->last_activity_ms = k_uptime_get();
+	sensor_mgr_set_night_suspend(false);
 	power_mgr_set_power_state(WATCH_POWER_USB_DOCKED);
 	ble_mgr_set_power_state(WATCH_POWER_USB_DOCKED);
 	needs_redraw = true;
@@ -230,11 +259,51 @@ static enum smf_state_result usb_docked_run(void *o)
 	return SMF_EVENT_HANDLED;
 }
 
+static void night_sleep_entry(void *o)
+{
+	struct app_smf_obj *s = (struct app_smf_obj *)o;
+
+	s->state_id = WATCH_POWER_NIGHT_SLEEP;
+	/* Park on Main Clock Face (index 0) so any high-rate app sensor leases are released */
+	if (active_idx != 0U) {
+		switch_to_app(0U);
+	}
+	power_mgr_set_power_state(WATCH_POWER_NIGHT_SLEEP);
+	ble_mgr_set_power_state(WATCH_POWER_NIGHT_SLEEP);
+	sensor_mgr_set_night_suspend(true);
+	force_full_flush = true;
+	needs_redraw = true;
+}
+
+static enum smf_state_result night_sleep_run(void *o)
+{
+	struct app_smf_obj *s = (struct app_smf_obj *)o;
+
+	if (s->vbus_present) {
+		smf_set_state(SMF_CTX(s), &pwr_states[WATCH_POWER_USB_DOCKED]);
+	} else if (!feedback_mgr_is_quiet_hours_active() || sports_mgr_is_active()) {
+		smf_set_state(SMF_CTX(s), &pwr_states[WATCH_POWER_WATCHFACE_IDLE]);
+	} else if (notif_popup_is_active() || feedback_mgr_is_finding_watch()) {
+		smf_set_state(SMF_CTX(s), &pwr_states[WATCH_POWER_ACTIVE]);
+	}
+	return SMF_EVENT_HANDLED;
+}
+
+static void night_sleep_exit(void *o)
+{
+	ARG_UNUSED(o);
+	sensor_mgr_set_night_suspend(false);
+	force_full_flush = true;
+	needs_redraw = true;
+}
+
 static const struct smf_state pwr_states[] = {
 	[WATCH_POWER_WATCHFACE_IDLE] = SMF_CREATE_STATE(idle_entry, idle_run, NULL, NULL, NULL),
 	[WATCH_POWER_ACTIVE]         = SMF_CREATE_STATE(active_entry, active_run, NULL, NULL, NULL),
 	[WATCH_POWER_USB_DOCKED]     = SMF_CREATE_STATE(usb_docked_entry, usb_docked_run,
 							NULL, NULL, NULL),
+	[WATCH_POWER_NIGHT_SLEEP]    = SMF_CREATE_STATE(night_sleep_entry, night_sleep_run,
+							night_sleep_exit, NULL, NULL),
 };
 
 /* =========================================================================
@@ -245,6 +314,19 @@ static void handle_zbus_message(const struct zbus_channel *chan,
 {
 	if (chan == &chan_input) {
 		smf_obj.last_activity_ms = k_uptime_get();
+		if (smf_obj.state_id == WATCH_POWER_NIGHT_SLEEP && !smf_obj.vbus_present) {
+			/* Any physical button wakes Night Sleep -> Main Clock Face (consume press) */
+			if (active_idx != 0U) {
+				switch_to_app(0U);
+			}
+			smf_set_state(SMF_CTX(&smf_obj), &pwr_states[WATCH_POWER_ACTIVE]);
+			if (msg->input.button == WATCH_BTN_SW2_TOP_LEFT &&
+			    msg->input.type == WATCH_INPUT_LONG_PRESS) {
+				feedback_mgr_trigger_backlight_5s();
+			}
+			needs_redraw = true;
+			return;
+		}
 		if (smf_obj.state_id == WATCH_POWER_WATCHFACE_IDLE && !smf_obj.vbus_present) {
 			smf_set_state(SMF_CTX(&smf_obj), &pwr_states[WATCH_POWER_ACTIVE]);
 		}
@@ -319,7 +401,11 @@ static void handle_zbus_message(const struct zbus_channel *chan,
 		needs_redraw = true;
 	}
 
-	if (active_app != NULL && active_app->on_event != NULL) {
+	if (smf_obj.state_id == WATCH_POWER_NIGHT_SLEEP) {
+		if (chan == &chan_time) {
+			needs_redraw = true;
+		}
+	} else if (active_app != NULL && active_app->on_event != NULL) {
 		if (active_app->on_event(&evt)) {
 			needs_redraw = true;
 		}
@@ -328,6 +414,10 @@ static void handle_zbus_message(const struct zbus_channel *chan,
 
 static uint32_t current_anim_period_us(void)
 {
+	if (smf_obj.state_id == WATCH_POWER_NIGHT_SLEEP) {
+		return 0U;
+	}
+
 	uint32_t period_us = 0U;
 
 	if (notif_popup_needs_anim()) {
@@ -381,7 +471,9 @@ static void process_pending_screen_request(void)
 	if (req >= 0) {
 		requested_screen_idx = -1;
 		smf_obj.last_activity_ms = k_uptime_get();
-		if (smf_obj.state_id == WATCH_POWER_WATCHFACE_IDLE && !smf_obj.vbus_present) {
+		if ((smf_obj.state_id == WATCH_POWER_WATCHFACE_IDLE ||
+		     smf_obj.state_id == WATCH_POWER_NIGHT_SLEEP) &&
+		    !smf_obj.vbus_present) {
 			smf_set_state(SMF_CTX(&smf_obj), &pwr_states[WATCH_POWER_ACTIVE]);
 		}
 		switch_to_app((size_t)req);
@@ -402,6 +494,8 @@ static void render_and_flush_now(void)
 	(void)notif_popup_take_dirty();
 	if (notif_on) {
 		notif_popup_render();
+	} else if (smf_obj.state_id == WATCH_POWER_NIGHT_SLEEP) {
+		night_moon_view_render();
 	} else {
 		active_app->on_render(smf_obj.state_id);
 	}
@@ -448,7 +542,9 @@ static k_timeout_t compute_event_sleep_timeout(void)
 	uint32_t hr_toggle_ms = 0U;
 	uint32_t chg_rem_ms = 0U;
 
-	(void)hr_mgr_get_heart_flash_phase(&hr_toggle_ms);
+	if (smf_obj.state_id != WATCH_POWER_NIGHT_SLEEP) {
+		(void)hr_mgr_get_heart_flash_phase(&hr_toggle_ms);
+	}
 	if (smf_obj.charging) {
 		chg_rem_ms = CHG_ANIM_PERIOD_MS -
 			     (uint32_t)(k_uptime_get() % (int64_t)CHG_ANIM_PERIOD_MS) + 2U;
@@ -495,9 +591,7 @@ static k_timeout_t compute_event_sleep_timeout(void)
 	if (smf_obj.state_id == WATCH_POWER_ACTIVE &&
 	    !notif_popup_is_active() &&
 	    !is_sports_keep_awake()) {
-		uint32_t timeout_ms = (active_app != NULL && active_app->inactivity_timeout_ms > 0U)
-			? active_app->inactivity_timeout_ms
-			: 20000U;
+		uint32_t timeout_ms = active_inactivity_timeout_ms(&smf_obj);
 		int64_t elapsed = k_uptime_get() - smf_obj.last_activity_ms;
 
 		if (elapsed >= (int64_t)timeout_ms) {
@@ -536,6 +630,8 @@ static void ui_app_thread_entry(void *p1, void *p2, void *p3)
 
 	if (smf_obj.vbus_present) {
 		smf_set_initial(SMF_CTX(&smf_obj), &pwr_states[WATCH_POWER_USB_DOCKED]);
+	} else if (should_enter_night_sleep(&smf_obj)) {
+		smf_set_initial(SMF_CTX(&smf_obj), &pwr_states[WATCH_POWER_NIGHT_SLEEP]);
 	} else {
 		smf_set_initial(SMF_CTX(&smf_obj), &pwr_states[WATCH_POWER_WATCHFACE_IDLE]);
 	}
@@ -572,12 +668,13 @@ static void ui_app_thread_entry(void *p1, void *p2, void *p3)
 		    notif_popup_take_dirty() ||
 		    feedback_mgr_is_backlight_popup_on() != last_bl_popup_on ||
 		    feedback_mgr_is_quiet_hours_active() != last_quiet_on ||
-		    weather_app_needs_anim() != last_weather_anim_on ||
-		    settings_app_needs_anim() != last_settings_anim_on ||
-		    sports_app_needs_anim() != last_sports_anim_on ||
-		    hr_conn_now != last_hr_connected ||
-		    hr_heart_now != last_hr_heart_on ||
-		    (smf_obj.charging && chg_step_now != last_chg_step)) {
+		    (smf_obj.state_id != WATCH_POWER_NIGHT_SLEEP &&
+		     (weather_app_needs_anim() != last_weather_anim_on ||
+		      settings_app_needs_anim() != last_settings_anim_on ||
+		      sports_app_needs_anim() != last_sports_anim_on ||
+		      hr_conn_now != last_hr_connected ||
+		      hr_heart_now != last_hr_heart_on ||
+		      (smf_obj.charging && chg_step_now != last_chg_step)))) {
 			needs_redraw = true;
 		}
 
@@ -640,6 +737,8 @@ const char *app_mgr_power_state_str(enum watch_power_state st)
 		return "USB_DOCKED";
 	case WATCH_POWER_ACTIVE:
 		return "ACTIVE";
+	case WATCH_POWER_NIGHT_SLEEP:
+		return "NIGHT_SLEEP";
 	case WATCH_POWER_WATCHFACE_IDLE:
 	default:
 		return "WATCHFACE_IDLE";

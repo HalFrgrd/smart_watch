@@ -110,49 +110,6 @@ class HasioWeatherForecast {
   }
 }
 
-class HasioRadarHistoryEntry {
-  final DateTime fetchedAt;
-  final int snapshotTs;
-  final int rainNowPixels;
-  final int rainFcstPixels;
-  final Uint8List previewPng;
-
-  const HasioRadarHistoryEntry({
-    required this.fetchedAt,
-    required this.snapshotTs,
-    required this.rainNowPixels,
-    required this.rainFcstPixels,
-    required this.previewPng,
-  });
-
-  bool get hasRain => (rainNowPixels + rainFcstPixels) > 0;
-
-  Map<String, dynamic> toJson() => {
-        'fetchedAtMs': fetchedAt.millisecondsSinceEpoch,
-        'snapshotTs': snapshotTs,
-        'rainNowPixels': rainNowPixels,
-        'rainFcstPixels': rainFcstPixels,
-        'previewPngB64': base64Encode(previewPng),
-      };
-
-  static HasioRadarHistoryEntry? fromJson(Map<String, dynamic> j) {
-    final tsMs = (j['fetchedAtMs'] as num?)?.toInt() ?? 0;
-    final b64 = (j['previewPngB64'] as String?) ?? '';
-    if (tsMs <= 0 || b64.isEmpty) return null;
-    try {
-      return HasioRadarHistoryEntry(
-        fetchedAt: DateTime.fromMillisecondsSinceEpoch(tsMs),
-        snapshotTs: (j['snapshotTs'] as num?)?.toInt() ?? 0,
-        rainNowPixels: (j['rainNowPixels'] as num?)?.toInt() ?? 0,
-        rainFcstPixels: (j['rainFcstPixels'] as num?)?.toInt() ?? 0,
-        previewPng: base64Decode(b64),
-      );
-    } catch (_) {
-      return null;
-    }
-  }
-}
-
 class HasioWeatherService extends ChangeNotifier {
   static const MethodChannel _channel =
       MethodChannel('com.hasio.hasio_companion/weather');
@@ -162,14 +119,12 @@ class HasioWeatherService extends ChangeNotifier {
   static const String _prefCachedRadarPreview = 'hasio_cached_radar_preview_v6_b64';
   static const String _prefCachedRadarPacked = 'hasio_cached_radar_packed_v6_b64';
   static const String _prefCachedRadarMeta = 'hasio_cached_radar_meta_v6';
-  static const String _prefRadarHistory = 'hasio_radar_history_24h_v3';
+  static const String _legacyPrefRadarHistory = 'hasio_radar_history_24h_v3';
   static const String _prefLastScheduledSlot = 'hasio_weather_last_sched_slot';
   static const String _prefLastWatchPushMs = 'hasio_weather_last_watch_push_ms';
 
   /// Local hours each day when Hasio automatically fetches & pushes weather to the watch (every 2 hours).
   static const List<int> scheduledHours = [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22];
-  static const Duration radarHistoryWindow = Duration(hours: 24);
-  static const int maxRadarHistoryFrames = 60;
   static const Duration mapTileCacheTtl = Duration(days: 30);
   static const int maxCachedMapTiles = 64;
 
@@ -181,6 +136,7 @@ class HasioWeatherService extends ChangeNotifier {
 
   final void Function(String category, String message)? onLog;
   Future<void> Function()? onDataUpdated;
+  Future<void> Function()? onScheduledSlot;
 
   String _pirateWeatherKey = '';
   String _rainbowAiKey = '';
@@ -190,7 +146,6 @@ class HasioWeatherService extends ChangeNotifier {
   Uint8List? _radarPacked4bpp;
   Uint8List? _radarPreviewPng;
   DateTime? _radarFetchedAt;
-  final List<HasioRadarHistoryEntry> _radarHistory = [];
   DateTime? _lastWatchPushAt;
   String _lastScheduledSlot = '';
   Timer? _scheduleTimer;
@@ -220,7 +175,6 @@ class HasioWeatherService extends ChangeNotifier {
   Uint8List? get radarPacked4bpp => _radarPacked4bpp;
   Uint8List? get radarPreviewPng => _radarPreviewPng;
   DateTime? get radarFetchedAt => _radarFetchedAt;
-  List<HasioRadarHistoryEntry> get radarHistory => List.unmodifiable(_radarHistory);
   DateTime? get lastWatchPushAt => _lastWatchPushAt;
   DateTime get nextScheduledPush => nextScheduledTime();
   int get rainNowPixels => _rainNowPixels;
@@ -373,32 +327,8 @@ class HasioWeatherService extends ChangeNotifier {
       if (pushMs > 0) {
         _lastWatchPushAt = DateTime.fromMillisecondsSinceEpoch(pushMs);
       }
-
-      _radarHistory.clear();
-      final histJson = prefs.getString(_prefRadarHistory);
-      if (histJson != null && histJson.isNotEmpty) {
-        final rawList = jsonDecode(histJson) as List<dynamic>;
-        for (final item in rawList) {
-          if (item is Map<String, dynamic>) {
-            final entry = HasioRadarHistoryEntry.fromJson(item);
-            if (entry != null) _radarHistory.add(entry);
-          }
-        }
-      }
-      _pruneRadarHistory();
-      if (_radarHistory.isEmpty &&
-          _radarPreviewPng != null &&
-          _radarFetchedAt != null &&
-          DateTime.now().difference(_radarFetchedAt!) <= radarHistoryWindow) {
-        _radarHistory.add(
-          HasioRadarHistoryEntry(
-            fetchedAt: _radarFetchedAt!,
-            snapshotTs: _radarSnapshotTs,
-            rainNowPixels: _rainNowPixels,
-            rainFcstPixels: _rainFcstPixels,
-            previewPng: _radarPreviewPng!,
-          ),
-        );
+      if (prefs.containsKey(_legacyPrefRadarHistory)) {
+        await prefs.remove(_legacyPrefRadarHistory);
       }
     } catch (_) {}
 
@@ -409,32 +339,6 @@ class HasioWeatherService extends ChangeNotifier {
     if (_locationWhenInUse && isDueForScheduledRefresh) {
       unawaited(refreshAll(forceFreshLocation: false));
     }
-  }
-
-  void _pruneRadarHistory() {
-    final cutoff = DateTime.now().subtract(radarHistoryWindow);
-    _radarHistory.removeWhere((e) => e.fetchedAt.isBefore(cutoff));
-    _radarHistory.sort((a, b) => a.fetchedAt.compareTo(b.fetchedAt));
-    if (_radarHistory.length > maxRadarHistoryFrames) {
-      _radarHistory.removeRange(0, _radarHistory.length - maxRadarHistoryFrames);
-    }
-  }
-
-  void _recordRadarHistoryFrame(HasioRadarHistoryEntry entry) {
-    _pruneRadarHistory();
-    if (_radarHistory.isNotEmpty) {
-      final last = _radarHistory.last;
-      final sameSnapRecent = last.snapshotTs == entry.snapshotTs &&
-          entry.fetchedAt.difference(last.fetchedAt).inSeconds.abs() < 60;
-      if (sameSnapRecent) {
-        _radarHistory[_radarHistory.length - 1] = entry;
-      } else {
-        _radarHistory.add(entry);
-      }
-    } else {
-      _radarHistory.add(entry);
-    }
-    _pruneRadarHistory();
   }
 
   Future<dynamic> _onNativeWeatherCall(MethodCall call) async {
@@ -488,14 +392,16 @@ class HasioWeatherService extends ChangeNotifier {
       } catch (_) {}
 
       await refreshLocationPermissionStatus();
-      if (!_locationWhenInUse || (!hasPirateWeatherKey && !hasRainbowAiKey)) {
+      if (_locationWhenInUse && (hasPirateWeatherKey || hasRainbowAiKey)) {
+        _log('Scheduled daily auto-send ($slotKey via $source): refreshing weather & radar...');
+        startedRefresh = true;
+        await refreshAll(forceFreshLocation: false);
+      } else {
         _log('Skipped scheduled $slotKey ($source): location or API keys not configured');
-        return;
       }
-
-      _log('Scheduled daily auto-send ($slotKey via $source): refreshing weather & radar...');
-      startedRefresh = true;
-      await refreshAll(forceFreshLocation: false);
+      if (onScheduledSlot != null) {
+        await onScheduledSlot!();
+      }
     } finally {
       _armDartScheduleTimer();
       notifyListeners();
@@ -1046,18 +952,6 @@ class HasioWeatherService extends ChangeNotifier {
     _radarForecastOffsetSec = fcstOffsetSec;
     _radarFetchedAt = DateTime.now();
 
-    if (_radarPreviewPng != null && _radarFetchedAt != null) {
-      _recordRadarHistoryFrame(
-        HasioRadarHistoryEntry(
-          fetchedAt: _radarFetchedAt!,
-          snapshotTs: _radarSnapshotTs,
-          rainNowPixels: _rainNowPixels,
-          rainFcstPixels: _rainFcstPixels,
-          previewPng: _radarPreviewPng!,
-        ),
-      );
-    }
-
     try {
       final prefs = await SharedPreferences.getInstance();
       if (_radarPreviewPng != null) {
@@ -1074,10 +968,6 @@ class HasioWeatherService extends ChangeNotifier {
           'rainFcstPixels': _rainFcstPixels,
           'snapshotTs': _radarSnapshotTs,
         }),
-      );
-      await prefs.setString(
-        _prefRadarHistory,
-        jsonEncode(_radarHistory.map((e) => e.toJson()).toList()),
       );
     } catch (_) {}
 

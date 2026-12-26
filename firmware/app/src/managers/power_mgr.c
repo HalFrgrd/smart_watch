@@ -276,8 +276,9 @@ static void sample_and_update(bool force_publish)
 
 			maybe_save_fg_state(st_info.cycle_count, soh, chg_just_completed);
 
-			/* Inform library when returning to 60s low-power idle sleep */
-			if (!vbus && cur_pwr_state == WATCH_POWER_WATCHFACE_IDLE) {
+			/* Inform library when returning to 60s low-power idle/night sleep */
+			if (!vbus && (cur_pwr_state == WATCH_POWER_WATCHFACE_IDLE ||
+				      cur_pwr_state == WATCH_POWER_NIGHT_SLEEP)) {
 				(void)nrf_fuel_gauge_idle_set(vbat_v, temp_c, 0.00018f);
 			}
 		}

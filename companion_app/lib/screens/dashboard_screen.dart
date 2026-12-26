@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -29,7 +28,6 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   Timer? _clockTicker;
-  int? _selectedRadarIdx; // null = pinned to most recent radar image
 
   HasioBleService get ble => widget.ble;
   HasioWeatherService get weather => widget.weather;
@@ -748,29 +746,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ),
           ],
-          if (weather.radarHistory.isNotEmpty || radarPng != null) ...[
+          if (radarPng != null) ...[
             const Divider(indent: 18, endIndent: 18),
             Builder(
               builder: (_) {
-                final history = weather.radarHistory;
-                final hasHistory = history.isNotEmpty;
-                final int effectiveIdx = hasHistory
-                    ? (_selectedRadarIdx == null
-                        ? history.length - 1
-                        : _selectedRadarIdx!.clamp(0, history.length - 1))
-                    : 0;
-                final HasioRadarHistoryEntry? activeFrame =
-                    hasHistory ? history[effectiveIdx] : null;
-                final Uint8List activePng =
-                    activeFrame?.previewPng ?? radarPng!;
-                final DateTime? activeTime =
-                    activeFrame?.fetchedAt ?? weather.radarFetchedAt;
-                final bool activeRain = activeFrame?.hasRain ??
-                    ((weather.rainNowPixels + weather.rainFcstPixels) > 0);
-                final bool isLatest =
-                    !hasHistory || effectiveIdx >= history.length - 1;
-                final bool canPrev = hasHistory && effectiveIdx > 0;
-                final bool canNext = hasHistory && !isLatest;
+                final DateTime? activeTime = weather.radarFetchedAt;
+                final bool activeRain =
+                    (weather.rainNowPixels + weather.rainFcstPixels) > 0;
 
                 String timeStampLabel = '';
                 if (activeTime != null) {
@@ -798,9 +780,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               '${activeRain ? "Rain" : "Dry"} • $timeStampLabel',
                               style: WatchTheme.monoMicro(
                                 fontSize: 13,
-                                color: isLatest
-                                    ? WatchTheme.textMuted
-                                    : WatchTheme.plotBlue,
+                                color: WatchTheme.textMuted,
                               ),
                             ),
                         ],
@@ -809,109 +789,54 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       LayoutBuilder(
                         builder: (_, constraints) {
                           final imgSize =
-                              (constraints.maxWidth - 104).clamp(140.0, 220.0);
-                          return Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              IconButton.filledTonal(
-                                tooltip: 'Previous radar image',
-                                onPressed: canPrev
-                                    ? () => setState(
-                                          () => _selectedRadarIdx =
-                                              effectiveIdx - 1,
-                                        )
-                                    : null,
-                                icon: const Icon(Icons.chevron_left),
-                              ),
-                              const SizedBox(width: 8),
-                              GestureDetector(
-                                onTap: () => _openExpandedRadarViewer(
-                                  context,
-                                  initialIndex: effectiveIdx,
-                                ),
-                                child: Stack(
-                                  children: [
-                                    Image.memory(
-                                      activePng,
-                                      width: imgSize,
-                                      height: imgSize,
-                                      fit: BoxFit.fill,
-                                      filterQuality: FilterQuality.none,
-                                      gaplessPlayback: true,
-                                    ),
-                                    Positioned(
-                                      top: 6,
-                                      right: 6,
-                                      child: Container(
-                                        padding: const EdgeInsets.all(4),
-                                        decoration: BoxDecoration(
-                                          color: Colors.black.withValues(alpha: 0.65),
-                                          borderRadius: BorderRadius.circular(6),
-                                        ),
-                                        child: const Icon(
-                                          Icons.open_in_full,
-                                          size: 14,
-                                          color: Colors.white,
-                                        ),
+                              constraints.maxWidth.clamp(140.0, 220.0);
+                          return Center(
+                            child: GestureDetector(
+                              onTap: () => _openExpandedRadarViewer(context),
+                              child: Stack(
+                                children: [
+                                  Image.memory(
+                                    radarPng,
+                                    width: imgSize,
+                                    height: imgSize,
+                                    fit: BoxFit.fill,
+                                    filterQuality: FilterQuality.none,
+                                    gaplessPlayback: true,
+                                  ),
+                                  Positioned(
+                                    top: 6,
+                                    right: 6,
+                                    child: Container(
+                                      padding: const EdgeInsets.all(4),
+                                      decoration: BoxDecoration(
+                                        color: Colors.black.withValues(alpha: 0.65),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: const Icon(
+                                        Icons.open_in_full,
+                                        size: 14,
+                                        color: Colors.white,
                                       ),
                                     ),
-                                  ],
-                                ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(width: 8),
-                              IconButton.filledTonal(
-                                tooltip: 'Next radar image',
-                                onPressed: canNext
-                                    ? () => setState(() {
-                                          final nextIdx = effectiveIdx + 1;
-                                          _selectedRadarIdx =
-                                              nextIdx >= history.length - 1
-                                                  ? null
-                                                  : nextIdx;
-                                        })
-                                    : null,
-                                icon: const Icon(Icons.chevron_right),
-                              ),
-                            ],
+                            ),
                           );
                         },
                       ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              hasHistory
-                                  ? '${effectiveIdx + 1} / ${history.length} (24h)${activeTime != null ? " • ${_formatAgo(now, activeTime)}" : ""}'
-                                  : (activeTime != null
-                                      ? _formatAgo(now, activeTime)
-                                      : ''),
-                              style: WatchTheme.monoMicro(
-                                fontSize: 13,
-                                color: WatchTheme.textMuted,
-                              ),
-                              overflow: TextOverflow.ellipsis,
+                      if (activeTime != null) ...[
+                        const SizedBox(height: 8),
+                        Center(
+                          child: Text(
+                            _formatAgo(now, activeTime),
+                            style: WatchTheme.monoMicro(
+                              fontSize: 13,
+                              color: WatchTheme.textMuted,
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              visualDensity: VisualDensity.compact,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
-                            ),
-                            onPressed: isLatest
-                                ? null
-                                : () =>
-                                    setState(() => _selectedRadarIdx = null),
-                            icon: const Icon(Icons.last_page, size: 17),
-                            label: const Text('Most Recent'),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ],
                   ),
                 );
@@ -1338,23 +1263,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Future<void> _openExpandedRadarViewer(
-    BuildContext context, {
-    required int initialIndex,
-  }) async {
+  Future<void> _openExpandedRadarViewer(BuildContext context) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         fullscreenDialog: true,
         builder: (_) => _RadarZoomViewerScreen(
           weather: weather,
-          initialIndex: initialIndex,
           formatAgo: _formatAgo,
-          onIndexChanged: (newIdx, total) {
-            if (!mounted) return;
-            setState(() {
-              _selectedRadarIdx = (newIdx >= total - 1) ? null : newIdx;
-            });
-          },
         ),
       ),
     );
@@ -1388,15 +1303,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
 class _RadarZoomViewerScreen extends StatefulWidget {
   final HasioWeatherService weather;
-  final int initialIndex;
   final String Function(DateTime now, DateTime then) formatAgo;
-  final void Function(int index, int total) onIndexChanged;
 
   const _RadarZoomViewerScreen({
     required this.weather,
-    required this.initialIndex,
     required this.formatAgo,
-    required this.onIndexChanged,
   });
 
   @override
@@ -1404,36 +1315,13 @@ class _RadarZoomViewerScreen extends StatefulWidget {
 }
 
 class _RadarZoomViewerScreenState extends State<_RadarZoomViewerScreen> {
-  late PageController _pageCtrl;
   final TransformationController _zoomCtrl = TransformationController();
-  int _currentIndex = 0;
   bool _isZoomed = false;
   TapDownDetails? _doubleTapDetails;
-
-  List<HasioRadarHistoryEntry> _buildFrames() {
-    final hist = widget.weather.radarHistory;
-    if (hist.isNotEmpty) return hist;
-    final png = widget.weather.radarPreviewPng;
-    if (png == null) return const [];
-    return [
-      HasioRadarHistoryEntry(
-        fetchedAt: widget.weather.radarFetchedAt ?? DateTime.now(),
-        snapshotTs: 0,
-        rainNowPixels: widget.weather.rainNowPixels,
-        rainFcstPixels: widget.weather.rainFcstPixels,
-        previewPng: png,
-      ),
-    ];
-  }
 
   @override
   void initState() {
     super.initState();
-    final frames = _buildFrames();
-    _currentIndex = frames.isEmpty
-        ? 0
-        : widget.initialIndex.clamp(0, frames.length - 1);
-    _pageCtrl = PageController(initialPage: _currentIndex);
     _zoomCtrl.addListener(_onZoomChanged);
   }
 
@@ -1470,22 +1358,10 @@ class _RadarZoomViewerScreenState extends State<_RadarZoomViewerScreen> {
     }
   }
 
-  void _goToPage(int targetIdx, int total) {
-    if (total <= 0) return;
-    final clamped = targetIdx.clamp(0, total - 1);
-    _resetZoom();
-    _pageCtrl.animateToPage(
-      clamped,
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOutCubic,
-    );
-  }
-
   @override
   void dispose() {
     _zoomCtrl.removeListener(_onZoomChanged);
     _zoomCtrl.dispose();
-    _pageCtrl.dispose();
     super.dispose();
   }
 
@@ -1494,8 +1370,8 @@ class _RadarZoomViewerScreenState extends State<_RadarZoomViewerScreen> {
     return AnimatedBuilder(
       animation: widget.weather,
       builder: (context, _) {
-        final frames = _buildFrames();
-        if (frames.isEmpty) {
+        final png = widget.weather.radarPreviewPng;
+        if (png == null) {
           return Scaffold(
             backgroundColor: const Color(0xFF12151A),
             appBar: AppBar(
@@ -1505,27 +1381,29 @@ class _RadarZoomViewerScreenState extends State<_RadarZoomViewerScreen> {
             ),
             body: const Center(
               child: Text(
-                'No radar frames available',
+                'No radar image available',
                 style: TextStyle(color: Colors.white70),
               ),
             ),
           );
         }
 
-        final idx = _currentIndex.clamp(0, frames.length - 1);
-        final frame = frames[idx];
         final now = DateTime.now();
-        final isLatest = idx >= frames.length - 1;
-        final canPrev = idx > 0;
-        final canNext = !isLatest;
-        final sameDay = frame.fetchedAt.year == now.year &&
-            frame.fetchedAt.month == now.month &&
-            frame.fetchedAt.day == now.day;
-        final hhmm = DateFormat('HH:mm').format(frame.fetchedAt);
-        final timeStr = sameDay
-            ? 'Today $hhmm'
-            : '${DateFormat('dd MMM').format(frame.fetchedAt)} $hhmm';
-        final agoStr = widget.formatAgo(now, frame.fetchedAt);
+        final fetchedAt = widget.weather.radarFetchedAt;
+        final hasRain =
+            (widget.weather.rainNowPixels + widget.weather.rainFcstPixels) > 0;
+        String timeStr = 'Rain Radar';
+        String agoStr = '';
+        if (fetchedAt != null) {
+          final sameDay = fetchedAt.year == now.year &&
+              fetchedAt.month == now.month &&
+              fetchedAt.day == now.day;
+          final hhmm = DateFormat('HH:mm').format(fetchedAt);
+          timeStr = sameDay
+              ? 'Today $hhmm'
+              : '${DateFormat('dd MMM').format(fetchedAt)} $hhmm';
+          agoStr = widget.formatAgo(now, fetchedAt);
+        }
 
         return Scaffold(
           backgroundColor: const Color(0xFF12151A),
@@ -1536,20 +1414,21 @@ class _RadarZoomViewerScreenState extends State<_RadarZoomViewerScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '$timeStr • ${frame.hasRain ? "Rain" : "Dry"}',
+                  '$timeStr • ${hasRain ? "Rain" : "Dry"}',
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
                     color: Colors.white,
                   ),
                 ),
-                Text(
-                  'Frame ${idx + 1} of ${frames.length} • $agoStr',
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    color: Colors.white70,
+                if (agoStr.isNotEmpty)
+                  Text(
+                    agoStr,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: Colors.white70,
+                    ),
                   ),
-                ),
               ],
             ),
             actions: [
@@ -1573,109 +1452,43 @@ class _RadarZoomViewerScreenState extends State<_RadarZoomViewerScreen> {
             child: Column(
               children: [
                 Expanded(
-                  child: PageView.builder(
-                    controller: _pageCtrl,
-                    physics: _isZoomed
-                        ? const NeverScrollableScrollPhysics()
-                        : const BouncingScrollPhysics(),
-                    itemCount: frames.length,
-                    onPageChanged: (newIdx) {
-                      _resetZoom();
-                      setState(() => _currentIndex = newIdx);
-                      widget.onIndexChanged(newIdx, frames.length);
-                    },
-                    itemBuilder: (context, pageIdx) {
-                      final item = frames[pageIdx];
-                      return Center(
-                        child: GestureDetector(
-                          onDoubleTapDown: (d) => _doubleTapDetails = d,
-                          onDoubleTap: _handleDoubleTap,
-                          child: InteractiveViewer(
-                            transformationController:
-                                pageIdx == idx ? _zoomCtrl : null,
-                            minScale: 1.0,
-                            maxScale: 6.0,
-                            panEnabled: _isZoomed,
-                            scaleEnabled: true,
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: AspectRatio(
-                                aspectRatio: 1.0,
-                                child: Image.memory(
-                                  item.previewPng,
-                                  fit: BoxFit.contain,
-                                  filterQuality: FilterQuality.none,
-                                  gaplessPlayback: true,
-                                ),
-                              ),
+                  child: Center(
+                    child: GestureDetector(
+                      onDoubleTapDown: (d) => _doubleTapDetails = d,
+                      onDoubleTap: _handleDoubleTap,
+                      child: InteractiveViewer(
+                        transformationController: _zoomCtrl,
+                        minScale: 1.0,
+                        maxScale: 6.0,
+                        panEnabled: _isZoomed,
+                        scaleEnabled: true,
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: AspectRatio(
+                            aspectRatio: 1.0,
+                            child: Image.memory(
+                              png,
+                              fit: BoxFit.contain,
+                              filterQuality: FilterQuality.none,
+                              gaplessPlayback: true,
                             ),
                           ),
                         ),
-                      );
-                    },
+                      ),
+                    ),
                   ),
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                  child: Column(
-                    children: [
-                      Text(
-                        _isZoomed
-                            ? 'Drag to pan • Double-tap or pinch to reset zoom'
-                            : 'Pinch or double-tap to zoom • Swipe left/right for older/newer',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: Colors.white54,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          IconButton.filledTonal(
-                            tooltip: 'Older radar frame',
-                            onPressed: canPrev
-                                ? () => _goToPage(idx - 1, frames.length)
-                                : null,
-                            icon: const Icon(Icons.chevron_left),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Center(
-                              child: OutlinedButton.icon(
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: Colors.white,
-                                  disabledForegroundColor: Colors.white38,
-                                  side: BorderSide(
-                                    color: isLatest
-                                        ? Colors.white24
-                                        : Colors.lightBlueAccent,
-                                  ),
-                                ),
-                                onPressed: isLatest
-                                    ? null
-                                    : () => _goToPage(
-                                          frames.length - 1,
-                                          frames.length,
-                                        ),
-                                icon: const Icon(Icons.last_page, size: 18),
-                                label: Text(
-                                  isLatest ? 'Most Recent' : 'Jump to Latest',
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          IconButton.filledTonal(
-                            tooltip: 'Newer radar frame',
-                            onPressed: canNext
-                                ? () => _goToPage(idx + 1, frames.length)
-                                : null,
-                            icon: const Icon(Icons.chevron_right),
-                          ),
-                        ],
-                      ),
-                    ],
+                  child: Text(
+                    _isZoomed
+                        ? 'Drag to pan • Double-tap or pinch to reset zoom'
+                        : 'Pinch or double-tap to zoom',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Colors.white54,
+                    ),
+                    textAlign: TextAlign.center,
                   ),
                 ),
               ],

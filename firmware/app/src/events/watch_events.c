@@ -29,7 +29,8 @@ ZBUS_CHAN_DEFINE(chan_ble,
 		 ZBUS_OBSERVERS(ui_evt_sub),
 		 ZBUS_MSG_INIT(.mode = WATCH_BLE_MODE_ADV,
 			       .state = WATCH_BLE_STATE_OFF,
-			       .fast_gear = false));
+			       .fast_gear = false,
+			       .night_gear = false));
 
 ZBUS_CHAN_DEFINE(chan_power,
 		 struct watch_power_msg,

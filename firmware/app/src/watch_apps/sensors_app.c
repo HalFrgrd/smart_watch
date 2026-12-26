@@ -882,7 +882,8 @@ static void render_ble_debug(void)
 	char lat_str[24];
 
 	snprintf(tx_str, sizeof(tx_str), "TX:%+dDBM %s",
-		 (int)bd.tx_pwr_dbm, bd.fast_gear ? "USB" : "LP");
+		 (int)bd.tx_pwr_dbm,
+		 bd.fast_gear ? "USB" : (bd.night_gear ? "NGT" : "LP"));
 	ui_draw_text((uint16_t)(169U - ui_text_width(tx_str, 1U)), 25U,
 		     tx_str, LPM_BLUE, LPM_WHITE, 1U);
 
@@ -896,7 +897,7 @@ static void render_ble_debug(void)
 			 (unsigned int)bd.latency, (unsigned int)(tmo_s10 / 10U));
 	} else if (bd.state == WATCH_BLE_STATE_ADVERTISING) {
 		snprintf(int_str, sizeof(int_str), "ADV:%s",
-			 bd.fast_gear ? "125MS" : "1000MS");
+			 bd.fast_gear ? "125MS" : (bd.night_gear ? "1750MS" : "625MS"));
 		snprintf(lat_str, sizeof(lat_str), "CONNS:#%u",
 			 (unsigned int)bd.conn_count);
 	} else {

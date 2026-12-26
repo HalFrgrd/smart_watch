@@ -3,6 +3,7 @@ import 'screens/dashboard_screen.dart';
 import 'screens/debug_log_screen.dart';
 import 'screens/telemetry_screen.dart';
 import 'services/hasio_ble_service.dart';
+import 'services/hasio_moon_service.dart';
 import 'services/hasio_weather_service.dart';
 import 'services/telemetry_upload_service.dart';
 import 'theme/app_theme.dart';
@@ -11,6 +12,10 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final bleService = HasioBleService();
   final weatherService = HasioWeatherService(onLog: bleService.logExternal);
+  final moonService = HasioMoonService(
+    onLog: bleService.logExternal,
+    getLatitude: () => weatherService.forecast?.lat,
+  );
   final telemetryUploadService = TelemetryUploadService(
     onLog: bleService.logExternal,
   );
@@ -26,9 +31,34 @@ void main() {
     }
   }
 
+  Future<void> pushLatestMoon({bool force = false}) async {
+    if (!bleService.isConnected) return;
+    final packed = moonService.packed1bpp;
+    if (packed == null) return;
+    if (!force && !moonService.needsWatchPush) return;
+    final pushed = await bleService.pushMoonToWatch(packed);
+    if (pushed) {
+      await moonService.markWatchPushed();
+    }
+  }
+
   weatherService.onDataUpdated = () async {
     if (bleService.isConnected) {
       await pushLatestWeather();
+    }
+  };
+
+  weatherService.onScheduledSlot = () async {
+    if (moonService.isDueForDailyRefresh) {
+      await moonService.refreshIfDue();
+    } else if (bleService.isConnected && moonService.needsWatchPush) {
+      await pushLatestMoon();
+    }
+  };
+
+  moonService.onMoonUpdated = () async {
+    if (bleService.isConnected) {
+      await pushLatestMoon(force: true);
     }
   };
 
@@ -39,6 +69,12 @@ void main() {
       await weatherService.refreshAll(forceFreshLocation: false);
     } else {
       await pushLatestWeather();
+    }
+
+    if (moonService.isDueForDailyRefresh) {
+      await moonService.refreshIfDue();
+    } else if (moonService.needsWatchPush) {
+      await pushLatestMoon();
     }
   };
 
@@ -57,6 +93,7 @@ void main() {
 
   bleService.init();
   weatherService.init();
+  moonService.init();
   telemetryUploadService.init();
   runApp(
     HasioCompanionApp(

@@ -37,6 +37,7 @@
 #include "managers/sports_mgr.h"
 #include "managers/stm32_mgr.h"
 #include "managers/time_mgr.h"
+#include "ui/night_moon_view.h"
 
 /* =========================================================================
  * Non-Blocking RTT Developer Shell (Active Only When USB_DOCKED or Attached)
@@ -87,7 +88,8 @@ static void print_rtt_status(void)
 	printk("  BLE       : mode=%s | state=%s | gear=%s\n",
 	       ble_mgr_mode_str(ble.mode),
 	       ble_mgr_state_short_str(ble.state),
-	       ble.fast_gear ? "FAST(USB)" : "LOW-PWR(BAT)");
+	       ble.fast_gear ? "FAST(USB)" :
+			       (ble.night_gear ? "NIGHT(LP)" : "LOW-PWR(BAT)"));
 	if (hr.batt_pct <= 100U) {
 		printk("  HR Sensor : state=%s | bpm=%u | batt=%u%% | Sports=%s (#%u, %us)\n",
 		       hr_mgr_state_str(hr.state), (unsigned int)hr.bpm,
@@ -363,6 +365,7 @@ static void on_flash_log_ready(void)
 {
 	sensor_mgr_on_flash_log_ready();
 	sports_mgr_on_flash_log_ready();
+	night_moon_view_on_flash_log_ready();
 }
 
 int main(void)

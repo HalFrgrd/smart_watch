@@ -31,6 +31,7 @@
 #include "managers/hr_mgr.h"
 #include "managers/power_mgr.h"
 #include "managers/sports_mgr.h"
+#include "ui/night_moon_view.h"
 #include "ui/notif_popup.h"
 #include "ui/status_bar.h"
 #include "watch_apps/media_app.h"
@@ -57,6 +58,85 @@
 static size_t cur_app_idx;
 static const struct watch_app_api *cur_app;
 static bool dirty = true;
+static bool sim_night_sleep;
+
+static bool sim_seed_demo_dithered_moon(void)
+{
+	/* Generate a 144x144 Floyd-Steinberg dithered gibbous moon and stream via MON chunks */
+	static float lum[NIGHT_MOON_H][NIGHT_MOON_W];
+	static uint8_t packed[NIGHT_MOON_BYTES];
+	const float r = 68.0f;
+	const float cx = 71.5f;
+	const float cy = 71.5f;
+
+	for (int y = 0; y < (int)NIGHT_MOON_H; y++) {
+		for (int x = 0; x < (int)NIGHT_MOON_W; x++) {
+			float nx = ((float)x - cx) / r;
+			float ny = ((float)y - cy) / r;
+			float d2 = nx * nx + ny * ny;
+
+			if (d2 > 1.0f) {
+				lum[y][x] = 0.0f;
+				continue;
+			}
+			float nz = sqrtf(1.0f - d2);
+			/* Sun from upper-left-front -> ~92% gibbous phase */
+			float dot = (-0.28f * nx) + (-0.08f * ny) + (0.956f * nz);
+			if (dot < 0.0f) {
+				dot = 0.0f;
+			}
+			/* Subtle lunar maria texture modulation */
+			float maria = 0.5f + 0.28f * sinf(nx * 5.2f + ny * 2.4f) *
+				      cosf(ny * 4.8f - nx * 1.7f) +
+				      0.16f * sinf((nx - 0.25f) * 9.0f) * sinf((ny + 0.2f) * 7.5f);
+			float albedo = 0.48f + 0.52f * CLAMP(maria, 0.0f, 1.0f);
+			float val = powf(dot, 0.55f) * albedo;
+
+			lum[y][x] = CLAMP(val, 0.0f, 1.0f);
+		}
+	}
+
+	memset(packed, 0, sizeof(packed));
+	for (int y = 0; y < (int)NIGHT_MOON_H; y++) {
+		for (int x = 0; x < (int)NIGHT_MOON_W; x++) {
+			float old_v = lum[y][x];
+			float new_v = (old_v >= 0.5f) ? 1.0f : 0.0f;
+			float err = old_v - new_v;
+
+			if (new_v > 0.5f) {
+				packed[y * NIGHT_MOON_ROW_BYTES + (x / 8)] |=
+					(uint8_t)(0x80U >> (x & 7));
+			}
+			if (x + 1 < (int)NIGHT_MOON_W) {
+				lum[y][x + 1] += err * (7.0f / 16.0f);
+			}
+			if (y + 1 < (int)NIGHT_MOON_H) {
+				if (x > 0) {
+					lum[y + 1][x - 1] += err * (3.0f / 16.0f);
+				}
+				lum[y + 1][x] += err * (5.0f / 16.0f);
+				if (x + 1 < (int)NIGHT_MOON_W) {
+					lum[y + 1][x + 1] += err * (1.0f / 16.0f);
+				}
+			}
+		}
+	}
+
+	/* Stream in 12-row BLE chunks (220 B each) to exercise exact MON reassembly */
+	bool committed = false;
+
+	for (uint16_t row = 0U; row < NIGHT_MOON_H; row += 12U) {
+		uint8_t pkt[4U + 12U * NIGHT_MOON_ROW_BYTES];
+
+		pkt[0] = 'M';
+		pkt[1] = 'O';
+		pkt[2] = 'N';
+		pkt[3] = (uint8_t)row;
+		memcpy(&pkt[4], &packed[row * NIGHT_MOON_ROW_BYTES], 12U * NIGHT_MOON_ROW_BYTES);
+		committed = night_moon_view_handle_chunk(pkt, sizeof(pkt));
+	}
+	return committed && night_moon_view_has_bitmap();
+}
 
 static void switch_app(size_t idx)
 {
@@ -100,6 +180,16 @@ static void dispatch_button(enum watch_button_id btn, enum watch_input_type type
 		.type = type,
 		.stuck_mask = 0U,
 	};
+
+	if (sim_night_sleep) {
+		sim_night_sleep = false;
+		switch_app(0U);
+		if (btn == WATCH_BTN_SW2_TOP_LEFT && type == WATCH_INPUT_LONG_PRESS) {
+			feedback_mgr_trigger_backlight_5s();
+		}
+		dirty = true;
+		return;
+	}
 
 	/* Give ephemeral notification popup first refusal on input (mirrors app_mgr.c) */
 	if (notif_popup_on_input(&msg)) {
@@ -611,6 +701,28 @@ static int run_headless_snap(const char *out_dir)
 	}
 	notif_popup_dismiss();
 	feedback_mgr_toggle_sound();
+
+	/* Render Night Deep Sleep Moon Screen: simple fallback + 12-chunk MON dithered moon */
+	{
+		char path[256];
+
+		night_moon_view_clear();
+		night_moon_view_render();
+		snprintf(path, sizeof(path), "%s/06_night_moon_fallback.bmp", out_dir);
+		if (sim_fb_save_bmp(path, 3, false) == 0) {
+			printf("[SIM] Saved %s\n", path);
+		}
+
+		if (!sim_seed_demo_dithered_moon()) {
+			fprintf(stderr, "[SIM][ERR] 12-chunk MON moon reassembly failed\n");
+			return 1;
+		}
+		night_moon_view_render();
+		snprintf(path, sizeof(path), "%s/06_night_moon_dithered.bmp", out_dir);
+		if (sim_fb_save_bmp(path, 3, false) == 0) {
+			printf("[SIM] Saved %s\n", path);
+		}
+	}
 	return 0;
 }
 
@@ -724,6 +836,7 @@ int main(int argc, char **argv)
 
 	sim_mocks_init();
 	(void)lpm013m126a_init();
+	(void)sim_seed_demo_dithered_moon();
 	switch_app(0U);
 
 	if (SDL_Init(SDL_INIT_VIDEO) != 0) {
@@ -802,6 +915,7 @@ int main(int argc, char **argv)
 				case SDLK_w: sim_mocks_inject_bmi_event(); break;
 				case SDLK_l: feedback_mgr_trigger_backlight_5s(); dirty = true; break;
 				case SDLK_m: feedback_mgr_play_morning_mood(); break;
+				case SDLK_n: sim_night_sleep = !sim_night_sleep; dirty = true; break;
 				case SDLK_s: sim_audio_toggle_mute(); break;
 				case SDLK_SPACE: sim_mocks_toggle_cube_autospin(); break;
 				case SDLK_p:
@@ -945,6 +1059,8 @@ int main(int argc, char **argv)
 		if ((due || dirty) && cur_app != NULL && cur_app->on_render != NULL) {
 			if (notif_on) {
 				notif_popup_render();
+			} else if (sim_night_sleep) {
+				night_moon_view_render();
 			} else {
 				cur_app->on_render(current_pwr_state());
 			}

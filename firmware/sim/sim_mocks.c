@@ -120,6 +120,7 @@ static struct watch_ble_msg sim_ble = {
 	.mode = WATCH_BLE_MODE_ADV,
 	.state = WATCH_BLE_STATE_ADVERTISING,
 	.fast_gear = false,
+	.night_gear = false,
 };
 
 static void emit_ble(void)
@@ -246,6 +247,7 @@ void ble_mgr_get_link_debug(uint16_t span_sec, struct ble_link_debug_state *out)
 	out->mode = sim_ble.mode;
 	out->state = sim_ble.state;
 	out->fast_gear = sim_ble.fast_gear;
+	out->night_gear = sim_ble.night_gear;
 	out->tx_pwr_dbm = 8;
 	out->interval_1p25ms = sim_ble.fast_gear ? 12U : 36U;
 	out->latency = sim_ble.fast_gear ? 0U : 4U;
@@ -292,6 +294,7 @@ void ble_mgr_poll_rssi_now(void)
 void ble_mgr_set_power_state(enum watch_power_state pwr_state)
 {
 	sim_ble.fast_gear = (pwr_state == WATCH_POWER_USB_DOCKED);
+	sim_ble.night_gear = (pwr_state == WATCH_POWER_NIGHT_SLEEP);
 }
 
 void ble_mgr_notify_battery_level(uint8_t soc_pct)
@@ -1409,6 +1412,11 @@ void sensor_mgr_poll_bmi_now(void)
 	sim_bmi_seed_once();
 }
 
+void sensor_mgr_set_night_suspend(bool suspend)
+{
+	printf("[SIM][SENS] BMI270 night suspend -> %s\n", suspend ? "ON" : "OFF");
+}
+
 void sensor_mgr_get_bmi_debug(struct sensor_bmi_debug_state *out)
 {
 	if (out == NULL) {
@@ -1931,5 +1939,21 @@ int flash_log_save_sports_history(const struct sports_history_entry *entries, si
 	(void)entries;
 	printf("[SIM][LFS] Saved %u recent sports session(s) to /lfs/sports_hist.bin\n",
 	       (unsigned int)count);
+	return 0;
+}
+
+bool flash_log_load_moon_bitmap(uint8_t *bitmap_out, size_t bitmap_len, uint32_t *yyyymmdd_out)
+{
+	(void)bitmap_out;
+	(void)bitmap_len;
+	(void)yyyymmdd_out;
+	return false;
+}
+
+int flash_log_save_moon_bitmap(const uint8_t *bitmap, size_t bitmap_len, uint32_t yyyymmdd)
+{
+	(void)bitmap;
+	printf("[SIM][LFS] Saved moon bitmap (%u B, date=%u) to /lfs/moon.bin\n",
+	       (unsigned int)bitmap_len, (unsigned int)yyyymmdd);
 	return 0;
 }

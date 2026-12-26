@@ -57,6 +57,7 @@ bool imu_mag_ll_wearable_ready(void);
 
 int imu_mag_ll_enter_9dof_fast(bool enable_mag);
 int imu_mag_ll_enter_idle_low_power(void);
+int imu_mag_ll_enter_suspend(void);
 
 int imu_mag_ll_read_9dof_screen(struct imu_9dof_sample *out);
 int imu_mag_ll_read_wearable_status(struct imu_wearable_status *out);

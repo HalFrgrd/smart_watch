@@ -48,6 +48,8 @@ static uint8_t ref_imu_fast;
 static uint8_t ref_mag_fast;
 static bool hw_fast_active;
 static bool hw_mag_active;
+static bool night_suspended;
+static bool hw_suspended;
 
 static struct watch_sensor_msg latest_sensor = {
 	.temp_c = 25.0f,
@@ -277,6 +279,13 @@ static void process_bmi_wearable_update(bool publish_if_changed)
 static void bmi_irq_work_fn(struct k_work *work)
 {
 	ARG_UNUSED(work);
+	(void)k_mutex_lock(&sensor_mutex, K_FOREVER);
+	bool susp = night_suspended;
+
+	(void)k_mutex_unlock(&sensor_mutex);
+	if (susp) {
+		return;
+	}
 	process_bmi_wearable_update(true);
 }
 
@@ -292,8 +301,11 @@ static void apply_imu_leases_locked(void)
 {
 	bool want_fast = (ref_imu_fast > 0U) || (ref_mag_fast > 0U);
 	bool want_mag  = (ref_mag_fast > 0U);
+	bool want_susp = night_suspended && !want_fast;
 
-	if (want_fast == hw_fast_active && want_mag == hw_mag_active) {
+	if (want_fast == hw_fast_active &&
+	    want_mag == hw_mag_active &&
+	    want_susp == hw_suspended) {
 		return;
 	}
 
@@ -301,10 +313,17 @@ static void apply_imu_leases_locked(void)
 		(void)imu_mag_ll_enter_9dof_fast(want_mag);
 		hw_fast_active = true;
 		hw_mag_active = want_mag;
+		hw_suspended = false;
+	} else if (want_susp) {
+		(void)imu_mag_ll_enter_suspend();
+		hw_fast_active = false;
+		hw_mag_active = false;
+		hw_suspended = true;
 	} else {
 		(void)imu_mag_ll_enter_idle_low_power();
 		hw_fast_active = false;
 		hw_mag_active = false;
+		hw_suspended = false;
 	}
 }
 
@@ -403,14 +422,27 @@ static void env_poll_work_fn(struct k_work *work)
 {
 	ARG_UNUSED(work);
 	fetch_sht41_once(true);
-	process_bmi_wearable_update(true);
+
+	(void)k_mutex_lock(&sensor_mutex, K_FOREVER);
+	bool susp = night_suspended;
+
+	(void)k_mutex_unlock(&sensor_mutex);
+	if (!susp) {
+		process_bmi_wearable_update(true);
+	}
 	append_sensor_flash_record(false);
 	(void)k_work_reschedule(&env_poll_work, K_MSEC(ENV_POLL_PERIOD_MS));
 }
 
 void sensor_mgr_log_partial_before_shutdown(void)
 {
-	process_bmi_wearable_update(false);
+	(void)k_mutex_lock(&sensor_mutex, K_FOREVER);
+	bool susp = night_suspended;
+
+	(void)k_mutex_unlock(&sensor_mutex);
+	if (!susp) {
+		process_bmi_wearable_update(false);
+	}
 	save_daily_steps_if_needed(true);
 	append_sensor_flash_record(true);
 }
@@ -678,7 +710,69 @@ void sensor_mgr_set_compass_fast_poll(bool enable)
 
 void sensor_mgr_poll_bmi_now(void)
 {
-	process_bmi_wearable_update(true);
+	(void)k_mutex_lock(&sensor_mutex, K_FOREVER);
+	bool susp = night_suspended;
+
+	(void)k_mutex_unlock(&sensor_mutex);
+	if (!susp) {
+		process_bmi_wearable_update(true);
+	}
+}
+
+void sensor_mgr_set_night_suspend(bool suspend)
+{
+	if (!sensor_mgr_ready) {
+		return;
+	}
+
+	(void)k_mutex_lock(&sensor_mutex, K_FOREVER);
+	if (night_suspended == suspend) {
+		(void)k_mutex_unlock(&sensor_mutex);
+		return;
+	}
+	bool wearable = bmi_dbg.wearable_ready;
+
+	(void)k_mutex_unlock(&sensor_mutex);
+
+	if (suspend) {
+		/* Flush & persist any final bedtime steps before suspending BMI270 */
+		process_bmi_wearable_update(false);
+		save_daily_steps_if_needed(true);
+
+		if (wearable && gpio_is_ready_dt(&bmi_int_gpio)) {
+			(void)gpio_pin_interrupt_configure_dt(&bmi_int_gpio, GPIO_INT_DISABLE);
+		}
+		(void)k_work_cancel(&bmi_irq_work);
+
+		(void)k_mutex_lock(&sensor_mutex, K_FOREVER);
+		night_suspended = true;
+		bmi_dbg.activity = IMU_ACT_STILL;
+		apply_imu_leases_locked();
+		(void)k_mutex_unlock(&sensor_mutex);
+		printk("[SENS] BMI270 suspended for night sleep (~3 uA)\n");
+	} else {
+		(void)k_mutex_lock(&sensor_mutex, K_FOREVER);
+		night_suspended = false;
+		apply_imu_leases_locked();
+		(void)k_mutex_unlock(&sensor_mutex);
+
+		if (wearable) {
+			k_msleep(2);
+			struct imu_wearable_status st;
+
+			if (imu_mag_ll_read_wearable_status(&st) == 0) {
+				(void)k_mutex_lock(&sensor_mutex, K_FOREVER);
+				last_hw_steps = st.steps;
+				bmi_dbg.activity = st.activity;
+				(void)k_mutex_unlock(&sensor_mutex);
+			}
+			if (gpio_is_ready_dt(&bmi_int_gpio)) {
+				(void)gpio_pin_interrupt_configure_dt(&bmi_int_gpio,
+								      GPIO_INT_EDGE_TO_ACTIVE);
+			}
+		}
+		printk("[SENS] BMI270 resumed to wearable idle mode\n");
+	}
 }
 
 void sensor_mgr_get_bmi_debug(struct sensor_bmi_debug_state *out)

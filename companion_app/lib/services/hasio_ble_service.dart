@@ -139,6 +139,7 @@ class HasioBleService extends ChangeNotifier {
   int _lastSentArtHash = 0;
   int _artTxGeneration = 0;
   int _radarTxGeneration = 0;
+  int _moonTxGeneration = 0;
   String _lastMediaWire = '';
   Future<void> Function()? onConnectedWeatherPush;
   Future<void> Function()? onWeatherSyncRequested;
@@ -3031,6 +3032,61 @@ class HasioBleService extends ChangeNotifier {
       }
     }
     return sentAnything;
+  }
+
+  /// Streams a 144x144 1-bpp dithered moon bitmap (`2,592 B`) to the watch using
+  /// `MON` binary chunks on the Hasio Command characteristic (`4F03`).
+  Future<bool> pushMoonToWatch(Uint8List packed1bpp) async {
+    final char = _hasioCmdChar;
+    const int moonH = 144;
+    const int rowBytes = 18; // 144 px @ 1 bpp
+    const int rowsPerChunk = 12; // 12 * 18 = 216 B + 4 B header = 220 B <= 243 B ATT payload
+    if (!isConnected || char == null || packed1bpp.length != moonH * rowBytes) {
+      return false;
+    }
+
+    final gen = ++_moonTxGeneration;
+    final sw = Stopwatch()..start();
+    int chunks = 0;
+    try {
+      for (int startRow = 0; startRow < moonH; startRow += rowsPerChunk) {
+        while (timeSyncInFlight && isConnected) {
+          await Future<void>.delayed(const Duration(milliseconds: 40));
+        }
+        if (gen != _moonTxGeneration || !isConnected || _hasioCmdChar == null) {
+          return false;
+        }
+        final countRows = math.min(rowsPerChunk, moonH - startRow);
+        final sliceLen = countRows * rowBytes;
+        final srcOff = startRow * rowBytes;
+
+        final pkt = Uint8List(4 + sliceLen);
+        pkt[0] = 0x4D; // 'M'
+        pkt[1] = 0x4F; // 'O'
+        pkt[2] = 0x4E; // 'N'
+        pkt[3] = startRow;
+        pkt.setRange(4, 4 + sliceLen, packed1bpp, srcOff);
+
+        final isLastChunk = (startRow + countRows) >= moonH;
+        final requireAck = isLastChunk || ((chunks + 1) % 4 == 0);
+        try {
+          await char.write(pkt, withoutResponse: !requireAck);
+        } catch (_) {
+          await Future<void>.delayed(const Duration(milliseconds: 40));
+          await char.write(pkt, withoutResponse: false);
+        }
+        chunks++;
+      }
+      _log(
+        'TELEM',
+        'Streamed 144x144 1-bpp moon image (${packed1bpp.length} B in $chunks BLE chunks, '
+            '${sw.elapsedMilliseconds} ms) to watch',
+      );
+      return true;
+    } catch (e) {
+      _log('ERR', 'Moon bitmap BLE stream interrupted at chunk $chunks: $e');
+      return false;
+    }
   }
 
   Future<void> rePairWithPin() async {

@@ -55,6 +55,7 @@ target_sources(app PRIVATE
 	src/ui/fonts.c
 	src/ui/status_bar.c
 	src/ui/notif_popup.c
+	src/ui/night_moon_view.c
 	src/app_mgr/app_mgr.c
 	src/watch_apps/watchface_app.c
 	src/watch_apps/weather_app.c

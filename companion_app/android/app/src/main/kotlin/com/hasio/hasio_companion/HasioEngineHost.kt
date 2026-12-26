@@ -291,6 +291,22 @@ object HasioEngineHost {
                         }
                     }
                 }
+                "composeMoonFrame" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val args = call.arguments as? Map<String, Any?>
+                    if (args == null) {
+                        result.error("ARG_ERR", "Missing args", null)
+                    } else {
+                        bgExecutor.execute {
+                            try {
+                                val out = composeMoonFrame(args)
+                                mainHandler.post { result.success(out) }
+                            } catch (e: Exception) {
+                                mainHandler.post { result.error("MOON_ERR", e.message, null) }
+                            }
+                        }
+                    }
+                }
                 else -> result.notImplemented()
             }
         }
@@ -1157,6 +1173,113 @@ object HasioEngineHost {
             "previewPng" to previewPng,
             "rainNowPixels" to rainNowPixels,
             "rainFcstPixels" to rainFcstPixels
+        )
+    }
+
+    private fun composeMoonFrame(args: Map<String, Any?>): Map<String, Any> {
+        val jpegBytes = (args["jpegBytes"] as? ByteArray)
+            ?: throw IllegalArgumentException("Missing jpegBytes")
+        val rawSize = (args["size"] as? Number)?.toInt() ?: 144
+        val outSize = (rawSize / 8).coerceIn(8, 22) * 8
+
+        val decoded = BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size)
+            ?: throw IllegalArgumentException("Could not decode moon JPEG")
+
+        val minDim = minOf(decoded.width, decoded.height)
+        // Symmetrically trim ~3.5% outer black margin so the centered NASA lunar disk
+        // fills the 144x144 circle tightly regardless of crescent/full phase.
+        val margin = (minDim * 35) / 1000
+        val cropDim = (minDim - margin * 2).coerceAtLeast(16)
+        val cropX = ((decoded.width - cropDim) / 2).coerceAtLeast(0)
+        val cropY = ((decoded.height - cropDim) / 2).coerceAtLeast(0)
+
+        val cropped = Bitmap.createBitmap(decoded, cropX, cropY, cropDim, cropDim)
+        val scaled = Bitmap.createScaledBitmap(cropped, outSize, outSize, true)
+        if (cropped !== decoded) cropped.recycle()
+        decoded.recycle()
+
+        val totalPx = outSize * outSize
+        val srcPx = IntArray(totalPx)
+        scaled.getPixels(srcPx, 0, outSize, 0, 0, outSize, outSize)
+        scaled.recycle()
+
+        val luma = FloatArray(totalPx)
+        val isDarkBg = BooleanArray(totalPx)
+        for (i in 0 until totalPx) {
+            val p = srcPx[i]
+            val r = Color.red(p)
+            val g = Color.green(p)
+            val b = Color.blue(p)
+            val raw = (r * 0.299f + g * 0.587f + b * 0.114f) / 255f
+            if (raw < 0.025f) {
+                isDarkBg[i] = true
+                luma[i] = 0f
+            } else {
+                // Slight gamma boost preserves lunar maria contrast on 1-bit reflective MIP
+                luma[i] = Math.pow(raw.toDouble(), 0.88).toFloat().coerceIn(0f, 1f)
+            }
+        }
+
+        val rowBytes = outSize / 8
+        val packed = ByteArray(outSize * rowBytes)
+        val previewPx = IntArray(totalPx)
+        val mipBlack = 0xFF1A1E24.toInt()
+        val mipWhite = 0xFFECEFEA.toInt()
+
+        // Serpentine Floyd-Steinberg error-diffusion dithering (pure B&W)
+        for (y in 0 until outSize) {
+            val leftToRight = (y and 1) == 0
+            val step = if (leftToRight) 1 else -1
+            var x = if (leftToRight) 0 else (outSize - 1)
+            val endX = if (leftToRight) outSize else -1
+
+            while (x != endX) {
+                val i = y * outSize + x
+                if (isDarkBg[i]) {
+                    previewPx[i] = mipBlack
+                    x += step
+                    continue
+                }
+
+                val oldV = luma[i].coerceIn(0f, 1f)
+                val newV = if (oldV >= 0.5f) 1f else 0f
+                val err = oldV - newV
+
+                if (newV > 0.5f) {
+                    val byteIdx = y * rowBytes + (x ushr 3)
+                    packed[byteIdx] = (packed[byteIdx].toInt() or (0x80 ushr (x and 7))).toByte()
+                    previewPx[i] = mipWhite
+                } else {
+                    previewPx[i] = mipBlack
+                }
+
+                fun diffuse(nx: Int, ny: Int, w: Float) {
+                    if (nx in 0 until outSize && ny in 0 until outSize) {
+                        val ni = ny * outSize + nx
+                        if (!isDarkBg[ni]) {
+                            luma[ni] += err * w
+                        }
+                    }
+                }
+                diffuse(x + step, y, 7f / 16f)
+                diffuse(x - step, y + 1, 3f / 16f)
+                diffuse(x, y + 1, 5f / 16f)
+                diffuse(x + step, y + 1, 1f / 16f)
+
+                x += step
+            }
+        }
+
+        val previewBmp = Bitmap.createBitmap(previewPx, outSize, outSize, Bitmap.Config.ARGB_8888)
+        val baos = ByteArrayOutputStream()
+        previewBmp.compress(Bitmap.CompressFormat.PNG, 100, baos)
+        previewBmp.recycle()
+
+        return hashMapOf(
+            "packed1bpp" to packed,
+            "previewPng" to baos.toByteArray(),
+            "width" to outSize,
+            "height" to outSize
         )
     }
 

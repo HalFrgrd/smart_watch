@@ -19,6 +19,7 @@ enum watch_power_state {
 	WATCH_POWER_WATCHFACE_IDLE = 0, /* Battery saver: 1/min clock, 1 Hz VCOM, idle sensors */
 	WATCH_POWER_ACTIVE         = 1, /* Interactive battery session (auto-idle timeout)     */
 	WATCH_POWER_USB_DOCKED     = 2, /* VBUS=1: unconstrained power, 4 Hz fuel gauge, fast  */
+	WATCH_POWER_NIGHT_SLEEP    = 3, /* Quiet-hours battery sleep: moon, BMI off, slow BLE  */
 };
 
 /* =========================================================================
@@ -71,6 +72,7 @@ struct watch_ble_msg {
 	enum watch_ble_mode mode;
 	enum watch_ble_state state;
 	bool fast_gear;
+	bool night_gear;
 };
 
 /* =========================================================================
